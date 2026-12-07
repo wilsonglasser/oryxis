@@ -19,8 +19,13 @@ impl Oryxis {
         &mut self,
         message: TerminalMessage,
     ) -> Result<Task<Message>, TerminalMessage> {
+        // A key some widget captured (a focused text field typed or moved
+        // its caret with it, the terminal answered one of its own chords)
+        // runs every gate below like any key; it only never reaches the
+        // PTY (see the gate before the PTY routing).
+        let captured = matches!(message, TerminalMessage::KeyboardEventCaptured(_));
         match message {
-            TerminalMessage::KeyboardEvent(event) => {
+            TerminalMessage::KeyboardEvent(event) | TerminalMessage::KeyboardEventCaptured(event) => {
                 // Track modifier state for downstream consumers (SFTP
                 // ctrl/shift-click selection). Always update first so
                 // every later branch in this handler sees fresh state.
@@ -379,6 +384,16 @@ impl Oryxis {
                     if let Some(task) = self.handle_hotkey_keypress(&key, modifiers) {
                         return Ok(task);
                     }
+                }
+                // A key a widget captured is that widget's, wherever the
+                // pointer is: the field the user is typing in (the AI chat,
+                // a sidebar search, a panel form) took it, so the shell
+                // must not get it as well (issue #284: with the chat
+                // focused and the pointer resting over the terminal, every
+                // key landed in both). The terminal's own chords capture
+                // too, and are answered by the widget or the table above.
+                if captured {
+                    return Ok(Task::none());
                 }
                 // When the sidebar is open and the cursor is over it, the
                 // user is interacting with its widgets (chat textarea,

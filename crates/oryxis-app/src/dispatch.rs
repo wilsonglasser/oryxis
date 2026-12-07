@@ -572,9 +572,10 @@ impl Oryxis {
             // list router: Left / Right moved the caret, Backspace deleted
             // a character, Ctrl+A selected the field's text. Before, the
             // router acted on the list as well (Left in the Local filter
-            // also sent the pane up a folder).
+            // also sent the pane up a folder). It keeps its marker: the
+            // PTY never gets it either.
             Message::Terminal(TerminalMessage::KeyboardEventCaptured(ke)) => {
-                self.handle_terminal(TerminalMessage::KeyboardEvent(ke))
+                self.handle_terminal(TerminalMessage::KeyboardEventCaptured(ke))
             }
             Message::Terminal(m) => self.handle_terminal(m),
             // Cross-cutting globals (handled outside any single domain).

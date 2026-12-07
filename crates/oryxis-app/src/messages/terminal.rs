@@ -91,7 +91,9 @@ pub enum TerminalMessage {
     /// typed it (an edit, a caret move, its own Ctrl+A, an `on_submit`
     /// Enter). Handled exactly like `KeyboardEvent` except that it never
     /// reaches the SFTP list router, whose arrows / Backspace / type-ahead
-    /// would otherwise act on the list behind the field being typed in.
+    /// would otherwise act on the list behind the field being typed in,
+    /// nor the PTY (issue #284: a focused chat field typed into the shell
+    /// under the pointer as well).
     KeyboardEventCaptured(keyboard::Event),
     /// Text committed by the OS IME (e.g. a composed CJK character).
     /// Arrives separately from `KeyboardEvent`; forwarded to the active
