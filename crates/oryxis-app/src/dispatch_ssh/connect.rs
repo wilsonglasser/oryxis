@@ -1147,6 +1147,23 @@ impl Oryxis {
         }
     }
 
+    /// The saved host a terminal tab stands for: its focused pane's origin
+    /// once it dialled, else the host a DORMANT tab (a pin or a restored
+    /// tab nobody opened yet) will reopen. What "Copy host address" reads,
+    /// so it is offered before the tab ever connected (issue #282).
+    pub(crate) fn tab_host_connection(&self, idx: usize) -> Option<&oryxis_core::models::Connection> {
+        let tab = self.tabs.get(idx)?;
+        if let Some(conn) = self.pane_origin_connection(tab.active().id) {
+            return Some(conn);
+        }
+        match tab.pending_reopen.as_ref()? {
+            crate::state::PinnedTabSpec::Host { id, .. } => {
+                self.vaults.cur().connections.iter().find(|c| c.id == *id)
+            }
+            _ => None,
+        }
+    }
+
     /// Connect a saved host into a new split pane. Uses the one-shot
     /// `connect_with_resolver` (no full progress timeline); the pane shows a
     /// "Connecting…" line until output arrives. Host-key prompts reuse the

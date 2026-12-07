@@ -245,17 +245,13 @@ impl Oryxis {
             }
             TabsMessage::CopyTabAddress(idx) => {
                 self.overlay = None;
-                // Resolve through the focused pane's origin, not the tab
-                // label: a split tab can hold panes on different hosts and
-                // the label may be renamed. `CopyToClipboard` owns the write
-                // (one clipboard access per process) and toasts only once the
+                // Resolve through the focused pane's origin (or, before the
+                // tab ever dialled, the host it reopens), not the tab label:
+                // a split tab can hold panes on different hosts and the label
+                // may be renamed. `CopyToClipboard` owns the write (one
+                // clipboard access per process) and toasts only once the
                 // runtime confirms it landed.
-                let address = self
-                    .tabs
-                    .get(idx)
-                    .map(|t| t.active().id)
-                    .and_then(|pane_id| self.pane_origin_connection(pane_id))
-                    .map(|c| c.hostname.clone());
+                let address = self.tab_host_connection(idx).map(|c| c.hostname.clone());
                 if let Some(address) = address {
                     return self.update(Message::CopyToClipboard(address));
                 }

@@ -415,16 +415,11 @@ impl Oryxis {
         {
             items.push(self.menu_item(iced_fonts::lucide::external_link(), crate::i18n::t("duplicate_new_window"), Message::Tabs(TabsMessage::DuplicateInNewWindow(idx)), OryxisColors::t().text_secondary));
         }
-        // Copy the focused pane's host address. Only offered when the pane's
-        // origin still resolves to a connection: a local shell, an SSM / ECS
-        // pane or a deleted host has no address to hand over.
-        if self
-            .tabs
-            .get(idx)
-            .map(|t| t.active().id)
-            .and_then(|pane_id| self.pane_origin_connection(pane_id))
-            .is_some()
-        {
+        // Copy the host address of the tab's saved host, connected or not
+        // (a dormant pin has never dialled, issue #282). Only offered when
+        // there is one: a local shell, an SSM / ECS pane or a deleted host
+        // has no address to hand over.
+        if self.tab_host_connection(idx).is_some() {
             items.push(self.menu_item(iced_fonts::lucide::clipboard_copy(), crate::i18n::t("copy_host_address"), Message::Tabs(TabsMessage::CopyTabAddress(idx)), OryxisColors::t().text_secondary));
         }
         // "Copy Screen" belongs to the terminal's own context menu, which
