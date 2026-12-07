@@ -6,7 +6,6 @@ edition = "2024"
 [dependencies]
 tokio = { workspace = true }
 tracing = { workspace = true }
-thiserror = { workspace = true }
 # The protocol state machine: no_std / heapless, poll/submit API. We
 # own only the terminal-side glue (auto-detection + the async driver
 # that maps its Actions onto our transport / file I/O).
