@@ -456,12 +456,8 @@ impl Oryxis {
         if !self.input_here() {
             return None;
         }
-        let text_ = self.toast.as_ref()?;
-        let chip = container(
-            text(text_.clone()).size(11).color(OryxisColors::t().text_primary),
-        )
-        .padding(Padding { top: 5.0, right: 12.0, bottom: 5.0, left: 12.0 })
-        .style(|_| container::Style {
+        let toast = self.toast.as_ref()?;
+        let chip_style = |_: &iced::Theme| container::Style {
             background: Some(Background::Color(Color {
                 a: 0.95,
                 ..OryxisColors::t().bg_selected
@@ -472,13 +468,51 @@ impl Oryxis {
                 width: 1.0,
             },
             ..Default::default()
-        });
-        // Clicking the chip dismisses it immediately. Only the chip is
-        // interactive; the surrounding Fill stays transparent to clicks so it
-        // never steals input from the terminal underneath.
-        let chip = MouseArea::new(chip)
-            .on_press(Message::ToastDismiss)
-            .interaction(iced::mouse::Interaction::Pointer);
+        };
+        let label = text(toast.text.clone())
+            .size(11)
+            .color(OryxisColors::t().text_primary)
+            .boxed();
+        // `dir_row`, not `row!`: the action follows the text in reading
+        // order, so under RTL it belongs on the other side. The action is
+        // a button, so it captures its own press and the chip's dismiss
+        // below never sees it.
+        let line = match toast.action.as_ref() {
+            Some((action_label, action)) => dir_row(vec![
+                label,
+                button(text(action_label.clone()).size(11))
+                    .on_press(action.clone())
+                    .padding(Padding { top: 1.0, right: 6.0, bottom: 1.0, left: 6.0 })
+                    .style(|_, status| {
+                        let c = OryxisColors::t();
+                        let (bg, fg) = match status {
+                            BtnStatus::Hovered => (Some(Background::Color(c.bg_hover)), c.accent),
+                            BtnStatus::Pressed => (Some(Background::Color(c.bg_surface)), c.accent),
+                            _ => (None, c.accent),
+                        };
+                        button::Style {
+                            background: bg,
+                            text_color: fg,
+                            border: Border { radius: Radius::from(4.0), ..Default::default() },
+                            ..Default::default()
+                        }
+                    })
+                    .boxed(),
+            ])
+            .spacing(6),
+            None => dir_row(vec![label]),
+        };
+        // Clicking anywhere on the chip (its padding included) dismisses
+        // it immediately. Only the chip is interactive; the surrounding
+        // Fill stays transparent to clicks so it never steals input from
+        // the terminal underneath.
+        let chip = MouseArea::new(
+            container(line.align_y(iced::Alignment::Center))
+                .padding(Padding { top: 5.0, right: 12.0, bottom: 5.0, left: 12.0 })
+                .style(chip_style),
+        )
+        .on_press(Message::ToastDismiss)
+        .interaction(iced::mouse::Interaction::Pointer);
         Some(
             container(
                 column![

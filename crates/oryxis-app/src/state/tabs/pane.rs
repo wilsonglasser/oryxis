@@ -1078,6 +1078,10 @@ pub(crate) struct ZmodemPane {
     /// Bytes moved so far, and the advertised total when known.
     pub transferred: u64,
     pub total: Option<u64>,
+    /// Files of a download that the driver finished on disk (a
+    /// `FileDone` with a path). A completed download with none has no
+    /// "saved to" coming after it, so its plain "done" chip stays.
+    pub files_landed: usize,
     /// Output that arrived after the driver ended but before its
     /// terminal `Progress` cleared the divert (the `wire_tx` send
     /// fails once the driver drops its receiver). Replayed into the

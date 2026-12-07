@@ -164,9 +164,12 @@ impl Oryxis {
                     .color(OryxisColors::t().text_muted),
             ]);
             // Download destination (issue #114): the panes' own directory
-            // is the default, this makes every download stop to ask. The
-            // row menu's "Download to..." asks regardless, so the setting
-            // is only about the plain action.
+            // is the default, this makes every SFTP download stop to ask.
+            // The row menu's "Download to..." asks regardless, so the
+            // setting is only about the plain action. An `sz` in a
+            // terminal asks on its own switch (it has no destination pane
+            // to point at, so wanting one picker says nothing about the
+            // other), kept on this card beside the folder it receives into.
             let download_section = panel_section(column![
                 text(t("setting_sftp_ask_download_dir"))
                     .size(13)
@@ -194,6 +197,20 @@ impl Oryxis {
                     t("setting_sftp_upload_temp_name_toggle"),
                     self.vaults.cur().prefs.sftp_upload_temp_name,
                     Message::Settings(SettingsMessage::ToggleSftpUploadTempName),
+                ),
+                Space::new().height(14),
+                text(t("setting_zmodem_ask_download_dir"))
+                    .size(13)
+                    .color(OryxisColors::t().text_primary),
+                Space::new().height(4),
+                text(t("setting_zmodem_ask_download_dir_desc"))
+                    .size(11)
+                    .color(OryxisColors::t().text_muted),
+                Space::new().height(8),
+                self.nav_toggle_row(
+                    t("setting_zmodem_ask_download_dir_toggle"),
+                    self.vaults.cur().prefs.zmodem_ask_download_dir,
+                    Message::Settings(SettingsMessage::ToggleZmodemAskDownloadDir),
                 ),
                 Space::new().height(14),
                 // Moved here from Settings > Terminal (issue #143): a

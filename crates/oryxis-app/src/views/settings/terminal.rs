@@ -389,9 +389,6 @@ impl Oryxis {
             .boxed()
     }
 
-    /// Row for the ZMODEM download folder: the resolved path (default or
-    /// configured) plus a Browse button, and a Reset when a custom folder
-    /// is set. Always shown (transfers work regardless of other toggles).
     /// The terminal-theme gallery: every built-in and custom palette as a
     /// card, plus the create / import entries. Lives behind a modal
     /// rather than inline in Settings, where 31 built-ins plus the user's
