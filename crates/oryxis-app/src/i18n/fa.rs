@@ -2156,6 +2156,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "جایگزین اگر متفاوت است",
         "replace" => "جایگزین",
         "transfer_waiting" => "در انتظار پاسخ شما",
+        "transfer_more_waiting" => "{n}+ در صف",
         "transfer_uploading" => "در حال آپلود",
         "transfer_downloading" => "در حال دانلود",
         "transfer_duplicating" => "در حال تکرار",

@@ -2173,6 +2173,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "Nahradit, pokud se liší",
         "replace" => "Nahradit",
         "transfer_waiting" => "Čeká na vaši odpověď",
+        "transfer_more_waiting" => "+{n} ve frontě",
         "transfer_uploading" => "Nahrávání",
         "transfer_downloading" => "Stahování",
         "transfer_duplicating" => "Duplikování",

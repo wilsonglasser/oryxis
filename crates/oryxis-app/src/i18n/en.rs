@@ -2174,6 +2174,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "replace_if_different" => "Replace if different",
         "replace" => "Replace",
         "transfer_waiting" => "Waiting for your answer",
+        "transfer_more_waiting" => "+{n} waiting",
         "transfer_uploading" => "Uploading",
         "transfer_downloading" => "Downloading",
         "transfer_duplicating" => "Duplicating",

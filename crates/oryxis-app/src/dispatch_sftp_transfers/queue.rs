@@ -23,9 +23,45 @@ impl Oryxis {
         message: SftpMessage,
         sides: SftpSides,
     ) -> Result<Task<Message>, SftpMessage> {
+        let owner = sides.owner;
+        let task = self.run_sftp_queue(message, sides)?;
+        // Whichever way a transfer ended (drained, failed), the next one
+        // waiting on this owner starts now. One check here instead of one
+        // per exit of the runner below, so no exit can forget it.
+        Ok(match self.start_waiting_transfer(owner) {
+            Some(next) => Task::batch([task, next]),
+            None => task,
+        })
+    }
+
+    /// The next waiting transfer of an owner whose slot is idle, handed to
+    /// `SftpTransferQueueReady` like a fresh one.
+    fn start_waiting_transfer(&mut self, owner: uuid::Uuid) -> Option<Task<Message>> {
+        let slot = self.transfer_slot_mut(owner)?;
+        if slot.state.is_some() {
+            return None;
+        }
+        let next = slot.waiting.pop_front()?;
+        Some(Task::done(Message::Sftp(SftpMessage::SftpTransferQueueReady(owner, next))))
+    }
+
+    fn run_sftp_queue(
+        &mut self,
+        message: SftpMessage,
+        sides: SftpSides,
+    ) -> Result<Task<Message>, SftpMessage> {
         let SftpSides { remote: remote_side, local: local_side, owner } = sides;
         match message {
             SftpMessage::SftpTransferQueueReady(_, state) => {
+                // One transfer runs per owner. Another one asked for in
+                // the meantime waits its turn (`TransferSlot::waiting`)
+                // instead of replacing it (issue #280).
+                if let Some(slot) = self.transfer_slot_mut(owner)
+                    && slot.state.is_some()
+                {
+                    slot.waiting.push_back(state);
+                    return Ok(Task::none());
+                }
                 let slot_count = state.busy_slots.len().max(1);
                 let verb_key = match state.kind {
                     crate::state::TransferKind::Upload => "sftp_log_uploading",
@@ -387,6 +423,10 @@ impl Oryxis {
                         let k = slot.state.as_ref().map(|t| t.kind);
                         let d = slot.state.as_ref().and_then(|t| t.dest_side);
                         slot.state = None;
+                        // Cancel stops the transfers, not one of them: the
+                        // ones waiting behind it go too (the strip says
+                        // how many there are).
+                        slot.waiting.clear();
                         (k, d)
                     }
                     None => return Ok(Task::none()),

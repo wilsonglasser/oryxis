@@ -2167,6 +2167,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "Thay thế nếu khác",
         "replace" => "Thay thế",
         "transfer_waiting" => "Đang chờ bạn trả lời",
+        "transfer_more_waiting" => "+{n} đang chờ",
         "transfer_uploading" => "Đang tải lên",
         "transfer_downloading" => "Đang tải về",
         "transfer_duplicating" => "Đang nhân bản",

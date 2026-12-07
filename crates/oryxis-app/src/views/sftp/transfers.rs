@@ -65,6 +65,8 @@ pub(crate) fn transfer_file_panel<'a>(
 /// side just truncate each other.
 pub(crate) fn transfer_progress_strip<'a>(
     transfer: &crate::state::TransferState,
+    // Transfers queued behind this one (`TransferSlot::waiting`).
+    waiting: usize,
     bytes_done: u64,
     bytes_total: u64,
     cancel: Message,
@@ -104,8 +106,18 @@ pub(crate) fn transfer_progress_strip<'a>(
             (transfer.completed as f32 / transfer.total as f32).clamp(0.0, 1.0),
         )
     };
+    let title = if waiting > 0 {
+        format!(
+            "{} {} \u{00B7} {}",
+            label,
+            transfer.root_label,
+            t("transfer_more_waiting").replace("{n}", &waiting.to_string())
+        )
+    } else {
+        format!("{} {}", label, transfer.root_label)
+    };
     progress_strip(
-        format!("{} {}", label, transfer.root_label),
+        title,
         count,
         Some(current),
         Some(pct),

@@ -91,6 +91,7 @@ impl Oryxis {
             // harmless.)
             let strip = MouseArea::new(transfer_progress_strip(
                 transfer,
+                self.cur_sftp().transfer.waiting.len(),
                 self.cur_sftp()
                     .transfer.bytes_done
                     .load(std::sync::atomic::Ordering::Relaxed),

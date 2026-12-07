@@ -2061,6 +2061,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "Sostituisci se diverso",
         "replace" => "Sostituisci",
         "transfer_waiting" => "In attesa della tua risposta",
+        "transfer_more_waiting" => "+{n} in coda",
         "transfer_uploading" => "Caricamento",
         "transfer_downloading" => "Download",
         "transfer_duplicating" => "Duplicazione",

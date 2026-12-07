@@ -2173,6 +2173,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "अलग होने पर बदलें",
         "replace" => "बदलें",
         "transfer_waiting" => "आपके उत्तर की प्रतीक्षा है",
+        "transfer_more_waiting" => "+{n} कतार में",
         "transfer_uploading" => "अपलोड हो रहा है",
         "transfer_downloading" => "डाउनलोड हो रहा है",
         "transfer_duplicating" => "डुप्लिकेट हो रहा है",

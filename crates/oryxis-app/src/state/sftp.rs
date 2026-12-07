@@ -1014,6 +1014,11 @@ pub(crate) struct TransferItem {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TransferSlot {
     pub state: Option<TransferState>,
+    /// Transfers asked for while `state` was running (a second drop, a
+    /// second selection sent), started one by one as each ends. A new
+    /// transfer used to REPLACE the running one, and whatever its queue
+    /// still held was never sent (issue #280).
+    pub waiting: std::collections::VecDeque<TransferState>,
     /// Bytes moved so far, written by the SFTP engine as chunks land and
     /// polled a few times a second for the bar. Replaced (never reset) per
     /// transfer, so a lingering worker from a cancelled one cannot spike

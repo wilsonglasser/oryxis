@@ -2074,6 +2074,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "異なる場合のみ置き換え",
         "replace" => "置き換え",
         "transfer_waiting" => "回答を待っています",
+        "transfer_more_waiting" => "待機中 +{n}",
         "transfer_uploading" => "アップロード中",
         "transfer_downloading" => "ダウンロード中",
         "transfer_duplicating" => "複製中",

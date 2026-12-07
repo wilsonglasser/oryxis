@@ -2173,6 +2173,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "replace_if_different" => "החלפה אם שונה",
         "replace" => "החלפה",
         "transfer_waiting" => "ממתין לתשובה שלך",
+        "transfer_more_waiting" => "{n}+ ממתינים",
         "transfer_uploading" => "מעלה",
         "transfer_downloading" => "מוריד",
         "transfer_duplicating" => "משכפל",

@@ -463,6 +463,7 @@ impl Oryxis {
                 0.0,
                 crate::views::sftp::transfer_progress_strip(
                     transfer,
+                    files.transfer.waiting.len(),
                     files
                         .transfer
                         .bytes_done
