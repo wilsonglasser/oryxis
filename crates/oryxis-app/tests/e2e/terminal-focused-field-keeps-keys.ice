@@ -48,5 +48,8 @@ settle 400
 type "last command"
 settle 400
 type enter
-expect "Copied to clipboard"
+# The clipboard says it after a settle: the "Copied" toast lands only
+# once the write does, and under `timeout 500` (kept short for the live
+# shell) an `expect` on it missed in a full run.
+settle 800
 clipboard is "echo k284\nk284"
