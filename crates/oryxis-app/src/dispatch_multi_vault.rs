@@ -307,6 +307,7 @@ impl Oryxis {
                 Some((entry.id, chord))
             })
             .collect();
+        self.refresh_host_chords();
     }
 
     /// Whether a start shows the vault picker: asked for in Settings >

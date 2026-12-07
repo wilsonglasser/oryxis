@@ -544,6 +544,86 @@ impl Oryxis {
         row
     }
 
+    /// The chord that opens this host in a new tab (issue #296): the
+    /// current chord (or a dash), Record (reads "press a key" while armed)
+    /// and a clear ×. The × is always built, inert without a chord, so the
+    /// row's widget tree keeps its shape. A device setting, said in the
+    /// hint under it.
+    pub(super) fn hp_row_hotkey(&self) -> Element<'_, Message> {
+        let c = OryxisColors::t();
+        let form = &self.vaults.cur().editor_form;
+        let capturing = form.hotkey_capturing;
+        let current: Element<'_, Message> = match form.hotkey {
+            Some(b) => text(b.badges().join(" + ")).size(12).color(c.text_primary).boxed(),
+            None => text("\u{2014}").size(12).color(c.text_muted).boxed(),
+        };
+        let record_label = if capturing { t("hotkey_press_a_key") } else { t("snippet_hotkey_record") };
+        let record = button(
+            container(text(record_label).size(11).color(c.text_primary))
+                .padding(Padding { top: 4.0, right: 10.0, bottom: 4.0, left: 10.0 }),
+        )
+        .on_press(Message::Editor(EditorMessage::HostHotkeyCaptureStart))
+        .style(move |_, status| {
+            let bg = if capturing {
+                Color { a: 0.15, ..OryxisColors::t().accent }
+            } else {
+                match status {
+                    BtnStatus::Hovered | BtnStatus::Pressed => OryxisColors::t().bg_hover,
+                    _ => OryxisColors::t().bg_selected,
+                }
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                border: Border { radius: Radius::from(6.0), ..Default::default() },
+                ..Default::default()
+            }
+        })
+        .boxed();
+        let record = self.panel_nav_slot(
+            crate::keynav::RowAction::activate(Message::Editor(EditorMessage::HostHotkeyCaptureStart)),
+            6.0,
+            record,
+        );
+        let has_chord = form.hotkey.is_some();
+        let clear = button(
+            container(iced_fonts::lucide::x().size(11).color(if has_chord { c.text_muted } else { Color::TRANSPARENT }))
+                .padding(Padding { top: 5.0, right: 7.0, bottom: 5.0, left: 7.0 }),
+        )
+        .on_press_maybe(has_chord.then_some(Message::Editor(EditorMessage::HostHotkeyClear)))
+        .style(move |_, status| {
+            let bg = match status {
+                BtnStatus::Hovered | BtnStatus::Pressed if has_chord => OryxisColors::t().bg_hover,
+                _ => Color::TRANSPARENT,
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                border: Border { radius: Radius::from(6.0), ..Default::default() },
+                ..Default::default()
+            }
+        })
+        .boxed();
+        let clear = if has_chord {
+            self.panel_nav_slot(
+                crate::keynav::RowAction::activate(Message::Editor(EditorMessage::HostHotkeyClear)),
+                6.0,
+                clear,
+            )
+        } else {
+            // Same wrapper the recorded slot gets, unringed: the tree
+            // keeps its shape whether or not a chord is set.
+            crate::widgets::select_ring_opt(clear, 6.0, None)
+        };
+        let control: Element<'_, Message> = dir_row(vec![current, Space::new().width(10).boxed(), record, Space::new().width(4).boxed(), clear])
+            .align_y(iced::Alignment::Center)
+            .boxed();
+        column![
+            panel_option_row(iced_fonts::lucide::keyboard(), t("snippet_hotkey"), control),
+            text(t("host_hotkey_desc")).size(11).color(c.text_muted),
+        ]
+        .spacing(2)
+        .boxed()
+    }
+
     /// A keyboard-navigable pick_list row for the Advanced-terminal
     /// section (icon + label + widget-owned select), mirroring the
     /// privacy-mode row.

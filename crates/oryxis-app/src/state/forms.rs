@@ -229,6 +229,12 @@ impl LoginScriptDraft {
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectionForm {
     pub label: String,
+    /// The chord that opens this host (issue #296), a device setting
+    /// shown here: written at once for a saved host, by the first save
+    /// for a new one (`host_chords.rs`).
+    pub hotkey: Option<crate::hotkeys::HotkeyBinding>,
+    /// The shortcut recorder is armed: the next chord becomes `hotkey`.
+    pub hotkey_capturing: bool,
     /// Wire protocol picked in the editor. Drives the reduced Telnet /
     /// Serial forms (hide every SSH-only field) and, on save,
     /// `Connection.protocol`.
@@ -1348,6 +1354,8 @@ impl Default for ConnectionForm {
     fn default() -> Self {
         Self {
             label: String::new(),
+            hotkey: None,
+            hotkey_capturing: false,
             protocol: oryxis_core::models::connection::ConnectionProtocol::Ssh,
             serial: None,
             rd_kind: oryxis_core::models::remote_desktop::RemoteDesktopKind::default(),

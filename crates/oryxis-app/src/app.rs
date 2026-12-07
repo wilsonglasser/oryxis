@@ -684,6 +684,9 @@ pub struct Oryxis {
     /// `refresh_vault_presence` (a keypress is matched against this, never
     /// against `device.json`).
     pub(crate) vault_chords: Vec<(uuid::Uuid, crate::hotkeys::HotkeyBinding)>,
+    /// Chords that open a saved host (vault, host, chord), read from the
+    /// device's registry with the vault chords (`host_chords.rs`).
+    pub(crate) host_chords: Vec<(uuid::Uuid, uuid::Uuid, crate::hotkeys::HotkeyBinding)>,
     /// Settings > Vaults is recording the chord of this vault: the next
     /// keypress becomes it (Esc cancels).
     pub(crate) editing_vault_hotkey: Option<uuid::Uuid>,

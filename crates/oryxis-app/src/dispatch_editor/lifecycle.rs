@@ -666,6 +666,12 @@ impl Oryxis {
         let host_label = conn.label.clone();
         self.load_data_from_vault();
         self.repaint_terminal_palettes_for_label(&host_label);
+        // A NEW host's shortcut was held by the form until this save gave
+        // the host its id (a saved host's is written as it is recorded).
+        let chord = self.vaults.cur().editor_form.hotkey;
+        if self.host_chord_of(conn.id) != chord {
+            self.set_host_hotkey(conn.id, chord);
+        }
         Ok(conn)
     }
 }
@@ -807,6 +813,8 @@ impl Oryxis {
                 }
             }
         }
+        // A removed host's shortcut goes with it (issue #296).
+        self.forget_host_hotkeys(&ids);
         if editing_removed {
             self.vaults.cur_mut().panels.host_panel = false;
             self.panel_nav_clear();

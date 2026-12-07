@@ -81,6 +81,12 @@ impl Oryxis {
             .iter()
             .filter_map(|sn| sn.hotkey.as_deref().and_then(HotkeyBinding::parse))
             .chain(self.vault_chords.iter().map(|(_, chord)| *chord))
+            .chain(
+                self.host_chords
+                    .iter()
+                    .filter(|(v, _, _)| *v == self.vaults.current_id())
+                    .map(|(_, _, chord)| *chord),
+            )
             .collect()
     }
 
@@ -255,9 +261,12 @@ impl Oryxis {
     fn skipped_line(&self, s: &Skipped) -> String {
         match s {
             Skipped::Snippet { action, chord } => {
-                let key = match self.vault_holding_chord(chord, None) {
-                    Some(_) => "hotkey_layout_vault_kept",
-                    None => "hotkey_layout_snippet_kept",
+                let key = if self.vault_holding_chord(chord, None).is_some() {
+                    "hotkey_layout_vault_kept"
+                } else if self.host_holding_chord(chord, None).is_some() {
+                    "hotkey_layout_host_kept"
+                } else {
+                    "hotkey_layout_snippet_kept"
                 };
                 crate::i18n::t(key)
                     .replace("{action}", crate::i18n::t(action.label_key()))

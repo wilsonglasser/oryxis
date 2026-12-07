@@ -173,6 +173,13 @@ pub struct VaultEntry {
     /// the entry so it goes with the vault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
+    /// Chords that open one of this vault's saved hosts in a new tab,
+    /// host id to the hotkey table's text form (issue #296). The
+    /// device's, not the vault's: a chord is a property of the keyboard
+    /// in front of the user, like every other shortcut, so it neither
+    /// syncs nor travels in an export; it goes with the vault's entry.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub host_hotkeys: BTreeMap<Uuid, String>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -202,6 +209,7 @@ impl VaultEntry {
             label: None,
             path: PathBuf::from(FIRST_VAULT_FILE),
             hotkey: None,
+            host_hotkeys: BTreeMap::new(),
             extra: serde_json::Map::new(),
         }
     }
@@ -541,6 +549,7 @@ impl DeviceStore {
                 label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
                 path: PathBuf::from(VAULTS_DIR).join(format!("{id}.db")),
                 hotkey: None,
+                host_hotkeys: BTreeMap::new(),
                 extra: serde_json::Map::new(),
             };
             f.vaults.push(entry.clone());
@@ -571,6 +580,7 @@ impl DeviceStore {
                 label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
                 path: self.stored_path(path),
                 hotkey: None,
+                host_hotkeys: BTreeMap::new(),
                 extra: serde_json::Map::new(),
             };
             f.vaults.push(entry.clone());
@@ -601,6 +611,23 @@ impl DeviceStore {
         self.update(|f| {
             if let Some(v) = f.vaults.iter_mut().find(|v| v.id == id) {
                 v.hotkey = hotkey.map(str::to_owned);
+            }
+        })
+    }
+
+    /// Set (or, with `None`, clear) the chord that opens host `host` of
+    /// vault `vault`.
+    pub fn set_host_hotkey(&self, vault: Uuid, host: Uuid, hotkey: Option<&str>) -> Result<(), DeviceError> {
+        self.update(|f| {
+            if let Some(v) = f.vaults.iter_mut().find(|v| v.id == vault) {
+                match hotkey {
+                    Some(chord) => {
+                        v.host_hotkeys.insert(host, chord.to_owned());
+                    }
+                    None => {
+                        v.host_hotkeys.remove(&host);
+                    }
+                }
             }
         })
     }

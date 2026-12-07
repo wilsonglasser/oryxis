@@ -1155,7 +1155,14 @@ impl Oryxis {
     fn load_vault_hotkeys_and_defaults(&mut self) {
         // The vaults' own chords (Settings > Vaults) are user choices that
         // collide with everything, like a snippet's.
-        let vault_chords: Vec<crate::hotkeys::HotkeyBinding> = self.vault_chords.iter().map(|(_, c)| *c).collect();
+        let vault = self.vaults.current_id();
+        let vault_chords: Vec<crate::hotkeys::HotkeyBinding> = self
+            .vault_chords
+            .iter()
+            .map(|(_, c)| *c)
+            // A host's chord (issue #296) holds its keypress the same way.
+            .chain(self.host_chords.iter().filter(|(v, _, _)| *v == vault).map(|(_, _, c)| *c))
+            .collect();
         let ov = self.vaults.cur_mut();
         if let Some(vault) = &ov.store {
             // Hotkey overrides: each action persists under

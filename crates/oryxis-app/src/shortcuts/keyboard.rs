@@ -147,13 +147,26 @@ impl Oryxis {
                 });
                 // A vault's chord fires everywhere, a terminal included.
                 let in_vaults = self.vault_holding_chord(&binding, None).is_some();
-                if in_table || in_snippets || in_vaults {
+                // So does a host's (issue #296).
+                let in_hosts = self.host_holding_chord(&binding, None).is_some();
+                if in_table || in_snippets || in_vaults || in_hosts {
                     self.set_toast(crate::i18n::t("snippet_hotkey_in_use").to_string());
                     return Some(super::toast_clear_after_secs(2));
                 }
                 self.vaults.cur_mut().snippet_form.hotkey = Some(binding);
                 self.vaults.cur_mut().snippet_form.hotkey_capturing = false;
                 return Some(Task::none());
+            }
+        }
+
+        // 1.6. The host editor's shortcut recorder (issue #296): the next
+        //      chord becomes the host's, Esc cancels. Guarded on the editor
+        //      being on screen so a stale flag can't eat keys elsewhere.
+        if self.vaults.cur().editor_form.hotkey_capturing {
+            if !self.host_editor_visible() {
+                self.vaults.cur_mut().editor_form.hotkey_capturing = false;
+            } else {
+                return Some(self.handle_host_hotkey_capture(key, modifiers));
             }
         }
 
@@ -347,6 +360,15 @@ impl Oryxis {
                 return Some(Task::none());
             }
             return Some(self.switch_this_window_to_vault(vault));
+        }
+
+        // 2.7. Per-host chords (issue #296): a new tab connected to that
+        //      host, like a click on its card, from any surface of a
+        //      window on the host's vault.
+        if !modal_owns_keys
+            && let Some(host) = self.host_chord_hit(key, modifiers)
+        {
+            return Some(self.update(Message::Ssh(crate::app::SshMessage::ConnectSavedHost(host))));
         }
 
         // 3. Esc closes the topmost open modal as a fallback. Only
@@ -994,6 +1016,9 @@ impl Oryxis {
         if let Some(other) = self.vault_holding_chord(&binding, Some(vault)) {
             let text = crate::i18n::t("vault_hotkey_taken_by_vault").replace("{name}", &self.vault_name(other));
             return refuse(self, text);
+        }
+        if let Some(label) = self.host_holding_chord(&binding, None) {
+            return refuse(self, crate::i18n::t("host_hotkey_taken_by_host").replace("{name}", &label));
         }
         self.editing_vault_hotkey = None;
         self.set_vault_hotkey(vault, Some(binding))

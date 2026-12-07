@@ -456,6 +456,7 @@ impl Oryxis {
             let row_session_logging = self.hp_row_session_logging();
             let row_privacy_mode = self.hp_row_privacy_mode();
             let row_sidebar_auto_open = self.hp_row_sidebar_auto_open();
+            let row_hotkey = self.hp_row_hotkey();
             column![appearance_items]
                 .push(Space::new().height(GROUP_GAP).boxed())
                 .push(row_session_logging)
@@ -463,6 +464,8 @@ impl Oryxis {
                 .push(row_privacy_mode)
                 .push(Space::new().height(GROUP_GAP).boxed())
                 .push(row_sidebar_auto_open)
+                .push(Space::new().height(GROUP_GAP).boxed())
+                .push(row_hotkey)
                 .boxed()
         });
 

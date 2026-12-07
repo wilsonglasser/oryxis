@@ -64,6 +64,18 @@ impl Oryxis {
                 self.vaults.cur_mut().chain_editor_adding = false;
                 self.vaults.cur_mut().chain_editor_search.clear();
             }
+            EditorMessage::HostHotkeyCaptureStart => {
+                let form = &mut self.vaults.cur_mut().editor_form;
+                form.hotkey_capturing = !form.hotkey_capturing;
+            }
+            EditorMessage::HostHotkeyClear => {
+                let form = &mut self.vaults.cur_mut().editor_form;
+                form.hotkey = None;
+                form.hotkey_capturing = false;
+                if let Some(id) = form.editing_id {
+                    self.set_host_hotkey(id, None);
+                }
+            }
             EditorMessage::CloseChainEditor => {
                 self.vaults.cur_mut().panels.chain_editor = false;
                 self.vaults.cur_mut().chain_editor_adding = false;

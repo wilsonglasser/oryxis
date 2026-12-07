@@ -372,6 +372,11 @@ impl Oryxis {
             self.set_toast(toast);
             return super::toast_clear_after_secs(3);
         }
+        // And a host's (its editor holds it, issue #296).
+        if let Some(label) = self.host_holding_chord(&new_binding, None) {
+            self.set_toast(crate::i18n::t("host_hotkey_taken_by_host").replace("{name}", &label));
+            return super::toast_clear_after_secs(3);
+        }
         // Conflict resolution: take the chord away from whichever other
         // action holds it, and surface a toast that names *the action*
         // (not the key combo) so the family case reads "Switch to

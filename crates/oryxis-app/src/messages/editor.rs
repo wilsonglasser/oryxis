@@ -137,6 +137,11 @@ pub enum EditorMessage {
     EditorGroupChanged(String),
     EditorKeyChanged(String),
     OpenChainEditor,
+    /// Arm the host's shortcut recorder (issue #296); the next chord
+    /// becomes the host's.
+    HostHotkeyCaptureStart,
+    /// Drop the host's shortcut.
+    HostHotkeyClear,
     CloseChainEditor,
     /// Switch the chain editor into "add a hop" mode (host picker).
     ChainEditorStartAdd,

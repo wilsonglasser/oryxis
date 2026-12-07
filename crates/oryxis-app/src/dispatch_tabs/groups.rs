@@ -435,6 +435,8 @@ impl Oryxis {
                     // from the vault, so a failed delete doesn't vanish
                     // the row while its record survives on disk.
                     self.vaults.cur_mut().connections.retain(|c| !dropped.contains(&c.id));
+                    // Their shortcuts go with them (issue #296).
+                    self.forget_host_hotkeys(&dropped);
                     // Only tombstone the folder once every child write
                     // landed. On failure, abort with a toast and keep the
                     // folder so nothing is stranded; the user can retry.

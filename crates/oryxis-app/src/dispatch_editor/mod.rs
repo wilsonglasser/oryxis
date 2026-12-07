@@ -815,6 +815,8 @@ impl Oryxis {
     ) -> ConnectionForm {
         ConnectionForm {
             label: conn.label.clone(),
+            hotkey: self.host_chord_of(conn.id),
+            hotkey_capturing: false,
             protocol: conn.protocol,
             serial: conn.serial,
             rd_kind: conn.rd_kind,
@@ -1060,6 +1062,8 @@ impl Oryxis {
                 | EditorMessage::EditorToggleProxyPasswordVisibility
                 | EditorMessage::EditorProxyCommandChanged(..)
                 | EditorMessage::OpenChainEditor
+                | EditorMessage::HostHotkeyCaptureStart
+                | EditorMessage::HostHotkeyClear
                 | EditorMessage::CloseChainEditor
                 | EditorMessage::ChainEditorStartAdd
                 | EditorMessage::ChainEditorCancelAdd

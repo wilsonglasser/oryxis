@@ -415,6 +415,7 @@ impl Oryxis {
                 vault_dialog: None,
                 vault_presence: std::collections::HashMap::new(),
                 vault_chords: Vec::new(),
+                host_chords: Vec::new(),
                 editing_vault_hotkey: None,
                 start_picker: false,
                 vault_chip_bounds: crate::widgets::new_bounds_cell(),

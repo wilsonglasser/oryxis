@@ -458,6 +458,24 @@ fn a_start_never_opens_a_vault_whose_file_went_away() {
 }
 
 #[test]
+fn a_host_keeps_its_chord_on_its_vault_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_in(dir.path());
+    let work = store.create_entry("Work").unwrap();
+    let host = Uuid::new_v4();
+    store.set_host_hotkey(work.id, host, Some("ctrl+alt+h")).unwrap();
+    // Read back from the file: the chord is the device's, on the entry.
+    let reread = store_in(dir.path()).entry(work.id).unwrap();
+    assert_eq!(reread.host_hotkeys.get(&host).map(String::as_str), Some("ctrl+alt+h"));
+    // Another vault's entry holds none of it.
+    assert!(store.entry(FIRST_VAULT_ID).unwrap().host_hotkeys.is_empty());
+    store.set_host_hotkey(work.id, host, None).unwrap();
+    assert!(store.entry(work.id).unwrap().host_hotkeys.is_empty());
+    let raw = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+    assert!(!raw.contains("host_hotkeys"), "an empty map is not written");
+}
+
+#[test]
 fn a_vault_keeps_its_chord_and_loses_it_on_request() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_in(dir.path());
