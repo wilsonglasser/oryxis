@@ -24,7 +24,7 @@ fn pem_fingerprint(path: &str) -> String {
     // PKCS#1 RSA
     if pem.contains("BEGIN RSA PRIVATE KEY") {
         use rsa::pkcs1::DecodeRsaPrivateKey;
-        let rsa = rsa::RsaPrivateKey::from_pkcs1_pem(&pem).expect("PKCS#1 parse");
+        let rsa = rsa::PrivateKey::from_pkcs1_pem(&pem).expect("PKCS#1 parse");
         let kp = ssh_key::private::RsaKeypair::try_from(rsa).expect("RSA convert");
         return PrivateKey::from(kp)
             .public_key()

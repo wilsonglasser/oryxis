@@ -390,7 +390,7 @@ pub fn parse(pem: &str, passphrase: Option<&str>) -> Result<PrivateKey, VaultErr
 
     // PKCS#1 RSA: "BEGIN RSA PRIVATE KEY"
     if pem.contains("BEGIN RSA PRIVATE KEY") {
-        let rsa_key = rsa::RsaPrivateKey::from_pkcs1_pem(pem)
+        let rsa_key = rsa::PrivateKey::from_pkcs1_pem(pem)
             .map_err(|e| VaultError::Crypto(format!("PKCS#1 parse error: {}", e)))?;
         let keypair = ssh_key::private::RsaKeypair::try_from(rsa_key)
             .map_err(|e| VaultError::Crypto(format!("RSA key conversion error: {}", e)))?;
@@ -415,7 +415,7 @@ pub fn parse(pem: &str, passphrase: Option<&str>) -> Result<PrivateKey, VaultErr
 
     // PKCS#8: "BEGIN PRIVATE KEY" (RSA, EC, or Ed25519).
     if pem.contains("BEGIN PRIVATE KEY") {
-        if let Ok(rsa_key) = rsa::RsaPrivateKey::from_pkcs8_pem(pem) {
+        if let Ok(rsa_key) = rsa::PrivateKey::from_pkcs8_pem(pem) {
             let keypair = ssh_key::private::RsaKeypair::try_from(rsa_key)
                 .map_err(|e| VaultError::Crypto(format!("RSA key conversion error: {}", e)))?;
             return Ok(PrivateKey::from(keypair));
@@ -563,7 +563,7 @@ mod tests {
 
         // Fresh 1024-bit RSA key, no embedded secret. 1024 keeps the test
         // fast; the path under test is format/KDF, not key strength.
-        let rsa_key = rsa::RsaPrivateKey::new(&mut rand::rng(), 1024).unwrap();
+        let rsa_key = rsa::PrivateKey::new(&mut rand::rng(), 1024).unwrap();
         let want_fp = parse(&rsa_key.to_pkcs1_pem(LineEnding::LF).unwrap(), None)
             .unwrap()
             .fingerprint(ssh_key::HashAlg::Sha256)
@@ -626,7 +626,7 @@ mod tests {
         use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
         use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
 
-        let rsa_key = rsa::RsaPrivateKey::new(&mut rand::rng(), 1024).unwrap();
+        let rsa_key = rsa::PrivateKey::new(&mut rand::rng(), 1024).unwrap();
         let want_fp = parse(&rsa_key.to_pkcs1_pem(LineEnding::LF).unwrap(), None)
             .unwrap()
             .fingerprint(ssh_key::HashAlg::Sha256)

@@ -412,8 +412,17 @@ impl SshEngine {
                     }
                 };
                 tracing::info!("Trying certificate auth for {}", username);
+                // An RSA certificate is offered and signed with the hash the
+                // server accepts, like a plain RSA key (russh 0.66 takes the
+                // hash with the key; before, the certificate went out as the
+                // SHA-1 `ssh-rsa-cert-v01` that current OpenSSH refuses).
+                let hash = if private_key.algorithm().is_rsa() {
+                    server_rsa_hash(handle).await
+                } else {
+                    None
+                };
                 let res = handle
-                    .authenticate_openssh_cert(username, private_key, *cert)
+                    .authenticate_openssh_cert(username, PrivateKeyWithHashAlg::new(private_key, hash), *cert)
                     .await?;
                 match res.into() {
                     StepVerdict::Accepted => Ok(true),
@@ -1029,8 +1038,14 @@ impl SshEngine {
                 cert
             }
         };
+        // Same hash rule as the other certificate offer above.
+        let hash = if private_key.algorithm().is_rsa() {
+            server_rsa_hash(handle).await
+        } else {
+            None
+        };
         let res = handle
-            .authenticate_openssh_cert(username, private_key.clone(), *cert)
+            .authenticate_openssh_cert(username, PrivateKeyWithHashAlg::new(private_key.clone(), hash), *cert)
             .await?;
         Ok(Some(res.into()))
     }

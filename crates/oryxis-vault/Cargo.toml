@@ -32,11 +32,11 @@ flate2 = "1"
 # from this version.
 rand = "0.10"
 base64 = "0.23"
-# ssh-key 0.7 is the version russh 0.62 consumes; pinning the vault to it
+# ssh-key 0.7 is the version russh consumes; pinning the vault to it
 # collapses the duplicate 0.6 copy (and its rsa 0.9 / p256 0.13 tails)
 # down to a single crypto stack across the workspace. russh pins the exact
 # release candidate, so this pin moves in lockstep with a russh bump.
-ssh-key = { version = "=0.7.0-rc.11", features = ["ed25519", "std", "rand_core", "encryption", "rsa", "p256", "p384", "p521"] }
+ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519", "std", "rand_core", "encryption", "rsa", "p256", "p384", "p521"] }
 rsa = "0.10.0-rc.18"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
 p384 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }

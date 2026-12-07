@@ -756,8 +756,8 @@ mod vault_source_tests {
         let blob = listed[0].blob.clone();
         let data = b"cross-handle sign";
         let sig_blob = source.sign(&blob, data, SignHash::Default).unwrap();
-        let sig = ssh_key::Signature::decode(&mut sig_blob.as_slice()).unwrap();
-        let key_data = ssh_key::public::KeyData::decode(&mut blob.as_slice()).unwrap();
+        let sig = ssh_key::Signature::decode(&mut ssh_encoding::Decoder::new(sig_blob.as_slice()).unwrap()).unwrap();
+        let key_data = ssh_key::public::KeyData::decode(&mut ssh_encoding::Decoder::new(blob.as_slice()).unwrap()).unwrap();
         key_data.verify(data, &sig).expect("signature verifies");
     }
 

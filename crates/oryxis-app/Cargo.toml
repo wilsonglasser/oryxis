@@ -38,9 +38,11 @@ assets = [
 
 [dependencies]
 # ssh-agent server (agent_server): key encoding + signing, pinned to
-# the same ssh-key russh 0.62 consumes (matches oryxis-vault's pin).
-ssh-key = { version = "=0.7.0-rc.11", features = ["ed25519", "std", "rand_core", "encryption", "rsa", "p256", "p384", "p521"] }
-ssh-encoding = "0.3"
+# the same ssh-key russh consumes (matches oryxis-vault's pin), and the
+# ssh-encoding that ssh-key is written against (its Encode / Decode are
+# the traits the agent protocol calls).
+ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519", "std", "rand_core", "encryption", "rsa", "p256", "p384", "p521"] }
+ssh-encoding = { version = "=0.4.0-rc.2", features = ["alloc"] }
 # The `Signer` trait ssh-key's key data implements (raw-data signing
 # for the agent). Pinned to ssh-key 0.7's signature version.
 signature = "3"

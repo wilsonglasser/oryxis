@@ -425,8 +425,15 @@ fn read_string<'a>(buf: &'a [u8], cur: &mut usize) -> Result<&'a [u8], VaultErro
     Ok(out)
 }
 
+/// One SSH `mpint` off the wire. Every number a key carries is
+/// non-negative, so a value whose sign bit is set is refused here; the
+/// rest is handed over as its magnitude (`Mpint::from_bytes` takes the
+/// unsigned big-endian bytes and drops the wire's 0x00 sign padding).
 fn read_mpint(buf: &[u8], cur: &mut usize) -> Result<Mpint, VaultError> {
     let bytes = read_string(buf, cur)?;
+    if bytes.first().is_some_and(|b| *b >= 0x80) {
+        return Err(crypto("negative mpint in a key"));
+    }
     Mpint::from_bytes(bytes).map_err(|e| crypto(format!("invalid mpint: {}", e)))
 }
 
@@ -489,9 +496,8 @@ fn build_ecdsa(
 
     cur = 0;
     let d_mpint = read_mpint(private_plain, &mut cur)?;
-    let d_bytes = d_mpint
-        .as_positive_bytes()
-        .ok_or_else(|| crypto("ECDSA private scalar is negative"))?;
+    // `read_mpint` refused a negative scalar already.
+    let d_bytes = d_mpint.as_bytes();
 
     match key_type {
         "ecdsa-sha2-nistp256" => {

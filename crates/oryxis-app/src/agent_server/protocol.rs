@@ -175,7 +175,9 @@ fn add_identity<K: AgentKeySource>(
     use ssh_key::private::KeypairData;
 
     let failure = || vec![SSH_AGENT_FAILURE];
-    let mut reader = body;
+    let Ok(mut reader) = ssh_encoding::Decoder::new(body) else {
+        return failure();
+    };
     let Ok(keypair) = KeypairData::decode(&mut reader) else {
         return failure();
     };
@@ -190,7 +192,7 @@ fn add_identity<K: AgentKeySource>(
     let mut requires_confirm = false;
     let mut lifetime_secs: Option<u32> = None;
     if constrained {
-        while !reader.is_empty() {
+        while !reader.is_finished() {
             let Ok(kind) = u8::decode(&mut reader) else {
                 return failure();
             };
@@ -243,7 +245,9 @@ fn add_identity<K: AgentKeySource>(
 /// `REMOVE_IDENTITY`: body is the public key wire blob. Only ever
 /// removes client-added keys; a vault key blob answers FAILURE.
 fn remove_identity<K: AgentKeySource>(body: &[u8], source: &K) -> Vec<u8> {
-    let mut reader = body;
+    let Ok(mut reader) = ssh_encoding::Decoder::new(body) else {
+        return vec![SSH_AGENT_FAILURE];
+    };
     let Ok(blob) = Vec::<u8>::decode(&mut reader) else {
         return vec![SSH_AGENT_FAILURE];
     };
@@ -283,8 +287,8 @@ async fn sign_response<K: AgentKeySource>(
     confirm: &ConfirmMode,
     peer: Option<&str>,
 ) -> Vec<u8> {
-    let mut reader = body;
     let parsed = (|| -> Result<(Vec<u8>, Vec<u8>, u32), ssh_encoding::Error> {
+        let mut reader = ssh_encoding::Decoder::new(body)?;
         let key_blob = Vec::<u8>::decode(&mut reader)?;
         let data = Vec::<u8>::decode(&mut reader)?;
         // Flags are optional on the wire for some old clients; default 0.
@@ -363,8 +367,10 @@ async fn ask_confirm(
 /// the confirm card. Best-effort: an unparseable blob shows a
 /// placeholder rather than failing the sign path.
 fn fingerprint_of(blob: &[u8]) -> String {
-    let mut reader = blob;
-    match ssh_key::public::KeyData::decode(&mut reader) {
+    let decoded = ssh_encoding::Decoder::new(blob)
+        .map_err(ssh_key::Error::from)
+        .and_then(|mut reader| ssh_key::public::KeyData::decode(&mut reader));
+    match decoded {
         Ok(data) => data.fingerprint(ssh_key::HashAlg::Sha256).to_string(),
         Err(_) => "SHA256:?".to_string(),
     }
@@ -440,7 +446,7 @@ mod tests {
         let source = MockKeySource::new(vec![(key, "k".into())]);
         let data = b"verify me";
         let sig_blob = source.sign(&blob, data, SignHash::Default).unwrap();
-        let sig = ssh_key::Signature::decode(&mut sig_blob.as_slice()).unwrap();
+        let sig = ssh_key::Signature::decode(&mut ssh_encoding::Decoder::new(sig_blob.as_slice()).unwrap()).unwrap();
         public.key_data().verify(data, &sig).expect("verifies");
     }
 
