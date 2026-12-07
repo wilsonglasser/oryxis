@@ -385,6 +385,17 @@ impl Oryxis {
 
     /// Persist one captured command and keep the open History tab live.
     pub(crate) fn record_command_history(&mut self, host: Uuid, cmd: String) {
+        // A destructive command (`rm -rf`, `mkfs`, `dd` onto a device, a
+        // host shutdown, `DROP DATABASE`: the same deterministic floor
+        // that stops the AI from running one unattended) is not kept, so
+        // it can never be run or pasted back from History or completed
+        // by the suggestions (issue #288). The shell's own history is the
+        // shell's; this one is a launcher, and a launcher of these is a
+        // mis-click away from damage. The leading-space rule still skips
+        // anything else the user does not want kept.
+        if crate::ai::is_obviously_destructive(&cmd) {
+            return;
+        }
         // Captured commands get the same two defenses as the
         // session-recording 'c' chunks: the redaction pass runs BEFORE
         // anything is persisted (an ECHOED inline secret is a

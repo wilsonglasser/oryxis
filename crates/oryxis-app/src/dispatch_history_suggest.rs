@@ -327,6 +327,10 @@ impl Oryxis {
                 .unwrap_or_default()
                 .into_iter()
                 .map(|e| e.command)
+                // A destructive command is never offered back (issue
+                // #288), even one recorded before history stopped
+                // keeping them: Enter completes a row here.
+                .filter(|c| !crate::ai::is_obviously_destructive(c))
                 .collect();
             if let Some(pane) = self.pane_by_id_mut(pane_id) {
                 pane.history_suggest.pool = Some(pool);
