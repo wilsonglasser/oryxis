@@ -881,23 +881,25 @@ pub fn extract_portable_exe(archive: &std::path::Path) -> Result<PathBuf, String
 }
 
 /// Windows in-place self-replace (nightly and portable-zip updates) via
-/// a detached helper script. The
-/// running process can't replace its own `.exe`, so we stage the new
-/// binary, write a `.cmd` that waits for our PID to exit, moves the
-/// staged file over the (now-unlocked) target with a short retry for
-/// antivirus holds, relaunches, and deletes itself. The leftovers are
-/// swept on the next boot by [`sweep_stale_binary`].
+/// a detached helper (`update_helper`). The running process can't
+/// replace its own `.exe`, so we stage the new binary and start a copy
+/// of ourselves that waits for our PID to exit, moves the staged file
+/// over the (now-unlocked) target with a short retry for antivirus
+/// holds, and relaunches. The leftovers (the staged binary on failure,
+/// the helper copy always) are swept on the next boot by
+/// [`sweep_stale_binary`].
 #[cfg(windows)]
 fn windows_self_replace(
     current: &std::path::Path,
     downloaded: &std::path::Path,
 ) -> Result<(), String> {
-    use std::io::Write;
     use std::os::windows::process::CommandExt;
 
-    // CREATE_NO_WINDOW: run the helper console silently. The child
-    // outlives us on its own; DETACHED_PROCESS is mutually exclusive
-    // with CREATE_NO_WINDOW, so we don't combine them.
+    // CREATE_NO_WINDOW: the helper is the app's own GUI binary, so it
+    // opens no console anyway; the flag keeps it that way should the
+    // subsystem ever change. The child outlives us on its own;
+    // DETACHED_PROCESS is mutually exclusive with CREATE_NO_WINDOW, so we
+    // don't combine them.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     // A function item (not a closure) so it stays Copy and can be both
@@ -953,93 +955,35 @@ fn windows_self_replace(
     let marker = update_failure_marker();
     let _ = std::fs::write(&marker, "update helper did not run");
 
-    // Volume-safe swap: never write over the LIVE exe directly. `move`
-    // across volumes (staged in TEMP, install dir on another volume:
-    // redirected TEMP, RAM disk) degrades to copy+delete and truncates
-    // `{dst}` mid-copy, so a failed attempt would leave a corrupt binary
-    // with no recovery. Instead copy into a same-volume sibling
-    // `{dst}.new`, then atomically rename it over `{dst}`; the rename is a
-    // same-volume MoveFileEx(REPLACE_EXISTING), so it either lands whole
-    // or leaves the old `{dst}` intact. On any exhausted retry we clean up
-    // `{dst}.new`, KEEP `{src}`, and relaunch the still-intact old `{dst}`
-    // (never a half-written one); the marker keeps the last error for the
-    // next-boot report.
-    //
-    // `enabledelayedexpansion` + `!tries!` so the retry counter updates
-    // across loop iterations (plain `%tries%` is frozen at parse time).
-    // The exit wait is bounded: if this process somehow never dies (a
-    // hung teardown, a shell keeping the pid alive), an unbounded loop
-    // would leave the helper spinning invisibly forever and the marker
-    // reporting the misleading "helper did not run". Bail out after two
-    // minutes with the real story in the marker and WITHOUT relaunching
-    // (the process still being alive means its window is still there).
-    let script = format!(
-        "@echo off\r\n\
-         setlocal enabledelayedexpansion\r\n\
-         set waits=0\r\n\
-         :wait\r\n\
-         tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul\r\n\
-         if not errorlevel 1 (\r\n\
-         set /a waits+=1\r\n\
-         if !waits! geq 120 (\r\n\
-         echo Oryxis process {pid} did not exit within 120s>\"{marker}\"\r\n\
-         del \"{src}\" >nul 2>&1\r\n\
-         del \"%~f0\" >nul 2>&1\r\n\
-         exit /b 1\r\n\
-         )\r\n\
-         timeout /t 1 /nobreak >nul\r\n\
-         goto wait\r\n\
-         )\r\n\
-         set tries=0\r\n\
-         :copy\r\n\
-         copy /Y \"{src}\" \"{dst}.new\" >\"{marker}\" 2>&1\r\n\
-         if not errorlevel 1 goto swap\r\n\
-         set /a tries+=1\r\n\
-         if !tries! lss 15 (\r\n\
-         timeout /t 1 /nobreak >nul\r\n\
-         goto copy\r\n\
-         )\r\n\
-         del \"{dst}.new\" >nul 2>&1\r\n\
-         goto launch\r\n\
-         :swap\r\n\
-         set tries=0\r\n\
-         :swaploop\r\n\
-         move /Y \"{dst}.new\" \"{dst}\" >\"{marker}\" 2>&1\r\n\
-         if not errorlevel 1 goto ok\r\n\
-         set /a tries+=1\r\n\
-         if !tries! lss 15 (\r\n\
-         timeout /t 1 /nobreak >nul\r\n\
-         goto swaploop\r\n\
-         )\r\n\
-         del \"{dst}.new\" >nul 2>&1\r\n\
-         goto launch\r\n\
-         :ok\r\n\
-         del \"{src}\" >nul 2>&1\r\n\
-         del \"{marker}\" >nul 2>&1\r\n\
-         :launch\r\n\
-         start \"\" \"{dst}\"\r\n\
-         del \"%~f0\" >nul 2>&1\r\n",
-        pid = pid,
-        src = staged.display(),
-        dst = current.display(),
-        marker = marker.display(),
-    );
+    // The swap itself (copy into a same-volume `{dst}.new`, rename it over
+    // `{dst}`, each step retried for antivirus holds, `{dst}` never
+    // written mid-way) and the wait for this process to exit run in a
+    // helper: a copy of THIS executable in TEMP, started with the paths
+    // as arguments (`update_helper`). It used to be a `.cmd` with the
+    // paths written in, which `cmd.exe` reads in the OEM code page, so a
+    // profile like `C:\Users\José` (TEMP holds the marker) broke every
+    // update (issue #292).
+    let swap = crate::update_helper::Swap {
+        pid,
+        src: staged.clone(),
+        dst: current.to_path_buf(),
+        marker: marker.clone(),
+    };
 
     // Everything from here until the helper is running still executes
     // inside the live app, so failures are reported inline in the modal;
     // consume the marker on those paths or the next boot would re-report
     // an error the user already saw.
     let handoff = (|| -> Result<(), String> {
-        let script_path = std::env::temp_dir().join(format!("oryxis-update-{pid}.cmd"));
-        {
-            let mut f = std::fs::File::create(&script_path).map_err(|e| {
-                tracing::warn!(target = "oryxis::update", error = %e, "write helper script failed");
-                fail()
-            })?;
-            f.write_all(script.as_bytes()).map_err(|e| {
-                tracing::warn!(target = "oryxis::update", error = %e, "write helper script failed");
-                fail()
-            })?;
+        let helper = std::env::temp_dir().join(format!("oryxis-update-helper-{pid}.tmp.exe"));
+        std::fs::copy(current, &helper).map_err(|e| {
+            tracing::warn!(target = "oryxis::update", error = %e, "stage update helper failed");
+            fail()
+        })?;
+        // Same reason as the staged binary: its age has to say when it
+        // was staged, or the boot sweep could take it from a live run.
+        if let Ok(f) = std::fs::File::options().write(true).open(&helper) {
+            let _ = f.set_modified(std::time::SystemTime::now());
         }
 
         if elevated {
@@ -1047,11 +991,10 @@ fn windows_self_replace(
             // OS shows one UAC prompt (mirroring the system installer). The
             // relaunched app inherits the elevated token in this rare path;
             // the next manual launch returns to normal privileges.
-            run_elevated_cmd(&script_path)?;
+            run_elevated_helper(&helper, &swap)?;
         } else {
-            std::process::Command::new("cmd.exe")
-                .arg("/c")
-                .arg(&script_path)
+            std::process::Command::new(&helper)
+                .args(swap.to_args())
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|e| {
@@ -1095,19 +1038,29 @@ pub fn take_update_failure() -> Option<String> {
     }
 }
 
-/// Run `cmd.exe /c <script>` elevated through `ShellExecuteW`'s "runas"
+/// Run the update helper elevated through `ShellExecuteW`'s "runas"
 /// verb. Used only when the install dir needs admin rights to write.
+/// `ShellExecuteW` takes one parameter string, so each argument is quoted
+/// the way the helper's own argument parsing reads it back.
 #[cfg(windows)]
-fn run_elevated_cmd(script: &std::path::Path) -> Result<(), String> {
+fn run_elevated_helper(
+    helper: &std::path::Path,
+    swap: &crate::update_helper::Swap,
+) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
     let verb: Vec<u16> = "runas\0".encode_utf16().collect();
-    let file: Vec<u16> = "cmd.exe\0".encode_utf16().collect();
-    let mut params: Vec<u16> = "/c \"".encode_utf16().collect();
-    params.extend(script.as_os_str().encode_wide());
-    params.extend("\"".encode_utf16());
+    let mut file: Vec<u16> = helper.as_os_str().encode_wide().collect();
+    file.push(0);
+    let mut params: Vec<u16> = Vec::new();
+    for (i, arg) in swap.to_args().iter().enumerate() {
+        if i > 0 {
+            params.push(u16::from(b' '));
+        }
+        params.extend(crate::update_helper::quote_arg(arg));
+    }
     params.push(0);
 
     let hinst = unsafe {
@@ -1132,7 +1085,8 @@ fn run_elevated_cmd(script: &std::path::Path) -> Result<(), String> {
 /// Clean up the leftovers a Windows in-place self-update (nightly or
 /// portable zip) can leave behind: the legacy `.old.exe` (older
 /// renaming scheme), the aborted `oryxis.exe.new` swap sibling, plus
-/// the `oryxis-update-*` staged binary / helper script and the
+/// the `oryxis-update-*` staged binary / helper copy (and the `.cmd`
+/// helper of builds before issue #292) and the
 /// `oryxis-portable-update-*` extraction dir the current scheme stages
 /// beside the exe and in TEMP. All are consumed on a successful update; this sweeps the
 /// remains of a failed or declined one. Best-effort and a no-op

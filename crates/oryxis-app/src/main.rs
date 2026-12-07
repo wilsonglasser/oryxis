@@ -171,6 +171,9 @@ mod tmux;
 mod tray;
 mod tray_ipc;
 mod update;
+// The Windows self-replace helper; on other platforms only its tests.
+#[cfg(any(windows, test))]
+mod update_helper;
 mod util;
 mod vault_slots;
 mod views;
@@ -190,6 +193,14 @@ const MIN_WIDTH: f32 = 800.0;
 const MIN_HEIGHT: f32 = 500.0;
 
 fn main() -> iced::Result {
+    // `--finish-update`: this process is the Windows self-replace helper
+    // (`update_helper`), a copy of the app that started it, waiting for
+    // that app to exit so it can put the new binary in place. First thing:
+    // it is not a run of the app and must touch nothing of one.
+    #[cfg(windows)]
+    if let Some(swap) = update_helper::Swap::from_args(std::env::args_os().skip(1)) {
+        update_helper::run(swap);
+    }
     // `--font-pins`: print the pinned font downloads (file, url, sha256,
     // len) as JSON and exit. The release workflow packs the offline
     // bundle from this instead of a second copy of the pins that would
