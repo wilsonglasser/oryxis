@@ -72,6 +72,11 @@ impl Oryxis {
             EditorMessage::ChainEditorStartAdd => {
                 self.vaults.cur_mut().chain_editor_adding = true;
                 self.vaults.cur_mut().chain_editor_search.clear();
+                // The search is what the picker is for: typing starts at
+                // once, no click into the field first (issue #293).
+                return crate::widgets::focus_input(iced::widget::Id::new(
+                    crate::views::chain_editor::CHAIN_SEARCH_ID,
+                ));
             }
             EditorMessage::ChainEditorCancelAdd => {
                 self.vaults.cur_mut().chain_editor_adding = false;

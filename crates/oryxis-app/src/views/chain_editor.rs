@@ -28,6 +28,9 @@ use crate::keynav::RowAction;
 use crate::theme::OryxisColors;
 use crate::widgets::{dir_align_x, dir_row, HostIconStyle};
 
+/// The add-a-hop search field, focused when the picker opens.
+pub(crate) const CHAIN_SEARCH_ID: &str = "chain-editor-search";
+
 impl Oryxis {
     pub(crate) fn view_chain_editor(&self) -> Element<'_, Message> {
         // Keyboard rows are recorded in visual order by the two mode
@@ -220,6 +223,7 @@ impl Oryxis {
         .align_y(iced::Alignment::Center);
 
         let search = text_input(t("search_hosts_or_tabs"), &self.vaults.cur().chain_editor_search)
+            .id(iced::widget::Id::new(CHAIN_SEARCH_ID))
             .on_input(|v| Message::Editor(EditorMessage::ChainEditorSearchChanged(v)))
             .padding(Padding {
                 top: 14.0,
@@ -261,11 +265,14 @@ impl Oryxis {
                     || group.contains(&needle)
             })
             .collect();
+        // Hosts other hosts already hop through come first, the most used
+        // first, then by label (issue #293): a bastion is picked again and
+        // again, and in a long list it sat wherever its name put it.
+        let hop_uses = chain_hop_uses(&self.vaults.cur().connections);
         idxs.sort_by(|a, b| {
-            self.vaults.cur().connections[*a]
-                .label
-                .to_lowercase()
-                .cmp(&self.vaults.cur().connections[*b].label.to_lowercase())
+            let (ca, cb) = (&self.vaults.cur().connections[*a], &self.vaults.cur().connections[*b]);
+            let (ua, ub) = (hop_uses.get(&ca.id).copied().unwrap_or(0), hop_uses.get(&cb.id).copied().unwrap_or(0));
+            ub.cmp(&ua).then_with(|| ca.label.to_lowercase().cmp(&cb.label.to_lowercase()))
         });
 
         let mut rows: Vec<Element<'_, Message>> = Vec::new();
@@ -482,6 +489,17 @@ impl Oryxis {
 
 /// The "→ destination" node closing the chain (the host being edited).
 /// Accent-tinted and non-interactive so it reads as the endpoint.
+/// How many saved hosts use each host as a hop of their jump chain.
+fn chain_hop_uses(connections: &[Connection]) -> std::collections::HashMap<uuid::Uuid, usize> {
+    let mut uses = std::collections::HashMap::new();
+    for c in connections {
+        for hop in &c.jump_chain {
+            *uses.entry(*hop).or_insert(0) += 1;
+        }
+    }
+    uses
+}
+
 fn destination_card<'a>(badge: Element<'a, Message>, label: String) -> Element<'a, Message> {
     let row = dir_row(vec![
         badge,
