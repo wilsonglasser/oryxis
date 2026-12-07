@@ -2563,6 +2563,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ΝΑΙ",
         "pf_off" => "ΟΧΙ",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Μήνυμα του διακομιστή μεσολάβησης",
         "pf_retrying" => "Επανάληψη…",
         "pf_err_required" => "Συμπληρώστε όλα τα υποχρεωτικά πεδία",
         "pf_err_host" => "Επιλέξτε έγκυρο host",

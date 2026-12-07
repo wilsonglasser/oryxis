@@ -2563,6 +2563,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "פועל",
         "pf_off" => "כבוי",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "הודעת הפרוקסי: {host}",
         "pf_retrying" => "מנסה שוב…",
         "pf_err_required" => "מלאו את כל שדות החובה",
         "pf_err_host" => "בחרו מארח תקין",

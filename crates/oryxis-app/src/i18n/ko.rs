@@ -2448,6 +2448,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: 프록시 출력",
         "pf_retrying" => "재시도 중…",
         "pf_err_required" => "필수 필드를 모두 채우세요",
         "pf_err_host" => "유효한 호스트를 선택하세요",

@@ -139,6 +139,12 @@ impl Oryxis {
             return main_content.boxed();
         }
 
+        // The content zone is recorded fresh each frame: the proxy banners
+        // first (their buttons are content-action rows, above the grid
+        // the way they are drawn), then the cards.
+        self.keynav_clear_content();
+        let banners = self.pf_proxy_banners();
+
         let needle = self.cur_nav().port_forward_search.to_lowercase();
         let mut cards: Vec<Element<'_, Message>> = Vec::new();
         // Keyboard-navigation order, collected as the cards render so
@@ -199,31 +205,20 @@ impl Oryxis {
             // Trailing on/off toggle. Nested inside the card button (the
             // fork lets the inner press win), so clicking the toggle does
             // not also open the editor.
-            let (toggle_label, toggle_msg, toggle_bg, toggle_fg) = if starting {
-                (t("pf_starting"), None, OryxisColors::t().bg_surface, OryxisColors::t().text_muted)
+            // What a click does is `port_forward_toggle_message`, the
+            // same answer Space gives on the ringed card. Clicking
+            // "Starting…" stops the rule while its host still dials (the
+            // last rule out aborts the dial, issue #291); clicking
+            // "Retrying…" cancels the self-healing loop.
+            let toggle_msg = Some(self.port_forward_toggle_message(rule.id));
+            let (toggle_label, toggle_bg, toggle_fg) = if starting {
+                (t("pf_starting"), OryxisColors::t().bg_surface, OryxisColors::t().text_muted)
             } else if retrying {
-                // Clicking cancels the self-healing retry loop (turns it off
-                // for good until the user starts it again).
-                (
-                    t("pf_retrying"),
-                    Some(Message::PortForward(PortForwardMessage::StopPortForward(rule.id))),
-                    OryxisColors::t().bg_surface,
-                    OryxisColors::t().warning,
-                )
+                (t("pf_retrying"), OryxisColors::t().bg_surface, OryxisColors::t().warning)
             } else if active {
-                (
-                    t("pf_on"),
-                    Some(Message::PortForward(PortForwardMessage::StopPortForward(rule.id))),
-                    OryxisColors::t().success,
-                    Color::WHITE,
-                )
+                (t("pf_on"), OryxisColors::t().success, Color::WHITE)
             } else {
-                (
-                    t("pf_off"),
-                    Some(Message::PortForward(PortForwardMessage::StartPortForward(rule.id))),
-                    OryxisColors::t().bg_surface,
-                    OryxisColors::t().text_secondary,
-                )
+                (t("pf_off"), OryxisColors::t().bg_surface, OryxisColors::t().text_secondary)
             };
             let mut toggle = button(
                 container(text(toggle_label).size(11).color(toggle_fg))
@@ -340,9 +335,9 @@ impl Oryxis {
         let cols = card_grid_columns(available, CARD_WIDTH, 12.0);
         // Chunk the keyboard order to the same column count the grid
         // renders with.
-        self.keynav_set_content_rows(
-            pf_nav.chunks(cols.max(1)).map(|c| c.to_vec()).collect(),
-        );
+        let mut rows = std::mem::take(&mut *self.kn().content_rows.borrow_mut());
+        rows.extend(pf_nav.chunks(cols.max(1)).map(|c| c.to_vec()));
+        self.keynav_set_content_rows(rows);
         let grid_widget = distribute_card_grid(cards, cols, 12.0, 12.0);
         let grid = scrollable(
             column![grid_widget].padding(Padding { top: 0.0, right: 24.0, bottom: 24.0, left: 24.0 }),
@@ -358,10 +353,89 @@ impl Oryxis {
         let search_bar: Element<'_, Message> = Space::new().boxed();
 
         // Side panel hoisted to `view_main` (active_side_panel).
-        column![toolbar, search_bar, status, grid]
+        column![toolbar, search_bar, status, banners, grid]
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed()
+    }
+
+    /// What the card's on/off control does for a rule, the one answer for
+    /// the click and for Space on the ringed card: a rule that is up,
+    /// starting or retrying is stopped, any other is started.
+    pub(crate) fn port_forward_toggle_message(&self, rule_id: uuid::Uuid) -> Message {
+        if self.active_forwards.contains_key(&rule_id)
+            || self.port_forward_starting.contains(&rule_id)
+            || self.port_forward_retry.contains_key(&rule_id)
+        {
+            Message::PortForward(PortForwardMessage::StopPortForward(rule_id))
+        } else {
+            Message::PortForward(PortForwardMessage::StartPortForward(rule_id))
+        }
+    }
+
+    /// One banner per host of this vault whose manual dial is waiting on a
+    /// command proxy that has spoken (issue #291): what it said, its
+    /// links, and a Cancel that stops every rule waiting on that dial.
+    /// Drawn over the cards, never inside one (a card is a fixed tile in
+    /// the grid). Always an element, empty when no dial talks.
+    fn pf_proxy_banners(&self) -> Element<'_, Message> {
+        let vault = self.vaults.cur().id;
+        let mut hosts: Vec<(uuid::Uuid, &[oryxis_ssh::ProxyOutputLine])> = self
+            .forward_conns
+            .iter()
+            .filter_map(|((v, host), state)| match state {
+                crate::dispatch_port_forwards::PfHostConn::Connecting { proxy_output, .. }
+                    if *v == vault && !proxy_output.is_empty() =>
+                {
+                    Some((*host, proxy_output.as_slice()))
+                }
+                _ => None,
+            })
+            .collect();
+        // A stable order across frames (the map has none).
+        hosts.sort_by_key(|(host, _)| *host);
+        let mut col = column![];
+        for (host_id, lines) in hosts {
+            let conn = self.vaults.cur().connections.iter().find(|c| c.id == host_id);
+            let label = conn.map(|c| c.label.clone()).unwrap_or_else(|| t("pf_unknown_host").to_string());
+            let joined = super::proxy_output::joined(lines);
+            let privacy = conn.map(|c| self.privacy_active(c)).unwrap_or_else(|| self.privacy_global_active());
+            let body = if privacy && !self.vaults.cur().privacy.revealed {
+                self.redact_dial_text(conn, &joined)
+            } else {
+                joined
+            };
+            let mut actions: Vec<Element<'_, Message>> = super::proxy_output::link_buttons(lines)
+                .into_iter()
+                .map(|(msg, btn)| self.content_action_slot(crate::keynav::RowAction::activate(msg), 8.0, btn))
+                .collect();
+            let cancel = Message::PortForward(PortForwardMessage::PortForwardCancelHostDial(host_id));
+            actions.push(self.content_action_slot(
+                crate::keynav::RowAction::activate(cancel.clone()),
+                8.0,
+                crate::widgets::styled_button_owned(
+                    t("cancel").to_string(),
+                    Some(cancel),
+                    OryxisColors::t().text_secondary,
+                ),
+            ));
+            col = col.push(
+                container(
+                    column![
+                        text(t("pf_proxy_output_title").replace("{host}", &label))
+                            .size(11)
+                            .color(OryxisColors::t().text_muted),
+                        Space::new().height(4),
+                        super::proxy_output::output_box(body),
+                        Space::new().height(8),
+                        dir_row(actions).spacing(8),
+                    ]
+                    .width(Length::Fill),
+                )
+                .padding(Padding { top: 0.0, right: 24.0, bottom: 12.0, left: 24.0 }),
+            );
+        }
+        col.boxed()
     }
 
     pub(crate) fn view_port_forward_panel<'a>(&'a self) -> Element<'a, Message> {

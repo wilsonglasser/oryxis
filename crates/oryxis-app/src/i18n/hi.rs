@@ -2563,6 +2563,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "चालू",
         "pf_off" => "बंद",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: प्रॉक्सी का संदेश",
         "pf_retrying" => "पुनः प्रयास…",
         "pf_err_required" => "सभी आवश्यक फ़ील्ड भरें",
         "pf_err_host" => "मान्य होस्ट चुनें",

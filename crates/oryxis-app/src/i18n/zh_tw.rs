@@ -2355,6 +2355,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: 代理輸出",
         "pf_retrying" => "重試中…",
         "pf_err_required" => "請填寫所有必填欄位",
         "pf_err_host" => "請選擇有效的主機",

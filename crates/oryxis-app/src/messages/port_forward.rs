@@ -40,6 +40,12 @@ pub enum PortForwardMessage {
     /// over): unwinds the queued rules' in-flight state so the dialog's
     /// retry can start over.
     PortForwardConnAborted(Uuid),
+    /// A line the command proxy of a host's manual dial printed while the
+    /// dial waits on it (host id), for the banner over the cards.
+    PortForwardProxyOutput(Uuid, oryxis_ssh::ProxyOutputLine),
+    /// The banner's Cancel: stop every rule waiting on that host's dial
+    /// and abort the dial (host id).
+    PortForwardCancelHostDial(Uuid),
     /// The legacy-algorithm dialog's retry for a shared dial (host id,
     /// initiating rule id): restarts the initiator AND every sibling
     /// rule that was queued behind the aborted dial, so a manual rule

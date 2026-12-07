@@ -2447,6 +2447,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Proxy thông báo",
         "pf_retrying" => "Đang thử lại…",
         "pf_err_required" => "Điền tất cả các trường bắt buộc",
         "pf_err_host" => "Chọn một máy chủ hợp lệ",

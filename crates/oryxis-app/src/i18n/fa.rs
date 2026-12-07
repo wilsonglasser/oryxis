@@ -2437,6 +2437,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "پیام پراکسی: {host}",
         "pf_retrying" => "تلاش مجدد…",
         "pf_err_required" => "همه فیلدهای الزامی را پر کنید",
         "pf_err_host" => "یک هاست معتبر انتخاب کنید",

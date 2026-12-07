@@ -2447,6 +2447,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Keluaran proxy",
         "pf_retrying" => "Mencoba lagi…",
         "pf_err_required" => "Isi semua kolom yang wajib",
         "pf_err_host" => "Pilih host yang valid",

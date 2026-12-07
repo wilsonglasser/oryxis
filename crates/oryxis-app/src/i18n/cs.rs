@@ -2563,6 +2563,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ZAP",
         "pf_off" => "VYP",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Zpráva proxy",
         "pf_retrying" => "Opakování…",
         "pf_err_required" => "Vyplňte všechna povinná pole",
         "pf_err_host" => "Vyberte platného hostitele",

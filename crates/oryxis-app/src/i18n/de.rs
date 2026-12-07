@@ -2342,6 +2342,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Der Proxy meldet",
         "pf_retrying" => "Erneuter Versuch…",
         "pf_err_required" => "Bitte alle Pflichtfelder ausfüllen",
         "pf_err_host" => "Wählen Sie einen gültigen Host",

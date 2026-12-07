@@ -2357,6 +2357,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: プロキシの出力",
         "pf_retrying" => "再試行中…",
         "pf_err_required" => "すべての必須項目を入力してください",
         "pf_err_host" => "有効なホストを選択してください",

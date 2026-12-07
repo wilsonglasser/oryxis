@@ -164,9 +164,11 @@ impl SshEngine {
     ///
     /// Explicit rather than inferred from a UI channel on purpose. Having
     /// a host-key prompt is not the same thing: the SFTP host picker, a
-    /// backup, a remote desktop and a port forward all ask about host
-    /// keys but show no proxy output and hold no cancel, so they keep the
-    /// plain network timeout. Default `false`.
+    /// backup and a remote desktop all ask about host keys but show no
+    /// proxy output and hold no cancel, so they keep the plain network
+    /// timeout. A port forward the user toggled on is attended (its proxy
+    /// output shows over the cards, Cancel aborts it); one the app starts
+    /// by itself (auto-start, the retry ladder) is not. Default `false`.
     pub fn with_attended(mut self, attended: bool) -> Self {
         self.attended = attended;
         self

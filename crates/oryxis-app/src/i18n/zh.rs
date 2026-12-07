@@ -2355,6 +2355,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: 代理输出",
         "pf_retrying" => "重试中…",
         "pf_err_required" => "请填写所有必填字段",
         "pf_err_host" => "请选择有效的主机",

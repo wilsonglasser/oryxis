@@ -777,8 +777,9 @@ impl Oryxis {
     /// already idle it is not consumed, so the hotkey table keeps
     /// its close-topmost-modal behavior.
     /// Space on a ringed host card toggles it in the selection (issue
-    /// #230), the keyboard's equivalent of the hover check; everywhere
-    /// else Space activates like Enter.
+    /// #230), the keyboard's equivalent of the hover check; on a ringed
+    /// forward card it is the card's on/off control; everywhere else
+    /// Space activates like Enter.
     fn keynav_space(&mut self) -> Option<Task<Message>> {
         if self.cur_view() == crate::state::View::Dashboard
             && let Some((FocusZone::Content, NavItem::Dash(DashNavItem::Host(i)))) = self.keynav.focus
@@ -786,6 +787,15 @@ impl Oryxis {
         {
             self.nav.dash_selection.toggle(id);
             return Some(Task::none());
+        }
+        // Space on a ringed forward card is its on/off control (Enter
+        // edits, as a click on the card does): start, stop, or stop while
+        // its host still dials (issue #291).
+        if self.cur_view() == crate::state::View::PortForwarding
+            && let Some((FocusZone::Content, NavItem::PortForward(i))) = self.keynav.focus
+            && let Some(id) = self.vaults.cur().port_forward_rules.get(i).map(|r| r.id)
+        {
+            return Some(Task::done(self.port_forward_toggle_message(id)));
         }
         self.keynav_activate()
     }

@@ -2564,6 +2564,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "เปิด",
         "pf_off" => "ปิด",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: ข้อความจากพร็อกซี",
         "pf_retrying" => "กำลังลองใหม่…",
         "pf_err_required" => "กรอกฟิลด์ที่จำเป็นทั้งหมด",
         "pf_err_host" => "เลือกโฮสต์ที่ถูกต้อง",

@@ -32,6 +32,9 @@ enum PfStreamMsg {
     HostKey(HostKeyQuery),
     ProxyCommand(oryxis_ssh::ProxyCommandQuery),
     Kbi(KbiQuery),
+    /// A line the command proxy printed while the dial waits on it
+    /// (issue #291): shown beside the forward, like the terminal's card.
+    ProxyOutput(oryxis_ssh::ProxyOutputLine),
     Done(Result<ForwardConn, String>),
     NoCommonAlgo {
         category: oryxis_ssh::NegCategory,
@@ -52,7 +55,17 @@ enum PfStreamMsg {
 pub(crate) enum PfHostConn {
     /// A dial for this host is in flight; rules toggled on meanwhile
     /// queue here and attach when `PortForwardConnReady` lands.
-    Connecting { pending: Vec<Uuid> },
+    Connecting {
+        pending: Vec<Uuid>,
+        /// The dial's task, aborted when the last rule waiting on it is
+        /// stopped (`pf_withdraw_from_dial`): the drop takes a command
+        /// proxy parked on a browser login down with it. A plain handle,
+        /// never `abort_on_drop`, like `ConnectionProgress::dial_task`.
+        dial: Option<iced::task::Handle>,
+        /// What the command proxy printed so far, for the banner over
+        /// the forward cards (manual dials only; capped).
+        proxy_output: Vec<oryxis_ssh::ProxyOutputLine>,
+    },
     /// The connection is up; further rules attach onto it immediately.
     Up(ForwardConn),
 }
@@ -231,6 +244,7 @@ impl Oryxis {
                     let session = self.active_forwards.remove(&id);
                     self.port_forward_starting.remove(&id);
                     self.port_forward_retry.remove(&id);
+                    self.pf_withdraw_from_dial(id);
                     if let Some(vault) = &self.vaults.cur().store {
                         let _ = vault.delete_port_forward_rule(&id);
                         self.vaults.cur_mut().panels.port_forward_panel = false;
@@ -264,6 +278,9 @@ impl Oryxis {
             }
             PortForwardMessage::StopPortForward(id) => {
                 self.port_forward_starting.remove(&id);
+                // Stopped while its host was still dialling: the last
+                // rule out ends the dial (issue #291).
+                self.pf_withdraw_from_dial(id);
                 // The user turned it off: stop any self-healing retry so an
                 // auto_start rule the user explicitly stopped never
                 // resurrects on the next tick.
@@ -349,6 +366,16 @@ impl Oryxis {
             PortForwardMessage::PortForwardConnReady(host_id, res) => {
                 return self.handle_port_forward_conn_ready(host_id, res);
             }
+            PortForwardMessage::PortForwardProxyOutput(host_id, line) => {
+                // A follow-up of the dial, so this runs on the rule's vault.
+                let key = (self.vaults.current_id(), host_id);
+                if let Some(PfHostConn::Connecting { proxy_output, .. }) = self.forward_conns.get_mut(&key) {
+                    crate::views::proxy_output::keep_line(proxy_output, line);
+                }
+            }
+            PortForwardMessage::PortForwardCancelHostDial(host_id) => {
+                self.pf_cancel_host_dial(host_id);
+            }
             PortForwardMessage::PortForwardConnAborted(host_id) => {
                 // The dial ended without a connection and without an error
                 // to surface (the legacy-algorithm dialog owns the UX).
@@ -358,7 +385,7 @@ impl Oryxis {
                 // A follow-up of the dial, so this runs on the rule's vault.
                 let key = (self.vaults.current_id(), host_id);
                 match self.forward_conns.remove(&key) {
-                    Some(PfHostConn::Connecting { pending }) => {
+                    Some(PfHostConn::Connecting { pending, .. }) => {
                         for rid in &pending {
                             self.port_forward_starting.remove(rid);
                         }
@@ -528,7 +555,7 @@ impl Oryxis {
             }
             // A dial for this host is already in flight: queue behind it;
             // `PortForwardConnReady` attaches everything at once.
-            Some(PfHostConn::Connecting { pending }) => {
+            Some(PfHostConn::Connecting { pending, .. }) => {
                 if !pending.contains(&id) {
                     pending.push(id);
                 }
@@ -566,8 +593,10 @@ impl Oryxis {
         self.port_forward_starting.insert(id);
         // This rule opens the dial; siblings toggled on meanwhile queue
         // behind it and everything attaches on `PortForwardConnReady`.
-        self.forward_conns
-            .insert(key, PfHostConn::Connecting { pending: vec![id] });
+        self.forward_conns.insert(
+            key,
+            PfHostConn::Connecting { pending: vec![id], dial: None, proxy_output: Vec::new() },
+        );
         // A fresh dial supersedes any queue stranded by an earlier
         // legacy-algorithm abort; drop it so a later dialog retry can't
         // resurrect rules the user has since left off.
@@ -583,7 +612,7 @@ impl Oryxis {
             // below, and the same shape of answer: known-good passes,
             // everything else is refused rather than prompted for.
             let trusted_proxy_commands = self.trusted_proxy_commands();
-            return Task::perform(
+            let dial = Task::perform(
                 async move {
                     let engine = SshEngine::new()
                         .with_host_key_check(host_key_check)
@@ -618,6 +647,7 @@ impl Oryxis {
                     Message::PortForward(PortForwardMessage::PortForwardConnReady(host_id, res))
                 },
             );
+            return self.pf_hold_dial(key, dial);
         }
 
         // Manual toggle: reuse the terminal's host-key ask machinery. The
@@ -656,6 +686,15 @@ impl Oryxis {
         let (pc_resp_tx, mut pc_resp_rx) = tokio::sync::mpsc::channel::<bool>(1);
         self.proxy_command_response_tx = Some(pc_resp_tx);
 
+        // What the command proxy prints while the dial waits on it (a
+        // login URL, "refreshing credentials"), carried to the banner over
+        // the cards. With it, and a Cancel that aborts this dial, a person
+        // can see and stop a proxy login, so the dial is ATTENDED: its
+        // connect clock stops while the proxy logs in (issue #291, the
+        // terminal's rule from #223).
+        let (proxy_out_tx, mut proxy_out_rx) =
+            tokio::sync::mpsc::unbounded_channel::<oryxis_ssh::ProxyOutputLine>();
+
         // Captured for the map closure (conn moves into the producer); the
         // retry re-runs this same port-forward start.
         let pf_conn_id = conn.id;
@@ -665,6 +704,8 @@ impl Oryxis {
                 .with_host_key_ask(hk_ask_tx)
                 .with_proxy_command_ask(pc_ask_tx)
                 .with_kbi_ask(kbi_ask_tx)
+                .with_proxy_output(proxy_out_tx)
+                .with_attended(true)
                 .with_totp_secret(totp_secret.as_deref())
                 .with_password_prompt_labels(
                     crate::i18n::t("auth_password_prompt_title").to_string(),
@@ -699,6 +740,13 @@ impl Oryxis {
                     let _ = kbi_sender.send(PfStreamMsg::Kbi(query)).await;
                     let answers = kbi_resp_rx.recv().await.unwrap_or(None);
                     let _ = resp_tx.send(answers);
+                }
+            });
+
+            let mut out_sender = sender.clone();
+            let _out_bridge = tokio::spawn(async move {
+                while let Some(line) = proxy_out_rx.recv().await {
+                    let _ = out_sender.send(PfStreamMsg::ProxyOutput(line)).await;
                 }
             });
 
@@ -743,13 +791,16 @@ impl Oryxis {
             }
         });
 
-        Task::stream(stream).map(move |m| match m {
+        let dial = Task::stream(stream).map(move |m| match m {
             PfStreamMsg::HostKey(q) => Message::Ssh(SshMessage::SshHostKeyVerify(q)),
             PfStreamMsg::ProxyCommand(q) => Message::Ssh(SshMessage::SshProxyCommandVerify(
                 Box::new(q),
                 crate::state::ProxyConsentMode::Ask,
             )),
             PfStreamMsg::Kbi(q) => Message::Ssh(SshMessage::SshKbiPrompt(None, q)),
+            PfStreamMsg::ProxyOutput(line) => {
+                Message::PortForward(PortForwardMessage::PortForwardProxyOutput(pf_conn_id, line))
+            }
             PfStreamMsg::Done(r) => {
                 Message::PortForward(PortForwardMessage::PortForwardConnReady(pf_conn_id, r))
             }
@@ -762,7 +813,61 @@ impl Oryxis {
             PfStreamMsg::Aborted => {
                 Message::PortForward(PortForwardMessage::PortForwardConnAborted(pf_conn_id))
             }
-        })
+        });
+        self.pf_hold_dial(key, dial)
+    }
+
+    /// Make a host's dial abortable and keep its handle on the host's
+    /// `Connecting` entry, so stopping the last rule waiting on it stops
+    /// the dial (and the command proxy it may be parked on).
+    fn pf_hold_dial(&mut self, key: (Uuid, Uuid), dial: Task<Message>) -> Task<Message> {
+        let (dial, handle) = dial.abortable();
+        if let Some(PfHostConn::Connecting { dial: slot, .. }) = self.forward_conns.get_mut(&key) {
+            *slot = Some(handle);
+        }
+        dial
+    }
+
+    /// A rule leaves the dial it was waiting on (stopped, deleted, its
+    /// vault locked). The last one out aborts the dial and drops the
+    /// entry: nobody is left to attach, and an attended dial would
+    /// otherwise keep a proxy login open for its whole ceiling.
+    pub(crate) fn pf_withdraw_from_dial(&mut self, rule_id: Uuid) {
+        let vault = self.vaults.current_id();
+        let Some(key) = self.forward_conns.iter().find_map(|(key, state)| match state {
+            PfHostConn::Connecting { pending, .. } if key.0 == vault && pending.contains(&rule_id) => {
+                Some(*key)
+            }
+            _ => None,
+        }) else {
+            return;
+        };
+        let emptied = match self.forward_conns.get_mut(&key) {
+            Some(PfHostConn::Connecting { pending, .. }) => {
+                pending.retain(|rid| *rid != rule_id);
+                pending.is_empty()
+            }
+            _ => false,
+        };
+        if emptied && let Some(PfHostConn::Connecting { dial: Some(handle), .. }) = self.forward_conns.remove(&key) {
+            handle.abort();
+        }
+    }
+
+    /// Stop every rule waiting on a host's dial (the banner's Cancel):
+    /// each leaves the in-flight set and its retry, like a toggle off,
+    /// and the dial is aborted with the last of them.
+    fn pf_cancel_host_dial(&mut self, host_id: Uuid) {
+        let key = (self.vaults.current_id(), host_id);
+        let pending = match self.forward_conns.get(&key) {
+            Some(PfHostConn::Connecting { pending, .. }) => pending.clone(),
+            _ => return,
+        };
+        for id in pending {
+            self.port_forward_starting.remove(&id);
+            self.port_forward_retry.remove(&id);
+            self.pf_withdraw_from_dial(id);
+        }
     }
 
     /// Task that attaches a rule onto its host's live shared connection:
@@ -799,7 +904,7 @@ impl Oryxis {
         // A follow-up of the dial, so this runs on the rule's vault.
         let key = (self.vaults.current_id(), host_id);
         let pending = match self.forward_conns.remove(&key) {
-            Some(PfHostConn::Connecting { pending }) => pending,
+            Some(PfHostConn::Connecting { pending, .. }) => pending,
             // One dial per host at a time, so this can only be a stray
             // late completion; keep whatever state superseded it.
             Some(up @ PfHostConn::Up(_)) => {
@@ -908,6 +1013,7 @@ impl Oryxis {
         for id in &ids {
             self.port_forward_starting.remove(id);
             self.port_forward_retry.remove(id);
+            self.pf_withdraw_from_dial(*id);
             if let Some(session) = self.active_forwards.remove(id) {
                 sessions.push(session);
             }

@@ -2447,6 +2447,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "{host}: Proxy çıktısı",
         "pf_retrying" => "Yeniden deneniyor…",
         "pf_err_required" => "Gerekli tüm alanları doldurun",
         "pf_err_host" => "Geçerli bir sunucu seçin",

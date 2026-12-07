@@ -2509,6 +2509,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pf_on" => "ON",
         "pf_off" => "OFF",
         "pf_starting" => "...",
+        "pf_proxy_output_title" => "رسالة الوكيل: {host}",
         "pf_retrying" => "إعادة المحاولة…",
         "pf_err_required" => "املأ جميع الحقول المطلوبة",
         "pf_err_host" => "اختر مضيفًا صالحًا",

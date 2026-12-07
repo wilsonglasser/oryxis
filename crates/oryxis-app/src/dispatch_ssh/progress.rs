@@ -207,12 +207,8 @@ impl Oryxis {
             SshMessage::SshProxyOutput(pane_id, line) => {
                 // Card copy only, scoped to the dial this card tracks, and
                 // capped: a proxy that prints forever must not grow it.
-                const PROXY_LINES_CAP: usize = 200;
-                if !line.text.trim().is_empty()
-                    && let Some(p) = self.connecting.as_mut().filter(|p| p.pane_id == pane_id)
-                    && p.proxy_output.len() < PROXY_LINES_CAP
-                {
-                    p.proxy_output.push(line);
+                if let Some(p) = self.connecting.as_mut().filter(|p| p.pane_id == pane_id) {
+                    crate::views::proxy_output::keep_line(&mut p.proxy_output, line);
                 }
             }
             SshMessage::SshPaneProxyOutput(pane_id, line) => {
