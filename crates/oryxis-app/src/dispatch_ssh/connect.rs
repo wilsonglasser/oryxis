@@ -1147,6 +1147,22 @@ impl Oryxis {
         }
     }
 
+    /// Resolve the `Connection` for the tab at `idx`: first the focused
+    /// pane's origin (live / split / quick-connect tabs), falling back to a
+    /// dormant tab's saved host spec so a pinned (or restored) tab that has
+    /// not connected yet still resolves to its host.
+    pub(crate) fn tab_host_connection(
+        &self,
+        idx: usize,
+    ) -> Option<&oryxis_core::models::Connection> {
+        let tab = self.tabs.get(idx)?;
+        if let Some(conn) = self.pane_origin_connection(tab.active().id) {
+            return Some(conn);
+        }
+        let id = tab.dormant_host_id()?;
+        self.vaults.cur().connections.iter().find(|c| c.id == id)
+    }
+
     /// Connect a saved host into a new split pane. Uses the one-shot
     /// `connect_with_resolver` (no full progress timeline); the pane shows a
     /// "Connecting…" line until output arrives. Host-key prompts reuse the

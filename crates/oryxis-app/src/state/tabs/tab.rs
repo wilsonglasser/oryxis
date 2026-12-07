@@ -622,6 +622,15 @@ impl TerminalTab {
         tab
     }
 
+    /// Saved connection id a dormant tab will dial on first select, or `None`
+    /// for live tabs and non-host specs (local shell, cloud exec, SFTP).
+    pub fn dormant_host_id(&self) -> Option<Uuid> {
+        match self.pending_reopen {
+            Some(PinnedTabSpec::Host { id, .. }) => Some(id),
+            _ => None,
+        }
+    }
+
     /// Restore spec for persisting this pinned tab, or `None` if it can't be
     /// reopened (cloud / ephemeral pane with no stable reference). A dormant
     /// tab keeps the spec it was created with; a live tab derives one from
@@ -1730,4 +1739,31 @@ mod terminal_tab_tests {
         assert_eq!(tab.display_label(), "host-a");
     }
 
+    #[test]
+    fn dormant_host_id_resolves_only_for_dormant_host_tabs() {
+        let host_id = Uuid::new_v4();
+        let dormant_host = TerminalTab::new_dormant_pinned(
+            "prod-web".into(),
+            PinnedTabSpec::Host {
+                id: host_id,
+                label: "prod-web".into(),
+            },
+            "pinned_tab_dormant_hint",
+        );
+        assert_eq!(dormant_host.dormant_host_id(), Some(host_id));
+
+        let dormant_local = TerminalTab::new_dormant_pinned(
+            "Local Shell".into(),
+            PinnedTabSpec::LocalShell {
+                program: "/bin/zsh".into(),
+                args: vec!["-l".into()],
+                label: "Local Shell".into(),
+            },
+            "pinned_tab_dormant_hint",
+        );
+        assert_eq!(dormant_local.dormant_host_id(), None);
+
+        let live = TerminalTab::new_single("prod-web".into(), dummy_terminal());
+        assert_eq!(live.dormant_host_id(), None);
+    }
 }
