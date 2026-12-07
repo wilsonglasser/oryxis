@@ -506,14 +506,10 @@ impl Oryxis {
                 {
                     return false;
                 }
-                if !self.cur_nav().host_filter_tags.is_empty()
-                    && !conn.tags.iter().any(|tg| {
+                self.cur_nav().host_filter_tags.is_empty()
+                    || conn.tags.iter().any(|tg| {
                         self.cur_nav().host_filter_tags.iter().any(|f| f.eq_ignore_ascii_case(tg))
                     })
-                {
-                    return false;
-                }
-                true
             })
             .collect();
         self.vaults.cur().hosts_sort.sort_items(

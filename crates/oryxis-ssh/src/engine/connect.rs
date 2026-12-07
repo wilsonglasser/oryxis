@@ -757,8 +757,7 @@ impl SshEngine {
             .await?;
 
         // Chain through remaining jump hosts
-        for i in 1..connection.jump_chain.len() {
-            let jump_id = connection.jump_chain[i];
+        for &jump_id in connection.jump_chain.iter().skip(1) {
             let jump = resolver
                 .connections
                 .iter()
