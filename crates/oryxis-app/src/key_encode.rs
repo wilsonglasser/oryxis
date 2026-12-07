@@ -248,14 +248,40 @@ pub(crate) fn pty_bytes(
     // just typed. Rejecting control text makes numpad Enter resolve
     // through `key_to_named_bytes` like the main Enter, on every
     // platform, whatever the OS put in `text`.
+    //
+    // On Linux (issue #287), a NumLock-on keypad key whose
+    // `key_without_modifiers` is the navigation name (Delete / Home /
+    // ArrowUp / ...) but whose logical key and text are the digit or
+    // decimal does not always report `Location::Numpad`. Prefer its
+    // printable text whenever `modified_key` agrees with `text`
+    // (excluding Space, handled above, and Enter/Tab/Backspace/Escape
+    // whose text is a control char anyway). A real Delete/Home press
+    // has `text` None or a control char and `modified_key` Named, so it
+    // is unaffected.
+    let printable_text = press
+        .text
+        .filter(|t| !t.is_empty() && !t.chars().any(char::is_control));
     let numpad_text = if press.location == keyboard::Location::Numpad {
-        press
-            .text
-            .filter(|t| !t.is_empty() && !t.chars().any(char::is_control))
-            .map(|t| t.as_bytes().to_vec())
+        printable_text
+    } else if matches!(
+        press.key,
+        keyboard::Key::Named(n)
+            if !matches!(
+                n,
+                keyboard::key::Named::Space
+                    | keyboard::key::Named::Enter
+                    | keyboard::key::Named::Tab
+                    | keyboard::key::Named::Backspace
+                    | keyboard::key::Named::Escape
+            )
+    ) {
+        printable_text.filter(
+            |t| matches!(press.modified_key, keyboard::Key::Character(m) if m.as_str() == *t),
+        )
     } else {
         None
-    };
+    }
+    .map(|t| t.as_bytes().to_vec());
     let mut bytes = numpad_text
         .or_else(|| key_to_named_bytes(press.key, &named_mods, app_cursor, quirks))
         .or_else(|| press.text.map(|t| t.as_bytes().to_vec()));
@@ -961,6 +987,32 @@ mod tests {
         // Delete reporting DEL still sends the CSI form).
         let p = Press::named(Named::Delete).text(Some("\u{7f}")).numpad();
         assert_eq!(p.on(Platform::MacOs).unwrap(), b"\x1b[3~");
+    }
+
+    #[test]
+    fn linux_numpad_standard_location_sends_composed_decimal_and_digits() {
+        // Issue #287: on Linux, a NumLock-on keypad key can arrive with
+        // `Location::Standard`, a navigation `key` (Delete / Home), and
+        // `modified_key` + `text` carrying the decimal / digit.
+        let decimal = Press::named(Named::Delete).composes(".");
+        assert_eq!(decimal.on(Platform::Linux).unwrap(), b".");
+
+        let seven = Press::named(Named::Home).composes("7");
+        assert_eq!(seven.on(Platform::Linux).unwrap(), b"7");
+    }
+
+    #[test]
+    fn genuine_delete_still_sends_csi_sequence() {
+        let plain = Press::named(Named::Delete);
+        for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+            assert_eq!(plain.on(platform).unwrap(), b"\x1b[3~", "{platform:?}");
+        }
+        // Control text (DEL) on a standard Delete never outranks the
+        // named CSI sequence.
+        let with_del = Press::named(Named::Delete).text(Some("\u{7f}"));
+        for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+            assert_eq!(with_del.on(platform).unwrap(), b"\x1b[3~", "{platform:?}");
+        }
     }
 
     // ── named-key vectors (pre-C5 goldens + C5 quirk modes) ────────────
