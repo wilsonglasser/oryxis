@@ -1,3 +1,4 @@
+mod download;
 mod handlers;
 mod hostkey;
 mod pool;

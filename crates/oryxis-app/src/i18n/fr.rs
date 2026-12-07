@@ -874,6 +874,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "mcp_allow_writes_desc" => "Permet à un assistant IA de créer des hôtes et de modifier leurs champs via MCP (create_host, update_host). Aucun dossier n'est créé, aucun proxy n'est défini, et les mots de passe n'entrent que dans un sens. Désactivé par défaut.",
         "mcp_allow_transfers" => "Autoriser le serveur MCP à envoyer des fichiers aux hôtes",
         "mcp_allow_transfers_desc" => "Permet à un assistant IA d'envoyer un fichier de cet ordinateur vers un hôte par SFTP (sftp_upload). Il lit le fichier indiqué, donc un client sans accès propre au disque en obtient un. Un fichier déjà présent sur l'hôte n'est remplacé que sur demande. Désactivé par défaut.",
+        "mcp_allow_downloads" => "Autoriser le serveur MCP à enregistrer des fichiers des hôtes",
+        "mcp_allow_downloads_desc" => "Permet à un assistant IA d'enregistrer un fichier d'un hôte sur cet ordinateur via SFTP (sftp_download). Il écrit là où on le lui indique : un client sans accès propre au disque en obtient un, et un fichier enregistré là où un shell ou un éditeur le lit s'exécute ici. Un fichier déjà présent sur cet ordinateur n'est remplacé que sur demande. Désactivé par défaut.",
         "mcp_setup_guide" => "Guide de Configuration",
         "mcp_copied" => "Copié !",
         "mcp_info_title" => "Configuration du Serveur MCP",

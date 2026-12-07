@@ -60,7 +60,7 @@ pub const DEFAULT_STALL_SECS: u64 = 60;
 pub const MAX_STALL_SECS: u64 = 600;
 
 /// How often the transfer is looked at: progress out, stall checked.
-const TICK: Duration = Duration::from_millis(500);
+pub(crate) const TICK: Duration = Duration::from_millis(500);
 
 /// Refuse unless the user switched transfers on. Read per call so the
 /// toggle takes effect on the next request without a restart.
@@ -137,7 +137,7 @@ fn remote_target(remote: &str, name: &str, is_dir: bool) -> String {
 }
 
 /// What a remote `stat` said about a path.
-enum Remote {
+pub(crate) enum Remote {
     Absent,
     File { mode: Option<u32> },
     Dir,
@@ -145,7 +145,7 @@ enum Remote {
 
 /// `stat` read for a write decision: "no such file" is absent, any other
 /// failure is an error (never a reason to write).
-async fn look(client: &SftpClient, path: &str) -> Result<Remote, String> {
+pub(crate) async fn look(client: &SftpClient, path: &str) -> Result<Remote, String> {
     match client.stat(path).await {
         Ok(st) => Ok(match st.permissions {
             Some(p) if p & 0o170000 == 0o040000 => Remote::Dir,
@@ -172,7 +172,7 @@ fn mode_param(params: Option<&Value>) -> Result<Option<u32>, String> {
     }
 }
 
-fn str_param<'a>(params: Option<&'a Value>, name: &str) -> Result<&'a str, String> {
+pub(crate) fn str_param<'a>(params: Option<&'a Value>, name: &str) -> Result<&'a str, String> {
     params
         .and_then(|p| p.get(name))
         .and_then(Value::as_str)

@@ -861,6 +861,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "mcp_allow_writes_desc" => "Erlaubt einem KI-Assistenten, über MCP Hosts anzulegen und ihre Felder zu ändern (create_host, update_host). Ordner werden nie angelegt, Proxys nie gesetzt, Passwörter nur geschrieben. Standardmäßig aus.",
         "mcp_allow_transfers" => "Dem MCP-Server erlauben, Dateien an Hosts zu senden",
         "mcp_allow_transfers_desc" => "Erlaubt einem KI-Assistenten, eine Datei von diesem Computer per SFTP an einen Host zu senden (sftp_upload). Er liest die angegebene Datei, sodass ein Client ohne eigenen Festplattenzugriff einen erhält. Eine auf dem Host vorhandene Datei wird nur auf Anfrage ersetzt. Standardmäßig aus.",
+        "mcp_allow_downloads" => "Dem MCP-Server erlauben, Dateien von Hosts zu speichern",
+        "mcp_allow_downloads_desc" => "Erlaubt einem KI-Assistenten, eine Datei von einem Host per SFTP auf diesem Computer zu speichern (sftp_download). Er schreibt dorthin, wohin er angewiesen wird; ein Client ohne eigenen Datenträgerzugriff erhält so einen, und eine Datei, die dort gespeichert wird, wo eine Shell oder ein Editor sie liest, wird hier ausgeführt. Eine bereits vorhandene Datei wird nur auf Anfrage ersetzt. Standardmäßig aus.",
         "mcp_setup_guide" => "Einrichtungsanleitung",
         "mcp_copied" => "Kopiert!",
         "mcp_info_title" => "MCP-Server Einrichtung",

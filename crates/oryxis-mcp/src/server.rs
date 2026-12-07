@@ -269,6 +269,7 @@ impl Server {
                         "label": v.label,
                         "writes_enabled": on(crate::writes::ALLOW_WRITES_SETTING),
                         "transfers_enabled": on(crate::transfer::ALLOW_TRANSFERS_SETTING),
+                        "downloads_enabled": on(crate::download::ALLOW_DOWNLOADS_SETTING),
                     })
                 })
                 .collect(),
@@ -374,6 +375,10 @@ impl Server {
                     "sftp_upload" => {
                         let progress = crate::progress::Progress::for_call(params, notify);
                         crate::transfer::handle_sftp_upload(self, arguments, cancel, &progress).await
+                    }
+                    "sftp_download" => {
+                        let progress = crate::progress::Progress::for_call(params, notify);
+                        crate::download::handle_sftp_download(self, arguments, cancel, &progress).await
                     }
                     "accept_host_key" => crate::hostkey::handle_accept_host_key(self, arguments),
                     "create_host" => crate::writes::handle_create_host(self, arguments),

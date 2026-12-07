@@ -57,6 +57,13 @@ impl Oryxis {
                     if self.vaults.cur().mcp.allow_transfers { "true" } else { "false" },
                 );
             }
+            McpMessage::ToggleMcpAllowDownloads => {
+                self.vaults.cur_mut().mcp.allow_downloads = !self.vaults.cur_mut().mcp.allow_downloads;
+                self.persist_setting(
+                    "mcp_server_allow_downloads",
+                    if self.vaults.cur().mcp.allow_downloads { "true" } else { "false" },
+                );
+            }
             McpMessage::ShowMcpInfo => {
                 self.vaults.cur_mut().mcp.show_info = true;
                 self.vaults.cur_mut().mcp.config_copied = false;

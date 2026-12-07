@@ -18,6 +18,11 @@ pub(crate) struct McpState {
     /// (`sftp_upload`). Persisted as `mcp_server_allow_transfers`, off by
     /// default; the server reads it per call.
     pub(crate) allow_transfers: bool,
+    /// Whether the MCP server may save host files on this computer
+    /// (`sftp_download`). Persisted as `mcp_server_allow_downloads`, off by
+    /// default, separate from `allow_transfers` because it WRITES the local
+    /// disk; the server reads it per call.
+    pub(crate) allow_downloads: bool,
     /// Whether the "how to connect" info block is expanded.
     pub(crate) show_info: bool,
     /// Latched true briefly after the user copies the client config snippet.

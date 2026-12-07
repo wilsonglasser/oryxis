@@ -63,6 +63,16 @@ impl Oryxis {
             ),
             text(crate::i18n::t("mcp_allow_transfers_desc")).size(11).color(OryxisColors::t().text_muted),
             Space::new().height(12),
+            // The download opt-in, its own because the tool WRITES this
+            // computer's disk: a file saved where a shell reads it is code
+            // run here, which uploads never could do.
+            self.nav_toggle_row(
+                crate::i18n::t("mcp_allow_downloads"),
+                self.vaults.cur().mcp.allow_downloads,
+                Message::Mcp(McpMessage::ToggleMcpAllowDownloads),
+            ),
+            text(crate::i18n::t("mcp_allow_downloads_desc")).size(11).color(OryxisColors::t().text_muted),
+            Space::new().height(12),
             dir_row(vec![
                 text(crate::i18n::t("mcp_server_desc")).size(11).color(OryxisColors::t().text_muted).boxed(),
                 Space::new().width(Length::Fill).boxed(),

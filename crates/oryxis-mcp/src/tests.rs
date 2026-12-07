@@ -82,7 +82,7 @@ mod tests {
     #[test]
     fn tool_definitions_lists_every_tool() {
         let tools = tool_definitions();
-        assert_eq!(tools.len(), 10);
+        assert_eq!(tools.len(), 11);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"list_vaults"));
         for tool in tools.iter().filter(|t| t["name"] != "list_vaults") {
@@ -99,6 +99,7 @@ mod tests {
         assert!(names.contains(&"get_host"));
         assert!(names.contains(&"ssh_execute"));
         assert!(names.contains(&"sftp_upload"));
+        assert!(names.contains(&"sftp_download"));
         assert!(names.contains(&"list_groups"));
         assert!(names.contains(&"list_keys"));
     }
@@ -289,6 +290,159 @@ mod tests {
         server.vault().set_setting(crate::transfer::ALLOW_TRANSFERS_SETTING, "false").unwrap();
         let (err, text) = call(&server, "sftp_upload", upload(true)).await;
         assert!(err && text.contains("File transfers over MCP are off"), "{text}");
+    }
+
+    /// `sftp_download` end to end against a real sshd, set up like the
+    /// upload test above: `ORYXIS_TEST_SSH=user@host:port` and
+    /// `ORYXIS_TEST_SSH_KEY=<private key>`. Ignored by default:
+    /// `cargo test -p oryxis-mcp sftp_download_ -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn sftp_download_saves_a_file_whole_and_replaces_one_only_when_asked() {
+        use oryxis_core::models::connection::AuthMethod;
+
+        let target = std::env::var("ORYXIS_TEST_SSH").expect("ORYXIS_TEST_SSH=user@host:port");
+        let key_path = std::env::var("ORYXIS_TEST_SSH_KEY").expect("ORYXIS_TEST_SSH_KEY=<private key>");
+        let (user, rest) = target.split_once('@').unwrap();
+        let (host, port) = rest.rsplit_once(':').unwrap();
+        let pem = std::fs::read_to_string(&key_path).unwrap();
+
+        let server = Server::new(test_vault());
+        let key = SshKey::new("qa", KeyAlgorithm::Ed25519);
+        server.vault().save_key(&key, Some(&pem)).unwrap();
+        let mut conn = Connection::new("qa", host);
+        conn.port = port.parse().unwrap();
+        conn.username = Some(user.to_string());
+        conn.auth_method = AuthMethod::Key;
+        conn.key_id = Some(key.id);
+        conn.mcp_enabled = true;
+        server.vault().save_connection(&conn, None).unwrap();
+
+        async fn call(server: &Server, tool: &str, args: Value) -> (bool, String) {
+            let params = json!({ "name": tool, "arguments": args });
+            let resp = Box::pin(server.handle_request("tools/call", json!(1), Some(&params), no_cancel())).await;
+            let result = resp.result.unwrap();
+            (
+                result["isError"].as_bool().unwrap_or(false),
+                result["content"][0]["text"].as_str().unwrap().to_string(),
+            )
+        }
+        let exec = |command: String| json!({ "id": conn.id.to_string(), "command": command });
+
+        let dir = tempfile::tempdir().unwrap();
+        let remote = format!("/tmp/oryxis-mcp-download-{}.bin", uuid::Uuid::new_v4().simple());
+        let download = |local: String, overwrite: bool| {
+            json!({
+                "id": conn.id.to_string(),
+                "remote_path": remote,
+                "local_path": local,
+                "overwrite": overwrite,
+            })
+        };
+        let into_dir = format!("{}/", dir.path().display());
+
+        // Off by default, and refused before the host is touched.
+        let (err, text) = call(&server, "sftp_download", download(into_dir.clone(), false)).await;
+        assert!(err && text.contains("File downloads over MCP are off"), "{text}");
+        server.vault().set_setting(crate::download::ALLOW_DOWNLOADS_SETTING, "true").unwrap();
+
+        // 3 MiB plus a tail, written on the host; a host not yet trusted
+        // is pinned the way the upload test does it.
+        // Content the test can rebuild here byte for byte: `yes` repeats
+        // its line, so the file is that line over and over, cut short.
+        let len = 3 * 1024 * 1024 + 4099;
+        let make = format!("yes 0123456789abcdef | head -c {len} > {remote}");
+        let expected: Vec<u8> = b"0123456789abcdef\n".iter().copied().cycle().take(len).collect();
+        let (mut err, mut text) = call(&server, "ssh_execute", exec(make.clone())).await;
+        if err {
+            assert!(text.contains("Host key not trusted"), "{text}");
+            let refusal = server.served()[0]
+                .refusals
+                .for_endpoints(&[(host.to_string(), conn.port)])
+                .pop()
+                .expect("the refusal was recorded");
+            let (e, t) = call(
+                &server,
+                "accept_host_key",
+                json!({
+                    "host": refusal.host, "port": refusal.port,
+                    "key_type": refusal.key_type, "fingerprint": refusal.fingerprint,
+                }),
+            )
+            .await;
+            assert!(!e, "{t}");
+            (err, text) = call(&server, "ssh_execute", exec(make)).await;
+        }
+        assert!(!err, "{text}");
+
+        // Into a directory: the remote name, whole.
+        let (err, text) = call(&server, "sftp_download", download(into_dir.clone(), false)).await;
+        assert!(!err, "{text}");
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        let name = remote.rsplit('/').next().unwrap();
+        let saved = dir.path().join(name);
+        assert_eq!(answer["local_path"], saved.to_string_lossy().as_ref());
+        assert_eq!(answer["replaced"], false);
+        assert!(std::fs::read(&saved).unwrap() == expected, "the saved bytes differ");
+
+        // Already there: refused unless asked, then replaced whole.
+        let (err, text) = call(&server, "sftp_download", download(into_dir.clone(), false)).await;
+        assert!(err && text.contains("overwrite: true"), "{text}");
+        std::fs::write(&saved, b"stale").unwrap();
+        let (err, text) = call(&server, "sftp_download", download(saved.to_string_lossy().into_owned(), true)).await;
+        assert!(!err, "{text}");
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["replaced"], true);
+        assert!(std::fs::read(&saved).unwrap() == expected, "the replaced bytes differ");
+
+        // A directory or a missing file on the host, and a local directory
+        // that does not exist, are refused with what is wrong.
+        let (err, text) = call(
+            &server,
+            "sftp_download",
+            json!({ "id": conn.id.to_string(), "remote_path": "/tmp", "local_path": into_dir }),
+        )
+        .await;
+        assert!(err && text.contains("is a directory on the host"), "{text}");
+        let (err, text) = call(
+            &server,
+            "sftp_download",
+            json!({ "id": conn.id.to_string(), "remote_path": format!("{remote}.missing"), "local_path": into_dir }),
+        )
+        .await;
+        assert!(err && text.contains("does not exist on the host"), "{text}");
+        let (err, text) = call(
+            &server,
+            "sftp_download",
+            download(format!("{}/no/such/dir/x.bin", dir.path().display()), false),
+        )
+        .await;
+        assert!(err && text.contains("is not a directory here"), "{text}");
+
+        // Cancelled mid-flight: the local name untouched, no scratch left.
+        let big_remote = format!("/tmp/oryxis-mcp-download-big-{}.bin", uuid::Uuid::new_v4().simple());
+        let (err, text) = call(&server, "ssh_execute", exec(format!("head -c 1073741824 /dev/zero > {big_remote}"))).await;
+        assert!(!err, "{text}");
+        let big_local = dir.path().join("big.bin");
+        let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+        let params = json!({ "name": "sftp_download", "arguments": {
+            "id": conn.id.to_string(), "remote_path": big_remote, "local_path": big_local.to_string_lossy(),
+        }});
+        let flip = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let _ = cancel_tx.send(true);
+        });
+        let resp = Box::pin(server.handle_request("tools/call", json!(2), Some(&params), cancel_rx)).await;
+        flip.await.unwrap();
+        let text = resp.result.unwrap()["content"][0]["text"].as_str().unwrap().to_string();
+        let _ = call(&server, "ssh_execute", exec(format!("rm -f {remote} {big_remote}"))).await;
+        assert!(text.contains("cancelled") && text.contains("nothing was written"), "{text}");
+        assert!(!big_local.exists());
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".oryxis-part"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 
     #[tokio::test]

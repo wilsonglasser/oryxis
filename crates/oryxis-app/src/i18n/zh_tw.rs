@@ -874,6 +874,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "mcp_allow_writes_desc" => "允許 AI 助理透過 MCP 建立主機並修改其欄位（create_host、update_host）。不會建立群組，不會設定代理，密碼只寫不讀。預設關閉。",
         "mcp_allow_transfers" => "允許 MCP 伺服器傳送檔案到主機",
         "mcp_allow_transfers_desc" => "允許 AI 助理透過 SFTP 將這台電腦上的檔案傳送到主機（sftp_upload）。它會讀取指定的檔案，因此本身無法存取磁碟的用戶端也能藉此讀取。主機上已存在的檔案只有在明確要求時才會被取代。預設關閉。",
+        "mcp_allow_downloads" => "允許 MCP 伺服器從主機儲存檔案",
+        "mcp_allow_downloads_desc" => "允許 AI 助理透過 SFTP 將主機上的檔案儲存到這台電腦（sftp_download）。它會寫入指定的位置，因此本身無法存取磁碟的用戶端也能藉此寫入；儲存到 shell 或編輯器會讀取的位置的檔案會在這台電腦執行。這台電腦上已存在的檔案只有在明確要求時才會被取代。預設關閉。",
         "mcp_setup_guide" => "設定指南",
         "mcp_copied" => "已複製！",
         "mcp_info_title" => "MCP 伺服器設定",

@@ -1081,6 +1081,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "mcp_allow_writes_desc" => "Umožní AI asistentovi vytvářet hostitele a měnit jejich pole přes MCP (create_host, update_host). Složky se nikdy nevytvářejí, proxy se nikdy nenastavují a hesla se pouze zapisují. Ve výchozím stavu vypnuto.",
         "mcp_allow_transfers" => "Povolit serveru MCP odesílat soubory na hostitele",
         "mcp_allow_transfers_desc" => "Umožní asistentovi AI odeslat soubor z tohoto počítače na hostitele přes SFTP (sftp_upload). Čte zadaný soubor, takže klient bez vlastního přístupu k disku jej tím získá. Soubor, který na hostiteli už existuje, se nahradí jen na požádání. Ve výchozím stavu vypnuto.",
+        "mcp_allow_downloads" => "Povolit serveru MCP ukládat soubory z hostitelů",
+        "mcp_allow_downloads_desc" => "Umožní asistentovi AI uložit soubor z hostitele do tohoto počítače přes SFTP (sftp_download). Zapisuje tam, kam je mu řečeno, takže klient bez vlastního přístupu k disku jej získá, a soubor uložený tam, kde jej čte shell nebo editor, se spustí zde. Soubor, který už v tomto počítači je, se nahradí jen na požádání. Ve výchozím stavu vypnuto.",
         "mcp_setup_guide" => "Průvodce nastavením",
         "mcp_copied" => "Zkopírováno!",
         "mcp_info_title" => "Nastavení MCP serveru",

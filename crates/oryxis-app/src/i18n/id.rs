@@ -1075,6 +1075,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "mcp_allow_writes_desc" => "Membiarkan asisten AI membuat host dan mengubah kolomnya lewat MCP (create_host, update_host). Folder tidak pernah dibuat, proxy tidak pernah diatur, dan kata sandi hanya masuk. Mati secara default.",
         "mcp_allow_transfers" => "Izinkan server MCP mengirim file ke host",
         "mcp_allow_transfers_desc" => "Memungkinkan asisten AI mengirim file dari komputer ini ke host melalui SFTP (sftp_upload). Ia membaca file yang diberikan, sehingga klien tanpa akses disk sendiri mendapatkannya. File yang sudah ada di host hanya diganti bila diminta. Nonaktif secara default.",
+        "mcp_allow_downloads" => "Izinkan server MCP menyimpan file dari host",
+        "mcp_allow_downloads_desc" => "Mengizinkan asisten AI menyimpan file dari host ke komputer ini lewat SFTP (sftp_download). Ia menulis ke tempat yang ditunjuk, jadi klien tanpa akses disk sendiri mendapatkannya, dan file yang disimpan di tempat yang dibaca shell atau editor akan berjalan di sini. File yang sudah ada di komputer ini hanya diganti bila diminta. Nonaktif secara bawaan.",
         "mcp_setup_guide" => "Panduan Penyiapan",
         "mcp_copied" => "Tersalin!",
         "mcp_info_title" => "Penyiapan Server MCP",

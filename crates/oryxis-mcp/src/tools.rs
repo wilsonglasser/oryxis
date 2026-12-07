@@ -12,7 +12,7 @@ pub fn tool_definitions() -> Vec<Value> {
 fn list_vaults() -> Value {
     json!({
         "name": "list_vaults",
-        "description": "List the Oryxis vaults this server serves: `vault` (the slug every other answer carries and the `vault` parameter takes), `label`, and whether host writes (`writes_enabled`) and file transfers (`transfers_enabled`) are on in each. A vault whose MCP is off is not listed.",
+        "description": "List the Oryxis vaults this server serves: `vault` (the slug every other answer carries and the `vault` parameter takes), `label`, and whether host writes (`writes_enabled`), uploads (`transfers_enabled`) and downloads (`downloads_enabled`) are on in each. A vault whose MCP is off is not listed.",
         "inputSchema": { "type": "object", "properties": {} }
     })
 }
@@ -126,6 +126,36 @@ fn base_tools() -> Vec<Value> {
                     }
                 },
                 "required": ["id", "local_path", "remote_path"]
+            }
+        }),
+        json!({
+            "name": "sftp_download",
+            "description": "Save a file from a remote SSH host onto the machine this MCP server runs on over SFTP, any size. Needs \"Allow the MCP server to save files from hosts\" switched on in Oryxis Settings > MCP Server (its own switch: it writes this machine's disk). remote_path names one regular file. local_path is an absolute path on the SERVER's machine (when the server is the Windows binary driven from WSL, /mnt/<drive>/... is that drive and any other absolute path is inside the WSL distro); a directory, or a path ending in a separator, keeps the remote file's name, and the directory must already exist. The bytes go to a scratch file renamed into place at the end, so a cancelled or failed download leaves the local name untouched. An existing local file is replaced only with overwrite: true. The answer gives the final local_path and the byte count.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Connection UUID"
+                    },
+                    "remote_path": {
+                        "type": "string",
+                        "description": "Path of the file on the host"
+                    },
+                    "local_path": {
+                        "type": "string",
+                        "description": "Absolute destination on this machine: a file path, or an existing directory (or a path ending in a separator) to keep the remote file's name"
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "description": "Replace a file already at the destination (default: false)"
+                    },
+                    "timeout_secs": {
+                        "type": "integer",
+                        "description": "Fail when no byte moved for this many seconds (default: 60, max: 600). Not a bound on the whole transfer."
+                    }
+                },
+                "required": ["id", "remote_path", "local_path"]
             }
         }),
         json!({

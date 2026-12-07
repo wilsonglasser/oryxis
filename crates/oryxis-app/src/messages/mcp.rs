@@ -7,6 +7,9 @@ pub enum McpMessage {
     ToggleMcpAllowWrites,
     /// Flip the opt-in that lets the server send local files to hosts.
     ToggleMcpAllowTransfers,
+    /// Flip the opt-in that lets the server save host files on this
+    /// computer (`sftp_download`).
+    ToggleMcpAllowDownloads,
     ShowMcpInfo,
     HideMcpInfo,
     CopyMcpConfig,
