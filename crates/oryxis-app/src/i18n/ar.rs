@@ -2053,6 +2053,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "فتح في مستكشف الملفات",
         "open_in_finder" => "فتح في Finder",
         "toast_show_in_folder" => "إظهار في المجلد",
+        "zmodem_reveal_failed" => "تعذّر فتح {dir} ({err})",
         "duplicate_n_items" => "تكرار {n} عنصر",
         "copy_path" => "نسخ المسار",
         "copy_host_address" => "نسخ عنوان المضيف",

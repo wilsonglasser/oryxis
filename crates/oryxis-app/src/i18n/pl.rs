@@ -1938,6 +1938,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Otwórz w Eksploratorze plików",
         "open_in_finder" => "Otwórz w Finderze",
         "toast_show_in_folder" => "Pokaż w folderze",
+        "zmodem_reveal_failed" => "Nie można otworzyć {dir} ({err})",
         "relay_to_remote" => "Przekaż do {host}",
         "move_to_remote" => "Przenieś do {host}",
         "sftp_move_same_directory" => "Ten element już znajduje się w tym folderze",

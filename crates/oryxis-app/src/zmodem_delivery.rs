@@ -240,6 +240,10 @@ pub(crate) async fn relay(
     // not report the files that happened to finish first, or its
     // "cancelled" feedback would be replaced by a "saved to" chip.
     let mut completed = false;
+    // Whether any file of this session failed its move. The app shows
+    // one chip at a time, so a "saved to" sent after a `MoveFailed`
+    // would replace the one message that says where a file was left.
+    let mut move_failed = false;
     let mut driver_done = false;
     loop {
         tokio::select! {
@@ -247,9 +251,19 @@ pub(crate) async fn relay(
                 answer = None;
                 match picked {
                     Some(dir) => {
-                        let moved = place_parked(&mut parked, &dir, &events).await;
-                        if driver_done && completed && !moved.is_empty() {
-                            let _ = events.send(DeliveryEvent::Delivered { dir: dir.clone(), files: moved });
+                        let (moved, failed) = place_parked(&mut parked, &dir, &events).await;
+                        move_failed |= failed;
+                        if driver_done {
+                            // The session is over, whatever its outcome:
+                            // its "cancelled" / "failed" feedback has
+                            // already been shown while the dialog was
+                            // up, and the files it did finish were just
+                            // moved into a folder the user is owed. A
+                            // failed move already said where its file
+                            // stayed, and must stay the last word.
+                            if !moved.is_empty() && !move_failed {
+                                let _ = events.send(DeliveryEvent::Delivered { dir: dir.clone(), files: moved });
+                            }
                         } else {
                             // Picked mid-transfer: the rest complete below,
                             // and the whole lot is named when the session
@@ -301,6 +315,7 @@ pub(crate) async fn relay(
                                         (delivered, Some(moved))
                                     }
                                     Err(err) => {
+                                        move_failed = true;
                                         let _ = events.send(DeliveryEvent::MoveFailed {
                                             name: wanted.clone(),
                                             dir: dir.clone(),
@@ -365,27 +380,30 @@ pub(crate) async fn relay(
     // above (`saved` is empty then, the files having been parked), and a
     // declined transfer leaves `saved` empty too. Direct downloads and
     // folders picked mid-transfer are named here; `completed` keeps a
-    // cancelled or failed run from reporting the files it saved first.
+    // cancelled or failed run from reporting the files it saved first,
+    // and `move_failed` keeps a failed move's chip on screen.
     let dir = if staging.is_none() {
         direct_dir
     } else {
         destination.flatten()
     };
-    if completed && !saved.is_empty() && let Some(dir) = dir {
+    if completed && !move_failed && !saved.is_empty() && let Some(dir) = dir {
         let _ = events.send(DeliveryEvent::Delivered { dir, files: saved });
     }
     drop(claim);
 }
 
 /// Move every parked file into `dir` under its announced name,
-/// reporting each failure; returns the names the files landed under. A
-/// folder the user typed into the dialog may not exist yet.
+/// reporting each failure; returns the names the files landed under,
+/// and whether any move failed. A folder the user typed into the dialog
+/// may not exist yet.
 async fn place_parked(
     parked: &mut Vec<(PathBuf, String)>,
     dir: &Path,
     events: &mpsc::UnboundedSender<DeliveryEvent>,
-) -> Vec<String> {
+) -> (Vec<String>, bool) {
     let mut moved = Vec::new();
+    let mut failed = false;
     let ready = match tokio::fs::create_dir_all(dir).await {
         Ok(()) => Ok(()),
         Err(e) => Err(format!("create {}: {e}", dir.display())),
@@ -398,6 +416,7 @@ async fn place_parked(
         match outcome {
             Ok(landed) => moved.push(file_name(&landed)),
             Err(err) => {
+                failed = true;
                 let _ = events.send(DeliveryEvent::MoveFailed {
                     name: wanted,
                     dir: dir.to_path_buf(),
@@ -407,7 +426,7 @@ async fn place_parked(
             }
         }
     }
-    moved
+    (moved, failed)
 }
 
 fn file_name(path: &Path) -> String {
@@ -949,6 +968,75 @@ mod tests {
             other => panic!("expected MoveFailed, got {other:?}"),
         }
         assert!(h.staging.join("stuck.bin").exists());
+        h.finish_relay().await;
+    }
+
+    /// A transfer that FAILED after finishing a file, with the dialog
+    /// still up: the answer moves the finished file, and the user is
+    /// told where it went. Its "failed" chip went out while the dialog
+    /// was open, so this one replaces nothing.
+    #[tokio::test]
+    async fn a_folder_picked_after_a_failed_transfer_still_says_where_its_files_went() {
+        let mut h = start("late-after-error").await;
+        h.finish("kept.bin", b"k");
+        assert_eq!(done_path(h.next().await), h.staging.join("kept.bin"));
+        h.progress
+            .send(Progress::Error("link dropped".into()))
+            .unwrap();
+        assert!(matches!(
+            h.next().await,
+            DeliveryEvent::Progress(Progress::Error(_))
+        ));
+        h.driver_ended().await;
+        h.answer(Some(h.dest.clone()));
+        match h.next().await {
+            DeliveryEvent::Delivered { dir, files } => {
+                assert_eq!(dir, h.dest);
+                assert_eq!(files, vec!["kept.bin".to_string()]);
+            }
+            other => panic!("expected Delivered, got {other:?}"),
+        }
+        assert_eq!(std::fs::read(h.dest.join("kept.bin")).unwrap(), b"k");
+        h.finish_relay().await;
+    }
+
+    /// One file of a session moved, the next one could not: the app
+    /// shows one chip at a time, so the "saved to" naming the first
+    /// would replace the only message that says where the second was
+    /// left. The failure stays the last word.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_move_is_not_followed_by_a_saved_chip() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut h = start("move-fails-midway").await;
+        h.finish("first.bin", b"1");
+        assert_eq!(done_path(h.next().await), h.staging.join("first.bin"));
+        h.answer(Some(h.dest.clone()));
+        let moved = h.dest.join("first.bin");
+        h.wait_until(|| moved.exists()).await;
+        // The picked folder stops taking files.
+        std::fs::set_permissions(&h.dest, std::fs::Permissions::from_mode(0o555)).unwrap();
+        h.finish("second.bin", b"2");
+        let failed = h.next().await;
+        std::fs::set_permissions(&h.dest, std::fs::Permissions::from_mode(0o755)).unwrap();
+        match failed {
+            DeliveryEvent::MoveFailed { name, .. } => assert_eq!(name, "second.bin"),
+            other => panic!("expected MoveFailed, got {other:?}"),
+        }
+        assert_eq!(done_path(h.next().await), h.staging.join("second.bin"));
+        h.complete();
+        assert!(matches!(
+            h.next().await,
+            DeliveryEvent::Progress(Progress::Completed { .. })
+        ));
+        h.driver_ended().await;
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), h.events.recv())
+                .await
+                .expect("the relay ends")
+                .is_none(),
+            "nothing follows the failed move"
+        );
         h.finish_relay().await;
     }
 

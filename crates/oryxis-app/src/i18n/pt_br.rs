@@ -1993,6 +1993,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Abrir no Explorador de Arquivos",
         "open_in_finder" => "Abrir no Finder",
         "toast_show_in_folder" => "Mostrar na pasta",
+        "zmodem_reveal_failed" => "Não foi possível abrir {dir} ({err})",
         "duplicate_n_items" => "Duplicar {n} itens",
         "copy_path" => "Copiar caminho",
         "copy_host_address" => "Copiar endereço do host",

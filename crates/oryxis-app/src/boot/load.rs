@@ -1525,12 +1525,23 @@ impl Oryxis {
                 ov.prefs.sftp_ask_download_dir = v == "true";
             }
             // The sz picker used to share the SFTP toggle. Read its own
-            // key when present, and otherwise inherit the SFTP value a
-            // build before the split wrote, so an existing user keeps the
-            // behaviour they chose.
+            // key when present; otherwise inherit the SFTP value a build
+            // before the split wrote, so an existing user keeps the
+            // behaviour they chose, and WRITE it, so the inheritance
+            // happens once: left unwritten, a later change of the SFTP
+            // toggle would silently carry the ZMODEM one along with it at
+            // the next start.
             ov.prefs.zmodem_ask_download_dir = match vault.get_setting("zmodem_ask_download_dir") {
                 Ok(Some(v)) => v == "true",
-                _ => ov.prefs.sftp_ask_download_dir,
+                Ok(None) => {
+                    let inherited = ov.prefs.sftp_ask_download_dir;
+                    let _ = vault.set_setting(
+                        "zmodem_ask_download_dir",
+                        if inherited { "true" } else { "false" },
+                    );
+                    inherited
+                }
+                Err(_) => ov.prefs.sftp_ask_download_dir,
             };
             if let Ok(Some(v)) = vault.get_setting("sftp_console_layout")
                 && let Some(layout) = crate::state::SftpConsoleLayout::from_code(&v)

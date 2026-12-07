@@ -1941,6 +1941,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "エクスプローラーで開く",
         "open_in_finder" => "Finderで開く",
         "toast_show_in_folder" => "フォルダーを開く",
+        "zmodem_reveal_failed" => "{dir} を開けませんでした（{err}）",
         "duplicate_n_items" => "{n} 項目を複製",
         "copy_path" => "パスをコピー",
         "copy_host_address" => "ホストアドレスをコピー",

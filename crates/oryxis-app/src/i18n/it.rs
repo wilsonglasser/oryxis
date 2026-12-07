@@ -1928,6 +1928,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Apri in Esplora file",
         "open_in_finder" => "Apri nel Finder",
         "toast_show_in_folder" => "Mostra nella cartella",
+        "zmodem_reveal_failed" => "Impossibile aprire {dir} ({err})",
         "duplicate_n_items" => "Duplica {n} elementi",
         "copy_path" => "Copia percorso",
         "copy_host_address" => "Copia indirizzo host",

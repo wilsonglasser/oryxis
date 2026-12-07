@@ -1941,6 +1941,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Ouvrir dans l'Explorateur de fichiers",
         "open_in_finder" => "Ouvrir dans le Finder",
         "toast_show_in_folder" => "Afficher dans le dossier",
+        "zmodem_reveal_failed" => "Impossible d'ouvrir {dir} ({err})",
         "duplicate_n_items" => "Dupliquer {n} éléments",
         "copy_path" => "Copier le chemin",
         "copy_host_address" => "Copier l'adresse de l'hôte",

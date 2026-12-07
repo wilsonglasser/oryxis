@@ -1934,6 +1934,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "File Explorer में खोलें",
         "open_in_finder" => "Finder में खोलें",
         "toast_show_in_folder" => "फ़ोल्डर में दिखाएँ",
+        "zmodem_reveal_failed" => "{dir} नहीं खोला जा सका ({err})",
         "relay_to_remote" => "{host} पर रिले करें",
         "move_to_remote" => "{host} पर ले जाएँ",
         "sftp_move_same_directory" => "यह आइटम पहले से ही उस फ़ोल्डर में है",

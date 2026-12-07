@@ -1935,6 +1935,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "open_in_explorer" => "Open in File Explorer",
         "open_in_finder" => "Open in Finder",
         "toast_show_in_folder" => "Show in folder",
+        "zmodem_reveal_failed" => "Could not open {dir} ({err})",
         "relay_to_remote" => "Relay to {host}",
         "move_to_remote" => "Move to {host}",
         "sftp_move_same_directory" => "The item is already in that folder",

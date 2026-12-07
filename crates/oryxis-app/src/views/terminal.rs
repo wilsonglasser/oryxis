@@ -457,10 +457,6 @@ impl Oryxis {
             return None;
         }
         let toast = self.toast.as_ref()?;
-        // Clicking the text dismisses immediately. The optional action is
-        // its own click target, so it is NOT nested in that MouseArea (an
-        // outer one would swallow the click); only the surrounding Fill
-        // stays transparent so the terminal underneath keeps its input.
         let chip_style = |_: &iced::Theme| container::Style {
             background: Some(Background::Color(Color {
                 a: 0.95,
@@ -473,28 +469,50 @@ impl Oryxis {
             },
             ..Default::default()
         };
-        let dismiss = || {
-            MouseArea::new(text(toast.text.clone()).size(11).color(OryxisColors::t().text_primary))
-                .on_press(Message::ToastDismiss)
-                .interaction(iced::mouse::Interaction::Pointer)
-                .boxed()
-        };
+        let label = text(toast.text.clone())
+            .size(11)
+            .color(OryxisColors::t().text_primary)
+            .boxed();
         // `dir_row`, not `row!`: the action follows the text in reading
-        // order, so under RTL it belongs on the other side.
+        // order, so under RTL it belongs on the other side. The action is
+        // a button, so it captures its own press and the chip's dismiss
+        // below never sees it.
         let line = match toast.action.as_ref() {
-            Some((label, action)) => dir_row(vec![
-                dismiss(),
-                MouseArea::new(text(label.clone()).size(11).color(OryxisColors::t().accent))
+            Some((action_label, action)) => dir_row(vec![
+                label,
+                button(text(action_label.clone()).size(11))
                     .on_press(action.clone())
-                    .interaction(iced::mouse::Interaction::Pointer)
+                    .padding(Padding { top: 1.0, right: 6.0, bottom: 1.0, left: 6.0 })
+                    .style(|_, status| {
+                        let c = OryxisColors::t();
+                        let (bg, fg) = match status {
+                            BtnStatus::Hovered => (Some(Background::Color(c.bg_hover)), c.accent),
+                            BtnStatus::Pressed => (Some(Background::Color(c.bg_surface)), c.accent),
+                            _ => (None, c.accent),
+                        };
+                        button::Style {
+                            background: bg,
+                            text_color: fg,
+                            border: Border { radius: Radius::from(4.0), ..Default::default() },
+                            ..Default::default()
+                        }
+                    })
                     .boxed(),
             ])
-            .spacing(10),
-            None => dir_row(vec![dismiss()]),
+            .spacing(6),
+            None => dir_row(vec![label]),
         };
-        let chip = container(line.align_y(iced::Alignment::Center))
-            .padding(Padding { top: 5.0, right: 12.0, bottom: 5.0, left: 12.0 })
-            .style(chip_style);
+        // Clicking anywhere on the chip (its padding included) dismisses
+        // it immediately. Only the chip is interactive; the surrounding
+        // Fill stays transparent to clicks so it never steals input from
+        // the terminal underneath.
+        let chip = MouseArea::new(
+            container(line.align_y(iced::Alignment::Center))
+                .padding(Padding { top: 5.0, right: 12.0, bottom: 5.0, left: 12.0 })
+                .style(chip_style),
+        )
+        .on_press(Message::ToastDismiss)
+        .interaction(iced::mouse::Interaction::Pointer);
         Some(
             container(
                 column![

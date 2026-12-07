@@ -1941,6 +1941,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "在文件资源管理器中打开",
         "open_in_finder" => "在 Finder 中打开",
         "toast_show_in_folder" => "在文件夹中显示",
+        "zmodem_reveal_failed" => "无法打开 {dir}（{err}）",
         "duplicate_n_items" => "复制 {n} 项",
         "copy_path" => "复制路径",
         "copy_host_address" => "复制主机地址",

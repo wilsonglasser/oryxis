@@ -1928,6 +1928,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "파일 탐색기에서 열기",
         "open_in_finder" => "Finder에서 열기",
         "toast_show_in_folder" => "폴더 열기",
+        "zmodem_reveal_failed" => "{dir}을(를) 열 수 없습니다 ({err})",
         "relay_to_remote" => "{host}(으)로 릴레이",
         "move_to_remote" => "{host}(으)로 이동",
         "sftp_move_same_directory" => "이 항목은 이미 해당 폴더에 있습니다",

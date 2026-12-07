@@ -1934,6 +1934,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Άνοιγμα στην Εξερεύνηση αρχείων",
         "open_in_finder" => "Άνοιγμα στο Finder",
         "toast_show_in_folder" => "Εμφάνιση στον φάκελο",
+        "zmodem_reveal_failed" => "Δεν ήταν δυνατό το άνοιγμα του {dir} ({err})",
         "relay_to_remote" => "Αναμετάδοση στον {host}",
         "move_to_remote" => "Μετακίνηση σε {host}",
         "sftp_move_same_directory" => "Το στοιχείο βρίσκεται ήδη σε αυτόν τον φάκελο",

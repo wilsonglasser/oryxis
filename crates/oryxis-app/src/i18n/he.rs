@@ -1934,6 +1934,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "פתיחה בסייר הקבצים",
         "open_in_finder" => "פתיחה ב-Finder",
         "toast_show_in_folder" => "הצג בתיקייה",
+        "zmodem_reveal_failed" => "לא ניתן לפתוח את {dir} ({err})",
         "relay_to_remote" => "ממסר אל {host}",
         "move_to_remote" => "העברה אל {host}",
         "sftp_move_same_directory" => "הפריט כבר נמצא בתיקייה הזו",

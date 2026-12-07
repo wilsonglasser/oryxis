@@ -1928,6 +1928,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Dosya Gezgini'nde aç",
         "open_in_finder" => "Finder'da aç",
         "toast_show_in_folder" => "Klasörde göster",
+        "zmodem_reveal_failed" => "{dir} açılamadı ({err})",
         "relay_to_remote" => "{host} sunucusuna aktar",
         "move_to_remote" => "{host} sunucusuna taşı",
         "sftp_move_same_directory" => "Bu öğe zaten o klasörde",

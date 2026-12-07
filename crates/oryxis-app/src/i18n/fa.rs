@@ -2023,6 +2023,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "باز کردن در Explorer",
         "open_in_finder" => "باز کردن در Finder",
         "toast_show_in_folder" => "نمایش در پوشه",
+        "zmodem_reveal_failed" => "باز کردن {dir} ممکن نشد ({err})",
         "duplicate_n_items" => "تکرار {n} مورد",
         "copy_path" => "کپی مسیر",
         "copy_host_address" => "کپی نشانی میزبان",

@@ -1934,6 +1934,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Otevřít v Průzkumníku",
         "open_in_finder" => "Otevřít ve Finderu",
         "toast_show_in_folder" => "Zobrazit ve složce",
+        "zmodem_reveal_failed" => "Nelze otevřít {dir} ({err})",
         "relay_to_remote" => "Přeposlat na {host}",
         "move_to_remote" => "Přesunout na {host}",
         "sftp_move_same_directory" => "Tato položka už v dané složce je",

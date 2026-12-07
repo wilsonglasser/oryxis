@@ -250,7 +250,7 @@ pub enum SettingsMessage {
     /// Settings > Connection: seconds between host-monitor probes.
     SettingMonitorIntervalChanged(String),
     ToggleSftpAskDownloadDir,
-    /// Settings > Terminal: ask for the destination on every `sz`
+    /// Settings > SFTP: ask for the destination on every `sz`
     /// (ZMODEM) download, independent of the SFTP toggle.
     ToggleZmodemAskDownloadDir,
     ToggleSftpUploadTempName,

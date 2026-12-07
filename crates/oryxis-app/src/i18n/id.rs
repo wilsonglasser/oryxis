@@ -1928,6 +1928,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Buka di File Explorer",
         "open_in_finder" => "Buka di Finder",
         "toast_show_in_folder" => "Tampilkan di folder",
+        "zmodem_reveal_failed" => "Tidak dapat membuka {dir} ({err})",
         "relay_to_remote" => "Relai ke {host}",
         "move_to_remote" => "Pindahkan ke {host}",
         "sftp_move_same_directory" => "Item ini sudah ada di folder tersebut",

@@ -1928,6 +1928,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "open_in_explorer" => "Відкрити в Провіднику",
         "open_in_finder" => "Відкрити у Finder",
         "toast_show_in_folder" => "Показати в теці",
+        "zmodem_reveal_failed" => "Не вдалося відкрити {dir} ({err})",
         "relay_to_remote" => "Ретранслювати до {host}",
         "move_to_remote" => "Перемістити на {host}",
         "sftp_move_same_directory" => "Цей об'єкт уже перебуває в цій теці",
