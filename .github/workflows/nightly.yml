@@ -149,29 +149,47 @@ jobs:
             oryxis-nightly-linux-aarch64.bin
             oryxis-nightly-linux-aarch64-debug.tar.xz
 
-  build-macos-arm:
-    name: macOS Apple Silicon
+  build-macos:
+    name: macOS ${{ matrix.label }}
     runs-on: macos-latest
+    # Intel (issue #283) is an EXPERIMENT: cross-compiled on the Apple
+    # Silicon runner (GitHub retired its Intel macOS images) and never run
+    # in CI, so a failed leg must not cost the nightly its other assets.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Apple Silicon
+            arch: aarch64
+            target: aarch64-apple-darwin
+            experimental: false
+          - label: Intel (experimental)
+            arch: x86_64
+            target: x86_64-apple-darwin
+            experimental: true
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry/
             ~/.cargo/git/
             target/
-          key: macos-arm-nightly-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release -p oryxis-app
+          key: macos-${{ matrix.arch }}-nightly-${{ hashFiles('**/Cargo.lock') }}
+      - run: cargo build --locked --release -p oryxis-app --target ${{ matrix.target }}
       - name: Package tarball + bare binary
         run: |
           mkdir -p dist
-          cp target/release/oryxis dist/
+          cp target/${{ matrix.target }}/release/oryxis dist/
           cp README.md resources/logo_64.png dist/
           # Gatekeeper steps, including what the bare .bin below is for.
           cp resources/INSTALL-macOS.md dist/
-          cd dist && tar czf ../oryxis-nightly-macos-aarch64.tar.gz *
-          cd .. && cp target/release/oryxis oryxis-nightly-macos-aarch64.bin
+          cd dist && tar czf ../oryxis-nightly-macos-${{ matrix.arch }}.tar.gz *
+          cd .. && cp target/${{ matrix.target }}/release/oryxis oryxis-nightly-macos-${{ matrix.arch }}.bin
       # The nightly ships a .dmg even though it ships no other installer,
       # because on macOS the bundle is not packaging, it is the program.
       # A bare binary runs as a CLI process with a different CODE
@@ -188,7 +206,7 @@ jobs:
           VERSION=$(grep -m1 '^version' crates/oryxis-app/Cargo.toml | cut -d'"' -f2)
           APP="Oryxis.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp target/release/oryxis "$APP/Contents/MacOS/oryxis"
+          cp target/${{ matrix.target }}/release/oryxis "$APP/Contents/MacOS/oryxis"
           cp resources/Oryxis.icns "$APP/Contents/Resources/Oryxis.icns"
           sed "s/__VERSION__/${VERSION}/g" resources/Info.plist > "$APP/Contents/Info.plist"
           # Ad-hoc only, never the Developer ID path the release job
@@ -214,14 +232,14 @@ jobs:
           SIZE_MB=$(( $(du -sm "$STAGING" | cut -f1) + 300 ))
           echo "staging is $(du -sh "$STAGING" | cut -f1), image sized ${SIZE_MB}m"
           hdiutil create -volname "Oryxis Nightly" -srcfolder "$STAGING" \
-            -size "${SIZE_MB}m" -ov -format UDZO oryxis-nightly-macos-aarch64.dmg
+            -size "${SIZE_MB}m" -ov -format UDZO oryxis-nightly-macos-${{ matrix.arch }}.dmg
       - uses: actions/upload-artifact@v7
         with:
-          name: oryxis-nightly-macos-aarch64
+          name: oryxis-nightly-macos-${{ matrix.arch }}
           path: |
-            oryxis-nightly-macos-aarch64.tar.gz
-            oryxis-nightly-macos-aarch64.bin
-            oryxis-nightly-macos-aarch64.dmg
+            oryxis-nightly-macos-${{ matrix.arch }}.tar.gz
+            oryxis-nightly-macos-${{ matrix.arch }}.bin
+            oryxis-nightly-macos-${{ matrix.arch }}.dmg
 
   build-windows-x86:
     name: Windows x86_64
@@ -297,7 +315,7 @@ jobs:
     needs:
       - build-linux-x86
       - build-linux-arm
-      - build-macos-arm
+      - build-macos
       - build-windows-x86
       - build-windows-arm
     steps:

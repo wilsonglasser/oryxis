@@ -500,6 +500,7 @@ pub(crate) fn is_per_user_install() -> bool {
 ///                     `oryxis-user-setup-aarch64.exe` (NSIS, per-user)
 ///                     `oryxis-windows-aarch64.zip` (portable fallback)
 ///   • macOS arm64:    `oryxis-macos-aarch64.tar.gz`
+///   • macOS x86_64:   `oryxis-macos-x86_64.tar.gz` (experimental, not published yet)
 ///   • Linux x64:      `oryxis-linux-x86_64.AppImage`
 ///   • Linux arm64:    `oryxis-linux-aarch64.AppImage`
 ///
@@ -532,6 +533,10 @@ fn platform_asset_fragment() -> Vec<&'static str> {
     } else if cfg!(target_os = "macos") {
         if cfg!(target_arch = "aarch64") {
             vec!["macos", "aarch64", ".tar.gz"]
+        } else if cfg!(target_arch = "x86_64") {
+            // Intel is an experiment (issue #283): published by the
+            // nightly only so far, so a stable lookup finds nothing yet.
+            vec!["macos", "x86_64", ".tar.gz"]
         } else {
             vec![]
         }
@@ -583,7 +588,7 @@ fn portable_zip_fragment() -> Vec<&'static str> {
 /// Substrings identifying this platform's bare-binary nightly asset. The
 /// nightly workflow publishes, per platform:
 ///   • Linux:    `oryxis-nightly-linux-<arch>.bin`
-///   • macOS:    `oryxis-nightly-macos-aarch64.bin`
+///   • macOS:    `oryxis-nightly-macos-aarch64.bin`, `-x86_64.bin` (experimental)
 ///   • Windows:  `oryxis-nightly-windows-<arch>.exe`
 /// The `.bin` / `.exe` suffix keeps the matcher from grabbing the
 /// `.tar.gz` / `.zip` archives published under the same name stem.
@@ -599,6 +604,9 @@ fn nightly_asset_fragment() -> Vec<&'static str> {
     } else if cfg!(target_os = "macos") {
         if cfg!(target_arch = "aarch64") {
             vec!["nightly", "macos", "aarch64", ".bin"]
+        } else if cfg!(target_arch = "x86_64") {
+            // The experimental Intel leg of the nightly (issue #283).
+            vec!["nightly", "macos", "x86_64", ".bin"]
         } else {
             vec![]
         }
