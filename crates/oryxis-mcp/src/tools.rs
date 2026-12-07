@@ -129,6 +129,36 @@ fn base_tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "sftp_download",
+            "description": "Download a file from a remote SSH host to the machine this MCP server runs on over SFTP, any size. Needs \"Allow the MCP server to send files to hosts\" switched on in Oryxis Settings > MCP Server, the same switch as sftp_upload. local_path is a path on the SERVER's machine: when the server is the Windows binary driven from WSL, /mnt/<drive>/... is that drive and any other absolute path is written inside the WSL distro. The bytes go to a scratch file renamed into place at the end, so a cancelled or failed download leaves the local destination untouched and removes the scratch file. An existing local file is replaced only with overwrite: true; the local parent directory must already exist. The answer gives the final local_path and the byte count.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Connection UUID"
+                    },
+                    "remote_path": {
+                        "type": "string",
+                        "description": "Path of the remote regular file to download"
+                    },
+                    "local_path": {
+                        "type": "string",
+                        "description": "Absolute destination on the server's machine: a file path, or an existing directory (or a path ending in / or \\ on Windows) to keep the remote file's name"
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "description": "Replace a local file already at the destination (default: false)"
+                    },
+                    "timeout_secs": {
+                        "type": "integer",
+                        "description": "Fail when no byte moved for this many seconds (default: 60, max: 600). Not a bound on the whole transfer."
+                    }
+                },
+                "required": ["id", "remote_path", "local_path"]
+            }
+        }),
+        json!({
             "name": "accept_host_key",
             "description": "Pin a server host key that a previous ssh_execute refused as not yet trusted. Pass exactly the host, port, key_type and fingerprint that refusal reported; only a key this server saw refused as unknown is accepted, and a key that CHANGED against the vault's pin is never accepted here (a person reviews it in Oryxis > Known Hosts). Ask the user to confirm the fingerprint against what the server's administrator published before calling.",
             "inputSchema": {

@@ -562,9 +562,9 @@ panel turns it on, next to the other optional ones). Switching it back off close
 
 - **AI integration.** Expose your SSH hosts to AI assistants via the
   [Model Context Protocol](https://modelcontextprotocol.io/).
-- **10 tools.** `list_vaults`, `list_hosts`, `get_host`, `ssh_execute`,
-  `sftp_upload`, `list_groups`, `list_keys`, `accept_host_key`,
-  `create_host`, `update_host`.
+- **11 tools.** `list_vaults`, `list_hosts`, `get_host`, `ssh_execute`,
+  `sftp_upload`, `sftp_download`, `list_groups`, `list_keys`,
+  `accept_host_key`, `create_host`, `update_host`.
 - **Writes are opt-in.** With "Allow the MCP server to add and edit hosts"
   on (Settings > MCP Server, off by default), an assistant can create SSH
   hosts and change their fields. Folders are resolved, never created;
@@ -575,11 +575,13 @@ panel turns it on, next to the other optional ones). Switching it back off close
   uses it. The running app picks the change up at once.
 - **File transfers are opt-in.** With "Allow the MCP server to send files
   to hosts" on (Settings > MCP Server, off by default), `sftp_upload` sends
-  a file of any size from the computer the server runs on to a host. It
-  lands under a scratch name renamed into place at the end, so a cancel or
-  a dropped link leaves the destination untouched; a file already there is
-  replaced only when the call asks and keeps its permissions. A client in
-  WSL can name its own Linux paths. Long uploads report their progress.
+  a file of any size from the computer the server runs on to a host, and
+  `sftp_download` fetches a remote file back to a local path. Both land
+  under a scratch name renamed into place at the end, so a cancel or a
+  dropped link leaves the destination untouched; a file already there is
+  replaced only when the call asks (`sftp_upload` also keeps its
+  permissions). A client in WSL can name its own Linux paths. Long
+  transfers report their progress.
 - **Host keys stay pinned, and the agent is told.** A dial to a host whose
   key the vault has not pinned fails with the key type and fingerprint;
   `accept_host_key` pins exactly that key once the user has checked it. A
