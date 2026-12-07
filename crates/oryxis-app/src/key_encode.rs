@@ -83,8 +83,9 @@ pub(crate) struct KeyPress<'a> {
     /// winit `text_with_all_modifiers`: the OS-composed input text.
     pub text: Option<&'a str>,
     pub location: keyboard::Location,
-    /// The key's position, read only to find the control byte of a
-    /// character the layout types outside ASCII.
+    /// The key's position, read to find the control byte of a character
+    /// the layout types outside ASCII, and to tell a keypad key whose
+    /// layout produced a non-keypad symbol (`on_numpad`).
     pub physical_key: keyboard::key::Physical,
 }
 
@@ -107,6 +108,46 @@ fn composed_text(press: &KeyPress<'_>) -> Option<String> {
         return Some(m.to_string());
     }
     None
+}
+
+/// Whether the press came from the numeric keypad. The location says so
+/// when the OS derives it from the keypad's own symbol, but on Linux winit
+/// derives it from the symbol the layout PRODUCED: a layout whose keypad
+/// separator types a plain `period` (`kpdl(dot)`, several European
+/// layouts) reports the key as `Standard`, with `key` = Delete (its
+/// symbol without NumLock) and text ".", so the period went out as
+/// `ESC [ 3 ~` (issue #287). The key's position settles it whatever the
+/// layout produced.
+fn on_numpad(press: &KeyPress<'_>) -> bool {
+    use keyboard::key::{Code, Physical};
+    press.location == keyboard::Location::Numpad
+        || matches!(
+            press.physical_key,
+            Physical::Code(
+                Code::Numpad0
+                    | Code::Numpad1
+                    | Code::Numpad2
+                    | Code::Numpad3
+                    | Code::Numpad4
+                    | Code::Numpad5
+                    | Code::Numpad6
+                    | Code::Numpad7
+                    | Code::Numpad8
+                    | Code::Numpad9
+                    | Code::NumpadAdd
+                    | Code::NumpadComma
+                    | Code::NumpadDecimal
+                    | Code::NumpadDivide
+                    | Code::NumpadEnter
+                    | Code::NumpadEqual
+                    | Code::NumpadHash
+                    | Code::NumpadMultiply
+                    | Code::NumpadParenLeft
+                    | Code::NumpadParenRight
+                    | Code::NumpadStar
+                    | Code::NumpadSubtract
+            )
+        )
 }
 
 /// Translate one keypress into PTY bytes. `None` means "write nothing"
@@ -248,7 +289,7 @@ pub(crate) fn pty_bytes(
     // just typed. Rejecting control text makes numpad Enter resolve
     // through `key_to_named_bytes` like the main Enter, on every
     // platform, whatever the OS put in `text`.
-    let numpad_text = if press.location == keyboard::Location::Numpad {
+    let numpad_text = if on_numpad(press) {
         press
             .text
             .filter(|t| !t.is_empty() && !t.chars().any(char::is_control))
@@ -961,6 +1002,38 @@ mod tests {
         // Delete reporting DEL still sends the CSI form).
         let p = Press::named(Named::Delete).text(Some("\u{7f}")).numpad();
         assert_eq!(p.on(Platform::MacOs).unwrap(), b"\x1b[3~");
+    }
+
+    #[test]
+    fn keypad_separator_types_what_the_layout_produced() {
+        // Issue #287, the reporter's log on Linux: a layout whose keypad
+        // separator produces a plain `period` arrives as `Standard` with
+        // key = Delete (the symbol without NumLock) and text ".". The
+        // key's position makes it the keypad, so the period goes out.
+        for (typed, expect) in [(".", b"."), (",", b",")] {
+            let p = Press::named(Named::Delete).composes(typed).at(Code::NumpadDecimal);
+            for platform in [Platform::Linux, Platform::Windows, Platform::MacOs] {
+                assert_eq!(p.on(platform).unwrap(), expect, "{typed:?} on {platform:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn keypad_separator_without_numlock_is_still_delete() {
+        // NumLock off, the same key is the keypad Delete: its DEL text is
+        // control and never outranks the CSI form.
+        let p = Press::named(Named::Delete).text(Some("\u{7f}")).at(Code::NumpadDecimal);
+        assert_eq!(p.on(Platform::Linux).unwrap(), b"\x1b[3~");
+        let no_text = Press::named(Named::Delete).at(Code::NumpadDecimal);
+        assert_eq!(no_text.on(Platform::Linux).unwrap(), b"\x1b[3~");
+    }
+
+    #[test]
+    fn main_block_delete_stays_delete() {
+        // Only the keypad's position switches to the text: the Delete key
+        // of the main block keeps the CSI form.
+        let p = Press::named(Named::Delete).text(Some("\u{7f}")).at(Code::Delete);
+        assert_eq!(p.on(Platform::Linux).unwrap(), b"\x1b[3~");
     }
 
     // ── named-key vectors (pre-C5 goldens + C5 quirk modes) ────────────
