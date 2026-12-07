@@ -120,6 +120,19 @@ impl Oryxis {
         };
         self.tabs[idx].files_mode = true;
         self.hoist_hybrid_sftp(tab_id);
+        // Files opens where the shell is (issue #295), when the shell
+        // reported its directory (OSC 7) and moved since Files last went
+        // there; an explicit directory hint (an expand affordance) wins.
+        // A remote shell reports a POSIX path; anything else is not a
+        // path this pane can list.
+        let shell_cwd = self.tabs[idx].sftp_source().cwd.clone().filter(|d| d.starts_with('/'));
+        if self.sftp_open_at_path.is_none()
+            && let Some(cwd) = shell_cwd
+            && self.tabs[idx].files_followed_cwd.as_deref() != Some(cwd.as_str())
+        {
+            self.tabs[idx].files_followed_cwd = Some(cwd.clone());
+            self.sftp_open_at_path = Some(cwd);
+        }
         // Already mounted from an earlier visit: just show it,
         // navigating to the one-shot directory hint when an
         // expand/context-menu affordance carried one. Only a mount

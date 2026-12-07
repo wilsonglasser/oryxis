@@ -449,6 +449,7 @@ impl Oryxis {
             pending_reopen: None,
             inherited_pin: None,
             files_mode: false,
+            files_followed_cwd: None,
             files_state: Box::default(),
             broadcast: false,
         };

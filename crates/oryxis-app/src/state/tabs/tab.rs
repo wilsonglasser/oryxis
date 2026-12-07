@@ -118,6 +118,11 @@ pub(crate) struct TerminalTab {
     /// terminal. The PTY keeps running underneath; the tab glyph /
     /// status-bar segment / hotkey toggle it back.
     pub files_mode: bool,
+    /// The shell directory Files mode last opened at (issue #295): Files
+    /// follows the shell's directory (OSC 7) each time it is shown, but
+    /// only when the shell moved since, so a folder the user browsed to
+    /// in Files is kept while the shell stays put.
+    pub files_followed_cwd: Option<String>,
     /// Parked SFTP browsing state for `files_mode`, hoisted into the
     /// live `Oryxis::sftp` buffer while this tab owns the surface
     /// (`hybrid_sftp_owner`), same swap-on-focus invariant as the
@@ -583,6 +588,7 @@ impl TerminalTab {
             pending_reopen: None,
             inherited_pin: None,
             files_mode: false,
+            files_followed_cwd: None,
             files_state: Box::default(),
             broadcast: false,
         };
