@@ -1124,6 +1124,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "agent_confirm_deny" => "Deny",
         "agent_confirm_allow" => "Allow",
         "mcp_sudo_title" => "Allow sudo with the stored password?",
+        "mcp_sudo_notice_title" => "Oryxis: sudo approval needed",
+        "mcp_sudo_notice_body" => "An AI client asks to run a command as root on {host} (vault {vault}). Open Oryxis to review it.",
         "mcp_sudo_body" => "An AI client connected through Oryxis MCP wants to run a command as root on this host. sudo asks for the login's password, and Oryxis would hand it the one stored for the host. The client never sees the password, but a command running as root controls the whole host.",
         "mcp_sudo_client" => "Client (as it names itself)",
         "mcp_sudo_route" => "Through",

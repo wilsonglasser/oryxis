@@ -653,9 +653,67 @@ pub(crate) fn truncate_middle(s: &str, max: usize) -> String {
     out
 }
 
-/// Show a native OS notification and report whether it was dispatched:
-/// `false` means no notification daemon answered (Linux) or the toast
-/// pipeline failed (Windows), and the caller owes an in-app toast.
+/// A notice that answers a click: shown under `tag` (what
+/// [`close_os_notification`] names it by), the call waiting up to `wait`
+/// for the person to click it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NoticeClick {
+    pub tag: String,
+    pub wait: std::time::Duration,
+}
+
+/// What became of a notice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoticeShown {
+    /// No notification daemon answered (Linux) or the toast pipeline
+    /// failed (Windows): the caller owes an in-app toast.
+    Refused,
+    Shown,
+    /// A clickable notice the person clicked.
+    Clicked,
+}
+
+/// The clickable notices still waiting, by tag, so the app can take one
+/// back ([`close_os_notification`]) when what it asked about is over:
+/// a Windows toast's wait is told to stop, a Linux notice is closed
+/// (which ends its wait). macOS keeps none (see the show below).
+#[cfg(not(target_os = "macos"))]
+fn waiting_notices() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, WaitingNotice>> {
+    static WAITING: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, WaitingNotice>>> =
+        std::sync::OnceLock::new();
+    WAITING
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(target_os = "windows")]
+type WaitingNotice = std::sync::mpsc::Sender<bool>;
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+type WaitingNotice = notify_rust::NotificationHandle;
+
+/// Take back the clickable notice shown under `tag`, if it still waits.
+/// BLOCKING on Linux (a D-Bus call): from a blocking task only, like the
+/// show.
+pub(crate) fn close_os_notification(tag: &str) {
+    #[cfg(target_os = "windows")]
+    if let Some(stop) = waiting_notices().remove(tag) {
+        let _ = stop.send(false);
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    if let Some(handle) = waiting_notices().remove(tag) {
+        handle.close();
+    }
+    #[cfg(target_os = "macos")]
+    let _ = tag;
+}
+
+/// Show a native OS notification and report what became of it (see
+/// [`NoticeShown`]). With `click`, the call waits for the person to
+/// click the notice, up to the click's `wait` or until the app takes it
+/// back; macOS does not wait (clicking a notice activates the app, which
+/// is what the click is for, and a wait there would spin the run loop
+/// issue #217 is about).
 ///
 /// BLOCKING, and never to be called on the UI thread. On macOS
 /// `mac-notification-sys` waits for the delivery callback by spinning the
@@ -666,14 +724,41 @@ pub(crate) fn truncate_middle(s: &str, max: usize) -> String {
 /// in `dispatch_global::take_os_notice_tasks`; app code queues through
 /// `Oryxis::push_os_notice` / `notify_away`, and a test there pins the
 /// call sites.
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn show_os_notification(summary: &str, body: &str) -> bool {
-    notify_rust::Notification::new()
-        .summary(summary)
-        .body(body)
-        .appname("Oryxis")
-        .show()
-        .is_ok()
+#[cfg(target_os = "macos")]
+pub(crate) fn show_os_notification(summary: &str, body: &str, _click: Option<&NoticeClick>) -> NoticeShown {
+    let shown = notify_rust::Notification::new().summary(summary).body(body).appname("Oryxis").show().is_ok();
+    if shown { NoticeShown::Shown } else { NoticeShown::Refused }
+}
+
+/// Linux and the BSDs: the XDG notification service over D-Bus.
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+pub(crate) fn show_os_notification(summary: &str, body: &str, click: Option<&NoticeClick>) -> NoticeShown {
+    let mut notice = notify_rust::Notification::new();
+    notice.summary(summary).body(body).appname("Oryxis");
+    let Some(click) = click else {
+        return if notice.show().is_ok() { NoticeShown::Shown } else { NoticeShown::Refused };
+    };
+    // "default" is the click on the notice's body.
+    notice
+        .action("default", "Oryxis")
+        .timeout(notify_rust::Timeout::Milliseconds(u32::try_from(click.wait.as_millis()).unwrap_or(u32::MAX)));
+    let Ok(handle) = notice.show() else {
+        return NoticeShown::Refused;
+    };
+    let id = handle.id();
+    waiting_notices().insert(click.tag.clone(), handle);
+    // Ends on the click, on the notice closing (its timeout, the person
+    // dismissing it, the app taking it back). The listener unwraps its
+    // own session-bus connection: a bus that answered the show a moment
+    // ago and not this is no reason to take the app down.
+    let mut clicked = false;
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        notify_rust::handle_action(id, |response: &notify_rust::ActionResponse<'_>| {
+            clicked = matches!(response, notify_rust::ActionResponse::Custom("default"));
+        })
+    }));
+    waiting_notices().remove(&click.tag);
+    if clicked { NoticeShown::Clicked } else { NoticeShown::Shown }
 }
 
 /// Windows half, calling the same backend notify-rust would (0.8 builds
@@ -695,13 +780,31 @@ pub(crate) fn show_os_notification(summary: &str, body: &str) -> bool {
 /// wire this up: `jumplist.rs` explains why the process AUMID is left
 /// alone. The notifier takes the id explicitly, no process state needed.
 #[cfg(target_os = "windows")]
-pub(crate) fn show_os_notification(summary: &str, body: &str) -> bool {
+pub(crate) fn show_os_notification(summary: &str, body: &str, click: Option<&NoticeClick>) -> NoticeShown {
     use tauri_winrt_notification::Toast;
-    Toast::new(&toast_app_id())
-        .title(summary)
-        .text1(body)
-        .show()
-        .is_ok()
+    let toast = Toast::new(&toast_app_id()).title(summary).text1(body);
+    let Some(click) = click else {
+        return if toast.show().is_ok() { NoticeShown::Shown } else { NoticeShown::Refused };
+    };
+    // The toast's Activated event (a click on it, in the banner or in the
+    // Action Center while this process lives) and the app taking the
+    // notice back both land here.
+    let (tx, rx) = std::sync::mpsc::channel::<bool>();
+    let on_click = std::sync::Mutex::new(tx.clone());
+    let toast = toast.on_activated(move |_| {
+        if let Ok(tx) = on_click.lock() {
+            let _ = tx.send(true);
+        }
+        Ok(())
+    });
+    waiting_notices().insert(click.tag.clone(), tx);
+    if toast.show().is_err() {
+        waiting_notices().remove(&click.tag);
+        return NoticeShown::Refused;
+    }
+    let clicked = rx.recv_timeout(click.wait).unwrap_or(false);
+    waiting_notices().remove(&click.tag);
+    if clicked { NoticeShown::Clicked } else { NoticeShown::Shown }
 }
 
 /// The AppUserModelID toasts are filed under.

@@ -903,6 +903,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Ablehnen",
         "agent_confirm_allow" => "Erlauben",
         "mcp_sudo_title" => "sudo mit dem gespeicherten Passwort erlauben?",
+        "mcp_sudo_notice_title" => "Oryxis: sudo-Freigabe erforderlich",
+        "mcp_sudo_notice_body" => "Ein KI-Client möchte auf {host} (Tresor {vault}) einen Befehl als root ausführen. Öffne Oryxis, um ihn zu prüfen.",
         "mcp_sudo_body" => "Ein über Oryxis MCP verbundener KI-Client möchte auf diesem Host einen Befehl als root ausführen. sudo fragt nach dem Passwort des Benutzers, und Oryxis würde ihm das für den Host gespeicherte übergeben. Der Client sieht das Passwort nie, aber ein als root laufender Befehl kontrolliert den gesamten Host.",
         "mcp_sudo_client" => "Client (wie er sich selbst nennt)",
         "mcp_sudo_route" => "Über",

@@ -573,6 +573,7 @@ impl Oryxis {
                 reconnect_counters: std::collections::HashMap::new(),
                 toast: None,
                 os_notices: Vec::new(),
+                os_notice_closes: Vec::new(),
                 loaded_cjk_fonts: std::collections::HashSet::new(),
                 loaded_pack_fonts: std::collections::HashSet::new(),
                 error_dialog: None,

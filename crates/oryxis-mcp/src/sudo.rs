@@ -454,9 +454,10 @@ fn consent_text(e: &ConsentError, host: &str, vault: &str) -> String {
              Ask the user to bring up the Oryxis window with that vault unlocked, then call again. Nothing ran.",
             mcp_consent::CLAIM_WINDOW.as_secs()
         ),
+        // No number: the app's deadline and this build's may differ (they
+        // ship apart), and either side's can be the one that ran out.
         ConsentError::Refused(Some(DenyReason::TimedOut)) | ConsentError::TimedOut => format!(
-            "Nobody answered the sudo approval for {host} in Oryxis within {} s. Nothing ran.",
-            mcp_consent::DECISION_WINDOW.as_secs()
+            "Nobody answered the sudo approval for {host} in Oryxis in time. Nothing ran."
         ),
         ConsentError::Refused(Some(DenyReason::Locked)) => format!(
             "The vault \"{vault}\" was locked in Oryxis while the sudo approval for {host} was up. Nothing ran."

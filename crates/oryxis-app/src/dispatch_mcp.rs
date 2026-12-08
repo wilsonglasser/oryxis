@@ -237,7 +237,8 @@ impl Oryxis {
             m @ (McpMessage::McpSudoScanned(_)
             | McpMessage::McpSudoClaimed(_)
             | McpMessage::McpSudoAnswered(_)
-            | McpMessage::McpSudoExpired(_)) => {
+            | McpMessage::McpSudoExpired(_)
+            | McpMessage::McpSudoNoticeClicked(_)) => {
                 return self.handle_mcp_sudo(m).unwrap_or_else(crate::dispatch::unrouted);
             }
         }

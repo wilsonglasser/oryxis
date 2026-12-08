@@ -903,6 +903,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Отклонить",
         "agent_confirm_allow" => "Разрешить",
         "mcp_sudo_title" => "Разрешить sudo с сохранённым паролем?",
+        "mcp_sudo_notice_title" => "Oryxis: требуется одобрение sudo",
+        "mcp_sudo_notice_body" => "AI-клиент просит выполнить команду от root на {host} (хранилище {vault}). Откройте Oryxis, чтобы проверить её.",
         "mcp_sudo_body" => "AI-клиент, подключённый через MCP Oryxis, хочет выполнить команду от root на этом хосте. sudo запрашивает пароль пользователя, и Oryxis передаст ему пароль, сохранённый для хоста. Клиент никогда не видит пароль, но команда от root управляет всем хостом.",
         "mcp_sudo_client" => "Клиент (как он себя называет)",
         "mcp_sudo_route" => "Через",

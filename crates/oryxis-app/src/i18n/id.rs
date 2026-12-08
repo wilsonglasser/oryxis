@@ -1117,6 +1117,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Tolak",
         "agent_confirm_allow" => "Izinkan",
         "mcp_sudo_title" => "Izinkan sudo dengan kata sandi tersimpan?",
+        "mcp_sudo_notice_title" => "Oryxis: perlu persetujuan sudo",
+        "mcp_sudo_notice_body" => "Sebuah klien AI meminta menjalankan perintah sebagai root di {host} (vault {vault}). Buka Oryxis untuk meninjaunya.",
         "mcp_sudo_body" => "Klien AI yang terhubung melalui MCP Oryxis ingin menjalankan perintah sebagai root di host ini. sudo meminta kata sandi pengguna, dan Oryxis akan memberikan kata sandi yang tersimpan untuk host ini. Klien tidak pernah melihat kata sandinya, tetapi perintah yang berjalan sebagai root mengendalikan seluruh host.",
         "mcp_sudo_client" => "Klien (menurut namanya sendiri)",
         "mcp_sudo_route" => "Melalui",

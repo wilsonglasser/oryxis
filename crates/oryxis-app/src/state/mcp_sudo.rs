@@ -46,6 +46,37 @@ pub(crate) struct McpSudoState {
     pub queue: VecDeque<McpSudoCard>,
     /// The request whose card [`Self::came_up`] last reported.
     shown: Option<String>,
+    /// The card the person was alerted to (window flashing, OS notice
+    /// up), and the window it was raised in: taken back when that card
+    /// leaves or its window gets the focus.
+    pub alert: Option<SudoAlert>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SudoAlert {
+    pub id: String,
+    pub window: Option<iced::window::Id>,
+}
+
+impl SudoAlert {
+    /// Whether the alert has done its job or lost its object: the card
+    /// on screen is no longer this one (answered, expired, refused,
+    /// withdrawn, or another came up), or its window has the focus.
+    pub fn settled(&self, on_screen: Option<&str>, window_focused: bool) -> bool {
+        on_screen != Some(self.id.as_str()) || window_focused
+    }
+}
+
+/// The OS notice for `request`: the host and the vault, which are the
+/// person's own names. Never the command (a notice outlives the dialog
+/// in the notice history and shows on a locked screen), and never the
+/// client's name (the agent picks it, and could pick one that passes
+/// for something the person trusts).
+pub(crate) fn sudo_notice_text(request: &SudoRequest) -> (String, String) {
+    let body = crate::i18n::t("mcp_sudo_notice_body")
+        .replace("{host}", &crate::util::truncate_middle(&request.host_label, 48))
+        .replace("{vault}", &crate::util::truncate_middle(&request.vault_label, 32));
+    (crate::i18n::t("mcp_sudo_notice_title").to_string(), body)
 }
 
 impl McpSudoState {
@@ -173,6 +204,31 @@ mod tests {
         };
         let bytes = serde_json::to_vec(&request).unwrap();
         McpSudoCard::new(Claimed { request, bytes })
+    }
+
+    #[test]
+    fn an_alert_stands_while_its_card_waits_unseen() {
+        let alert = SudoAlert { id: "a".into(), window: None };
+        assert!(!alert.settled(Some("a"), false));
+        assert!(alert.settled(Some("a"), true), "the window got the focus");
+        assert!(alert.settled(None, false), "the card ended");
+        assert!(alert.settled(Some("b"), false), "the next card took the screen");
+    }
+
+    #[test]
+    fn the_notice_names_the_host_and_vault_and_nothing_the_agent_wrote() {
+        let mut c = card(Uuid::new_v4());
+        c.request.host_label = "db-primary".into();
+        c.request.vault_label = "Work".into();
+        c.request.command = "cat /etc/SENTINEL-COMMAND".into();
+        c.request.client = Some("SENTINEL-CLIENT".into());
+        c.request.login = "SENTINEL-LOGIN".into();
+        c.request.address = "10.9.8.7:22".into();
+        let (title, body) = sudo_notice_text(&c.request);
+        assert!(body.contains("db-primary") && body.contains("Work"), "{body}");
+        for leak in ["SENTINEL", "10.9.8.7"] {
+            assert!(!title.contains(leak) && !body.contains(leak), "{leak} in {title} / {body}");
+        }
     }
 
     #[test]

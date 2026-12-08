@@ -1119,6 +1119,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "رد",
         "agent_confirm_allow" => "اجازه",
         "mcp_sudo_title" => "اجازهٔ sudo با گذرواژهٔ ذخیره‌شده داده شود؟",
+        "mcp_sudo_notice_title" => "Oryxis: تأیید sudo لازم است",
+        "mcp_sudo_notice_body" => "یک کلاینت هوش مصنوعی می‌خواهد فرمانی را با دسترسی root روی {host} (گاوصندوق {vault}) اجرا کند. برای بررسی، Oryxis را باز کنید.",
         "mcp_sudo_body" => "یک کلاینت هوش مصنوعی که از طریق MCP در Oryxis متصل است می‌خواهد فرمانی را با دسترسی root روی این میزبان اجرا کند. sudo گذرواژهٔ کاربر را می‌خواهد و Oryxis گذرواژهٔ ذخیره‌شده برای این میزبان را به آن می‌دهد. کلاینت هرگز گذرواژه را نمی‌بیند، اما فرمانی که با root اجرا شود کل میزبان را در اختیار دارد.",
         "mcp_sudo_client" => "کلاینت (به نامی که خودش می‌گوید)",
         "mcp_sudo_route" => "از طریق",

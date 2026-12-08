@@ -916,6 +916,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "拒絕",
         "agent_confirm_allow" => "允許",
         "mcp_sudo_title" => "允許 sudo 使用已儲存的密碼？",
+        "mcp_sudo_notice_title" => "Oryxis：需要核准 sudo",
+        "mcp_sudo_notice_body" => "一個 AI 用戶端要求在 {host}（保險庫 {vault}）上以 root 身分執行指令。開啟 Oryxis 進行檢閱。",
         "mcp_sudo_body" => "一個透過 Oryxis MCP 連線的 AI 用戶端想在這台主機上以 root 身分執行指令。sudo 需要該登入帳號的密碼，Oryxis 會把為這台主機儲存的密碼交給它。用戶端永遠看不到密碼，但以 root 身分執行的指令可以控制整台主機。",
         "mcp_sudo_client" => "用戶端（其自稱的名稱）",
         "mcp_sudo_route" => "經由",

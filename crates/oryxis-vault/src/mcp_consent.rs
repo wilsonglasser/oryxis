@@ -55,7 +55,12 @@ pub const CLAIM_WINDOW: Duration = Duration::from_secs(10);
 
 /// How long a claimed request may wait for the person. The app's dialog
 /// refuses by itself at this deadline, so it never outlives the call.
-pub const DECISION_WINDOW: Duration = Duration::from_secs(60);
+/// Two minutes: the person may first have to notice the app asking (its
+/// window flashing, an OS notice) and come back to it. The app and the
+/// plugin ship apart, so each side reads its own value: a server that
+/// gives up first withdraws the request and the app drops the dialog,
+/// an app that gives up first answers the server a refusal.
+pub const DECISION_WINDOW: Duration = Duration::from_secs(120);
 
 /// Past this age a file of a request is debris (a server that died
 /// mid-question) and the app's scan removes it.

@@ -94,6 +94,23 @@ pub(crate) struct OsNotice {
     pub title: String,
     pub body: String,
     pub fallback: Option<String>,
+    /// A notice that answers a click, and what the click does.
+    pub click: Option<(crate::util::NoticeClick, NoticeAction)>,
+}
+
+/// What a click on a notice does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NoticeAction {
+    /// Bring up the window asking the sudo approval with this request id.
+    McpSudo(String),
+}
+
+impl NoticeAction {
+    fn message(self) -> Message {
+        match self {
+            NoticeAction::McpSudo(id) => Message::Mcp(crate::messages::McpMessage::McpSudoNoticeClicked(id)),
+        }
+    }
 }
 
 impl Oryxis {
@@ -145,7 +162,33 @@ impl Oryxis {
             title: title.to_string(),
             body: body.to_string(),
             fallback,
+            click: None,
         });
+    }
+
+    /// Queue a notice that answers a click with `on_click`, shown under
+    /// `click.tag` until [`Self::take_back_os_notice`] or its wait ends.
+    /// No fallback toast: what it calls for is already on screen in the
+    /// app.
+    pub(crate) fn push_clickable_os_notice(
+        &mut self,
+        title: &str,
+        body: &str,
+        click: crate::util::NoticeClick,
+        on_click: NoticeAction,
+    ) {
+        self.os_notices.push(OsNotice {
+            title: title.to_string(),
+            body: body.to_string(),
+            fallback: None,
+            click: Some((click, on_click)),
+        });
+    }
+
+    /// Take back the clickable notice shown under `tag`: what it asked
+    /// about is over.
+    pub(crate) fn take_back_os_notice(&mut self, tag: String) {
+        self.os_notice_closes.push(tag);
     }
 
     /// Drain the notices queued this cycle into one blocking task each.
@@ -155,26 +198,35 @@ impl Oryxis {
     /// notification from the UI thread. A task reports back only when
     /// the OS refused, as a `ToastShow` of the notice's fallback.
     pub(crate) fn take_os_notice_tasks(&mut self) -> Vec<Task<Message>> {
-        std::mem::take(&mut self.os_notices)
-            .into_iter()
-            .map(|notice| {
-                Task::perform(
-                    async move {
-                        let OsNotice { title, body, fallback } = notice;
-                        let shown = tokio::task::spawn_blocking(move || {
-                            crate::util::show_os_notification(&title, &body)
-                        })
-                        .await
-                        .unwrap_or(false);
-                        if shown { None } else { fallback }
-                    },
-                    |fallback| match fallback {
-                        Some(text) => Message::ToastShow(text),
-                        None => Message::NoOp,
-                    },
-                )
-            })
-            .collect()
+        use crate::util::NoticeShown;
+        let shows = std::mem::take(&mut self.os_notices).into_iter().map(|notice| {
+            Task::perform(
+                async move {
+                    let OsNotice { title, body, fallback, click } = notice;
+                    let (click, on_click) = click.unzip();
+                    let shown = tokio::task::spawn_blocking(move || {
+                        crate::util::show_os_notification(&title, &body, click.as_ref())
+                    })
+                    .await
+                    .unwrap_or(NoticeShown::Refused);
+                    match shown {
+                        NoticeShown::Refused => fallback.map(Message::ToastShow),
+                        NoticeShown::Shown => None,
+                        NoticeShown::Clicked => on_click.map(NoticeAction::message),
+                    }
+                },
+                |message| message.unwrap_or(Message::NoOp),
+            )
+        });
+        let closes = std::mem::take(&mut self.os_notice_closes).into_iter().map(|tag| {
+            Task::perform(
+                async move {
+                    let _ = tokio::task::spawn_blocking(move || crate::util::close_os_notification(&tag)).await;
+                },
+                |()| Message::NoOp,
+            )
+        });
+        shows.chain(closes).collect()
     }
 
     pub(crate) fn handle_global(&mut self, message: Message) -> Task<Message> {

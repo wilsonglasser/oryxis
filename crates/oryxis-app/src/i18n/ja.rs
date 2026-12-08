@@ -916,6 +916,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "拒否",
         "agent_confirm_allow" => "許可",
         "mcp_sudo_title" => "保存済みのパスワードで sudo を許可しますか？",
+        "mcp_sudo_notice_title" => "Oryxis: sudo の承認が必要です",
+        "mcp_sudo_notice_body" => "AI クライアントが {host}（保管庫 {vault}）で root としてコマンドを実行しようとしています。Oryxis を開いて確認してください。",
         "mcp_sudo_body" => "Oryxis MCP 経由で接続した AI クライアントが、このホストで root としてコマンドを実行しようとしています。sudo はログインユーザーのパスワードを求め、Oryxis はこのホストに保存されたパスワードを渡します。クライアントがパスワードを見ることはありませんが、root で動くコマンドはホスト全体を制御できます。",
         "mcp_sudo_client" => "クライアント（自己申告の名前）",
         "mcp_sudo_route" => "経由",

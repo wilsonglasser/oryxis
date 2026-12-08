@@ -916,6 +916,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Refuser",
         "agent_confirm_allow" => "Autoriser",
         "mcp_sudo_title" => "Autoriser sudo avec le mot de passe enregistré ?",
+        "mcp_sudo_notice_title" => "Oryxis : approbation sudo requise",
+        "mcp_sudo_notice_body" => "Un client IA demande à exécuter une commande en root sur {host} (coffre {vault}). Ouvrez Oryxis pour l'examiner.",
         "mcp_sudo_body" => "Un client d'IA connecté via le MCP d'Oryxis veut exécuter une commande en root sur cet hôte. sudo demande le mot de passe de l'utilisateur, et Oryxis lui fournirait celui enregistré pour l'hôte. Le client ne voit jamais le mot de passe, mais une commande exécutée en root contrôle tout l'hôte.",
         "mcp_sudo_client" => "Client (tel qu'il se nomme)",
         "mcp_sudo_route" => "Via",

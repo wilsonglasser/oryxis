@@ -1123,6 +1123,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "ปฏิเสธ",
         "agent_confirm_allow" => "อนุญาต",
         "mcp_sudo_title" => "อนุญาตให้ sudo ใช้รหัสผ่านที่บันทึกไว้หรือไม่?",
+        "mcp_sudo_notice_title" => "Oryxis: ต้องอนุมัติ sudo",
+        "mcp_sudo_notice_body" => "ไคลเอนต์ AI ขอรันคำสั่งในฐานะ root บน {host} (ห้องนิรภัย {vault}) เปิด Oryxis เพื่อตรวจสอบ",
         "mcp_sudo_body" => "ไคลเอนต์ AI ที่เชื่อมต่อผ่าน MCP ของ Oryxis ต้องการรันคำสั่งในฐานะ root บนโฮสต์นี้ sudo ขอรหัสผ่านของผู้ใช้ที่ล็อกอิน และ Oryxis จะส่งรหัสผ่านที่บันทึกไว้สำหรับโฮสต์นี้ให้ ไคลเอนต์จะไม่เห็นรหัสผ่าน แต่คำสั่งที่รันในฐานะ root ควบคุมโฮสต์ได้ทั้งหมด",
         "mcp_sudo_client" => "ไคลเอนต์ (ตามชื่อที่แจ้งเอง)",
         "mcp_sudo_route" => "ผ่าน",

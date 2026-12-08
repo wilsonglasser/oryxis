@@ -1117,6 +1117,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Reddet",
         "agent_confirm_allow" => "İzin ver",
         "mcp_sudo_title" => "Kayıtlı parolayla sudo'ya izin verilsin mi?",
+        "mcp_sudo_notice_title" => "Oryxis: sudo onayı gerekiyor",
+        "mcp_sudo_notice_body" => "Bir yapay zekâ istemcisi {host} (kasa {vault}) üzerinde root olarak bir komut çalıştırmak istiyor. İncelemek için Oryxis'i açın.",
         "mcp_sudo_body" => "Oryxis MCP üzerinden bağlanan bir yapay zekâ istemcisi bu sunucuda root olarak bir komut çalıştırmak istiyor. sudo, oturum kullanıcısının parolasını soruyor ve Oryxis bu sunucu için kayıtlı olanı ona verecek. İstemci parolayı asla görmez, ancak root olarak çalışan bir komut tüm sunucuyu denetler.",
         "mcp_sudo_client" => "İstemci (kendi verdiği adla)",
         "mcp_sudo_route" => "Üzerinden",

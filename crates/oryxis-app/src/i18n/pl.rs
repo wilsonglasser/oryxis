@@ -1127,6 +1127,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Odmów",
         "agent_confirm_allow" => "Zezwól",
         "mcp_sudo_title" => "Zezwolić na sudo z zapisanym hasłem?",
+        "mcp_sudo_notice_title" => "Oryxis: wymagana zgoda na sudo",
+        "mcp_sudo_notice_body" => "Klient AI prosi o uruchomienie polecenia jako root na {host} (sejf {vault}). Otwórz Oryxis, aby je sprawdzić.",
         "mcp_sudo_body" => "Klient AI połączony przez MCP Oryxis chce wykonać polecenie jako root na tym hoście. sudo prosi o hasło użytkownika, a Oryxis przekazałby mu hasło zapisane dla hosta. Klient nigdy nie widzi hasła, ale polecenie uruchomione jako root kontroluje cały host.",
         "mcp_sudo_client" => "Klient (jak sam się nazywa)",
         "mcp_sudo_route" => "Przez",

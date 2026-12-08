@@ -1117,6 +1117,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Từ chối",
         "agent_confirm_allow" => "Cho phép",
         "mcp_sudo_title" => "Cho phép sudo dùng mật khẩu đã lưu?",
+        "mcp_sudo_notice_title" => "Oryxis: cần phê duyệt sudo",
+        "mcp_sudo_notice_body" => "Một ứng dụng AI muốn chạy lệnh với quyền root trên {host} (kho {vault}). Mở Oryxis để xem xét.",
         "mcp_sudo_body" => "Một ứng dụng AI kết nối qua MCP của Oryxis muốn chạy lệnh với quyền root trên máy chủ này. sudo yêu cầu mật khẩu của người dùng, và Oryxis sẽ đưa cho nó mật khẩu đã lưu cho máy chủ. Ứng dụng không bao giờ thấy mật khẩu, nhưng một lệnh chạy với quyền root kiểm soát toàn bộ máy chủ.",
         "mcp_sudo_client" => "Ứng dụng (theo tên nó tự xưng)",
         "mcp_sudo_route" => "Qua",

@@ -1252,6 +1252,8 @@ pub struct Oryxis {
     /// blocking task each at its end (`dispatch_global::take_os_notice_tasks`).
     /// Never shown from the UI thread: see `Oryxis::push_os_notice`.
     pub(crate) os_notices: Vec<crate::dispatch_global::OsNotice>,
+    /// Clickable notices to take back at the end of this `update`, by tag.
+    pub(crate) os_notice_closes: Vec<String>,
 
     /// CJK language codes (`"ko"`/`"zh"`/`"ja"`) whose font has already
     /// been requested this session, so switching language back and forth

@@ -909,6 +909,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "Denegar",
         "agent_confirm_allow" => "Permitir",
         "mcp_sudo_title" => "¿Permitir sudo con la contraseña guardada?",
+        "mcp_sudo_notice_title" => "Oryxis: aprobación de sudo pendiente",
+        "mcp_sudo_notice_body" => "Un cliente de IA pide ejecutar un comando como root en {host} (bóveda {vault}). Abre Oryxis para revisarlo.",
         "mcp_sudo_body" => "Un cliente de IA conectado mediante el MCP de Oryxis quiere ejecutar un comando como root en este host. sudo pide la contraseña del usuario, y Oryxis le entregaría la guardada para el host. El cliente nunca ve la contraseña, pero un comando que se ejecuta como root controla todo el host.",
         "mcp_sudo_client" => "Cliente (según se identifica)",
         "mcp_sudo_route" => "A través de",

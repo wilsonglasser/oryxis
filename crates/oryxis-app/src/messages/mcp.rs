@@ -76,4 +76,7 @@ pub enum McpMessage {
     /// The request with this id reached its deadline (armed at the
     /// claim, queued or not): refuse it.
     McpSudoExpired(String),
+    /// The person clicked the OS notice about the request with this id:
+    /// bring its window forward (nothing when the card is gone).
+    McpSudoNoticeClicked(String),
 }

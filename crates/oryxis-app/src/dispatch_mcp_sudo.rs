@@ -44,6 +44,14 @@ impl Oryxis {
                 }
                 Ok(Task::none())
             }
+            McpMessage::McpSudoNoticeClicked(id) => {
+                let up = self.mcp_sudo.pending.as_ref().is_some_and(|c| c.request.id == id);
+                let window = self.mcp_sudo.alert.as_ref().filter(|a| a.id == id).map(|a| a.window);
+                Ok(match (up, window.flatten().or_else(crate::app::resident_window_id)) {
+                    (true, Some(w)) => Task::batch([iced::window::minimize(w, false), iced::window::gain_focus(w)]),
+                    _ => Task::none(),
+                })
+            }
             other => Err(other),
         }
     }
@@ -185,14 +193,87 @@ impl Oryxis {
     /// those surfaces sit ahead of the card in `Modal::ESC_ORDER`, so
     /// their selection is the one Enter acts on; dropping it would make
     /// that Enter take the top row instead of the one stepped onto.
-    pub(crate) fn mcp_sudo_housekeeping(&mut self) -> Option<Task<Message>> {
+    pub(crate) fn mcp_sudo_housekeeping(&mut self) -> Vec<Task<Message>> {
+        let mut tasks = self.mcp_sudo_settle_alert();
         if !self.mcp_sudo.came_up() {
-            return None;
+            return tasks;
         }
         self.keynav
             .modal
             .restart(crate::keynav::ModalSurface::Modal(crate::state::Modal::McpSudoConfirm));
-        Some(self.mcp_sudo_scroll_card(false))
+        tasks.push(self.mcp_sudo_scroll_card(false));
+        tasks.extend(self.mcp_sudo_raise_alert());
+        tasks
+    }
+
+    /// The window that draws the card: the one floats are raised in.
+    fn mcp_sudo_card_window(&self) -> Option<iced::window::Id> {
+        self.float_window
+            .filter(|w| self.extra_windows.contains_key(w))
+            .or_else(crate::app::resident_window_id)
+    }
+
+    /// Whether `window` has the keyboard. Read in the app-wide half of the
+    /// update funnel, where the resident window's values are the fields.
+    fn mcp_sudo_window_focused(&self, window: Option<iced::window::Id>) -> bool {
+        match window.and_then(|w| self.extra_windows.get(&w)) {
+            Some(extra) => extra.focused,
+            None => self.window_focused,
+        }
+    }
+
+    /// A card came up in a window the person is not looking at: the
+    /// window asks for attention (the taskbar flashes, the dock bounces)
+    /// and an OS notice says what waits, a click on it bringing the
+    /// window forward. No focus is taken: the OS forbids it to a window
+    /// in the background, and a dialog that grabs the keyboard mid-typing
+    /// gets the wrong answer.
+    fn mcp_sudo_raise_alert(&mut self) -> Vec<Task<Message>> {
+        let Some(card) = self.mcp_sudo.pending.as_ref() else {
+            return Vec::new();
+        };
+        let window = self.mcp_sudo_card_window();
+        if self.mcp_sudo_window_focused(window) {
+            return Vec::new();
+        }
+        let id = card.request.id.clone();
+        let (title, body) = crate::state::sudo_notice_text(&card.request);
+        self.push_clickable_os_notice(
+            &title,
+            &body,
+            crate::util::NoticeClick { tag: id.clone(), wait: mcp_consent::DECISION_WINDOW },
+            crate::dispatch_global::NoticeAction::McpSudo(id.clone()),
+        );
+        self.mcp_sudo.alert = Some(crate::state::SudoAlert { id, window });
+        window
+            .map(|w| iced::window::request_user_attention(w, Some(iced::window::UserAttention::Critical)))
+            .into_iter()
+            .collect()
+    }
+
+    /// Take the alert back once it has done its job or lost its object:
+    /// the card left (answered, expired, refused by a lock or the exit,
+    /// withdrawn by the server) or its window got the focus. Every end of
+    /// a card goes through the update funnel, so this one check covers
+    /// them all.
+    fn mcp_sudo_settle_alert(&mut self) -> Vec<Task<Message>> {
+        let Some(alert) = self.mcp_sudo.alert.as_ref() else {
+            return Vec::new();
+        };
+        let on_screen = self.mcp_sudo.pending.as_ref().map(|c| c.request.id.as_str());
+        if !alert.settled(on_screen, self.mcp_sudo_window_focused(alert.window)) {
+            return Vec::new();
+        }
+        let Some(alert) = self.mcp_sudo.alert.take() else {
+            return Vec::new();
+        };
+        self.take_back_os_notice(alert.id);
+        alert
+            .window
+            .filter(|w| self.extra_windows.contains_key(w) || Some(*w) == crate::app::resident_window_id())
+            .map(|w| iced::window::request_user_attention(w, None))
+            .into_iter()
+            .collect()
     }
 
     /// Scroll the dialog's card to its head, or to its end (the buttons

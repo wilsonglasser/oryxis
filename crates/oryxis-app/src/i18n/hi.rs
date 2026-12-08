@@ -1123,6 +1123,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "अस्वीकार करें",
         "agent_confirm_allow" => "अनुमति दें",
         "mcp_sudo_title" => "सहेजे गए पासवर्ड से sudo की अनुमति दें?",
+        "mcp_sudo_notice_title" => "Oryxis: sudo स्वीकृति आवश्यक",
+        "mcp_sudo_notice_body" => "एक AI क्लाइंट {host} (वॉल्ट {vault}) पर root के रूप में कमांड चलाना चाहता है। समीक्षा के लिए Oryxis खोलें।",
         "mcp_sudo_body" => "Oryxis MCP के ज़रिए जुड़ा एक AI क्लाइंट इस होस्ट पर root के रूप में कमांड चलाना चाहता है। sudo लॉगिन उपयोगकर्ता का पासवर्ड माँगता है, और Oryxis इस होस्ट के लिए सहेजा गया पासवर्ड उसे देगा। क्लाइंट पासवर्ड कभी नहीं देखता, लेकिन root के रूप में चलने वाली कमांड पूरे होस्ट को नियंत्रित करती है।",
         "mcp_sudo_client" => "क्लाइंट (जैसा वह खुद को बताता है)",
         "mcp_sudo_route" => "के ज़रिए",

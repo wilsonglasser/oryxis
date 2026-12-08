@@ -1150,6 +1150,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "رفض",
         "agent_confirm_allow" => "سماح",
         "mcp_sudo_title" => "السماح لـ sudo بكلمة المرور المحفوظة؟",
+        "mcp_sudo_notice_title" => "Oryxis: مطلوب الموافقة على sudo",
+        "mcp_sudo_notice_body" => "يطلب عميل ذكاء اصطناعي تشغيل أمر بصلاحيات root على {host} (الخزنة {vault}). افتح Oryxis لمراجعته.",
         "mcp_sudo_body" => "يريد عميل ذكاء اصطناعي متصل عبر MCP في Oryxis تشغيل أمر بصلاحيات root على هذا المضيف. يطلب sudo كلمة مرور المستخدم، وسيعطيه Oryxis كلمة المرور المحفوظة لهذا المضيف. لا يرى العميل كلمة المرور أبدًا، لكن الأمر الذي يعمل بصلاحيات root يتحكم في المضيف بالكامل.",
         "mcp_sudo_client" => "العميل (كما يسمي نفسه)",
         "mcp_sudo_route" => "عبر",

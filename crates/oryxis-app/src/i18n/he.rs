@@ -1123,6 +1123,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "agent_confirm_deny" => "דחייה",
         "agent_confirm_allow" => "אישור",
         "mcp_sudo_title" => "לאפשר sudo עם הסיסמה השמורה?",
+        "mcp_sudo_notice_title" => "Oryxis: נדרש אישור sudo",
+        "mcp_sudo_notice_body" => "לקוח AI מבקש להריץ פקודה כ-root ב-{host} (כספת {vault}). פתח את Oryxis כדי לבדוק אותה.",
         "mcp_sudo_body" => "לקוח AI שמחובר דרך ה-MCP של Oryxis רוצה להריץ פקודה כ-root במארח הזה. sudo מבקש את סיסמת המשתמש, ו-Oryxis ימסור לו את הסיסמה השמורה למארח. הלקוח לעולם לא רואה את הסיסמה, אבל פקודה שרצה כ-root שולטת במארח כולו.",
         "mcp_sudo_client" => "לקוח (בשם שהוא נותן לעצמו)",
         "mcp_sudo_route" => "דרך",
