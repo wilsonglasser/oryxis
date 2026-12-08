@@ -686,6 +686,12 @@ pub(crate) struct RemoteDesktopPane {
     /// reads the surface: one wake-up per frame, however many updates.
     pub wake: Arc<std::sync::atomic::AtomicBool>,
     pub status: RemoteDesktopStatus,
+    /// Sends keys and the mouse to the session.
+    pub input: oryxis_rdp::RdpInputSender,
+    /// Every key goes to the desktop, the app's own chords included
+    /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
+    /// and pane chords.
+    pub capture_all: bool,
     /// Stops the session when dropped. In a mutex because teardown asks
     /// through `&Pane` ([`Pane::close_session`]).
     pub stop: Mutex<Option<oryxis_rdp::RdpStop>>,
@@ -710,11 +716,14 @@ impl RemoteDesktopPane {
         surface: Arc<Mutex<oryxis_rdp::RdpSurface>>,
         wake: Arc<std::sync::atomic::AtomicBool>,
         stop: oryxis_rdp::RdpStop,
+        input: oryxis_rdp::RdpInputSender,
     ) -> Self {
         Self {
             surface,
             wake,
             status: RemoteDesktopStatus::Connecting,
+            input,
+            capture_all: false,
             stop: Mutex::new(Some(stop)),
             tiles: crate::widgets::TileCache::default(),
         }

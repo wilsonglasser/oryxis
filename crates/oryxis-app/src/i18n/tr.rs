@@ -2500,6 +2500,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Bölmeyi koru",
         "pane_end_action_close" => "Bölmeyi kapat",
         "pane_ended" => "Oturum sona erdi",
+        "remote_desktop_capture_all" => "Tüm tuşlar uzak masaüstüne gider. Ctrl+Alt+Enter onları geri verir.",
         "pane_ended_restart" => "Yeniden başlat",
         "pane_ended_close" => "Bölmeyi kapat",
         "pane_exited" => "sonlandı",

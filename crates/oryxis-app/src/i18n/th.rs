@@ -2334,6 +2334,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "เก็บบานหน้าต่างไว้",
         "pane_end_action_close" => "ปิดบานหน้าต่าง",
         "pane_ended" => "เซสชันสิ้นสุดแล้ว",
+        "remote_desktop_capture_all" => "ทุกปุ่มถูกส่งไปยังเดสก์ท็อประยะไกล กด Ctrl+Alt+Enter เพื่อคืนกลับ",
         "pane_ended_restart" => "เริ่มใหม่",
         "pane_ended_close" => "ปิดบานหน้าต่าง",
         "pane_exited" => "ออกแล้ว",

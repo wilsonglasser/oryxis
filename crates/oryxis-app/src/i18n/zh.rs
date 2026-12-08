@@ -2475,6 +2475,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "保留窗格",
         "pane_end_action_close" => "关闭窗格",
         "pane_ended" => "会话已结束",
+        "remote_desktop_capture_all" => "所有按键都发送到远程桌面。按 Ctrl+Alt+Enter 交还。",
         "pane_ended_restart" => "重新启动",
         "pane_ended_close" => "关闭窗格",
         "pane_exited" => "已退出",

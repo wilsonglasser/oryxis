@@ -2333,6 +2333,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Διατήρηση του τμήματος",
         "pane_end_action_close" => "Κλείσιμο του τμήματος",
         "pane_ended" => "Η συνεδρία τερματίστηκε",
+        "remote_desktop_capture_all" => "Όλα τα πλήκτρα πηγαίνουν στην απομακρυσμένη επιφάνεια εργασίας. Το Ctrl+Alt+Enter τα επιστρέφει.",
         "pane_ended_restart" => "Επανεκκίνηση",
         "pane_ended_close" => "Κλείσιμο τμήματος",
         "pane_exited" => "τερματίστηκε",

@@ -2477,6 +2477,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "ペインを残す",
         "pane_end_action_close" => "ペインを閉じる",
         "pane_ended" => "セッションが終了しました",
+        "remote_desktop_capture_all" => "すべてのキーがリモートデスクトップに送られます。Ctrl+Alt+Enter で戻します。",
         "pane_ended_restart" => "再起動",
         "pane_ended_close" => "ペインを閉じる",
         "pane_exited" => "終了",

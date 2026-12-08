@@ -915,6 +915,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "إبقاء الجزء",
         "pane_end_action_close" => "إغلاق الجزء",
         "pane_ended" => "انتهت الجلسة",
+        "remote_desktop_capture_all" => "تذهب كل المفاتيح إلى سطح المكتب البعيد. يعيدها Ctrl+Alt+Enter.",
         "pane_ended_restart" => "إعادة التشغيل",
         "pane_ended_close" => "إغلاق الجزء",
         "pane_exited" => "انتهى",

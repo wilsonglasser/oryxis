@@ -2517,6 +2517,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Garder le volet",
         "pane_end_action_close" => "Fermer le volet",
         "pane_ended" => "Session terminée",
+        "remote_desktop_capture_all" => "Toutes les touches vont au bureau distant. Ctrl+Alt+Entrée les rend.",
         "pane_ended_restart" => "Redémarrer",
         "pane_ended_close" => "Fermer le volet",
         "pane_exited" => "terminé",

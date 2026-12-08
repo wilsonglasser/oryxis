@@ -387,6 +387,9 @@ impl Oryxis {
     /// and released outside used to stay armed there, and the next move
     /// inside could still tear it off into a new window.
     pub(crate) fn on_window_blur(&mut self) {
+        // No key release reaches a window that lost the keyboard: every
+        // remote desktop lets go of what it holds.
+        self.release_remote_desktop_keys_everywhere();
         self.tab_drag = None;
         self.card_drag = None;
         self.sftp.drag = None;

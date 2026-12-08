@@ -69,6 +69,205 @@ impl Oryxis {
         });
     }
 
+    /// The remote desktop pane the keyboard reaches now: the focused pane
+    /// of the tab in front, connected, with nothing else owning the keys
+    /// (a focused field, a modal, the sidebar ring).
+    fn remote_desktop_key_target(&self, captured: bool) -> Option<Uuid> {
+        if captured
+            || self.any_modal_blocks_input()
+            || self.keynav.sidebar_selected.is_some()
+            || self.cur_view() != crate::state::View::Terminal
+            // The same rule as the shell's: keys with the pointer over the
+            // sidebar are the sidebar's.
+            || self.cursor_over_sidebar()
+            // A chord recorder over the terminal view takes the next key.
+            || self.vaults.cur().snippet_form.hotkey_capturing
+            || self.vaults.cur().editor_form.hotkey_capturing
+            // A menu or a dialog over the desktop owns the keyboard while
+            // it is up (its Esc, arrows and Enter), blocking or not.
+            || self.cur_overlay().is_some()
+            || self.cur_card_context_menu().is_some()
+            || self.cur_burger_open()
+            || (self.floats_here() && crate::state::Modal::ALL.iter().any(|&m| self.is_modal_open(m)))
+        {
+            return None;
+        }
+        let tab = self.tabs.get(self.cur_active_tab()?)?;
+        if tab.files_mode {
+            return None;
+        }
+        let pane = tab.active();
+        matches!(pane.desktop()?.status, RemoteDesktopStatus::Connected { .. }).then_some(pane.id)
+    }
+
+    /// Tell the desktop that took the last key to let go of everything,
+    /// and forget it.
+    fn release_remote_desktop_keys(&mut self) {
+        if let Some(pane_id) = self.rdp_keys_to.take()
+            && let Some(desktop) = self.pane_by_id(pane_id).and_then(|p| p.desktop())
+        {
+            desktop.input.send(oryxis_rdp::RdpInput::ReleaseAll);
+        }
+    }
+
+    /// Every remote desktop lets go of what it holds: the window lost the
+    /// keyboard, so no release will come.
+    pub(crate) fn release_remote_desktop_keys_everywhere(&mut self) {
+        self.rdp_keys_to = None;
+        for desktop in self.tabs.iter().flat_map(|t| t.pane_grid.panes.values()).filter_map(|p| p.desktop()) {
+            desktop.input.send(oryxis_rdp::RdpInput::ReleaseAll);
+        }
+    }
+
+    /// Whether a key press is one of the app's own window, tab and pane
+    /// chords, which a remote desktop pane leaves to the app unless it
+    /// captures everything. Matched through `hotkeys::chord_key` like
+    /// every chord.
+    fn is_app_chord(
+        &self,
+        key: &iced::keyboard::Key,
+        physical_key: &iced::keyboard::key::Physical,
+        modifiers: &iced::keyboard::Modifiers,
+    ) -> bool {
+        use crate::hotkeys::HotkeyAction as A;
+        const KEPT: &[A] = &[
+            A::ShowNewTabPicker,
+            A::ShowTabJump,
+            A::ShowCommandPalette,
+            A::NewWindow,
+            A::CloseActiveTab,
+            A::OpenSettings,
+            A::SwitchToTabSlot,
+            A::CycleTabs,
+            A::ToggleFullscreen,
+            A::SplitPaneVertical,
+            A::SplitPaneHorizontal,
+            A::FocusPaneLeft,
+            A::FocusPaneRight,
+            A::FocusPaneUp,
+            A::FocusPaneDown,
+            A::ToggleMaximizePane,
+            A::MovePaneToNewTab,
+            A::ToggleSidebar,
+        ];
+        // Ctrl+Tab cycles tabs outside the table (`tab_cycle.rs`).
+        if modifiers.control() && matches!(key, iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab)) {
+            return true;
+        }
+        let key = crate::hotkeys::chord_key(key, physical_key, modifiers);
+        KEPT.iter().any(|action| {
+            self.hotkey_bindings
+                .get(action)
+                .is_some_and(|binds| binds.match_event_where(&key, modifiers, |_| true).is_some())
+        })
+    }
+
+    /// Whether the keyboard reaches a desktop that takes every key: the
+    /// app's own Ctrl+Tab stands down for it.
+    pub(crate) fn remote_desktop_captures_all(&self) -> bool {
+        self.remote_desktop_key_target(false)
+            .and_then(|id| self.pane_by_id(id))
+            .and_then(|p| p.desktop())
+            .is_some_and(|d| d.capture_all)
+    }
+
+    /// A key for the focused remote desktop pane: `Some` when the pane
+    /// took it (forwarded, or the capture toggle), `None` when it goes on
+    /// to the app. Runs after the menu, ring and modal layers and before
+    /// the hotkey table, so a desktop capturing everything gets every
+    /// app chord.
+    pub(crate) fn route_key_to_remote_desktop(
+        &mut self,
+        event: &iced::keyboard::Event,
+        captured: bool,
+    ) -> Option<Task<Message>> {
+        use iced::keyboard::{Event as Kb, Key, key::Named, key::Physical};
+        use oryxis_rdp::RdpInput;
+        let target = self.remote_desktop_key_target(captured);
+        // Keys going elsewhere now (another pane took the focus, a menu
+        // opened): whatever the last desktop holds would never see its
+        // release.
+        if self.rdp_keys_to.is_some()
+            && self.rdp_keys_to != target
+            && matches!(event, Kb::KeyPressed { .. } | Kb::KeyReleased { .. })
+        {
+            self.release_remote_desktop_keys();
+        }
+        let target = target?;
+        match event {
+            Kb::KeyPressed { key, physical_key, modifiers, text, repeat, .. } => {
+                let toggle = matches!(key, Key::Named(Named::Enter))
+                    && modifiers.control()
+                    && modifiers.alt()
+                    && !modifiers.shift()
+                    && !modifiers.logo();
+                let capture_all = self.pane_by_id(target).and_then(|p| p.desktop()).is_some_and(|d| d.capture_all);
+                if toggle {
+                    self.release_remote_desktop_keys();
+                    if let Some(desktop) = self.pane_by_id_mut(target).and_then(|p| p.desktop_mut()) {
+                        desktop.capture_all = !desktop.capture_all;
+                        desktop.input.send(RdpInput::ReleaseAll);
+                    }
+                    return Some(Task::none());
+                }
+                if !capture_all && self.is_app_chord(key, physical_key, modifiers) {
+                    self.release_remote_desktop_keys();
+                    return None;
+                }
+                let desktop = self.pane_by_id(target).and_then(|p| p.desktop())?;
+                match physical_key {
+                    Physical::Code(code) if let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code) => {
+                        desktop.input.send(if *repeat {
+                            RdpInput::KeyRepeated { code, extended }
+                        } else {
+                            RdpInput::KeyPressed { code, extended }
+                        });
+                    }
+                    // Pause has no single scan code: Ctrl + NumLock is
+                    // what a server reads as Pause (FreeRDP's mapping), and
+                    // with Ctrl already down NumLock alone (Break).
+                    Physical::Code(iced::keyboard::key::Code::Pause) => {
+                        const CTRL: u8 = 0x1D;
+                        const NUM_LOCK: u8 = 0x45;
+                        let wrap = !modifiers.control();
+                        if wrap {
+                            desktop.input.send(RdpInput::KeyPressed { code: CTRL, extended: false });
+                        }
+                        desktop.input.send(RdpInput::KeyPressed { code: NUM_LOCK, extended: false });
+                        desktop.input.send(RdpInput::KeyReleased { code: NUM_LOCK, extended: false });
+                        if wrap {
+                            desktop.input.send(RdpInput::KeyReleased { code: CTRL, extended: false });
+                        }
+                    }
+                    // No scan code for this key: the character it typed,
+                    // if any, goes as a Unicode key.
+                    _ => {
+                        for c in text.as_deref().unwrap_or_default().chars().filter(|c| !c.is_control()) {
+                            desktop.input.send(RdpInput::UnicodePressed(c));
+                            desktop.input.send(RdpInput::UnicodeReleased(c));
+                        }
+                    }
+                }
+                self.rdp_keys_to = Some(target);
+                Some(Task::none())
+            }
+            Kb::KeyReleased { physical_key, .. } => {
+                // Only the desktop that took the press hears the release.
+                if self.rdp_keys_to != Some(target) {
+                    return None;
+                }
+                let desktop = self.pane_by_id(target).and_then(|p| p.desktop())?;
+                if let Physical::Code(code) = physical_key
+                    && let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code)
+                {
+                    desktop.input.send(RdpInput::KeyReleased { code, extended });
+                }
+                Some(Task::none())
+            }
+            Kb::ModifiersChanged(_) => None,
+        }
+    }
+
     /// `pane rdp`: an embedded session to the RDP test server, which the
     /// app starts itself from `ORYXIS_RDP_TEST_SERVER` (the binary built
     /// from crates/oryxis-rdp/test-server) and stops when it exits.
@@ -112,7 +311,8 @@ impl Oryxis {
                 return Task::none();
             }
         };
-        let desktop = crate::state::RemoteDesktopPane::new(surface, wake, session.stop);
+        crate::harness::remember_rdp_test_surface(Arc::clone(&surface));
+        let desktop = crate::state::RemoteDesktopPane::new(surface, wake, session.stop, session.input);
         let pane = crate::state::Pane::remote_desktop("RDP test desktop".to_string(), desktop);
         let pane_id = pane.id;
         let opened = self.harness_place_pane(pane);

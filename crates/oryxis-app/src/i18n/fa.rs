@@ -2489,6 +2489,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "نگه داشتن قاب",
         "pane_end_action_close" => "بستن قاب",
         "pane_ended" => "نشست پایان یافت",
+        "remote_desktop_capture_all" => "همه کلیدها به دسکتاپ راه دور می‌روند. Ctrl+Alt+Enter آن‌ها را برمی‌گرداند.",
         "pane_ended_restart" => "راه‌اندازی مجدد",
         "pane_ended_close" => "بستن قاب",
         "pane_exited" => "پایان یافت",

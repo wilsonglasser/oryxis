@@ -58,9 +58,10 @@ pub async fn run(
     surface: Arc<Mutex<RdpSurface>>,
     events: UnboundedSender<RdpEvent>,
     wake_pending: Arc<std::sync::atomic::AtomicBool>,
+    input: tokio::sync::mpsc::UnboundedReceiver<crate::RdpInput>,
     stop: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<SessionEnd, RdpError> {
-    run_session(connected, surface, events, wake_pending, stop).await
+    run_session(connected, surface, events, wake_pending, input, stop).await
 }
 
 async fn run_session(
@@ -68,9 +69,12 @@ async fn run_session(
     surface: Arc<Mutex<RdpSurface>>,
     events: UnboundedSender<RdpEvent>,
     wake_pending: Arc<std::sync::atomic::AtomicBool>,
+    mut input: tokio::sync::mpsc::UnboundedReceiver<crate::RdpInput>,
     mut stop: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<SessionEnd, RdpError> {
     let Connected { result, mut framed } = connected;
+    let mut keyboard_and_mouse = ironrdp_input::Database::new();
+    let mut input_open = true;
     let (width, height) = (result.desktop_size.width, result.desktop_size.height);
     let mut image = DecodedImage::new(PixelFormat::RgbA32, width, height);
     if let Ok(mut s) = surface.lock() {
@@ -94,20 +98,48 @@ async fn run_session(
     wake.changed();
 
     loop {
-        let (action, payload) = tokio::select! {
+        let step = tokio::select! {
             biased;
             _ = &mut stop => return Ok(SessionEnd::Stopped),
-            read = framed.read_pdu() => read.map_err(|e| RdpError::Transport(e.to_string()))?,
+            first = input.recv(), if input_open => match first {
+                Some(first) => {
+                    // Everything already queued goes in one transaction.
+                    let mut batch = vec![first];
+                    while let Ok(next) = input.try_recv() {
+                        batch.push(next);
+                    }
+                    Step::Input(batch)
+                }
+                None => {
+                    input_open = false;
+                    continue;
+                }
+            },
+            read = framed.read_pdu() => {
+                let (action, payload) = read.map_err(|e| RdpError::Transport(e.to_string()))?;
+                Step::Pdu(action, payload)
+            }
         };
-        let mut outputs = stage
-            .process(&mut image, action, &payload, framed.last_read_at())
-            .map_err(|e| RdpError::Session(e.to_string()))?;
-        if stage.take_bitmap_recovery_request() {
-            let frames = stage
-                .request_full_redraw(image.width(), image.height(), refresh_rect_support, suppress_output_support)
-                .map_err(|e| RdpError::Session(e.to_string()))?;
-            outputs.extend(frames.into_iter().map(ActiveStageOutput::ResponseFrame));
-        }
+        let outputs = match step {
+            Step::Pdu(action, payload) => {
+                let mut outputs = stage
+                    .process(&mut image, action, &payload, framed.last_read_at())
+                    .map_err(|e| RdpError::Session(e.to_string()))?;
+                if stage.take_bitmap_recovery_request() {
+                    let frames = stage
+                        .request_full_redraw(image.width(), image.height(), refresh_rect_support, suppress_output_support)
+                        .map_err(|e| RdpError::Session(e.to_string()))?;
+                    outputs.extend(frames.into_iter().map(ActiveStageOutput::ResponseFrame));
+                }
+                outputs
+            }
+            Step::Input(batch) => {
+                let events = crate::input::input_events(&mut keyboard_and_mouse, batch, image.width(), image.height());
+                stage
+                    .process_fastpath_input(&mut image, &events)
+                    .map_err(|e| RdpError::Session(e.to_string()))?
+            }
+        };
 
         let damage = stage.take_damage_regions();
         let mut drew = false;
@@ -215,6 +247,12 @@ async fn run_session(
         }
         flush(&wake, drew);
     }
+}
+
+/// What woke the loop.
+enum Step {
+    Pdu(ironrdp_pdu::Action, ironrdp_tokio::bytes::BytesMut),
+    Input(Vec<crate::RdpInput>),
 }
 
 /// What a reactivation settled on.

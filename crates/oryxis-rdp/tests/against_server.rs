@@ -100,6 +100,9 @@ const BLUE: [u8; 4] = [0, 0, 255, 255];
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const YELLOW: [u8; 4] = [255, 255, 0, 255];
 const MAGENTA: [u8; 4] = [255, 0, 255, 255];
+const CYAN: [u8; 4] = [0, 255, 255, 255];
+const ORANGE: [u8; 4] = [255, 128, 0, 255];
+const DARK_GREEN: [u8; 4] = [0, 128, 0, 255];
 
 async fn draws_the_known_picture(security: &str) {
     let server = server(security);
@@ -148,8 +151,29 @@ async fn draws_the_known_picture(security: &str) {
     until(&surface, 5, "yellow again", |s| s.pixel(320, 240) == YELLOW).await;
     assert_eq!(surface.lock().unwrap().tile_generation(0, 0), quiet);
 
+    // Input reaches the server, which answers each kind on screen
+    // (test-server/src/main.rs).
+    use oryxis_rdp::{RdpInput, RdpMouseButton};
+    let input = session.input.clone();
+    input.send(RdpInput::KeyPressed { code: 0x1E, extended: false });
+    input.send(RdpInput::KeyReleased { code: 0x1E, extended: false });
+    until(&surface, 5, "the A key's cyan square", |s| s.pixel(20, 20) == CYAN).await;
+    input.send(RdpInput::UnicodePressed('é'));
+    input.send(RdpInput::UnicodeReleased('é'));
+    until(&surface, 5, "the Unicode key's orange square", |s| s.pixel(60, 20) == ORANGE).await;
+    input.send(RdpInput::MouseMove { x: 300, y: 100 });
+    input.send(RdpInput::MouseButton { button: RdpMouseButton::Left, pressed: true });
+    input.send(RdpInput::MouseButton { button: RdpMouseButton::Left, pressed: false });
+    until(&surface, 5, "the left click's orange square", |s| s.pixel(328, 128) == ORANGE).await;
+    input.send(RdpInput::Wheel { vertical: true, units: 120 });
+    until(&surface, 5, "the wheel's green square", |s| s.pixel(100, 20) == DARK_GREEN).await;
+    // A held key is let go when the pane loses the keyboard.
+    input.send(RdpInput::KeyPressed { code: 0x2A, extended: false });
+    input.send(RdpInput::ReleaseAll);
+    until(&surface, 5, "the shift key's grey square", |s| s.pixel(20, 20) == [0x2A, 0x2A, 0x2A, 255]).await;
+
     // Stopping it ends the session, and the end says so.
-    let RdpSessionParts { stop, finished } = parts(session);
+    let RdpSessionParts { stop, finished, .. } = parts(session);
     stop.stop();
     let ended = tokio::time::timeout(Duration::from_secs(5), finished).await.expect("ended in time");
     assert!(matches!(ended, Ok(oryxis_rdp::SessionEnd::Stopped)), "{ended:?}");
@@ -157,11 +181,13 @@ async fn draws_the_known_picture(security: &str) {
 
 struct RdpSessionParts {
     stop: oryxis_rdp::RdpStop,
+    #[allow(dead_code)]
+    input: oryxis_rdp::RdpInputSender,
     finished: std::pin::Pin<Box<dyn std::future::Future<Output = Result<oryxis_rdp::SessionEnd, RdpError>> + Send>>,
 }
 
 fn parts(session: oryxis_rdp::RdpSession) -> RdpSessionParts {
-    RdpSessionParts { stop: session.stop, finished: session.finished }
+    RdpSessionParts { stop: session.stop, input: session.input, finished: session.finished }
 }
 
 

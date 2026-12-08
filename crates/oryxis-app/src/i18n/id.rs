@@ -2500,6 +2500,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Pertahankan panel",
         "pane_end_action_close" => "Tutup panel",
         "pane_ended" => "Sesi berakhir",
+        "remote_desktop_capture_all" => "Semua tombol dikirim ke desktop jarak jauh. Ctrl+Alt+Enter mengembalikannya.",
         "pane_ended_restart" => "Mulai ulang",
         "pane_ended_close" => "Tutup panel",
         "pane_exited" => "keluar",

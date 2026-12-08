@@ -2500,6 +2500,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Залишити панель",
         "pane_end_action_close" => "Закрити панель",
         "pane_ended" => "Сеанс завершено",
+        "remote_desktop_capture_all" => "Усі клавіші передаються віддаленій стільниці. Ctrl+Alt+Enter повертає їх.",
         "pane_ended_restart" => "Перезапустити",
         "pane_ended_close" => "Закрити панель",
         "pane_exited" => "завершено",

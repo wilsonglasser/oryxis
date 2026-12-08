@@ -2486,6 +2486,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Zachowaj panel",
         "pane_end_action_close" => "Zamknij panel",
         "pane_ended" => "Sesja zakończona",
+        "remote_desktop_capture_all" => "Wszystkie klawisze trafiają do pulpitu zdalnego. Ctrl+Alt+Enter je oddaje.",
         "pane_ended_restart" => "Uruchom ponownie",
         "pane_ended_close" => "Zamknij panel",
         "pane_exited" => "zakończono",

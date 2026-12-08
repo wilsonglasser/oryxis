@@ -2468,6 +2468,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Mantieni il riquadro",
         "pane_end_action_close" => "Chiudi il riquadro",
         "pane_ended" => "Sessione terminata",
+        "remote_desktop_capture_all" => "Tutti i tasti vanno al desktop remoto. Ctrl+Alt+Invio li restituisce.",
         "pane_ended_restart" => "Riavvia",
         "pane_ended_close" => "Chiudi riquadro",
         "pane_exited" => "terminato",

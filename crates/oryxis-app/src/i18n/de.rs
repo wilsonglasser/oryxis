@@ -2468,6 +2468,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Bereich behalten",
         "pane_end_action_close" => "Bereich schließen",
         "pane_ended" => "Sitzung beendet",
+        "remote_desktop_capture_all" => "Alle Tasten gehen an den Remotedesktop. Strg+Alt+Eingabe gibt sie zurück.",
         "pane_ended_restart" => "Neu starten",
         "pane_ended_close" => "Bereich schließen",
         "pane_exited" => "beendet",

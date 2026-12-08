@@ -2333,6 +2333,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "השארת החלונית",
         "pane_end_action_close" => "סגירת החלונית",
         "pane_ended" => "ההפעלה הסתיימה",
+        "remote_desktop_capture_all" => "כל המקשים נשלחים לשולחן העבודה המרוחק. Ctrl+Alt+Enter מחזיר אותם.",
         "pane_ended_restart" => "הפעלה מחדש",
         "pane_ended_close" => "סגירת חלונית",
         "pane_exited" => "הסתיים",

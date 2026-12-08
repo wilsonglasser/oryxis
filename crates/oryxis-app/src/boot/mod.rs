@@ -459,6 +459,7 @@ impl Oryxis {
                 editing_hotkey: None,
                 modifiers: keyboard::Modifiers::default(),
                 alt_sides: crate::key_encode::OptionSides::default(),
+                rdp_keys_to: None,
                 #[cfg(target_os = "windows")]
                 last_printscreen: None,
                 login_script_generation: 0,

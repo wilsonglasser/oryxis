@@ -15,11 +15,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use iced::advanced::image::Renderer as _;
-use iced::advanced::widget::{Tree, Widget};
-use iced::advanced::{layout, mouse, renderer, Layout, Renderer as _};
-use iced::{Color, Element, Length, Rectangle, Size, Theme};
+use iced::advanced::widget::{tree, Tree, Widget};
+use iced::advanced::{layout, mouse, renderer, Layout, Renderer as _, Shell};
+use iced::{Color, Element, Event, Length, Point, Rectangle, Size, Theme};
 
-use oryxis_rdp::RdpSurface;
+use oryxis_rdp::{PointerShape, RdpInput, RdpInputSender, RdpMouseButton, RdpSurface};
 
 /// The images of one surface's tiles, kept between frames.
 #[derive(Default)]
@@ -66,15 +66,169 @@ pub(crate) fn fit(bounds: Rectangle, width: u16, height: u16) -> (Rectangle, f32
     (area, scale)
 }
 
+/// The desktop pixel under a point of the screen: `None` over the bars,
+/// unless `clamp` (a drag the desktop is holding), which pins the point to
+/// the nearest edge instead.
+fn desktop_point(bounds: Rectangle, width: u16, height: u16, at: Point, clamp: bool) -> Option<(u16, u16)> {
+    let (area, scale) = fit(bounds, width, height);
+    if scale <= 0.0 || width == 0 || height == 0 || (!clamp && !area.contains(at)) {
+        return None;
+    }
+    let x = ((at.x - area.x) / scale).floor().clamp(0.0, f32::from(width - 1)) as u16;
+    let y = ((at.y - area.y) / scale).floor().clamp(0.0, f32::from(height - 1)) as u16;
+    Some((x, y))
+}
+
+/// What the widget remembers between events: the buttons it sent a press
+/// for (their release is sent wherever it happens), the last position it
+/// sent, and the wheel's pixel remainder.
+#[derive(Default)]
+struct PointerState {
+    pressed: [bool; 5],
+    last: Option<(u16, u16)>,
+    wheel_pixels: f32,
+}
+
+/// Pixels of a smooth scroll that make one wheel notch (120 units).
+const PIXELS_PER_NOTCH: f32 = 40.0;
+
+fn button_of(button: mouse::Button) -> Option<(RdpMouseButton, usize)> {
+    Some(match button {
+        mouse::Button::Left => (RdpMouseButton::Left, 0),
+        mouse::Button::Middle => (RdpMouseButton::Middle, 1),
+        mouse::Button::Right => (RdpMouseButton::Right, 2),
+        mouse::Button::Back => (RdpMouseButton::Back, 3),
+        mouse::Button::Forward => (RdpMouseButton::Forward, 4),
+        mouse::Button::Other(_) => return None,
+    })
+}
+
 struct RemoteDesktopView<'a> {
     surface: &'a Arc<Mutex<RdpSurface>>,
     tiles: &'a TileCache,
     wake: &'a AtomicBool,
+    /// Where the mouse goes; `None` until the session is up.
+    input: Option<&'a RdpInputSender>,
 }
 
 impl iced::advanced::widget::Meta for RemoteDesktopView<'_> {}
 
 impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<PointerState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(PointerState::default())
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout,
+        cursor: mouse::Cursor,
+        _renderer: &iced::Renderer,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        let Event::Mouse(event) = event else {
+            return;
+        };
+        let Some(input) = self.input else {
+            return;
+        };
+        let (width, height) = match self.surface.lock() {
+            Ok(surface) => (surface.width(), surface.height()),
+            Err(_) => return,
+        };
+        let bounds = layout.bounds();
+        let state = tree.state.downcast_mut::<PointerState>();
+        // While a button the desktop got is down, the pointer is the
+        // desktop's wherever it goes: pinned to the edge past it.
+        let dragging = state.pressed.iter().any(|&down| down);
+        let over = cursor.position().and_then(|at| desktop_point(bounds, width, height, at, dragging));
+        let mut send = |event| input.send(event);
+        // A press, release or wheel is preceded by the position it
+        // happened at, when that moved since the last one sent.
+        let move_to = |state: &mut PointerState, send: &mut dyn FnMut(RdpInput)| {
+            if let Some((x, y)) = over
+                && state.last != Some((x, y))
+            {
+                state.last = Some((x, y));
+                send(RdpInput::MouseMove { x, y });
+            }
+        };
+        match event {
+            mouse::Event::CursorMoved { .. } => move_to(state, &mut send),
+            mouse::Event::ButtonPressed(button) => {
+                // Not captured: the press also focuses the pane.
+                if over.is_some()
+                    && let Some((button, slot)) = button_of(*button)
+                {
+                    move_to(state, &mut send);
+                    state.pressed[slot] = true;
+                    send(RdpInput::MouseButton { button, pressed: true });
+                }
+            }
+            mouse::Event::ButtonReleased(button) => {
+                if let Some((button, slot)) = button_of(*button)
+                    && state.pressed[slot]
+                {
+                    move_to(state, &mut send);
+                    state.pressed[slot] = false;
+                    send(RdpInput::MouseButton { button, pressed: false });
+                }
+            }
+            mouse::Event::WheelScrolled { delta } if over.is_some() => {
+                move_to(state, &mut send);
+                let (dx, dy) = match *delta {
+                    mouse::ScrollDelta::Lines { x, y } => (x * 120.0, y * 120.0),
+                    mouse::ScrollDelta::Pixels { x, y } => {
+                        state.wheel_pixels += y;
+                        let notches = (state.wheel_pixels / PIXELS_PER_NOTCH).trunc();
+                        state.wheel_pixels -= notches * PIXELS_PER_NOTCH;
+                        (x / PIXELS_PER_NOTCH * 120.0, notches * 120.0)
+                    }
+                };
+                // winit's x is the content moving right (it inverts
+                // Windows' WM_MOUSEHWHEEL); the protocol's is the wheel
+                // tilted right, as WM_MOUSEHWHEEL has it.
+                let dx = -dx;
+                if dy != 0.0 {
+                    send(RdpInput::Wheel { vertical: true, units: dy.clamp(-32_000.0, 32_000.0) as i16 });
+                }
+                if dx.abs() >= 1.0 {
+                    send(RdpInput::Wheel { vertical: false, units: dx.clamp(-32_000.0, 32_000.0) as i16 });
+                }
+                shell.capture_event();
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        let Ok(surface) = self.surface.lock() else {
+            return mouse::Interaction::None;
+        };
+        let over = cursor
+            .position()
+            .and_then(|at| desktop_point(layout.bounds(), surface.width(), surface.height(), at, false));
+        // The server draws its own pointer into the desktop (a bitmap it
+        // sent) or hides it; the system's would be a second one.
+        match (over, surface.pointer()) {
+            (Some(_), PointerShape::Bitmap(_) | PointerShape::Hidden) => mouse::Interaction::Hidden,
+            _ => mouse::Interaction::None,
+        }
+    }
+
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Fill)
     }
@@ -137,20 +291,34 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
     }
 }
 
-/// The remote desktop of a pane.
+/// The remote desktop of a pane; its mouse goes to `input` (`None` until
+/// the session is up).
 pub(crate) fn remote_desktop_view<'a, Message: 'a>(
     surface: &'a Arc<Mutex<RdpSurface>>,
     tiles: &'a TileCache,
     wake: &'a AtomicBool,
+    input: Option<&'a RdpInputSender>,
 ) -> Element<'a, Message> {
     use iced::Widget as _;
-    RemoteDesktopView { surface, tiles, wake }.boxed()
+    RemoteDesktopView { surface, tiles, wake, input }.boxed()
 }
 
 #[cfg(test)]
 mod tests {
     use super::fit;
     use iced::Rectangle;
+
+    #[test]
+    fn a_point_maps_to_its_desktop_pixel_and_the_bars_to_none() {
+        let bounds = Rectangle { x: 0.0, y: 0.0, width: 1280.0, height: 480.0 };
+        // 640x480 at scale 1, centred: x 320..960.
+        assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(320.0, 0.0), false), Some((0, 0)));
+        assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(959.5, 479.5), false), Some((639, 479)));
+        assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(100.0, 10.0), false), None);
+        // A drag past the picture is pinned to its edge.
+        assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(100.0, 10.0), true), Some((0, 10)));
+        assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(1250.0, 900.0), true), Some((639, 479)));
+    }
 
     #[test]
     fn neighbouring_tiles_share_their_edges_exactly() {

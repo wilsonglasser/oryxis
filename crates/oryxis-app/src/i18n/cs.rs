@@ -2333,6 +2333,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Ponechat panel",
         "pane_end_action_close" => "Zavřít panel",
         "pane_ended" => "Relace skončila",
+        "remote_desktop_capture_all" => "Všechny klávesy jdou do vzdálené plochy. Ctrl+Alt+Enter je vrátí.",
         "pane_ended_restart" => "Restartovat",
         "pane_ended_close" => "Zavřít panel",
         "pane_exited" => "ukončeno",

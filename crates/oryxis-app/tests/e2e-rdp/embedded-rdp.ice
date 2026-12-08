@@ -6,7 +6,7 @@ mode: Zen
 # and opens a session to it in a pane, over NLA with the server's own
 # certificate pinned. The picture it serves is checked pixel by pixel in
 # the crate's tests; here the pane comes up connected, draws (see the
-# screenshot), and closing it ends the session.
+# screenshot), takes keys and the mouse, and closing it ends the session.
 # Run by the `rdp` CI job, not the E2E shards: it needs the server built.
 expect "Welcome to Oryxis"
 click "Skip"
@@ -23,6 +23,42 @@ expect "● RDP test desktop, connected"
 absent "Connecting..."
 absent "Session ended"
 screenshot embedded-rdp
+# Input reaches the server, which answers each kind on screen
+# (crates/oryxis-rdp/test-server/src/main.rs). A key goes as its scan
+# code, whatever this machine's layout types on it: the key that types
+# ф under a Russian layout is the A key, cyan at the top-left. A key with
+# no position (the emulator's plain typing) goes as the character it
+# typed, orange beside it.
+type ф@keya
+pane pixel (20, 20) is #00ffff
+type "z"
+pane pixel (60, 20) is #ff8000
+# A right click paints a purple square beside the pointer.
+click right (600, 400)
+pane pixel any is #8000ff
+# A menu over the desktop keeps the keyboard while it is up: Q never
+# reaches the server (its scan code would paint #101010 over the cyan
+# square), and Esc closes the menu.
+click right "RDP test desktop"
+expect "Rename Tab"
+type й@keyq
+wait 500
+pane pixel (20, 20) is #00ffff
+type escape
+# A key answered by the global subscription rebuilds no view in the
+# emulator: a pointer move draws the frame the menu is gone from.
+move (600, 400)
+absent "Rename Tab"
+# The app keeps its tab chords; Ctrl+Alt+Enter hands the desktop every
+# key, Ctrl+Shift+W included (W's scan code paints its grey), and hands
+# them back.
+type ctrl+alt+enter
+expect "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back."
+type ctrl+shift+ц@keyw
+pane pixel (20, 20) is #111111
+expect "RDP test desktop"
+type ctrl+alt+enter
+absent "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back."
 type ctrl+shift+w
 settle 500
 absent "RDP test desktop"

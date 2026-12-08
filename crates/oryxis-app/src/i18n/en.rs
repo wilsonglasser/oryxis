@@ -2334,6 +2334,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "pane_end_action_prompt" => "Keep the pane",
         "pane_end_action_close" => "Close the pane",
         "pane_ended" => "Session ended",
+        "remote_desktop_capture_all" => "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back.",
         "pane_ended_restart" => "Restart",
         "pane_ended_close" => "Close pane",
         "pane_exited" => "exited",

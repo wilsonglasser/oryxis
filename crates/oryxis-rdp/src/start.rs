@@ -19,6 +19,7 @@ use crate::{CertificateCheck, RdpConfig, RdpError, RdpEvent, RdpStream, RdpSurfa
 /// [`RdpSession::finished`].
 pub struct RdpSession {
     pub stop: RdpStop,
+    pub input: crate::RdpInputSender,
     pub finished: std::pin::Pin<Box<dyn std::future::Future<Output = Result<SessionEnd, RdpError>> + Send>>,
 }
 
@@ -64,6 +65,7 @@ where
 {
     let (done_tx, done) = oneshot::channel();
     let (stop_tx, mut stop) = oneshot::channel();
+    let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -83,7 +85,7 @@ where
                 drop(config);
                 let (width, height) = connected.desktop_size();
                 let _ = events.send(RdpEvent::Connected { width, height });
-                crate::run(connected, surface, events, wake_pending, stop).await
+                crate::run(connected, surface, events, wake_pending, input_rx, stop).await
             });
             let _ = done_tx.send(ended);
         })
@@ -92,5 +94,5 @@ where
         done.await
             .unwrap_or_else(|_| Err(RdpError::Session("the session thread ended without a result".into())))
     });
-    Ok(RdpSession { stop: RdpStop(stop_tx), finished })
+    Ok(RdpSession { stop: RdpStop(stop_tx), input: crate::RdpInputSender(input_tx), finished })
 }

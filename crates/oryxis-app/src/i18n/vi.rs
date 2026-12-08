@@ -2500,6 +2500,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Giữ lại khung",
         "pane_end_action_close" => "Đóng khung",
         "pane_ended" => "Phiên đã kết thúc",
+        "remote_desktop_capture_all" => "Mọi phím được gửi tới màn hình từ xa. Ctrl+Alt+Enter trả chúng lại.",
         "pane_ended_restart" => "Khởi động lại",
         "pane_ended_close" => "Đóng khung",
         "pane_exited" => "đã thoát",

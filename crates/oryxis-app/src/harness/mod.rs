@@ -535,6 +535,83 @@ pub(crate) struct RdpTestServer {
     pub fingerprint: String,
 }
 
+/// The picture of the last `pane rdp` session, for `pane pixel`.
+static RDP_TEST_SURFACE: std::sync::Mutex<Option<std::sync::Arc<std::sync::Mutex<oryxis_rdp::RdpSurface>>>> =
+    std::sync::Mutex::new(None);
+
+/// Remember the picture `pane pixel` reads.
+pub(crate) fn remember_rdp_test_surface(surface: std::sync::Arc<std::sync::Mutex<oryxis_rdp::RdpSurface>>) {
+    if let Ok(mut slot) = RDP_TEST_SURFACE.lock() {
+        *slot = Some(surface);
+    }
+}
+
+/// Where `pane pixel` looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PixelAt {
+    Point(u16, u16),
+    Anywhere,
+}
+
+/// `pixel (x, y) is #rrggbb` / `pixel any is #rrggbb` (after `pane`).
+fn parse_pixel_assertion(rest: &str) -> Option<(PixelAt, [u8; 4])> {
+    let (at, colour) = rest.split_once(" is ")?;
+    let at = match at.trim() {
+        "any" => PixelAt::Anywhere,
+        point => {
+            let (x, y) = point.strip_prefix('(')?.strip_suffix(')')?.split_once(',')?;
+            PixelAt::Point(x.trim().parse().ok()?, y.trim().parse().ok()?)
+        }
+    };
+    let hex = colour.trim().strip_prefix('#')?;
+    if hex.len() != 6 {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    Some((at, [byte(0)?, byte(2)?, byte(4)?, 255]))
+}
+
+/// Whether the remembered picture shows `rgba` where asked, waiting up
+/// to `PIXEL_WAIT` for it: the session draws on its own thread.
+fn rdp_test_pixel(at: PixelAt, rgba: [u8; 4]) -> Result<(), String> {
+    const PIXEL_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+    let surface = RDP_TEST_SURFACE
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .ok_or_else(|| "pane pixel: no pane rdp session yet".to_string())?;
+    let deadline = std::time::Instant::now() + PIXEL_WAIT;
+    let mut seen = None;
+    loop {
+        if let Ok(surface) = surface.lock() {
+            let found = match at {
+                PixelAt::Point(x, y) => {
+                    let pixel = (x < surface.width() && y < surface.height()).then(|| surface.pixel(x, y));
+                    seen = pixel;
+                    pixel == Some(rgba)
+                }
+                PixelAt::Anywhere => {
+                    (0..surface.height()).any(|y| (0..surface.width()).any(|x| surface.pixel(x, y) == rgba))
+                }
+            };
+            if found {
+                return Ok(());
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            let [r, g, b, _] = rgba;
+            return Err(match (at, seen) {
+                (PixelAt::Point(x, y), Some([sr, sg, sb, _])) => {
+                    format!("pane pixel ({x}, {y}) is #{sr:02x}{sg:02x}{sb:02x}, not #{r:02x}{g:02x}{b:02x}")
+                }
+                (PixelAt::Point(x, y), None) => format!("pane pixel ({x}, {y}) is outside the desktop"),
+                (PixelAt::Anywhere, _) => format!("pane pixel: no #{r:02x}{g:02x}{b:02x} on the desktop"),
+            });
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// The test servers this process started. Each holds its child's stdin:
 /// the server exits when that pipe closes, so it ends with the harness
 /// however the harness ends.
@@ -971,6 +1048,11 @@ where
         P::Message: OsEventMessages,
     {
         let rest = rest.trim();
+        if let Some(assertion) = rest.strip_prefix("pixel ") {
+            let (at, rgba) = parse_pixel_assertion(assertion)
+                .ok_or_else(|| "pane pixel wants (x, y) or any, then is #rrggbb".to_string())?;
+            return rdp_test_pixel(at, rgba);
+        }
         let message = if rest == "rdp" {
             // Fail here, as itself, rather than as the next assertion.
             if std::env::var_os("ORYXIS_RDP_TEST_SERVER").is_none() {
@@ -981,7 +1063,9 @@ where
             let label = rest
                 .strip_prefix("blank")
                 .and_then(|r| parse_quoted(r.trim()))
-                .ok_or_else(|| "pane wants rdp, or blank and a quoted label: pane blank \"Label\"".to_string())?;
+                .ok_or_else(|| {
+                    "pane wants rdp, pixel (x, y) is #rrggbb, or blank and a quoted label: pane blank \"Label\"".to_string()
+                })?;
             P::Message::blank_pane(label)
         };
         self.emulator.update(program, message);
@@ -1284,6 +1368,15 @@ fn sanitize_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pixel_assertion_reads_its_point_and_colour() {
+        use super::{parse_pixel_assertion, PixelAt};
+        assert_eq!(parse_pixel_assertion("(20, 4) is #00ffff"), Some((PixelAt::Point(20, 4), [0, 255, 255, 255])));
+        assert_eq!(parse_pixel_assertion("any is #8000FF"), Some((PixelAt::Anywhere, [128, 0, 255, 255])));
+        assert_eq!(parse_pixel_assertion("(20, 4) is 00ffff"), None);
+        assert_eq!(parse_pixel_assertion("any is #00ff"), None);
+    }
+
     use super::*;
 
     fn args(list: &[&str]) -> Vec<String> {

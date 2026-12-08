@@ -320,6 +320,8 @@ impl Oryxis {
                     // focused after the editor opened (issue #262).
                     && !self.host_editor_visible()
                     && !self.any_modal_blocks_input()
+                    // A remote desktop taking every key gets this one too.
+                    && !self.remote_desktop_captures_all()
                 {
                     return Ok(self.cycle_tab_step(!modifiers.shift()));
                 }
@@ -365,6 +367,13 @@ impl Oryxis {
                 // the terminal is still a literal \t). See
                 // dispatch_keynav_sidebar.rs.
                 if let Some(task) = self.handle_sidebar_nav_key(&event) {
+                    return Ok(task);
+                }
+                // The focused remote desktop pane takes the keyboard after
+                // the menu, ring and modal layers above and ahead of every
+                // app chord (it keeps the window / tab / pane ones unless
+                // capturing everything). See dispatch_embedded_desktop.rs.
+                if let Some(task) = self.route_key_to_remote_desktop(&event, captured) {
                     return Ok(task);
                 }
                 // Hotkey dispatch + capture mode live in `shortcuts.rs`

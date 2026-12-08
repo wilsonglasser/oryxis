@@ -15,6 +15,7 @@
 mod certificate;
 mod config;
 mod connect;
+mod input;
 mod session;
 mod start;
 mod surface;
@@ -22,6 +23,7 @@ mod surface;
 pub use certificate::{CertificateCheck, ServerCertificate};
 pub use config::{Password, RdpConfig};
 pub use connect::{Connected, RdpStream, connect};
+pub use input::{RdpInput, RdpInputSender, RdpMouseButton};
 pub use session::{RdpEvent, SessionEnd, run};
 pub use start::{RdpSession, RdpStop, start};
 pub use surface::{PointerShape, RdpSurface, RemotePointer, TILE};

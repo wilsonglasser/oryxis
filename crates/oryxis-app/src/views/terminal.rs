@@ -731,7 +731,16 @@ impl Oryxis {
         pane: &'a crate::state::Pane,
         desktop: &'a crate::state::RemoteDesktopPane,
     ) -> Element<'a, Message> {
-        let view = crate::widgets::remote_desktop_view(&desktop.surface, &desktop.tiles, &desktop.wake);
+        // The mouse goes straight from the widget to the session: nothing
+        // of the app changes with it, so no message (a full update) per
+        // pointer move. Only once the session is up.
+        let live = matches!(desktop.status, crate::state::RemoteDesktopStatus::Connected { .. });
+        let view = crate::widgets::remote_desktop_view(
+            &desktop.surface,
+            &desktop.tiles,
+            &desktop.wake,
+            live.then_some(&desktop.input),
+        );
         let note: Option<String> = match &desktop.status {
             crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
             crate::state::RemoteDesktopStatus::Connected { .. } => None,
@@ -744,7 +753,27 @@ impl Oryxis {
                 .boxed(),
             None => Space::new().boxed(),
         };
-        let stack = iced::widget::Stack::<Element<'_, Message>>::new().push(view).push(note).boxed();
+        // Said on the pane while it takes every key, the app's included:
+        // the way back is the chord the line names. Always a slot, so
+        // the stack keeps its shape.
+        let capture: Element<'a, Message> = if desktop.capture_all {
+            let colors = OryxisColors::t();
+            container(
+                container(text(t("remote_desktop_capture_all")).size(12).color(colors.text_primary))
+                    .padding([4, 10])
+                    .style(move |_: &iced::Theme| container::Style {
+                        background: Some(iced::Background::Color(colors.bg_surface)),
+                        border: iced::Border { radius: 6.0.into(), width: 1.0, color: colors.border },
+                        ..Default::default()
+                    }),
+            )
+            .center_x(Length::Fill)
+            .padding(8)
+            .boxed()
+        } else {
+            Space::new().boxed()
+        };
+        let stack = iced::widget::Stack::<Element<'_, Message>>::new().push(view).push(note).push(capture).boxed();
         crate::widgets::bounds_reporter(stack, pane.bounds.clone())
     }
 

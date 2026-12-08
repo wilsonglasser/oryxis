@@ -9,6 +9,15 @@
 //! bottom-right), then a 32x32 square at the centre alternating yellow
 //! and magenta every 250 ms. `nla` checks the login through CredSSP;
 //! `tls` checks it from the client info after the TLS handshake.
+//!
+//! Input is answered on screen, so a client test can see it arrived:
+//! - a key press paints the 40x40 square at (0, 0): cyan for the A key
+//!   (scan code 0x1E), else grey `(code, code, code)`;
+//! - a Unicode key press paints the 40x40 square at (40, 0) orange;
+//! - a left / right button press paints a 16x16 square 20 px right and
+//!   below the last pointer position, orange / purple;
+//! - a vertical wheel turn paints the 40x40 square at (80, 0), dark green
+//!   for up (positive), dark red for down.
 
 use std::num::{NonZeroU16, NonZeroUsize};
 use std::time::Duration;
@@ -88,12 +97,76 @@ fn sha256_hex(bytes: &[u8]) -> String {
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Updates the input handler asks for, drained by the display.
+#[derive(Clone, Default)]
+struct Pending {
+    queue: std::sync::Arc<std::sync::Mutex<Vec<DisplayUpdate>>>,
+    wake: std::sync::Arc<tokio::sync::Notify>,
+}
+
+impl Pending {
+    fn push(&self, update: DisplayUpdate) {
+        if let Ok(mut queue) = self.queue.lock() {
+            queue.push(update);
+        }
+        self.wake.notify_one();
+    }
+
+    fn pop(&self) -> Option<DisplayUpdate> {
+        self.queue.lock().ok().and_then(|mut queue| (!queue.is_empty()).then(|| queue.remove(0)))
+    }
+}
+
 #[derive(Clone)]
-struct Picture;
+struct Picture {
+    pending: Pending,
+}
 
 struct Updates {
     sent_frame: bool,
     tick: u64,
+    pending: Pending,
+}
+
+/// Answers input on screen (see the module docs).
+struct Input {
+    pending: Pending,
+    pointer: (u16, u16),
+}
+
+fn square(x: u16, y: u16, size: u16, bgra: [u8; 4]) -> DisplayUpdate {
+    let size_x = size.min(WIDTH.saturating_sub(x)).max(1);
+    let size_y = size.min(HEIGHT.saturating_sub(y)).max(1);
+    DisplayUpdate::Bitmap(bitmap(x.min(WIDTH - 1), y.min(HEIGHT - 1), size_x, size_y, |_, _| bgra))
+}
+
+impl ironrdp_server::RdpServerInputHandler for Input {
+    fn keyboard(&mut self, event: ironrdp_server::KeyboardEvent) {
+        match event {
+            ironrdp_server::KeyboardEvent::Pressed { code, extended: _ } => {
+                let bgra = if code == 0x1E { [255, 255, 0, 255] } else { [code, code, code, 255] };
+                self.pending.push(square(0, 0, 40, bgra));
+            }
+            ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.push(square(40, 0, 40, [0, 128, 255, 255])),
+            ironrdp_server::KeyboardEvent::Released { .. }
+            | ironrdp_server::KeyboardEvent::UnicodeReleased(_)
+            | ironrdp_server::KeyboardEvent::Synchronize(_) => {}
+        }
+    }
+
+    fn mouse(&mut self, event: ironrdp_server::MouseEvent) {
+        let (x, y) = self.pointer;
+        match event {
+            ironrdp_server::MouseEvent::Move { x, y } => self.pointer = (x, y),
+            ironrdp_server::MouseEvent::LeftPressed => self.pending.push(square(x + 20, y + 20, 16, [0, 128, 255, 255])),
+            ironrdp_server::MouseEvent::RightPressed => self.pending.push(square(x + 20, y + 20, 16, [255, 0, 128, 255])),
+            ironrdp_server::MouseEvent::VerticalScroll { value } => {
+                let bgra = if value > 0 { [0, 128, 0, 255] } else { [0, 0, 128, 255] };
+                self.pending.push(square(80, 0, 40, bgra));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// `(b, g, r, a)` for the pixel at `(x, y)` of the base picture.
@@ -131,7 +204,17 @@ impl RdpServerDisplayUpdates for Updates {
             self.sent_frame = true;
             return Ok(Some(DisplayUpdate::Bitmap(bitmap(0, 0, WIDTH, HEIGHT, base_pixel))));
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        if let Some(update) = self.pending.pop() {
+            return Ok(Some(update));
+        }
+        tokio::select! {
+            _ = self.pending.wake.notified() => {
+                if let Some(update) = self.pending.pop() {
+                    return Ok(Some(update));
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_millis(250)) => {}
+        }
         self.tick += 1;
         // Yellow, then magenta (BGRA).
         let colour = if self.tick % 2 == 1 { [0, 255, 255, 255] } else { [255, 0, 255, 255] };
@@ -147,7 +230,7 @@ impl RdpServerDisplay for Picture {
     }
 
     async fn updates(&mut self) -> anyhow::Result<Box<dyn RdpServerDisplayUpdates>> {
-        Ok(Box::new(Updates { sent_frame: false, tick: 0 }))
+        Ok(Box::new(Updates { sent_frame: false, tick: 0, pending: self.pending.clone() }))
     }
 }
 
@@ -165,7 +248,11 @@ async fn main() -> anyhow::Result<()> {
         Security::Tls => builder.with_tls(acceptor),
         Security::Nla => builder.with_hybrid(acceptor, identity.pub_key.clone()),
     };
-    let mut server = builder.with_no_input().with_display_handler(Picture).build();
+    let pending = Pending::default();
+    let mut server = builder
+        .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
+        .with_display_handler(Picture { pending })
+        .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
 
     // The server lives as long as whoever started it: it ends when its

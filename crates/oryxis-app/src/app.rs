@@ -830,6 +830,11 @@ pub struct Oryxis {
     /// cleared by `ModifiersChanged` without Alt and by focus loss so a
     /// swallowed release can't wedge a side down.
     pub(crate) alt_sides: crate::key_encode::OptionSides,
+    /// The remote desktop pane that took the last key, if any: when the
+    /// next key goes anywhere else, it is told to let go of what it holds
+    /// (`dispatch_embedded_desktop.rs`), or a modifier would stay down on
+    /// the server.
+    pub(crate) rdp_keys_to: Option<uuid::Uuid>,
     /// Debounce stamp for the PrintScreen -> Snipping Tool remap. winit
     /// can deliver both a press and a release for VK_SNAPSHOT; we launch
     /// on either and use this to avoid firing the snip overlay twice.

@@ -74,6 +74,7 @@ mod dispatch_direct_import;
 mod dispatch_share;
 mod dispatch_remote_desktop;
 mod dispatch_embedded_desktop;
+mod remote_desktop_keys;
 mod dispatch_serial;
 mod dispatch_ssh;
 mod dispatch_tabs;

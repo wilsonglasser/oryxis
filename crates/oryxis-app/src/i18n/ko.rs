@@ -2500,6 +2500,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "창 유지",
         "pane_end_action_close" => "창 닫기",
         "pane_ended" => "세션 종료됨",
+        "remote_desktop_capture_all" => "모든 키가 원격 데스크톱으로 전달됩니다. Ctrl+Alt+Enter로 되돌립니다.",
         "pane_ended_restart" => "다시 시작",
         "pane_ended_close" => "창 닫기",
         "pane_exited" => "종료됨",

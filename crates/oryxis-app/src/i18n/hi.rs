@@ -2333,6 +2333,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "फलक बनाए रखें",
         "pane_end_action_close" => "फलक बंद करें",
         "pane_ended" => "सत्र समाप्त हुआ",
+        "remote_desktop_capture_all" => "सभी कुंजियाँ रिमोट डेस्कटॉप को जाती हैं। Ctrl+Alt+Enter उन्हें वापस करता है।",
         "pane_ended_restart" => "पुनः आरंभ करें",
         "pane_ended_close" => "फलक बंद करें",
         "pane_exited" => "बंद हो गया",

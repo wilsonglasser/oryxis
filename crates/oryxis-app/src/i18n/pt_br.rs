@@ -2519,6 +2519,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_prompt" => "Manter o painel",
         "pane_end_action_close" => "Fechar o painel",
         "pane_ended" => "Sessão encerrada",
+        "remote_desktop_capture_all" => "Todas as teclas vão para a área de trabalho remota. Ctrl+Alt+Enter as devolve.",
         "pane_ended_restart" => "Reiniciar",
         "pane_ended_close" => "Fechar painel",
         "pane_exited" => "encerrado",
