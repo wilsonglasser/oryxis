@@ -164,12 +164,28 @@ jobs:
             oryxis-linux-aarch64.deb
             oryxis-linux-aarch64.AppImage
 
-  build-macos-arm:
-    name: macOS Apple Silicon
+  build-macos:
+    name: macOS ${{ matrix.label }}
     runs-on: macos-latest
+    # Intel (issue #283) is CROSS-compiled on the Apple Silicon runner:
+    # GitHub has no Intel macOS images left, so the leg is built here and
+    # was confirmed on real Intel hardware from the nightly's identical
+    # build, never run in CI.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Apple Silicon
+            arch: aarch64
+            target: aarch64-apple-darwin
+          - label: Intel
+            arch: x86_64
+            target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       # The registry only, never `target/`. A hosted runner has 14 GB of
       # disk whatever the platform, and this job is the one that spends
       # it twice: a release `target/` runs to several gigabytes for a
@@ -187,19 +203,19 @@ jobs:
           path: |
             ~/.cargo/registry/
             ~/.cargo/git/
-          key: macos-arm-release-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release
+          key: macos-${{ matrix.arch }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Package tarball
         run: |
           mkdir -p dist
-          cp target/release/oryxis dist/
+          cp target/${{ matrix.target }}/release/oryxis dist/
           cp README.md resources/logo_64.png dist/
           # The Gatekeeper steps. Without an Apple Developer ID the first
           # launch is refused, and the project README does not say a word
           # about that, so the person who most needs the instructions is
           # the one who downloaded this file.
           cp resources/INSTALL-macOS.md dist/
-          cd dist && tar czf ../oryxis-macos-aarch64.tar.gz *
+          cd dist && tar czf ../oryxis-macos-${{ matrix.arch }}.tar.gz *
       - name: Build .app bundle
         run: |
           # On a tag the ref is v0.7.4 -> 0.7.4. On a manual workflow_dispatch
@@ -211,7 +227,7 @@ jobs:
           fi
           APP="Oryxis.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp target/release/oryxis "$APP/Contents/MacOS/oryxis"
+          cp target/${{ matrix.target }}/release/oryxis "$APP/Contents/MacOS/oryxis"
           cp resources/Oryxis.icns "$APP/Contents/Resources/Oryxis.icns"
           sed "s/__VERSION__/${VERSION}/g" resources/Info.plist > "$APP/Contents/Info.plist"
       - name: Sign .app bundle
@@ -280,7 +296,7 @@ jobs:
           SIZE_MB=$(( $(du -sm "$STAGING" | cut -f1) + 300 ))
           echo "staging is $(du -sh "$STAGING" | cut -f1), image sized ${SIZE_MB}m"
           hdiutil create -volname "Oryxis" -srcfolder "$STAGING" \
-            -size "${SIZE_MB}m" -ov -format UDZO oryxis-macos-aarch64.dmg
+            -size "${SIZE_MB}m" -ov -format UDZO oryxis-macos-${{ matrix.arch }}.dmg
       - name: Notarize .dmg
         # Runs only when the App Store Connect secrets are present. Submits the
         # .dmg to Apple, waits for the ticket, then staples it so the app opens
@@ -299,19 +315,19 @@ jobs:
             exit 0
           fi
           if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-            xcrun notarytool submit oryxis-macos-aarch64.dmg \
+            xcrun notarytool submit oryxis-macos-${{ matrix.arch }}.dmg \
               --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
               --team-id "$APPLE_TEAM_ID" --wait
-            xcrun stapler staple oryxis-macos-aarch64.dmg
+            xcrun stapler staple oryxis-macos-${{ matrix.arch }}.dmg
           else
             echo "No notarization secrets set; shipping unsigned .dmg."
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: oryxis-macos-aarch64
+          name: oryxis-macos-${{ matrix.arch }}
           path: |
-            oryxis-macos-aarch64.tar.gz
-            oryxis-macos-aarch64.dmg
+            oryxis-macos-${{ matrix.arch }}.tar.gz
+            oryxis-macos-${{ matrix.arch }}.dmg
 
   build-windows:
     name: Windows x86_64
@@ -483,7 +499,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build-linux-x86, build-linux-arm, build-macos-arm, build-windows, build-windows-arm]
+    needs: [build-linux-x86, build-linux-arm, build-macos, build-windows, build-windows-arm]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -498,6 +514,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: oryxis-macos-aarch64
+      - uses: actions/download-artifact@v8
+        with:
+          name: oryxis-macos-x86_64
       - uses: actions/download-artifact@v8
         with:
           name: oryxis-windows-x86_64
@@ -536,6 +555,8 @@ jobs:
             oryxis-linux-aarch64.AppImage
             oryxis-macos-aarch64.tar.gz
             oryxis-macos-aarch64.dmg
+            oryxis-macos-x86_64.tar.gz
+            oryxis-macos-x86_64.dmg
             oryxis-windows-x86_64.zip
             oryxis-setup-x86_64.exe
             oryxis-user-setup-x86_64.exe
@@ -582,6 +603,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: oryxis-macos-aarch64
+      - uses: actions/download-artifact@v8
+        with:
+          name: oryxis-macos-x86_64
       - uses: actions/download-artifact@v8
         with:
           name: oryxis-windows-x86_64
@@ -636,6 +660,25 @@ jobs:
           # (label, app archive, kind)
           pack() {
             label="$1"; os="$2"; arch="$3"; src="$4"; kind="$5"
+            # A platform no catalog ships for yet has no seed: a plugin
+            # gains a platform only with its own next tag, after the app
+            # already builds for it (macOS Intel, issue #283). That label
+            # gets no bundle until one does, said in the run, rather than
+            # failing every other label's bundle with it.
+            if [ ! -d "seed/plugins-$os-$arch" ]; then
+              echo "::warning::no plugin catalog ships $os-$arch yet, no offline bundle for $label"
+              return 0
+            fi
+            # A plugin that ships for this OS on another arch but not on
+            # this one is missing from the bundle; one that never ships
+            # for this OS (the relay is Linux only) is not.
+            for cat in plugins/*.json; do
+              id=$(basename "$cat" .json)
+              [ -f "seed/plugins-$os-$arch/$id.json" ] && continue
+              if jq -e --arg os "$os" '.versions | max_by(.version | split(".") | map(tonumber)) | any(.binaries[]; .os == $os)' "$cat" >/dev/null; then
+                echo "::warning::the $label offline bundle carries no $id plugin: its catalog ships no $os-$arch binary yet"
+              fi
+            done
             stage="stage/$label"; mkdir -p "$stage"
             case "$kind" in
               tar) tar xzf "$src" -C "$stage" ;;
@@ -652,6 +695,7 @@ jobs:
           pack linux-x86_64   linux   x86_64  oryxis-linux-x86_64.tar.gz  tar
           pack linux-aarch64  linux   aarch64 oryxis-linux-aarch64.tar.gz tar
           pack macos-aarch64  macos   aarch64 oryxis-macos-aarch64.tar.gz tar
+          pack macos-x86_64   macos   x86_64  oryxis-macos-x86_64.tar.gz  tar
           pack windows-x86_64  windows x86_64  oryxis-windows-x86_64.zip  zip
           pack windows-aarch64 windows aarch64 oryxis-windows-aarch64.zip zip
           ls -la oryxis-offline-*

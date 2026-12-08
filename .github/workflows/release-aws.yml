@@ -30,6 +30,11 @@ jobs:
   build:
     name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
+    # macOS Intel (issue #283) is cross-compiled on the Apple Silicon
+    # runner and has never been built for this plugin before its first
+    # tag with it: a failed leg must not withhold the manifest from the
+    # other platforms. The manifest lists only the binaries that made it.
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +51,11 @@ jobs:
             runner: macos-latest
             target: aarch64-apple-darwin
             ext: ''
+          - label: macos-x86_64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            ext: ''
+            experimental: true
           - label: windows-x86_64
             runner: windows-latest
             target: x86_64-pc-windows-msvc

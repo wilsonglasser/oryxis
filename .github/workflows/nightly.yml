@@ -203,10 +203,10 @@ jobs:
   build-macos:
     name: macOS ${{ matrix.label }}
     runs-on: macos-latest
-    # Intel (issue #283) is an EXPERIMENT: cross-compiled on the Apple
-    # Silicon runner (GitHub retired its Intel macOS images) and never run
-    # in CI, so a failed leg must not cost the nightly its other assets.
-    continue-on-error: ${{ matrix.experimental }}
+    # Intel (issue #283) is cross-compiled on the Apple Silicon runner
+    # (GitHub retired its Intel macOS images) and never run in CI. It
+    # ships in the stable release too, so a broken leg fails the nightly
+    # here instead of surfacing at the next tag.
     strategy:
       fail-fast: false
       matrix:
@@ -214,11 +214,9 @@ jobs:
           - label: Apple Silicon
             arch: aarch64
             target: aarch64-apple-darwin
-            experimental: false
-          - label: Intel (experimental)
+          - label: Intel
             arch: x86_64
             target: x86_64-apple-darwin
-            experimental: true
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable

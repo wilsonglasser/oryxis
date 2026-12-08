@@ -17,7 +17,7 @@ xattr -d com.apple.quarantine /Applications/Oryxis.app
 
 ## From the .tar.gz
 
-The tarball holds the bare executable, with no app bundle. Use it when you want the binary itself, for a scripted install or to run it from the terminal.
+The tarball holds the bare executable, with no app bundle. Use it when you want the binary itself, for a scripted install or to run it from the terminal. On an Intel Mac the file is `oryxis-macos-x86_64.tar.gz`; the steps are the same.
 
 ```
 tar xzf oryxis-macos-aarch64.tar.gz
@@ -32,7 +32,7 @@ Running it this way is not the same as running the bundle: without `Oryxis.app` 
 
 The nightly publishes a `.dmg` of its own, and that is the one to use: install it exactly like the stable `.dmg` above. It carries the same app bundle, so what you are testing behaves like the app people install, which a bare binary does not.
 
-`oryxis-nightly-macos-aarch64.bin` is the bare executable instead. The nightly publishes it because the in-app updater replaces its own binary in place and needs the executable rather than an installer, so if you already run a nightly you do not have to download anything by hand.
+`oryxis-nightly-macos-aarch64.bin` (`oryxis-nightly-macos-x86_64.bin` on an Intel Mac) is the bare executable instead. The nightly publishes it because the in-app updater replaces its own binary in place and needs the executable rather than an installer, so if you already run a nightly you do not have to download anything by hand.
 
 To run that one manually, treat it exactly like the tarball binary:
 
