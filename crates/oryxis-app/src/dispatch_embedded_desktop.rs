@@ -119,3 +119,12 @@ impl Oryxis {
         Task::batch([opened, Self::embedded_desktop_tasks(pane_id, heard, session.finished)])
     }
 }
+
+/// The SSH gateway's transport is a direct-tcpip channel's stream: it has
+/// to be a stream a session can run over.
+#[cfg(test)]
+#[allow(dead_code)]
+fn an_ssh_channel_stream_is_an_rdp_stream(stream: russh::ChannelStream<russh::client::Msg>) {
+    fn runs_over<S: oryxis_rdp::RdpStream>(_: S) {}
+    runs_over(stream);
+}

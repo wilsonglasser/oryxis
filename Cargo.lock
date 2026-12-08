@@ -2847,7 +2847,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
 dependencies = [
  "crc32fast",
- "libz-sys",
  "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
@@ -4733,17 +4732,6 @@ name = "libsqlite3-sys"
 version = "0.38.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1d20bef17f513b9b3004532233187769cd072d790971f4e4da0e346eb6401e8"
-dependencies = [
- "cc",
- "pkg-config",
- "vcpkg",
-]
-
-[[package]]
-name = "libz-sys"
-version = "1.1.33"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
 dependencies = [
  "cc",
  "pkg-config",
@@ -8859,7 +8847,7 @@ dependencies = [
 [[package]]
 name = "sspi"
 version = "0.23.0"
-source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#0d88ab30728436a69ed7b2ebcccf6ad84bf7d852"
+source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#21d287f93f9c38937cc1506f48d059b309d94c5f"
 dependencies = [
  "async-dnssd",
  "async-recursion",
@@ -10986,7 +10974,7 @@ dependencies = [
 [[package]]
 name = "winscard"
 version = "0.4.0"
-source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#0d88ab30728436a69ed7b2ebcccf6ad84bf7d852"
+source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#21d287f93f9c38937cc1506f48d059b309d94c5f"
 dependencies = [
  "bitflags 2.13.2",
  "crypto-bigint",
