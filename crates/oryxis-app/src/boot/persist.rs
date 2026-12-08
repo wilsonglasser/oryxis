@@ -63,6 +63,12 @@ impl Oryxis {
     /// still see their stdin close when the parent goes, which is the
     /// same EOF this asks for, minus the wait.
     pub(crate) fn drain_plugins_before_exit(&self) -> Task<Message> {
+        // Every real exit comes through here (not a hide to the tray): this
+        // instance stops saying it listens for sudo approvals, so a server
+        // asking now hears that no Oryxis runs instead of waiting.
+        if let Some(dir) = oryxis_vault::mcp_consent::consent_dir() {
+            oryxis_vault::mcp_consent::remove_listener(&dir, std::process::id());
+        }
         let providers: Vec<std::sync::Arc<crate::plugins::PluginProvider>> =
             self.plugin_providers.values().cloned().collect();
         Task::perform(

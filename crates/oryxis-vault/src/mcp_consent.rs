@@ -66,6 +66,21 @@ pub const DECISION_WINDOW: Duration = Duration::from_secs(120);
 /// mid-question) and the app's scan removes it.
 pub const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
 
+/// How often a running app renews its listener file ([`beat_listener`]).
+pub const LISTENER_BEAT: Duration = Duration::from_secs(2);
+
+/// A listener file renewed within this long stands for an app that runs
+/// ([`listener_alive`]): three beats, room for a busy app or a slow
+/// shared folder (a server under WSL reads the Windows tree).
+pub const LISTENER_FRESH: Duration = Duration::from_secs(6);
+
+/// The server's floor before it says no app runs: past an app's poll
+/// (500 ms) and room to spare, so an app from before the listener file,
+/// which does not announce itself, still claims in time when it can.
+pub const NOT_RUNNING_AFTER: Duration = Duration::from_secs(3);
+
+const LISTENER_PREFIX: &str = "listener-";
+
 /// The most a command may weigh to run under sudo, in bytes. The person
 /// may have to READ it in the app's dialog before the password goes, and
 /// the agent decides how long it is: past this, the dialog is a wall of
@@ -325,6 +340,42 @@ pub fn status(dir: &Path, id: &str) -> Status {
     }
 }
 
+/// Say this app instance runs (app side): `listener-<pid>`, made or its
+/// modification time renewed, every [`LISTENER_BEAT`]. Empty: the server
+/// needs to know that an app runs, not what it could answer (which vaults
+/// are unlocked, whether a window is up), so a newer app that claims in
+/// more cases needs no newer server.
+pub fn beat_listener(dir: &Path, pid: u32) -> std::io::Result<()> {
+    create_private_dir(dir)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(format!("{LISTENER_PREFIX}{pid}")))?;
+    file.set_modified(std::time::SystemTime::now())
+}
+
+/// The instance is going away (app side): it no longer listens.
+pub fn remove_listener(dir: &Path, pid: u32) {
+    let _ = std::fs::remove_file(dir.join(format!("{LISTENER_PREFIX}{pid}")));
+}
+
+/// Whether any app instance renewed its listener file within
+/// [`LISTENER_FRESH`] (server side). A clock that jumped makes a file
+/// from the future count as fresh: wrongly waiting the claim window out
+/// is the old behaviour, wrongly saying no app runs is not.
+pub fn listener_alive(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_name().to_str().is_some_and(|name| name.starts_with(LISTENER_PREFIX))
+            && entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().map_or(true, |age| age < LISTENER_FRESH))
+    })
+}
+
 /// Remove every file of request `id` (server side: answered, timed
 /// out, or cancelled).
 pub fn withdraw(dir: &Path, id: &str) {
@@ -487,6 +538,19 @@ pub fn scan(dir: &Path, now_unix: u64) -> Scan {
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        // The listener file of an instance that died without removing it.
+        if entry.file_name().to_str().is_some_and(|n| n.starts_with(LISTENER_PREFIX)) {
+            let stale = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > STALE_AFTER);
+            if stale {
+                let _ = std::fs::remove_file(&path);
+            }
+            continue;
+        }
         let (Some(stem), Some(ext)) = (
             path.file_stem().and_then(|s| s.to_str()),
             path.extension().and_then(|s| s.to_str()),
@@ -719,6 +783,34 @@ mod tests {
         std::fs::write(&file, serde_json::to_vec(&capped).unwrap()).unwrap();
         assert_eq!(scan(&dir, now()).posted.len(), 1);
         assert!(claim(&dir, &r.id).is_some());
+    }
+
+    #[test]
+    fn a_listener_says_an_app_runs_until_it_goes_or_goes_stale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("c");
+        assert!(!listener_alive(&dir), "no folder, no app");
+        beat_listener(&dir, 4242).unwrap();
+        assert!(listener_alive(&dir));
+        // A beat past the freshness window is an app that stopped.
+        let old = std::time::SystemTime::now() - LISTENER_FRESH - Duration::from_secs(1);
+        std::fs::OpenOptions::new().append(true).open(dir.join("listener-4242")).unwrap().set_modified(old).unwrap();
+        assert!(!listener_alive(&dir));
+        beat_listener(&dir, 4242).unwrap();
+        assert!(listener_alive(&dir), "renewed");
+        remove_listener(&dir, 4242);
+        assert!(!listener_alive(&dir));
+        // A request never reads as a listener, nor a listener as a request.
+        let (request, _) = posted(&dir);
+        assert!(!listener_alive(&dir));
+        beat_listener(&dir, 7).unwrap();
+        let found = scan(&dir, request.created_unix);
+        assert_eq!(found.posted.len(), 1);
+        assert!(dir.join("listener-7").exists(), "a fresh listener survives the scan");
+        let ancient = std::time::SystemTime::now() - STALE_AFTER - Duration::from_secs(1);
+        std::fs::OpenOptions::new().append(true).open(dir.join("listener-7")).unwrap().set_modified(ancient).unwrap();
+        scan(&dir, request.created_unix);
+        assert!(!dir.join("listener-7").exists(), "a dead instance's listener is swept");
     }
 
     #[test]

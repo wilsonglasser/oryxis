@@ -808,6 +808,10 @@ struct ConsentWatch {
     claimed: Vec<String>,
     /// The last scan reported requests waiting for a claim.
     had_posted: bool,
+    /// When this instance last renewed its listener file: how
+    /// `oryxis-mcp` tells "no Oryxis runs" (answered at once) from "none
+    /// can ask yet" (`mcp_consent::beat_listener`).
+    last_beat: Option<std::time::Instant>,
 }
 
 impl ConsentWatch {
@@ -818,6 +822,12 @@ impl ConsentWatch {
     /// both times, and the dialog it raised would stay up.
     fn poll(&mut self) -> Option<oryxis_vault::mcp_consent::Scan> {
         let dir = oryxis_vault::mcp_consent::consent_dir()?;
+        if self.last_beat.is_none_or(|at| at.elapsed() >= oryxis_vault::mcp_consent::LISTENER_BEAT) {
+            if let Err(e) = oryxis_vault::mcp_consent::beat_listener(&dir, std::process::id()) {
+                tracing::debug!(target = "oryxis::mcp", "listener file not renewed: {e}");
+            }
+            self.last_beat = Some(std::time::Instant::now());
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

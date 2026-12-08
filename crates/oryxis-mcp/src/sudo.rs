@@ -57,6 +57,9 @@ const POLL: Duration = Duration::from_millis(250);
 /// arrives before this side gives up.
 const DECISION_GRACE: Duration = Duration::from_secs(5);
 
+/// How often a waiting call reports its progress, when its client asked.
+const PROGRESS_EVERY: Duration = Duration::from_secs(5);
+
 /// Why `command` cannot run under sudo at all, before the dial (and
 /// whatever path the probe would take): `None` when its size is within
 /// [`MAX_COMMAND_BYTES`], the cap on what a person is asked to READ,
@@ -205,6 +208,9 @@ pub fn ran_as_root(stderr: &str, marker: &str) -> Option<String> {
 pub enum ConsentError {
     /// No app instance took the request within the claim window.
     NotPickedUp,
+    /// No app instance says it runs (`mcp_consent::listener_alive`), and
+    /// none claimed within the floor an older app would have needed.
+    NotRunning,
     /// The person (or the dialog's own deadline, or a lock) refused.
     Refused(Option<DenyReason>),
     /// Claimed, then nothing within the decision window.
@@ -228,11 +234,15 @@ pub async fn ask(
     request: &SudoRequest,
     verify: impl Fn(&[u8], Decision, &str) -> bool,
     mut cancel: tokio::sync::watch::Receiver<bool>,
+    progress: &crate::progress::Progress,
 ) -> Result<Decision, ConsentError> {
     let posted_bytes = mcp_consent::post(dir, request).map_err(|e| ConsentError::Io(e.to_string()))?;
     let id = request.id.as_str();
     let posted = Instant::now();
     let mut claimed_at: Option<Instant> = None;
+    let mut presence_checked = false;
+    let mut reported_at: Option<Instant> = None;
+    let total = (mcp_consent::CLAIM_WINDOW + mcp_consent::DECISION_WINDOW).as_secs();
     let outcome = loop {
         match mcp_consent::status(dir, id) {
             Status::Answered(answer) => {
@@ -247,6 +257,15 @@ pub async fn ask(
             Status::Posted if posted.elapsed() >= mcp_consent::CLAIM_WINDOW => {
                 break Err(ConsentError::NotPickedUp);
             }
+            // Checked once, past the floor: an app that runs renews its
+            // listener file every two seconds, and one too old to have one
+            // would have claimed by now if it could.
+            Status::Posted if !presence_checked && posted.elapsed() >= mcp_consent::NOT_RUNNING_AFTER => {
+                presence_checked = true;
+                if !mcp_consent::listener_alive(dir) {
+                    break Err(ConsentError::NotRunning);
+                }
+            }
             Status::Posted => {}
             Status::Claimed => {
                 let since = *claimed_at.get_or_insert_with(Instant::now);
@@ -255,6 +274,17 @@ pub async fn ask(
                 }
             }
             Status::Gone => break Err(ConsentError::Vanished),
+        }
+        // A client that asked for progress hears what the call waits on,
+        // which also lets one with a budget per call reset it.
+        if reported_at.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
+            reported_at = Some(Instant::now());
+            let message = if claimed_at.is_some() {
+                "Waiting for the user to answer the sudo approval in Oryxis"
+            } else {
+                "Waiting for Oryxis to show the sudo approval"
+            };
+            progress.report(posted.elapsed().as_secs(), total, message);
         }
         tokio::select! {
             () = tokio::time::sleep(POLL) => {}
@@ -308,6 +338,7 @@ pub async fn execute(
     command: &str,
     timeout: Duration,
     cancel: tokio::sync::watch::Receiver<bool>,
+    progress: &crate::progress::Progress,
 ) -> Result<RootRun, SudoFailure> {
     let label = plan.label.as_str();
     if let Some(too_long) = command_too_long(command) {
@@ -354,7 +385,7 @@ pub async fn execute(
                     )));
                 };
                 let stdin = password_stdin(password, command).map_err(not_run)?;
-                approve(server, served, plan, command, cancel.clone()).await?;
+                approve(server, served, plan, command, cancel.clone(), progress).await?;
                 (password_line(&marker), stdin, "stored_password")
             }
         };
@@ -385,6 +416,7 @@ async fn approve(
     plan: &crate::handlers::DialPlan,
     command: &str,
     mut cancel: tokio::sync::watch::Receiver<bool>,
+    progress: &crate::progress::Progress,
 ) -> Result<(), SudoFailure> {
     let (host, signature) = (plan.conn_id, plan.signature);
     if served.sudo_granted(host, signature) {
@@ -432,7 +464,7 @@ async fn approve(
     tracing::info!(host = %plan.label, vault = %served.slug, request = %request.id, "sudo: asking the app");
     let verify =
         |posted: &[u8], decision: Decision, tag: &str| served.vault().verify_mcp_consent_tag(posted, decision, tag);
-    let outcome = ask(&dir, &request, verify, cancel).await;
+    let outcome = ask(&dir, &request, verify, cancel, progress).await;
     tracing::info!(host = %plan.label, request = %request.id, outcome = ?outcome, "sudo: the app answered");
     match outcome {
         Ok(Decision::Session) => {
@@ -448,6 +480,10 @@ async fn approve(
 /// in any of these.
 fn consent_text(e: &ConsentError, host: &str, vault: &str) -> String {
     match e {
+        ConsentError::NotRunning => format!(
+            "sudo on {host} needs the user's approval in Oryxis, and Oryxis does not seem to be running: no Oryxis says it is listening \
+             (an older Oryxis release does not say so). Ask the user to open Oryxis with the vault \"{vault}\" unlocked, then call again. Nothing ran."
+        ),
         ConsentError::NotPickedUp => format!(
             "sudo on {host} needs the user's approval in Oryxis, and no Oryxis window that could ask picked up the request within {} s: \
              Oryxis is not running, its window is hidden to the tray, or the vault \"{vault}\" is locked there. \
@@ -755,6 +791,10 @@ exec "$@"
             });
         }
 
+        fn quiet() -> crate::progress::Progress {
+            crate::progress::Progress::default()
+        }
+
         fn no_cancel() -> tokio::sync::watch::Receiver<bool> {
             let (tx, rx) = tokio::sync::watch::channel(false);
             std::mem::forget(tx);
@@ -771,7 +811,7 @@ exec "$@"
                 reason: None,
                 tag: "good".into(),
             });
-            let got = ask(&dir, &r, |_, d, tag| d == Decision::Session && tag == "good", no_cancel()).await;
+            let got = ask(&dir, &r, |_, d, tag| d == Decision::Session && tag == "good", no_cancel(), &quiet()).await;
             assert_eq!(got, Ok(Decision::Session));
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         }
@@ -799,6 +839,7 @@ exec "$@"
                     tag == "good"
                 },
                 no_cancel(),
+                &quiet(),
             )
             .await;
             assert_eq!(got, Ok(Decision::Once));
@@ -815,7 +856,7 @@ exec "$@"
                 reason: None,
                 tag: "forged".into(),
             });
-            let got = ask(&dir, &r, |_, _, tag| tag == "good", no_cancel()).await;
+            let got = ask(&dir, &r, |_, _, tag| tag == "good", no_cancel(), &quiet()).await;
             assert_eq!(got, Err(ConsentError::BadTag));
         }
 
@@ -829,7 +870,7 @@ exec "$@"
                 reason: Some(DenyReason::Locked),
                 tag: String::new(),
             });
-            let got = ask(&dir, &r, |_, _, _| true, no_cancel()).await;
+            let got = ask(&dir, &r, |_, _, _| true, no_cancel(), &quiet()).await;
             assert_eq!(got, Err(ConsentError::Refused(Some(DenyReason::Locked))));
         }
 
@@ -842,7 +883,7 @@ exec "$@"
             let asking = tokio::spawn({
                 let dir = dir.clone();
                 let r = r.clone();
-                async move { ask(&dir, &r, |_, _, _| true, rx).await }
+                async move { ask(&dir, &r, |_, _, _| true, rx, &quiet()).await }
             });
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(mcp_consent::status(&dir, &r.id), Status::Posted);
@@ -853,12 +894,71 @@ exec "$@"
 
         #[tokio::test(start_paused = true)]
         async fn nobody_claiming_is_reported_after_the_claim_window() {
+            // An app runs (its listener is fresh) but cannot ask: the
+            // whole claim window is waited out.
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("c");
+            mcp_consent::beat_listener(&dir, 99).unwrap();
+            let r = request();
+            let got = ask(&dir, &r, |_, _, _| true, no_cancel(), &quiet()).await;
+            assert_eq!(got, Err(ConsentError::NotPickedUp));
+            assert_eq!(mcp_consent::status(&dir, &r.id), Status::Gone);
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn no_app_running_is_said_past_the_floor_not_the_claim_window() {
             let tmp = tempfile::tempdir().unwrap();
             let dir = tmp.path().join("c");
             let r = request();
-            let got = ask(&dir, &r, |_, _, _| true, no_cancel()).await;
-            assert_eq!(got, Err(ConsentError::NotPickedUp));
+            let started = Instant::now();
+            let got = ask(&dir, &r, |_, _, _| true, no_cancel(), &quiet()).await;
+            assert_eq!(got, Err(ConsentError::NotRunning));
+            let took = started.elapsed();
+            assert!(took >= mcp_consent::NOT_RUNNING_AFTER && took < mcp_consent::CLAIM_WINDOW, "{took:?}");
             assert_eq!(mcp_consent::status(&dir, &r.id), Status::Gone);
+        }
+
+        #[tokio::test]
+        async fn an_app_too_old_to_announce_itself_is_still_served() {
+            // No listener file, and a claim a second after the post: an
+            // app from before the listener, polling as it always did.
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("c");
+            let r = request();
+            std::thread::spawn({
+                let (dir, id) = (dir.clone(), r.id.clone());
+                move || {
+                    std::thread::sleep(Duration::from_millis(1000));
+                    for _ in 0..100 {
+                        if mcp_consent::claim(&dir, &id).is_some() {
+                            let answer = Answer { decision: Decision::Once, reason: None, tag: "good".into() };
+                            mcp_consent::answer(&dir, &id, &answer).unwrap();
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+            });
+            let got = ask(&dir, &r, |_, _, tag| tag == "good", no_cancel(), &quiet()).await;
+            assert_eq!(got, Ok(Decision::Once));
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_waiting_call_says_what_it_waits_on() {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("c");
+            mcp_consent::beat_listener(&dir, 99).unwrap();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let params = serde_json::json!({ "_meta": { "progressToken": "t" } });
+            let progress = crate::progress::Progress::for_call(Some(&params), Some(tx));
+            let r = request();
+            let _ = ask(&dir, &r, |_, _, _| true, no_cancel(), &progress).await;
+            let mut lines = Vec::new();
+            while let Ok(line) = rx.try_recv() {
+                lines.push(line);
+            }
+            assert!(lines.len() >= 2, "{lines:?}");
+            assert!(lines.iter().all(|l| l.contains("Waiting for Oryxis to show the sudo approval")), "{lines:?}");
         }
     }
 }

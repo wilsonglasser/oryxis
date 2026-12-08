@@ -657,6 +657,7 @@ pub async fn handle_ssh_execute(
     server: &Server,
     params: Option<&Value>,
     cancel: tokio::sync::watch::Receiver<bool>,
+    progress: &crate::progress::Progress,
 ) -> Result<Value, String> {
     let id_str = params
         .and_then(|p| p.get("id"))
@@ -707,7 +708,7 @@ pub async fn handle_ssh_execute(
     // Only what THIS dial refuses may describe its failure.
     served.refusals.clear_endpoints(&endpoints);
     let outcome = if sudo {
-        match crate::sudo::execute(server, served, &plan, command, timeout, cancel).await {
+        match crate::sudo::execute(server, served, &plan, command, timeout, cancel, progress).await {
             Ok(root) => Ok((root.run, Some(root.mode))),
             Err(crate::sudo::SudoFailure::Pool(failure)) => Err(failure),
             Err(crate::sudo::SudoFailure::NotRun(text)) => {

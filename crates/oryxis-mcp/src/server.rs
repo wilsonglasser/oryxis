@@ -371,7 +371,10 @@ impl Server {
                     }),
                     "list_groups" => self.listed(arguments, |v| Ok(handlers::handle_list_groups(v).unwrap_or(json!([])))),
                     "list_keys" => self.listed(arguments, |v| Ok(handlers::handle_list_keys(v).unwrap_or(json!([])))),
-                    "ssh_execute" => handlers::handle_ssh_execute(self, arguments, cancel).await,
+                    "ssh_execute" => {
+                        let progress = crate::progress::Progress::for_call(params, notify);
+                        handlers::handle_ssh_execute(self, arguments, cancel, &progress).await
+                    }
                     "sftp_upload" => {
                         let progress = crate::progress::Progress::for_call(params, notify);
                         crate::transfer::handle_sftp_upload(self, arguments, cancel, &progress).await
