@@ -61,6 +61,8 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
+Nightly 构建来自 `nightly` 套件：用 `curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null` 添加它的条目，或在设置中把更新通道切换为 Nightly，然后运行 Oryxis 显示的命令。
+
 **Arch Linux (AUR)**
 
 ```bash

@@ -1,4 +1,6 @@
 /target/
+# The nightly .deb's binary, staged by nightly.yml (the `nightly` cargo-deb variant).
+/nightly-deb/
 # The GIF plugin crate lives outside the workspace (own lockfile,
 # own target dir); its Cargo.lock IS committed, its target isn't.
 /crates/oryxis-gif/target/

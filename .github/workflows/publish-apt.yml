@@ -1,21 +1,28 @@
-# Publishes the release's .deb packages to the apt repository on the
+# Publishes a release's .deb packages to the apt repository on the
 # download mirror bucket (Cloudflare R2 `oryxis-dl`), served as
-# https://dl.oryxis.app/apt and, for mainland China, dl-cn.oryxis.app/apt:
+# https://dl.oryxis.app/apt and, for mainland China, dl-cn.oryxis.app/apt.
+# Two suites, each with its own pool and indexes (layout and versioning in
+# .github/scripts/build_apt_repo.sh):
 #
-#   apt/pool/main/o/oryxis/<package>_<version>_<arch>.deb
-#   apt/dists/stable/{InRelease,Release,Release.gpg}
-#   apt/dists/stable/main/binary-{amd64,arm64}/Packages{,.gz}
+#   stable   a `v*` tag's oryxis-linux-<arch>.deb          (release.yml)
+#   nightly  nightly-latest's oryxis-nightly-linux-<arch>.deb (nightly.yml)
+#
+#   apt/pool/{main,nightly}/o/oryxis/oryxis_<version>_<arch>.deb
+#   apt/dists/<suite>/{InRelease,Release,Release.gpg}
+#   apt/dists/<suite>/main/binary-{amd64,arm64}/Packages{,.gz}, by-hash/
 #   apt/oryxis-archive-keyring.gpg   the repository's public key
-#   apt/oryxis.sources               the deb822 entry the .deb installs
+#   apt/oryxis.sources               the stable entry the .deb installs
+#   apt/oryxis-nightly.sources       the nightly entry, added by hand or
+#                                    by the command the app hands over
 #
-# The .deb enrolls the repository itself (resources/apt/, shipped by
+# The .deb enrolls the stable suite itself (resources/apt/, shipped by
 # cargo-deb), so one install by hand is followed by `apt upgrade`. The
 # indexes are signed with the repository key in the APT_SIGNING_KEY
 # secret; its public half is resources/apt/oryxis-archive-keyring.gpg.
-# The pool keeps the newest three versions per architecture.
+# Each suite's pool keeps the newest three versions per architecture.
 #
-# Reusable: release.yml calls it with the tag once the GitHub release is
-# published. A manual run (re)publishes a tag, e.g. the first seeding.
+# Reusable: release.yml and nightly.yml call it once their GitHub release
+# is published. A manual run (re)publishes a tag, e.g. the first seeding.
 
 name: Publish apt repository
 
@@ -26,25 +33,28 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: Release tag whose .deb packages are published
+        description: Release tag whose .deb packages are published (`v*` or nightly-latest)
         required: true
         type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag whose .deb packages are published
+        description: Release tag whose .deb packages are published (`v*` or nightly-latest)
         required: true
         type: string
-
-# Two runs at once would each rebuild the indexes from the pool they
-# read, and the later upload would drop the other's package.
-concurrency:
-  group: apt-repository
-  cancel-in-progress: false
 
 jobs:
   apt:
     runs-on: ubuntu-latest
+    # One writer per suite, and the two suites never share a group: a
+    # group holds ONE pending run, so a queued release would be cancelled
+    # by the next nightly otherwise. The suites write disjoint prefixes.
+    # A nightly run can still be cancelled mid-upload by the next push
+    # (nightly.yml cancels in progress); the upload order below leaves a
+    # consistent repository at every step, so that costs one nightly.
+    concurrency:
+      group: apt-${{ startsWith(inputs.tag, 'v') && 'stable' || 'nightly' }}
+      cancel-in-progress: false
     env:
       BUCKET: oryxis-dl
       AWS_ENDPOINT_URL: https://acd6c60770173234a03c6311de016dff.r2.cloudflarestorage.com
@@ -63,23 +73,35 @@ jobs:
             resources/apt
           sparse-checkout-cone-mode: false
 
-      - name: Download the release's .deb packages
+      - name: Pick the suite
         run: |
           set -euo pipefail
           case "$TAG" in
-            v*) ;;
-            *) echo "::error::$TAG is not an app release tag"; exit 1 ;;
+            v*) suite=stable pool=main pattern='oryxis-linux-*.deb' ;;
+            nightly-latest) suite=nightly pool=nightly pattern='oryxis-nightly-linux-*.deb' ;;
+            *) echo "::error::$TAG is neither an app release tag nor nightly-latest"; exit 1 ;;
           esac
-          mkdir -p new
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'oryxis-linux-*.deb' --dir new
-          ls -la new
+          {
+            echo "SUITE=$suite"
+            echo "POOL=$pool"
+            echo "PATTERN=$pattern"
+          } >> "$GITHUB_ENV"
 
-      - name: Fetch the published pool
+      - name: Download the release's .deb packages
         run: |
           set -euo pipefail
-          mkdir -p repo/pool
-          aws s3 sync "s3://$BUCKET/apt/pool" repo/pool
+          mkdir -p new
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PATTERN" --dir new
+          ls -la new
+
+      # The suite's own pool and indexes; the by-hash files come back with
+      # their upload time as mtime, which is what ages them out.
+      - name: Fetch the published suite
+        run: |
+          set -euo pipefail
+          mkdir -p "repo/pool/$POOL" "repo/dists/$SUITE"
+          aws s3 sync "s3://$BUCKET/apt/pool/$POOL" "repo/pool/$POOL"
+          aws s3 sync "s3://$BUCKET/apt/dists/$SUITE" "repo/dists/$SUITE"
 
       - name: Import the repository key
         env:
@@ -105,29 +127,41 @@ jobs:
           sudo apt-get install -y -qq apt-utils
 
       - name: Build the repository
-        run: .github/scripts/build_apt_repo.sh repo new/*.deb
+        run: .github/scripts/build_apt_repo.sh repo "$SUITE" new/*.deb
 
       - name: Check the signature against the shipped keyring
-        run: gpgv --keyring "$PWD/resources/apt/oryxis-archive-keyring.gpg" repo/dists/stable/InRelease
+        run: gpgv --keyring "$PWD/resources/apt/oryxis-archive-keyring.gpg" "repo/dists/$SUITE/InRelease"
 
-      # Packages first, then the indexes that name them, then the pruning:
-      # a client reading between two steps never meets an index pointing
-      # at a file that is not there yet or no longer there.
+      # Packages, then the by-hash indexes that name them, then the plain
+      # indexes, then Release and InRelease LAST, then the pruning: a
+      # client reading between two steps (or an upload cut short) finds
+      # an InRelease whose every file is already there and still there.
       - name: Upload
         run: |
           set -euo pipefail
-          aws s3 sync repo/pool "s3://$BUCKET/apt/pool" \
+          dists="s3://$BUCKET/apt/dists/$SUITE"
+          aws s3 sync "repo/pool/$POOL" "s3://$BUCKET/apt/pool/$POOL" \
             --cache-control "public, max-age=31536000, immutable"
-          aws s3 sync repo/dists "s3://$BUCKET/apt/dists" --delete \
+          aws s3 sync "repo/dists/$SUITE" "$dists" --exclude '*' --include '*/by-hash/*' \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync "repo/dists/$SUITE" "$dists" --exclude '*' --include '*/Packages' --include '*/Packages.gz' \
             --cache-control "public, max-age=300"
+          for f in Release Release.gpg InRelease; do
+            aws s3 cp "repo/dists/$SUITE/$f" "$dists/$f" --content-type text/plain \
+              --cache-control "public, max-age=60"
+          done
           aws s3 cp resources/apt/oryxis-archive-keyring.gpg "s3://$BUCKET/apt/oryxis-archive-keyring.gpg" \
             --content-type application/pgp-keys --cache-control "public, max-age=3600"
-          aws s3 cp resources/apt/oryxis.sources "s3://$BUCKET/apt/oryxis.sources" \
-            --content-type text/plain --cache-control "public, max-age=3600"
-          aws s3 sync repo/pool "s3://$BUCKET/apt/pool" --delete
+          for f in oryxis.sources oryxis-nightly.sources; do
+            aws s3 cp "resources/apt/$f" "s3://$BUCKET/apt/$f" \
+              --content-type text/plain --cache-control "public, max-age=3600"
+          done
+          aws s3 sync "repo/dists/$SUITE" "$dists" --delete --exclude '*' --include '*/by-hash/*'
+          aws s3 sync "repo/pool/$POOL" "s3://$BUCKET/apt/pool/$POOL" --delete
 
       # Same reason as publish-mirror.yml: the EdgeOne edge keeps its own
-      # TTL, and the indexes are rewritten in place on every release.
+      # TTL, and the indexes are rewritten in place on every publish (the
+      # by-hash files are new names, nothing to purge).
       - name: Purge the China edge
         env:
           TENCENT_SECRET_ID: ${{ secrets.TENCENT_SECRET_ID }}
@@ -140,32 +174,56 @@ jobs:
             exit 0
           fi
           python3 .github/scripts/edgeone_purge.py --selftest
-          base=https://dl-cn.oryxis.app/apt/dists/stable
+          base="https://dl-cn.oryxis.app/apt/dists/$SUITE"
           python3 .github/scripts/edgeone_purge.py \
             "$base/InRelease" "$base/Release" "$base/Release.gpg" \
             "$base/main/binary-amd64/Packages" "$base/main/binary-amd64/Packages.gz" \
             "$base/main/binary-arm64/Packages" "$base/main/binary-arm64/Packages.gz"
 
-      # What a user runs, in a clean Ubuntu: the shipped sources entry and
-      # keyring, `apt update`, and the candidate has to be this release.
+      # What a user runs, in a clean Ubuntu, through the public endpoint:
+      # the shipped keyring and sources entries, `apt update`, and the
+      # candidate has to be this publish. For a nightly, a machine with
+      # only the stable entry must still be offered a release, never it.
       - name: Verify with apt through the public endpoint
         run: |
           set -euo pipefail
-          want=$(dpkg-deb -f new/oryxis-linux-x86_64.deb Version)
-          for _ in $(seq 1 32); do
+          want=$(dpkg-deb -f new/*linux-x86_64.deb Version)
+          candidate() {
+            local mounts=()
+            for f in "$@"; do
+              mounts+=(-v "$PWD/resources/apt/$f:/etc/apt/sources.list.d/$f:ro")
+            done
             # The bare image has no CA bundle; the runner's is mounted
             # so apt can verify the HTTPS endpoint.
-            got=$(docker run --rm \
+            docker run --rm \
               -v /etc/ssl/certs:/etc/ssl/certs:ro \
               -v "$PWD/resources/apt/oryxis-archive-keyring.gpg:/usr/share/keyrings/oryxis-archive-keyring.gpg:ro" \
-              -v "$PWD/resources/apt/oryxis.sources:/etc/apt/sources.list.d/oryxis.sources:ro" \
+              "${mounts[@]}" \
               ubuntu:24.04 sh -c 'apt-get update -qq >/dev/null && apt-cache policy oryxis' \
-              | awk '/Candidate:/{print $2}') || true
+              | awk '/Candidate:/{print $2}'
+          }
+          if [ "$SUITE" = nightly ]; then
+            entries=(oryxis.sources oryxis-nightly.sources)
+          else
+            entries=(oryxis.sources)
+          fi
+          got=
+          for _ in $(seq 1 32); do
+            got=$(candidate "${entries[@]}") || true
             [ "$got" = "$want" ] && break
             sleep 10
           done
           if [ "$got" != "$want" ]; then
-            echo "::error::apt sees oryxis $got from dl.oryxis.app/apt, expected $want"
+            echo "::error::apt sees oryxis $got from dl.oryxis.app/apt ($SUITE), expected $want"
             exit 1
           fi
-          echo "apt candidate: oryxis $got"
+          echo "apt candidate ($SUITE): oryxis $got"
+          if [ "$SUITE" = nightly ]; then
+            stable=$(candidate oryxis.sources) || true
+            case "$stable" in
+              ''|'(none)'|*+nightly.*)
+                echo "::error::a machine with only the stable entry is offered '$stable'"
+                exit 1 ;;
+            esac
+            echo "apt candidate (stable only): oryxis $stable"
+          fi

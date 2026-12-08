@@ -72,6 +72,16 @@ sudo apt update && sudo apt install oryxis
 
 <div dir="rtl">
 
+بیلدهای nightly از مجموعهٔ `nightly` می‌آیند: مدخل آن را با دستور زیر اضافه کنید، یا در تنظیمات کانال به‌روزرسانی را روی Nightly بگذارید و دستوری را که Oryxis نشان می‌دهد اجرا کنید.
+
+</div>
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null
+```
+
+<div dir="rtl">
+
 **Arch Linux (AUR)**
 
 </div>

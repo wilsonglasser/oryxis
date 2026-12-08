@@ -1,8 +1,9 @@
 name: Nightly
 
 # Rolling per-commit build of just the main `oryxis` app (no plugins,
-# and no Windows or Linux installers; macOS gets a .dmg because the
-# bundle is what gives the app its code identity, see the job below).
+# and no Windows installers; macOS gets a .dmg because the bundle is
+# what gives the app its code identity, see the job below, and Linux a
+# .deb for the apt repository's `nightly` suite).
 # Each successful run replaces the `nightly-latest`
 # GitHub Release so the link to the latest unstable binary never moves.
 #
@@ -97,6 +98,30 @@ jobs:
           cd dist && tar czf ../oryxis-nightly-linux-x86_64.tar.gz *
           # Bare binary asset for in-app self-update (no installer for nightly).
           cd .. && cp oryxis-stripped oryxis-nightly-linux-x86_64.bin
+      # The .deb the apt repository's `nightly` suite serves (publish-apt.yml),
+      # the same package as the release's at a version that sorts above the
+      # release it follows (`<crate>+nightly.<run>.<attempt>.g<sha>`), with
+      # the very bytes of the .bin above inside: its `.gnu_debuglink` still
+      # names the `-debug.tar.xz` beside it (the `nightly` variant in
+      # crates/oryxis-app/Cargo.toml takes nightly-deb/oryxis, unstripped).
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked
+      - name: Package .deb
+        run: |
+          set -euo pipefail
+          mkdir -p nightly-deb
+          cp oryxis-stripped nightly-deb/oryxis
+          VERSION=$(grep -m1 '^version' crates/oryxis-app/Cargo.toml | cut -d'"' -f2)
+          DEB_VERSION="${VERSION}+nightly.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}.g${GITHUB_SHA::8}"
+          cargo deb -p oryxis-app --no-build --no-strip --variant nightly \
+            --deb-version "$DEB_VERSION" -o oryxis-nightly-linux-x86_64.deb
+          dpkg-deb -f oryxis-nightly-linux-x86_64.deb Package Version Architecture Depends
+          inside=$(dpkg-deb --fsys-tarfile oryxis-nightly-linux-x86_64.deb | tar -xO ./usr/bin/oryxis | sha256sum | cut -d' ' -f1)
+          bare=$(sha256sum oryxis-nightly-linux-x86_64.bin | cut -d' ' -f1)
+          if [ "$inside" != "$bare" ]; then
+            echo "::error::the .deb carries another binary than oryxis-nightly-linux-x86_64.bin"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: oryxis-nightly-linux-x86_64
@@ -104,6 +129,7 @@ jobs:
             oryxis-nightly-linux-x86_64.tar.gz
             oryxis-nightly-linux-x86_64.bin
             oryxis-nightly-linux-x86_64-debug.tar.xz
+            oryxis-nightly-linux-x86_64.deb
 
   build-linux-arm:
     name: Linux ARM64
@@ -141,6 +167,30 @@ jobs:
           cp README.md resources/logo_64.png resources/oryxis.desktop dist/
           cd dist && tar czf ../oryxis-nightly-linux-aarch64.tar.gz *
           cd .. && cp oryxis-stripped oryxis-nightly-linux-aarch64.bin
+      # The .deb the apt repository's `nightly` suite serves (publish-apt.yml),
+      # the same package as the release's at a version that sorts above the
+      # release it follows (`<crate>+nightly.<run>.<attempt>.g<sha>`), with
+      # the very bytes of the .bin above inside: its `.gnu_debuglink` still
+      # names the `-debug.tar.xz` beside it (the `nightly` variant in
+      # crates/oryxis-app/Cargo.toml takes nightly-deb/oryxis, unstripped).
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked
+      - name: Package .deb
+        run: |
+          set -euo pipefail
+          mkdir -p nightly-deb
+          cp oryxis-stripped nightly-deb/oryxis
+          VERSION=$(grep -m1 '^version' crates/oryxis-app/Cargo.toml | cut -d'"' -f2)
+          DEB_VERSION="${VERSION}+nightly.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}.g${GITHUB_SHA::8}"
+          cargo deb -p oryxis-app --no-build --no-strip --variant nightly \
+            --deb-version "$DEB_VERSION" -o oryxis-nightly-linux-aarch64.deb
+          dpkg-deb -f oryxis-nightly-linux-aarch64.deb Package Version Architecture Depends
+          inside=$(dpkg-deb --fsys-tarfile oryxis-nightly-linux-aarch64.deb | tar -xO ./usr/bin/oryxis | sha256sum | cut -d' ' -f1)
+          bare=$(sha256sum oryxis-nightly-linux-aarch64.bin | cut -d' ' -f1)
+          if [ "$inside" != "$bare" ]; then
+            echo "::error::the .deb carries another binary than oryxis-nightly-linux-aarch64.bin"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: oryxis-nightly-linux-aarch64
@@ -148,6 +198,7 @@ jobs:
             oryxis-nightly-linux-aarch64.tar.gz
             oryxis-nightly-linux-aarch64.bin
             oryxis-nightly-linux-aarch64-debug.tar.xz
+            oryxis-nightly-linux-aarch64.deb
 
   build-macos:
     name: macOS ${{ matrix.label }}
@@ -391,6 +442,17 @@ jobs:
     name: Publish to download mirror
     needs: [publish]
     uses: ./.github/workflows/publish-mirror.yml
+    with:
+      tag: nightly-latest
+    secrets: inherit
+
+  # The .deb packages into the apt repository's `nightly` suite, which a
+  # Debian install enrolls by hand or through the command the app hands
+  # over when its channel is Nightly (update.rs, `AptMove`).
+  apt:
+    name: Publish apt repository
+    needs: [publish]
+    uses: ./.github/workflows/publish-apt.yml
     with:
       tag: nightly-latest
     secrets: inherit

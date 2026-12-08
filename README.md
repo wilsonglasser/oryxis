@@ -68,6 +68,8 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
+Nightly builds come from the `nightly` suite: add its entry with `curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null`, or switch the update channel to Nightly in Settings and run the command Oryxis shows.
+
 **Arch Linux (AUR)**
 
 ```bash

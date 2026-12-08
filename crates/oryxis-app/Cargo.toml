@@ -42,6 +42,18 @@ assets = [
 ]
 conf-files = ["/etc/apt/sources.list.d/oryxis.sources"]
 
+# The nightly .deb (`cargo deb --variant nightly --no-build --no-strip
+# --deb-version <crate>+nightly.<run>.<attempt>.g<sha>`, nightly.yml): the
+# same package, so the apt repository's `nightly` suite upgrades it in
+# place, carrying the binary the nightly job already stripped. That copy
+# keeps the `.gnu_debuglink` naming the `-debug.tar.xz` asset beside it;
+# cargo-deb stripping its own copy would cut that tie.
+[package.metadata.deb.variants.nightly]
+name = "oryxis"
+merge-assets.by.dest = [
+    ["../../nightly-deb/oryxis", "usr/bin/", "755"],
+]
+
 [dependencies]
 # ssh-agent server (agent_server): key encoding + signing, pinned to
 # the same ssh-key russh consumes (matches oryxis-vault's pin), and the
