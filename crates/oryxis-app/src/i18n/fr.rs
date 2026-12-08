@@ -1060,6 +1060,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Barre",
         "cursor_shape_underline" => "Soulign\u{e9}",
         "terminal_cursor_blink" => "Curseur clignotant",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} saute un mot",
+        "terminal_option_word_arrows_desc" => "Envoie ESC b / ESC f comme Terminal.app, pour que le shell saute un mot. D\u{e9}sactiv\u{e9}, les fl\u{e8}ches signalent Option \u{e0} la mani\u{e8}re de xterm (ESC [1;3D) pour les programmes qui le lisent.",
         "terminal_cursor_desc" => "Un programme qui choisit son propre curseur (vim, certains prompts) le garde.",
         "snippet_show_in_bar" => "Afficher dans la barre d'extraits",
         "snippet_show_in_bar_desc" => "Un bouton sous le terminal : un clic l'ex\u{e9}cute, un clic droit le colle.",

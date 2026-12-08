@@ -1047,6 +1047,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Balken",
         "cursor_shape_underline" => "Unterstrich",
         "terminal_cursor_blink" => "Blinkender Cursor",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} springt wortweise",
+        "terminal_option_word_arrows_desc" => "Sendet ESC b / ESC f wie Terminal.app, damit die Shell ein Wort springt. Aus melden die Pfeile Option im xterm-Format (ESC [1;3D) f\u{fc}r Programme, die es auswerten.",
         "terminal_cursor_desc" => "Ein Programm, das seinen eigenen Cursor setzt (vim, manche Prompts), beh\u{e4}lt ihn.",
         "snippet_show_in_bar" => "In der Snippet-Leiste anzeigen",
         "snippet_show_in_bar_desc" => "Eine Schaltfl\u{e4}che unter dem Terminal: Klick f\u{fc}hrt aus, Rechtsklick f\u{fc}gt ein.",

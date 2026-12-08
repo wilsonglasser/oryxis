@@ -337,6 +337,9 @@ coming next, see the [Roadmap](../README.md#roadmap).
   Alt+Backspace (Option+Delete on macOS) sends `ESC DEL`, the shell's
   delete-previous-word, and Alt+Enter, Alt+Tab, Alt+Escape and Alt+Space
   send ESC before the key as xterm does (on macOS, when Option is Meta).
+  On macOS Option+Left / Option+Right move the shell's cursor by word
+  (`ESC b` / `ESC f`, as Terminal.app does); a Settings > Terminal switch
+  gives them back the xterm form for programs that read it.
 - **System mono font enumeration**, configurable font size (10-24px,
   `Ctrl + = / - / 0`), bold-to-bright colors, scrollback reset on keypress
   (on by default: typing jumps back to the live edge, so a scrolled-up

@@ -1273,6 +1273,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Pionowa kreska",
         "cursor_shape_underline" => "Podkre\u{15b}lenie",
         "terminal_cursor_blink" => "Migaj\u{105}cy kursor",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} przeskakuje s\u{142}owa",
+        "terminal_option_word_arrows_desc" => "Wysy\u{142}a ESC b / ESC f jak Terminal.app, wi\u{119}c pow\u{142}oka przeskakuje o s\u{142}owo. Wy\u{142}\u{105}czone: strza\u{142}ki zg\u{142}aszaj\u{105} Option w formacie xterm (ESC [1;3D) dla program\u{f3}w, kt\u{f3}re go odczytuj\u{105}.",
         "terminal_cursor_desc" => "Program, kt\u{f3}ry ustawia w\u{142}asny kursor (vim, niekt\u{f3}re prompty), zachowuje go.",
         "snippet_show_in_bar" => "Poka\u{17c} na pasku fragment\u{f3}w",
         "snippet_show_in_bar_desc" => "Przycisk pod terminalem: klikni\u{119}cie uruchamia, prawy przycisk wkleja.",

@@ -162,6 +162,9 @@ pub(crate) fn pty_bytes(
     app_cursor: bool,
     quirks: &TerminalQuirks,
     option_sides: OptionSides,
+    // macOS: Option+Left / Option+Right as `ESC b` / `ESC f` (the
+    // `terminal_option_word_arrows` setting). Ignored elsewhere.
+    option_word_arrows: bool,
 ) -> Option<Vec<u8>> {
     let mods = press.modifiers;
     // Whether a held Alt is Meta. On Linux/Windows a bare Alt always is
@@ -185,6 +188,26 @@ pub(crate) fn pty_bytes(
     // (registered ones were consumed upstream by the hotkey table).
     if platform == Platform::MacOs && mods.logo() && !mods.control() && !mods.alt() {
         return None;
+    }
+
+    // macOS: Option+Left / Option+Right move by word the way Terminal.app
+    // and Ghostty send them, `ESC b` / `ESC f`, which every shell binds
+    // to backward / forward word (issue #300). An arrow composes nothing,
+    // so this holds whatever `OptionAsMeta` says, like Option+Delete.
+    // With the setting off they keep the xterm form (`ESC [1;3D`) a TUI
+    // can read as Alt+Left.
+    if platform == Platform::MacOs
+        && option_word_arrows
+        && mods.alt()
+        && !mods.control()
+        && !mods.shift()
+        && !mods.logo()
+    {
+        match press.key {
+            keyboard::Key::Named(keyboard::key::Named::ArrowLeft) => return Some(b"\x1bb".to_vec()),
+            keyboard::Key::Named(keyboard::key::Named::ArrowRight) => return Some(b"\x1bf".to_vec()),
+            _ => {}
+        }
     }
 
     // Ctrl+Alt BEFORE the Ctrl paths: on Windows this is how AltGr
@@ -622,7 +645,17 @@ mod tests {
             self.location = Location::Numpad;
             self
         }
+        /// Encoded with the app's defaults (Option word arrows on).
         fn encode(&self, platform: Platform, quirks: &TerminalQuirks, sides: OptionSides) -> Option<Vec<u8>> {
+            self.encode_with(platform, quirks, sides, true)
+        }
+        fn encode_with(
+            &self,
+            platform: Platform,
+            quirks: &TerminalQuirks,
+            sides: OptionSides,
+            word_arrows: bool,
+        ) -> Option<Vec<u8>> {
             pty_bytes(
                 &KeyPress {
                     key: &self.key,
@@ -636,6 +669,7 @@ mod tests {
                 false,
                 quirks,
                 sides,
+                word_arrows,
             )
         }
         fn on(&self, platform: Platform) -> Option<Vec<u8>> {
@@ -932,8 +966,32 @@ mod tests {
         let p = Press::named(Named::Tab).mods(Modifiers::ALT.union(Modifiers::SHIFT));
         assert_eq!(p.encode(Platform::MacOs, &DEFAULT_QUIRKS, left).unwrap(), b"\x1b\x1b[Z");
         // A key with a CSI form reports Option in its parameter as before.
+        let p = Press::named(Named::ArrowUp).mods(Modifiers::ALT);
+        assert_eq!(p.encode(Platform::MacOs, &DEFAULT_QUIRKS, left).unwrap(), b"\x1b[1;3A");
+    }
+
+    #[test]
+    fn macos_option_arrows_move_by_word_unless_turned_off() {
+        // Issue #300: Terminal.app / Ghostty send ESC b / ESC f, which the
+        // shells bind to backward / forward word, composing or not.
+        let left = OptionSides { left: true, right: false };
+        let meta = TerminalQuirks { option_as_meta: OptionAsMeta::Both, ..Default::default() };
+        for quirks in [&DEFAULT_QUIRKS, &meta] {
+            let p = Press::named(Named::ArrowLeft).mods(Modifiers::ALT);
+            assert_eq!(p.encode(Platform::MacOs, quirks, left).unwrap(), b"\x1bb");
+            let p = Press::named(Named::ArrowRight).mods(Modifiers::ALT);
+            assert_eq!(p.encode(Platform::MacOs, quirks, left).unwrap(), b"\x1bf");
+        }
+        // The setting off keeps the xterm form a TUI reads as Alt+Left.
         let p = Press::named(Named::ArrowLeft).mods(Modifiers::ALT);
-        assert_eq!(p.encode(Platform::MacOs, &DEFAULT_QUIRKS, left).unwrap(), b"\x1b[1;3D");
+        assert_eq!(p.encode_with(Platform::MacOs, &DEFAULT_QUIRKS, left, false).unwrap(), b"\x1b[1;3D");
+        // Another modifier with Option is a chord of its own.
+        let p = Press::named(Named::ArrowLeft).mods(Modifiers::ALT.union(Modifiers::SHIFT));
+        assert_eq!(p.encode(Platform::MacOs, &DEFAULT_QUIRKS, left).unwrap(), b"\x1b[1;4D");
+        // Linux and Windows are not touched by the setting.
+        let p = Press::named(Named::ArrowLeft).mods(Modifiers::ALT);
+        assert_eq!(p.on(Platform::Linux).unwrap(), b"\x1b[1;3D");
+        assert_eq!(p.on(Platform::Windows).unwrap(), b"\x1b[1;3D");
     }
 
     #[test]

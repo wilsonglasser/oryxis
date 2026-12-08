@@ -1269,6 +1269,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Svisl\u{e1} \u{10d}\u{e1}ra",
         "cursor_shape_underline" => "Podtr\u{17e}\u{ed}tko",
         "terminal_cursor_blink" => "Blikaj\u{ed}c\u{ed} kurzor",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} p\u{159}eskakuje slova",
+        "terminal_option_word_arrows_desc" => "Pos\u{ed}l\u{e1} ESC b / ESC f jako Terminal.app, tak\u{17e}e shell p\u{159}esko\u{10d}\u{ed} slovo. Vypnuto: \u{161}ipky hl\u{e1}s\u{ed} Option ve form\u{e1}tu xterm (ESC [1;3D) pro programy, kter\u{e9} ho \u{10d}tou.",
         "terminal_cursor_desc" => "Program, kter\u{fd} si nastav\u{ed} vlastn\u{ed} kurzor (vim, n\u{11b}kter\u{e9} v\u{fd}zvy), si ho ponech\u{e1}.",
         "snippet_show_in_bar" => "Zobrazit na li\u{161}t\u{11b} snippet\u{16f}",
         "snippet_show_in_bar_desc" => "Tla\u{10d}\u{ed}tko pod termin\u{e1}lem: kliknut\u{ed} spust\u{ed}, prav\u{e9} tla\u{10d}\u{ed}tko vlo\u{17e}\u{ed}.",

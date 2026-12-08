@@ -299,6 +299,8 @@ pub enum SettingsMessage {
     /// "Block / Bar / Underline" label).
     TerminalCursorShapeChanged(String),
     ToggleTerminalCursorBlink,
+    /// macOS: whether Option+Left / Option+Right send `ESC b` / `ESC f`.
+    ToggleTerminalOptionWordArrows,
     TogglePaneBorderInactive,
     /// Settings: give every pane of a split tab its own title bar
     /// (issue #208).

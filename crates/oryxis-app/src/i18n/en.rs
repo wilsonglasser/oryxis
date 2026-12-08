@@ -1270,6 +1270,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "cursor_shape_bar" => "Bar",
         "cursor_shape_underline" => "Underline",
         "terminal_cursor_blink" => "Blinking cursor",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} moves by word",
+        "terminal_option_word_arrows_desc" => "Sends ESC b / ESC f like Terminal.app, so the shell jumps a word. Off, the arrows report Option the xterm way (ESC [1;3D) for programs that read it.",
         "terminal_cursor_desc" => "A program that sets its own cursor (vim, some shell prompts) keeps it.",
         "snippet_show_in_bar" => "Show in snippet bar",
         "snippet_show_in_bar_desc" => "A button under the terminal: a click runs it, a right-click pastes it.",

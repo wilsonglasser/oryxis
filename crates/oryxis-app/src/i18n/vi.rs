@@ -1263,6 +1263,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Thanh d\u{1ecd}c",
         "cursor_shape_underline" => "G\u{1ea1}ch d\u{1b0}\u{1edb}i",
         "terminal_cursor_blink" => "Con tr\u{1ecf} nh\u{1ea5}p nh\u{e1}y",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} nh\u{1ea3}y theo t\u{1eeb}",
+        "terminal_option_word_arrows_desc" => "G\u{1eed}i ESC b / ESC f nh\u{1b0} Terminal.app \u{111}\u{1ec3} shell nh\u{1ea3}y m\u{1ed9}t t\u{1eeb}. Khi t\u{1eaf}t, ph\u{ed}m m\u{169}i t\u{ea}n b\u{e1}o Option theo ki\u{1ec3}u xterm (ESC [1;3D) cho c\u{e1}c ch\u{1b0}\u{1a1}ng tr\u{ec}nh \u{111}\u{1ecd}c n\u{f3}.",
         "terminal_cursor_desc" => "Ch\u{1b0}\u{1a1}ng tr\u{ec}nh t\u{1ef1} \u{111}\u{1eb7}t con tr\u{1ecf} ri\u{ea}ng (vim, m\u{1ed9}t s\u{1ed1} d\u{1ea5}u nh\u{1eaf}c) s\u{1ebd} gi\u{1eef} nguy\u{ea}n con tr\u{1ecf} \u{111}\u{f3}.",
         "snippet_show_in_bar" => "Hi\u{1ec7}n tr\u{ea}n thanh \u{111}o\u{1ea1}n l\u{1ec7}nh",
         "snippet_show_in_bar_desc" => "M\u{1ed9}t n\u{fa}t b\u{ea}n d\u{1b0}\u{1edb}i terminal: nh\u{1ea5}p \u{111}\u{1ec3} ch\u{1ea1}y, nh\u{1ea5}p chu\u{1ed9}t ph\u{1ea3}i \u{111}\u{1ec3} d\u{e1}n.",

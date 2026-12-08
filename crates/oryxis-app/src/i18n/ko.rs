@@ -1263,6 +1263,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "\u{c138}\u{b85c} \u{b9c9}\u{b300}",
         "cursor_shape_underline" => "\u{bc11}\u{c904}",
         "terminal_cursor_blink" => "\u{cee4}\u{c11c} \u{ae5c}\u{bc15}\u{c784}",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} \u{b2e8}\u{c5b4} \u{b2e8}\u{c704} \u{c774}\u{b3d9}",
+        "terminal_option_word_arrows_desc" => "Terminal.app\u{cc98}\u{b7fc} ESC b / ESC f\u{b97c} \u{bcf4}\u{b0b4} \u{c178}\u{c5d0}\u{c11c} \u{b2e8}\u{c5b4} \u{b2e8}\u{c704}\u{b85c} \u{c774}\u{b3d9}\u{d569}\u{b2c8}\u{b2e4}. \u{b044}\u{ba74} \u{d654}\u{c0b4}\u{d45c}\u{ac00} Option\u{c744} xterm \u{bc29}\u{c2dd}(ESC [1;3D)\u{c73c}\u{b85c} \u{c54c}\u{b824} \u{c774}\u{b97c} \u{c77d}\u{b294} \u{d504}\u{b85c}\u{adf8}\u{b7a8}\u{c5d0} \u{c804}\u{b2ec}\u{d569}\u{b2c8}\u{b2e4}.",
         "terminal_cursor_desc" => "\u{c790}\u{ccb4} \u{cee4}\u{c11c}\u{b97c} \u{c124}\u{c815}\u{d558}\u{b294} \u{d504}\u{b85c}\u{adf8}\u{b7a8}(vim, \u{c77c}\u{bd80} \u{d504}\u{b86c}\u{d504}\u{d2b8})\u{c740} \u{adf8} \u{cee4}\u{c11c}\u{b97c} \u{c720}\u{c9c0}\u{d569}\u{b2c8}\u{b2e4}.",
         "snippet_show_in_bar" => "\u{c2a4}\u{b2c8}\u{d3ab} \u{bc14}\u{c5d0} \u{d45c}\u{c2dc}",
         "snippet_show_in_bar_desc" => "\u{d130}\u{bbf8}\u{b110} \u{c544}\u{b798}\u{c758} \u{bc84}\u{d2bc}: \u{d074}\u{b9ad}\u{d558}\u{ba74} \u{c2e4}\u{d589}, \u{c624}\u{b978}\u{cabd} \u{d074}\u{b9ad}\u{d558}\u{ba74} \u{bd99}\u{c5ec}\u{b123}\u{ae30}.",

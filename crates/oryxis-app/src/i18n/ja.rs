@@ -1060,6 +1060,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "\u{7e26}\u{7dda}",
         "cursor_shape_underline" => "\u{4e0b}\u{7dda}",
         "terminal_cursor_blink" => "\u{30ab}\u{30fc}\u{30bd}\u{30eb}\u{306e}\u{70b9}\u{6ec5}",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} \u{3067}\u{5358}\u{8a9e}\u{79fb}\u{52d5}",
+        "terminal_option_word_arrows_desc" => "Terminal.app \u{3068}\u{540c}\u{3058}\u{304f} ESC b / ESC f \u{3092}\u{9001}\u{308a}\u{3001}\u{30b7}\u{30a7}\u{30eb}\u{3067}\u{5358}\u{8a9e}\u{5358}\u{4f4d}\u{306b}\u{79fb}\u{52d5}\u{3057}\u{307e}\u{3059}\u{3002}\u{30aa}\u{30d5}\u{306b}\u{3059}\u{308b}\u{3068}\u{3001}\u{77e2}\u{5370}\u{30ad}\u{30fc}\u{306f} Option \u{3092} xterm \u{5f62}\u{5f0f} (ESC [1;3D) \u{3067}\u{4f1d}\u{3048}\u{3001}\u{305d}\u{308c}\u{3092}\u{8aad}\u{3080}\u{30d7}\u{30ed}\u{30b0}\u{30e9}\u{30e0}\u{306b}\u{6e21}\u{3057}\u{307e}\u{3059}\u{3002}",
         "terminal_cursor_desc" => "\u{72ec}\u{81ea}\u{306e}\u{30ab}\u{30fc}\u{30bd}\u{30eb}\u{3092}\u{8a2d}\u{5b9a}\u{3059}\u{308b}\u{30d7}\u{30ed}\u{30b0}\u{30e9}\u{30e0}\u{ff08}vim\u{3001}\u{4e00}\u{90e8}\u{306e}\u{30d7}\u{30ed}\u{30f3}\u{30d7}\u{30c8}\u{ff09}\u{306f}\u{305d}\u{308c}\u{3092}\u{7dad}\u{6301}\u{3057}\u{307e}\u{3059}\u{3002}",
         "snippet_show_in_bar" => "\u{30b9}\u{30cb}\u{30da}\u{30c3}\u{30c8}\u{30d0}\u{30fc}\u{306b}\u{8868}\u{793a}",
         "snippet_show_in_bar_desc" => "\u{30bf}\u{30fc}\u{30df}\u{30ca}\u{30eb}\u{306e}\u{4e0b}\u{306e}\u{30dc}\u{30bf}\u{30f3}\u{ff1a}\u{30af}\u{30ea}\u{30c3}\u{30af}\u{3067}\u{5b9f}\u{884c}\u{3001}\u{53f3}\u{30af}\u{30ea}\u{30c3}\u{30af}\u{3067}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{3002}",

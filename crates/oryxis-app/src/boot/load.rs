@@ -651,6 +651,9 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("terminal_cursor_blink") {
                 ov.prefs.terminal_cursor_blink = v == "true";
             }
+            if let Ok(Some(v)) = vault.get_setting("terminal_option_word_arrows") {
+                ov.prefs.terminal_option_word_arrows = v != "false";
+            }
             if let Ok(Some(v)) = vault.get_setting("pane_border_inactive") {
                 ov.prefs.pane_border_inactive = v == "true";
             }

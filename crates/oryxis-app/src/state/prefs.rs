@@ -104,6 +104,11 @@ pub(crate) struct AppPrefs {
     /// Whether that caret blinks. Persisted as `terminal_cursor_blink`;
     /// default off (a program's DECSCUSR / DECSET 12 can still ask).
     pub(crate) terminal_cursor_blink: bool,
+    /// macOS: Option+Left / Option+Right move by word, sent as `ESC b` /
+    /// `ESC f` (Terminal.app and Ghostty send these; issue #300). Off,
+    /// they report Option in the xterm form (`ESC [1;3D`). Persisted as
+    /// `terminal_option_word_arrows`; default on. Read on macOS only.
+    pub(crate) terminal_option_word_arrows: bool,
     /// Terminal background opacity in percent, 100 = opaque (the
     /// default). Persisted as `terminal_opacity`. Kept here only so
     /// Settings can render the picker: the render path reads
@@ -636,6 +641,7 @@ impl Default for AppPrefs {
             bold_is_bright: true,
             terminal_cursor_shape: crate::util::CursorShapeMode::default(),
             terminal_cursor_blink: false,
+            terminal_option_word_arrows: true,
             terminal_opacity: 100,
             terminal_bg_image: String::new(),
             terminal_bg_fit: oryxis_terminal::BgFit::default().as_str().to_string(),

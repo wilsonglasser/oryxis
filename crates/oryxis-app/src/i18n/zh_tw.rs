@@ -1060,6 +1060,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "\u{76f4}\u{7dda}",
         "cursor_shape_underline" => "\u{5e95}\u{7dda}",
         "terminal_cursor_blink" => "\u{6e38}\u{6a19}\u{9583}\u{720d}",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} \u{4ee5}\u{55ae}\u{5b57}\u{79fb}\u{52d5}",
+        "terminal_option_word_arrows_desc" => "\u{50cf} Terminal.app \u{4e00}\u{6a23}\u{9001}\u{51fa} ESC b / ESC f\u{ff0c}\u{8b93} shell \u{4ee5}\u{55ae}\u{5b57}\u{8df3}\u{8e8d}\u{3002}\u{95dc}\u{9589}\u{6642}\u{ff0c}\u{65b9}\u{5411}\u{9375}\u{4ee5} xterm \u{7684}\u{65b9}\u{5f0f} (ESC [1;3D) \u{56de}\u{5831} Option\u{ff0c}\u{4f9b}\u{8b80}\u{53d6}\u{5b83}\u{7684}\u{7a0b}\u{5f0f}\u{4f7f}\u{7528}\u{3002}",
         "terminal_cursor_desc" => "\u{7a0b}\u{5f0f}\u{81ea}\u{884c}\u{8a2d}\u{5b9a}\u{7684}\u{6e38}\u{6a19}\u{ff08}\u{5982} vim\u{3001}\u{90e8}\u{5206}\u{63d0}\u{793a}\u{5b57}\u{5143}\u{ff09}\u{6703}\u{4fdd}\u{7559}\u{3002}",
         "snippet_show_in_bar" => "\u{986f}\u{793a}\u{5728}\u{7247}\u{6bb5}\u{5217}",
         "snippet_show_in_bar_desc" => "\u{7d42}\u{7aef}\u{6a5f}\u{4e0b}\u{65b9}\u{7684}\u{6309}\u{9215}\u{ff1a}\u{6309}\u{4e00}\u{4e0b}\u{57f7}\u{884c}\u{ff0c}\u{6309}\u{53f3}\u{9375}\u{8cbc}\u{4e0a}\u{3002}",

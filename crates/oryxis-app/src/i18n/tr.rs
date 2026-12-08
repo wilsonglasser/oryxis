@@ -1263,6 +1263,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "\u{c7}ubuk",
         "cursor_shape_underline" => "Alt \u{e7}izgi",
         "terminal_cursor_blink" => "Yan\u{131}p s\u{f6}nen imle\u{e7}",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} kelime atlar",
+        "terminal_option_word_arrows_desc" => "Terminal.app gibi ESC b / ESC f g\u{f6}nderir, b\u{f6}ylece kabuk bir kelime atlar. Kapal\u{131}yken oklar Option'\u{131}, onu okuyan programlar i\u{e7}in xterm bi\u{e7}iminde (ESC [1;3D) bildirir.",
         "terminal_cursor_desc" => "Kendi imlecini ayarlayan bir program (vim, baz\u{131} istemler) onu korur.",
         "snippet_show_in_bar" => "Snippet \u{e7}ubu\u{11f}unda g\u{f6}ster",
         "snippet_show_in_bar_desc" => "Terminalin alt\u{131}nda bir d\u{fc}\u{11f}me: t\u{131}klama \u{e7}al\u{131}\u{15f}t\u{131}r\u{131}r, sa\u{11f} t\u{131}klama yap\u{131}\u{15f}t\u{131}r\u{131}r.",

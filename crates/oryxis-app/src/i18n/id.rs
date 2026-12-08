@@ -1263,6 +1263,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Garis tegak",
         "cursor_shape_underline" => "Garis bawah",
         "terminal_cursor_blink" => "Kursor berkedip",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} melompati kata",
+        "terminal_option_word_arrows_desc" => "Mengirim ESC b / ESC f seperti Terminal.app, sehingga shell melompat satu kata. Jika mati, panah melaporkan Option dengan cara xterm (ESC [1;3D) untuk program yang membacanya.",
         "terminal_cursor_desc" => "Program yang mengatur kursornya sendiri (vim, beberapa prompt) tetap memakainya.",
         "snippet_show_in_bar" => "Tampilkan di bilah snippet",
         "snippet_show_in_bar_desc" => "Tombol di bawah terminal: klik untuk menjalankan, klik kanan untuk menempel.",

@@ -1047,6 +1047,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cursor_shape_bar" => "Barra",
         "cursor_shape_underline" => "Sottolineato",
         "terminal_cursor_blink" => "Cursore lampeggiante",
+        "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} salta di parola",
+        "terminal_option_word_arrows_desc" => "Invia ESC b / ESC f come Terminal.app, cos\u{ec} la shell salta una parola. Disattivato, le frecce segnalano Option nel formato xterm (ESC [1;3D) per i programmi che lo leggono.",
         "terminal_cursor_desc" => "Un programma che imposta il proprio cursore (vim, alcuni prompt) lo mantiene.",
         "snippet_show_in_bar" => "Mostra nella barra dei frammenti",
         "snippet_show_in_bar_desc" => "Un pulsante sotto il terminale: un clic lo esegue, il clic destro lo incolla.",

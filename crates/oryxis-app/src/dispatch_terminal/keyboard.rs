@@ -501,6 +501,7 @@ impl Oryxis {
                             app_cursor,
                             &pane_quirks,
                             self.alt_sides,
+                            self.vaults.cur().prefs.terminal_option_word_arrows,
                         );
                         // Key-event tracing (debug log, opt-in): what winit
                         // delivered vs what the encoder wrote is exactly the

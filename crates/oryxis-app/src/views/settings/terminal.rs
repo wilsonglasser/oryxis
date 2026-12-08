@@ -657,6 +657,24 @@ impl Oryxis {
                 self.middle_click_pastes(),
                 Message::Settings(SettingsMessage::ToggleMiddleClickPaste),
             ));
+        // macOS only: Option+Left / Option+Right as word moves (issue
+        // #300). Elsewhere Alt is Meta and the question does not arise.
+        if cfg!(target_os = "macos") {
+            toggles_col = toggles_col
+                .push(Space::new().height(10).boxed())
+                .push(self.nav_toggle_row(
+                    crate::i18n::t("terminal_option_word_arrows"),
+                    self.vaults.cur().prefs.terminal_option_word_arrows,
+                    Message::Settings(SettingsMessage::ToggleTerminalOptionWordArrows),
+                ))
+                .push(Space::new().height(4).boxed())
+                .push(
+                    text(crate::i18n::t("terminal_option_word_arrows_desc"))
+                        .size(11)
+                        .color(OryxisColors::t().text_muted)
+                        .boxed(),
+                );
+        }
         // Careful paste: the multi-line paste guard (line-count preview
         // before anything reaches the session). Default on; the toggle is
         // the power-user opt-out.
