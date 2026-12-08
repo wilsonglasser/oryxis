@@ -151,7 +151,7 @@ jobs:
       - name: Verify with apt through the public endpoint
         run: |
           set -euo pipefail
-          want=$(dpkg-deb -f "$(ls new/*amd64*.deb | head -1)" Version)
+          want=$(dpkg-deb -f new/oryxis-linux-x86_64.deb Version)
           for _ in $(seq 1 32); do
             # The bare image has no CA bundle; the runner's is mounted
             # so apt can verify the HTTPS endpoint.
