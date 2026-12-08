@@ -314,6 +314,9 @@ russh = { workspace = true }
 # Renamed because the crate's normal `rand` dep is still 0.8.
 rand010 = { package = "rand", version = "0.10", features = ["thread_rng"] }
 tempfile = "3"
+# Paused time for the waits that must end by a bound (the notice click
+# wait, `util::notice_tests`).
+tokio = { workspace = true, features = ["test-util"] }
 # Property-based fuzzing for path/name helpers, generates random
 # inputs to flush out edge cases the hand-written cases missed.
 proptest = "1"

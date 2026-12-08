@@ -485,8 +485,8 @@ fn consent_text(e: &ConsentError, host: &str, vault: &str) -> String {
              (an older Oryxis release does not say so). Ask the user to open Oryxis with the vault \"{vault}\" unlocked, then call again. Nothing ran."
         ),
         ConsentError::NotPickedUp => format!(
-            "sudo on {host} needs the user's approval in Oryxis, and no Oryxis window that could ask picked up the request within {} s: \
-             Oryxis is not running, its window is hidden to the tray, or the vault \"{vault}\" is locked there. \
+            "sudo on {host} needs the user's approval in Oryxis, and Oryxis runs but no window of it picked up the request within {} s: \
+             its window is hidden to the tray, or the vault \"{vault}\" is locked or not open there. \
              Ask the user to bring up the Oryxis window with that vault unlocked, then call again. Nothing ran.",
             mcp_consent::CLAIM_WINDOW.as_secs()
         ),

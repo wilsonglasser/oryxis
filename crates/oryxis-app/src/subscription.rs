@@ -802,6 +802,20 @@ fn deep_link_stream() -> impl iced::futures::Stream<Item = Message> {
     })
 }
 
+/// Cleared once a real exit begins: the listener file it removed must
+/// not be made again by the next beat while the plugins drain.
+static LISTENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// This instance stops saying it listens for sudo approvals, and removes
+/// its listener file (`mcp_consent::remove_listener`). Every real exit
+/// calls it (`drain_plugins_before_exit`), never a hide to the tray.
+pub(crate) fn stop_listening() {
+    LISTENING.store(false, std::sync::atomic::Ordering::Relaxed);
+    if let Some(dir) = oryxis_vault::mcp_consent::consent_dir() {
+        oryxis_vault::mcp_consent::remove_listener(&dir, std::process::id());
+    }
+}
+
 /// The deep-link loop's look at the sudo consent folder.
 #[derive(Default)]
 struct ConsentWatch {
@@ -822,7 +836,9 @@ impl ConsentWatch {
     /// both times, and the dialog it raised would stay up.
     fn poll(&mut self) -> Option<oryxis_vault::mcp_consent::Scan> {
         let dir = oryxis_vault::mcp_consent::consent_dir()?;
-        if self.last_beat.is_none_or(|at| at.elapsed() >= oryxis_vault::mcp_consent::LISTENER_BEAT) {
+        if LISTENING.load(std::sync::atomic::Ordering::Relaxed)
+            && self.last_beat.is_none_or(|at| at.elapsed() >= oryxis_vault::mcp_consent::LISTENER_BEAT)
+        {
             if let Err(e) = oryxis_vault::mcp_consent::beat_listener(&dir, std::process::id()) {
                 tracing::debug!(target = "oryxis::mcp", "listener file not renewed: {e}");
             }

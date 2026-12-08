@@ -204,15 +204,26 @@ impl Oryxis {
                 async move {
                     let OsNotice { title, body, fallback, click } = notice;
                     let (click, on_click) = click.unzip();
+                    let wait = click.clone();
                     let shown = tokio::task::spawn_blocking(move || {
                         crate::util::show_os_notification(&title, &body, click.as_ref())
                     })
                     .await
                     .unwrap_or(NoticeShown::Refused);
-                    match shown {
-                        NoticeShown::Refused => fallback.map(Message::ToastShow),
-                        NoticeShown::Shown => None,
-                        NoticeShown::Clicked => on_click.map(NoticeAction::message),
+                    match (shown, wait) {
+                        (NoticeShown::Refused, _) => fallback.map(Message::ToastShow),
+                        (NoticeShown::Waiting(answers), Some(click)) => {
+                            if crate::util::await_click(answers, click.wait).await {
+                                on_click.map(NoticeAction::message)
+                            } else {
+                                // Past its bound with no click, a notice whose
+                                // service ignored its timeout comes down too.
+                                let tag = click.tag;
+                                let _ = tokio::task::spawn_blocking(move || crate::util::close_os_notification(&tag)).await;
+                                None
+                            }
+                        }
+                        (NoticeShown::Shown | NoticeShown::Waiting(_), _) => None,
                     }
                 },
                 |message| message.unwrap_or(Message::NoOp),

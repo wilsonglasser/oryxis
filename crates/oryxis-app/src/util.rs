@@ -654,8 +654,8 @@ pub(crate) fn truncate_middle(s: &str, max: usize) -> String {
 }
 
 /// A notice that answers a click: shown under `tag` (what
-/// [`close_os_notification`] names it by), the call waiting up to `wait`
-/// for the person to click it.
+/// [`close_os_notification`] names it by), a click waited for up to
+/// `wait`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NoticeClick {
     pub tag: String,
@@ -663,57 +663,119 @@ pub(crate) struct NoticeClick {
 }
 
 /// What became of a notice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) enum NoticeShown {
     /// No notification daemon answered (Linux) or the toast pipeline
     /// failed (Windows): the caller owes an in-app toast.
     Refused,
     Shown,
-    /// A clickable notice the person clicked.
-    Clicked,
+    /// A clickable notice is up: `true` arrives on a click, `false` when
+    /// it closes or the app takes it back. Read with [`await_click`],
+    /// which bounds the wait whatever the OS does.
+    Waiting(tokio::sync::mpsc::UnboundedReceiver<bool>),
 }
 
-/// The clickable notices still waiting, by tag, so the app can take one
-/// back ([`close_os_notification`]) when what it asked about is over:
-/// a Windows toast's wait is told to stop, a Linux notice is closed
-/// (which ends its wait). macOS keeps none (see the show below).
+/// Whether the notice behind `answers` was clicked within `wait`. The
+/// one place a click is waited for, on the async side: no thread of the
+/// runtime's blocking pool is held (the runtime waits for those on its
+/// way down), and a notice service that never says the notice closed
+/// costs `wait`, never more.
+pub(crate) async fn await_click(mut answers: tokio::sync::mpsc::UnboundedReceiver<bool>, wait: std::time::Duration) -> bool {
+    matches!(tokio::time::timeout(wait, answers.recv()).await, Ok(Some(true)))
+}
+
+/// The clickable notices up, by tag, and the tags taken back before
+/// their notice was up (the take-back can win the race with the show):
+/// such a notice is closed as soon as it is.
+#[derive(Debug)]
+pub(crate) struct NoticeRegistry<T> {
+    waiting: std::collections::HashMap<String, T>,
+    taken_back: std::collections::HashSet<String>,
+}
+
+impl<T> Default for NoticeRegistry<T> {
+    fn default() -> Self {
+        Self { waiting: Default::default(), taken_back: Default::default() }
+    }
+}
+
+impl<T> NoticeRegistry<T> {
+    /// A notice is up under `tag`: kept, or handed back when the app took
+    /// it back already (the caller closes it).
+    pub(crate) fn register(&mut self, tag: &str, notice: T) -> Result<(), T> {
+        if self.taken_back.remove(tag) {
+            return Err(notice);
+        }
+        self.waiting.insert(tag.to_string(), notice);
+        Ok(())
+    }
+
+    /// The app takes `tag` back: the notice when it is up (the caller
+    /// closes it), else a mark that closes it when it comes up.
+    pub(crate) fn take_back(&mut self, tag: &str) -> Option<T> {
+        let notice = self.waiting.remove(tag);
+        if notice.is_none() {
+            self.taken_back.insert(tag.to_string());
+        }
+        notice
+    }
+
+    /// The notice ended by itself (clicked, closed): forget it.
+    pub(crate) fn forget(&mut self, tag: &str) -> Option<T> {
+        self.waiting.remove(tag)
+    }
+}
+
+/// A clickable notice up: how to stop its waiter, and on Linux the
+/// handle that closes it.
 #[cfg(not(target_os = "macos"))]
-fn waiting_notices() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, WaitingNotice>> {
-    static WAITING: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, WaitingNotice>>> =
-        std::sync::OnceLock::new();
-    WAITING
+struct WaitingNotice {
+    stop: tokio::sync::mpsc::UnboundedSender<bool>,
+    #[cfg(not(target_os = "windows"))]
+    handle: notify_rust::NotificationHandle,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl WaitingNotice {
+    /// Stop the wait and take the notice off the screen. BLOCKING on
+    /// Linux (a D-Bus call).
+    fn close(self) {
+        let _ = self.stop.send(false);
+        #[cfg(not(target_os = "windows"))]
+        self.handle.close();
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn notices() -> std::sync::MutexGuard<'static, NoticeRegistry<WaitingNotice>> {
+    static NOTICES: std::sync::OnceLock<std::sync::Mutex<NoticeRegistry<WaitingNotice>>> = std::sync::OnceLock::new();
+    NOTICES
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(target_os = "windows")]
-type WaitingNotice = std::sync::mpsc::Sender<bool>;
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-type WaitingNotice = notify_rust::NotificationHandle;
-
-/// Take back the clickable notice shown under `tag`, if it still waits.
-/// BLOCKING on Linux (a D-Bus call): from a blocking task only, like the
-/// show.
+/// Take back the clickable notice shown under `tag`, shown or still to
+/// be. BLOCKING on Linux (a D-Bus call): from a blocking task only, like
+/// the show. macOS keeps no clickable notice.
 pub(crate) fn close_os_notification(tag: &str) {
-    #[cfg(target_os = "windows")]
-    if let Some(stop) = waiting_notices().remove(tag) {
-        let _ = stop.send(false);
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    if let Some(handle) = waiting_notices().remove(tag) {
-        handle.close();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let notice = notices().take_back(tag);
+        if let Some(notice) = notice {
+            notice.close();
+        }
     }
     #[cfg(target_os = "macos")]
     let _ = tag;
 }
 
 /// Show a native OS notification and report what became of it (see
-/// [`NoticeShown`]). With `click`, the call waits for the person to
-/// click the notice, up to the click's `wait` or until the app takes it
-/// back; macOS does not wait (clicking a notice activates the app, which
-/// is what the click is for, and a wait there would spin the run loop
-/// issue #217 is about).
+/// [`NoticeShown`]). With `click`, a clickable notice comes back as
+/// [`NoticeShown::Waiting`]: the click is waited for by the caller
+/// ([`await_click`]), never here. macOS keeps no clickable notice
+/// (clicking a notice activates the app, which is what the click is for,
+/// and a wait there would spin the run loop issue #217 is about).
 ///
 /// BLOCKING, and never to be called on the UI thread. On macOS
 /// `mac-notification-sys` waits for the delivery callback by spinning the
@@ -746,19 +808,34 @@ pub(crate) fn show_os_notification(summary: &str, body: &str, click: Option<&Not
         return NoticeShown::Refused;
     };
     let id = handle.id();
-    waiting_notices().insert(click.tag.clone(), handle);
-    // Ends on the click, on the notice closing (its timeout, the person
-    // dismissing it, the app taking it back). The listener unwraps its
-    // own session-bus connection: a bus that answered the show a moment
-    // ago and not this is no reason to take the app down.
-    let mut clicked = false;
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        notify_rust::handle_action(id, |response: &notify_rust::ActionResponse<'_>| {
-            clicked = matches!(response, notify_rust::ActionResponse::Custom("default"));
-        })
-    }));
-    waiting_notices().remove(&click.tag);
-    if clicked { NoticeShown::Clicked } else { NoticeShown::Shown }
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let registered = notices().register(&click.tag, WaitingNotice { stop: tx.clone(), handle });
+    if let Err(already_over) = registered {
+        already_over.close();
+        return NoticeShown::Shown;
+    }
+    // The click is heard on a thread of its own, never one of the
+    // runtime's: it ends on the click or the notice closing (its timeout,
+    // the person dismissing it, the app taking it back), and a close that
+    // lands before it subscribed leaves it parked until the process ends,
+    // costing a thread, never the caller's wait (`await_click`). The
+    // listener unwraps its own session-bus connection: a bus that answered
+    // the show a moment ago and not this is no reason to take the app down.
+    let tag = click.tag.clone();
+    let spawned = std::thread::Builder::new().name("notice-click".into()).spawn(move || {
+        let mut clicked = false;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            notify_rust::handle_action(id, |response: &notify_rust::ActionResponse<'_>| {
+                clicked = matches!(response, notify_rust::ActionResponse::Custom("default"));
+            })
+        }));
+        let _ = tx.send(clicked);
+        notices().forget(&tag);
+    });
+    if spawned.is_err() {
+        return NoticeShown::Shown;
+    }
+    NoticeShown::Waiting(rx)
 }
 
 /// Windows half, calling the same backend notify-rust would (0.8 builds
@@ -787,24 +864,24 @@ pub(crate) fn show_os_notification(summary: &str, body: &str, click: Option<&Not
         return if toast.show().is_ok() { NoticeShown::Shown } else { NoticeShown::Refused };
     };
     // The toast's Activated event (a click on it, in the banner or in the
-    // Action Center while this process lives) and the app taking the
-    // notice back both land here.
-    let (tx, rx) = std::sync::mpsc::channel::<bool>();
-    let on_click = std::sync::Mutex::new(tx.clone());
+    // Action Center while this process lives) answers on the channel; no
+    // thread waits for it.
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let on_click = tx.clone();
+    let tag = click.tag.clone();
     let toast = toast.on_activated(move |_| {
-        if let Ok(tx) = on_click.lock() {
-            let _ = tx.send(true);
-        }
+        let _ = on_click.send(true);
+        notices().forget(&tag);
         Ok(())
     });
-    waiting_notices().insert(click.tag.clone(), tx);
     if toast.show().is_err() {
-        waiting_notices().remove(&click.tag);
         return NoticeShown::Refused;
     }
-    let clicked = rx.recv_timeout(click.wait).unwrap_or(false);
-    waiting_notices().remove(&click.tag);
-    if clicked { NoticeShown::Clicked } else { NoticeShown::Shown }
+    if let Err(already_over) = notices().register(&click.tag, WaitingNotice { stop: tx }) {
+        already_over.close();
+        return NoticeShown::Shown;
+    }
+    NoticeShown::Waiting(rx)
 }
 
 /// The AppUserModelID toasts are filed under.
@@ -1826,5 +1903,38 @@ mod tests {
             optional: false,
         }];
         assert!(login_script_placeholders(&steps).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::{await_click, NoticeRegistry};
+    use std::time::Duration;
+
+    #[test]
+    fn a_notice_taken_back_before_it_was_up_is_closed_when_it_comes_up() {
+        let mut registry = NoticeRegistry::<u8>::default();
+        assert_eq!(registry.take_back("a"), None);
+        assert_eq!(registry.register("a", 1), Err(1), "handed back, to be closed");
+        // The mark is spent: the tag is not refused forever.
+        assert_eq!(registry.register("a", 2), Ok(()));
+        assert_eq!(registry.take_back("a"), Some(2));
+        assert_eq!(registry.forget("a"), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_click_wait_ends_on_the_click_the_take_back_or_its_bound() {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(true).unwrap();
+        assert!(await_click(rx, Duration::from_secs(120)).await);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(false).unwrap();
+        assert!(!await_click(rx, Duration::from_secs(120)).await);
+        // A service that never says anything: the bound, no more.
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+        let started = tokio::time::Instant::now();
+        assert!(!await_click(rx, Duration::from_secs(120)).await);
+        assert_eq!(started.elapsed(), Duration::from_secs(120));
+        drop(tx);
     }
 }
