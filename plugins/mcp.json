@@ -2,7 +2,7 @@
   "provider_id": "mcp",
   "versions": [
     {
-      "version": "0.1.18",
+      "version": "0.1.19",
       "protocol_versions": [
         1
       ],
@@ -11,42 +11,42 @@
         {
           "os": "linux",
           "arch": "aarch64",
-          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.18/oryxis-mcp-linux-aarch64",
-          "sha256": "6f035308785c0402d265ca72831821d5c18410ca27de4b57e62fa439b2d2c867",
-          "signature": "tqkDxbnANnwkmZQH+sC1yxk1IsWRDzfFe46oydSt2k9J/4AIUcGO2KskrOSmvQmnOgdMheDRHEEwyyS+RZEfAw==",
-          "size": 11703752
+          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.19/oryxis-mcp-linux-aarch64",
+          "sha256": "fd6edc4c617ffca7a82a4e5927fb1cf515789a0ea50cabee2c6841b3c3599c0a",
+          "signature": "4LfC4OcceEB/qRhOQGYZPFyU+G1A3NLyydWl/eNb1XEcZzp95BRiNTfh00kOSn8hP6UNepze5SxkkpaAQlpWBg==",
+          "size": 11691464
         },
         {
           "os": "linux",
           "arch": "x86_64",
-          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.18/oryxis-mcp-linux-x86_64",
-          "sha256": "45f1a5bb963b2618371d5ae1e26727a2e7f2cf77d386e730a3b6528b76fbdcb9",
-          "signature": "y7fEyVwnEXphTreKz63Lvbt9NA9Pg0hlSe6UV7hPZrE/eNQ1bnukYSL/wT2og67XS6/HPt50bH8WH5L+RjWjDg==",
-          "size": 13681200
+          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.19/oryxis-mcp-linux-x86_64",
+          "sha256": "33072093f205f7a15c9e58965a04495a33ab26f1f56fcc880d24f7fd233c20d8",
+          "signature": "j/9LdLwYMDu+UM9ghiK+dsrZcV5PpB2tww+frBjIPFJuSWqbqL5BgyBlfSqoLlpYDryVxAtwzBhKJ/f6TmMXAA==",
+          "size": 13686064
         },
         {
           "os": "macos",
           "arch": "aarch64",
-          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.18/oryxis-mcp-macos-aarch64",
-          "sha256": "8f21c0d30eadb89c605fcf22f77de1a6834b52378435ebcac42d67e8c8af5b37",
-          "signature": "+d18zK2V0Raok8ok1DDN0LMeWyFE2i85CsuUb3oVmSB3/uVCWsl91pVGKPa489tBGcL2aU/QSYcSobYIVkTEAw==",
-          "size": 11776344
+          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.19/oryxis-mcp-macos-aarch64",
+          "sha256": "5b1c1ed4a16f25e276605c3d10aa37e40a2aaf061cb44d5ee1921da057059132",
+          "signature": "aMcN65xWnG6SNXFi3EBgp3CSlxNqQHQ1fp/NV8nQAtgWShgbE8AY1u902K6aYB9LXeS7gjv0Nir/s9fPzpIaBw==",
+          "size": 11776392
         },
         {
           "os": "windows",
           "arch": "aarch64",
-          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.18/oryxis-mcp-windows-aarch64.exe",
-          "sha256": "04fcf9370e17c349f3fd963fd028e375af327b7fd37ee01c54a444f2755bf96b",
-          "signature": "S/7oW0a9TcK3Vn7z+L6HaxSirUzKdYmpGWifqIpg0ywIGCcNlKjiYxXkOB0Fp0tjQtjr0xgkZo36Yz/74fpYBA==",
-          "size": 12973056
+          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.19/oryxis-mcp-windows-aarch64.exe",
+          "sha256": "03cc714cf9bc0ff20563b4324a1fa7c05be37d4e36f57e88feb6ae0574444deb",
+          "signature": "Fyv6RokJVdN4CRqXRIv93FYQG02NGVEdBkpG5g5403ZKlIOoddr6C6den6xIDFQg7wbwYr1BRLy6V4NiYKL6AQ==",
+          "size": 12975104
         },
         {
           "os": "windows",
           "arch": "x86_64",
-          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.18/oryxis-mcp-windows-x86_64.exe",
-          "sha256": "58648c2151095c87500a4d39e6b34c2dd68b07bfdacaa0fd38284b29fa4bd632",
-          "signature": "MOxKfNe7gISBE5X9aj1RwEF2g7vI7Sj0XplIidx040ls11L+CcGbzGllSB7jfzhVlctm0Av+8rPYzrlzfZSxAw==",
-          "size": 14810112
+          "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.19/oryxis-mcp-windows-x86_64.exe",
+          "sha256": "92fc41ef1defe031adeaf88e7487321d6a530d09932f8d5912cef265e232fe56",
+          "signature": "QVcwC8v8U72kLXGI7IW5pXumNAdobwADAgIeUV2xe41Ez+B0l6s5/iQuHjn6E1M9Gq+ox0Iqh1cHEVCeXXe6CA==",
+          "size": 14811648
         }
       ]
     }
