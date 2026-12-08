@@ -406,9 +406,15 @@ fn main() -> iced::Result {
             }
         }
     }
-    // SAFETY (both set_var sites): still single-threaded here (tracing
+    // SAFETY (every set_var below): still single-threaded here (tracing
     // not yet initialized, no threads spawned), so mutating the process
     // environment is sound under the Rust 2024 contract.
+    // iced's software renderer used to be named `tiny-skia`; a hand-set
+    // override with the old name would now be refused by every renderer
+    // and the window would never open, so it means the software one.
+    if std::env::var("ICED_BACKEND").is_ok_and(|backend| backend == "tiny-skia") {
+        unsafe { std::env::set_var("ICED_BACKEND", renderer_probe::SOFTWARE_BACKEND) };
+    }
     let mut renderer_probe_note: Option<String> = None;
     match renderer_mode.as_deref() {
         Some("opengl") => {
