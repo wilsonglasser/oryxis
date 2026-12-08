@@ -163,8 +163,8 @@ fn rail_item<'a>(
                     },
                     ..Default::default()
                 }),
-            tooltip::Position::Right,
         )
+        .position(tooltip::Position::Right)
         .boxed()
     }
 }
@@ -225,8 +225,8 @@ fn rail_toggle_item<'a>(expanded: bool) -> Element<'a, Message> {
                     },
                     ..Default::default()
                 }),
-            tooltip::Position::Right,
         )
+        .position(tooltip::Position::Right)
         .boxed()
     }
 }

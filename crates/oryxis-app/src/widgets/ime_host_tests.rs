@@ -49,9 +49,9 @@ fn view<'a>(target: Option<ImeTarget>) -> Element<'a, ()> {
 fn settled(target: Option<ImeTarget>, focus_field: bool) -> InputMethod {
     let mut renderer = crate::renderer_probe::block_on(iced::Renderer::new(
         iced::advanced::renderer::Settings::default(),
-        Some("tiny-skia"),
+        Some("vello-cpu"),
     ))
-    .expect("tiny-skia renders headless");
+    .expect("vello-cpu renders headless");
     let mut ui = UserInterface::build(
         view(target),
         Size::new(800.0, 600.0),

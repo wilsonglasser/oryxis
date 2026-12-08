@@ -375,8 +375,8 @@ impl Oryxis {
                                 },
                                 ..Default::default()
                             }),
-                            iced::widget::tooltip::Position::Top,
                         )
+                        .position(iced::widget::tooltip::Position::Top)
                         .boxed(),
                     );
                 } else {

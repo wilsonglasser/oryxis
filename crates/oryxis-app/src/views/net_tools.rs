@@ -311,8 +311,8 @@ fn copy_button<'a>(idx: usize) -> Element<'a, Message> {
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Left,
     )
+    .position(iced::widget::tooltip::Position::Left)
     .boxed()
 }
 

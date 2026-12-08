@@ -1738,6 +1738,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "color"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "color_quant"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1819,7 +1828,7 @@ dependencies = [
  "rangemap",
  "rustc-hash 2.1.3",
  "self_cell",
- "skrifa",
+ "skrifa 0.44.0",
  "smol_str",
  "swash",
  "sys-locale",
@@ -2637,6 +2646,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fearless_simd"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a7107516a8be9a4ffe92495f3dbfe04348be0ad18f17c67a1d846511f99e599"
+
+[[package]]
+name = "fearless_simd_macros"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e91d94c6885390b81782d7ee60fd6583b33907333a8b340de25ccf468353315"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "ferroid"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3001,6 +3027,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
 
 [[package]]
+name = "glifo"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
+dependencies = [
+ "bytemuck",
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
+ "log",
+ "peniko",
+ "skrifa 0.49.0",
+ "smallvec",
+ "vello_common",
+]
+
+[[package]]
 name = "gloo-timers"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3069,6 +3111,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "guillotiere"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b17e70c989c36bad147b27a58d148c0741c51448aa5653436547323e524d0ab"
+dependencies = [
+ "euclid",
+]
+
+[[package]]
 name = "h2"
 version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3107,7 +3158,7 @@ checksum = "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.41.0",
  "smallvec",
 ]
 
@@ -3470,7 +3521,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -3488,7 +3539,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
@@ -3507,7 +3558,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3538,7 +3589,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "futures",
  "iced_core",
@@ -3552,7 +3603,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3572,7 +3623,7 @@ dependencies = [
 [[package]]
 name = "iced_highlighter"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_core",
  "two-face",
@@ -3581,7 +3632,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3590,10 +3641,10 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_graphics",
- "iced_tiny_skia",
+ "iced_vello_cpu",
  "iced_wgpu",
  "log",
  "thiserror 2.0.21",
@@ -3602,7 +3653,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3613,7 +3664,7 @@ dependencies = [
 [[package]]
 name = "iced_selector"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_core",
 ]
@@ -3621,7 +3672,7 @@ dependencies = [
 [[package]]
 name = "iced_test"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_futures",
  "iced_program",
@@ -3637,7 +3688,7 @@ dependencies = [
 [[package]]
 name = "iced_tester"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_test",
  "iced_widget",
@@ -3646,32 +3697,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "iced_tiny_skia"
+name = "iced_vello_cpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "bytemuck",
- "cosmic-text",
  "iced_debug",
  "iced_graphics",
- "kurbo",
  "log",
  "resvg",
  "rustc-hash 2.1.3",
  "softbuffer",
- "tiny-skia",
+ "vello_cpu",
 ]
 
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "cryoglyph",
  "futures",
- "guillotiere",
+ "guillotiere 0.6.2",
  "iced_debug",
  "iced_graphics",
  "log",
@@ -3685,7 +3734,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "iced_highlighter",
  "iced_renderer",
@@ -3701,7 +3750,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c99a39a08bfae45fd9e7bc6f56dcff326236ac4c"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#7a04a1752f38738b243158063026beef38c4f5e5"
 dependencies = [
  "arboard",
  "iced_debug",
@@ -6083,6 +6132,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "peniko"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "839c8299360d2e998bdb106dc0a6cd71dcc5f4df51df1b620361bf50e283cca6"
+dependencies = [
+ "bytemuck",
+ "color",
+ "kurbo",
+ "linebender_resource_handle",
+ "smallvec",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6830,6 +6892,20 @@ dependencies = [
  "bytemuck",
  "font-types",
  "once_cell",
+]
+
+[[package]]
+name = "read-fonts"
+version = "0.46.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
+dependencies = [
+ "bytemuck",
+ "foldhash 0.2.0",
+ "font-types",
+ "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -7888,7 +7964,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
 dependencies = [
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.41.0",
+]
+
+[[package]]
+name = "skrifa"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
+dependencies = [
+ "bytemuck",
+ "once_cell",
+ "read-fonts 0.46.0",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -8224,7 +8313,7 @@ version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c2499c2d826531388872b2268718aed907a39bd785ab0dcfe57fab26283f92e"
 dependencies = [
- "skrifa",
+ "skrifa 0.44.0",
  "yazi",
  "zeno",
 ]
@@ -9111,6 +9200,36 @@ name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
+
+[[package]]
+name = "vello_common"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d9447018538224861c1bd825471dcc67ffa973c97de666bf6296b72dbb2f166"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "guillotiere 0.7.0",
+ "log",
+ "peniko",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "vello_cpu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
+ "glifo",
+ "hashbrown 0.17.1",
+ "vello_common",
+]
 
 [[package]]
 name = "version_check"

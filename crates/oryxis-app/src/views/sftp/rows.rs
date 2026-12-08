@@ -115,8 +115,8 @@ pub(crate) fn name_cell<'a>(
                 },
                 ..Default::default()
             }),
-            iced::widget::tooltip::Position::Bottom,
         )
+        .position(iced::widget::tooltip::Position::Bottom)
         .boxed(),
         None => cell.boxed(),
     }
@@ -567,8 +567,8 @@ pub(crate) fn icon_slot<'a>(
     iced::widget::tooltip(
         btn,
         tooltip_chip(crate::i18n::t("open")),
-        iced::widget::tooltip::Position::Top,
     )
+    .position(iced::widget::tooltip::Position::Top)
     .boxed()
 }
 

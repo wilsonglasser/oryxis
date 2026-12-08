@@ -1248,8 +1248,8 @@ pub(crate) fn tab_mode_chip<'a>(idx: usize, mode: TabModeChip, fg: Color) -> Ele
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
     )
+    .position(iced::widget::tooltip::Position::Bottom)
     .boxed()
 }
 

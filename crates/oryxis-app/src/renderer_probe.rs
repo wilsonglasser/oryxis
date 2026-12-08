@@ -14,13 +14,14 @@
 //! So, before iced builds its compositor, look at what Vulkan/DX12
 //! actually offer. If every adapter is a software rasterizer, or every
 //! hardware adapter is a Haswell iGPU, redirect "auto" to iced's
-//! tiny-skia software renderer, which presents via GDI and is always
+//! vello_cpu software renderer, which presents via GDI and is always
 //! correct. GL (WGL) is deliberately NOT the fallback: a field report
 //! (HD 4400, Windows 10) showed the same phantom-titlebar offset on
 //! the hardware GL path, so on this driver generation every
 //! GPU-accelerated present is suspect. Software rendering is usable
-//! for our workload since the fork's tiny-skia clip-mask memoization
-//! (iced#3368) removed the dense-text lag.
+//! for our workload: a full terminal frame costs a few milliseconds
+//! on vello_cpu with the fork's glyph cache and clip patches (the
+//! `terminal_frame_bench` example in the fork measures it).
 //!
 //! The probe only inspects adapters (no device, no surface), so it is
 //! cheap and cannot trip the swapchain bugs it is routing around. The
@@ -31,6 +32,11 @@ use std::future::Future;
 use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
+
+/// The `ICED_BACKEND` value that picks iced's software renderer, the
+/// one every redirect and fallback here lands on. Both the windowed
+/// compositor and the headless renderer accept it.
+pub const SOFTWARE_BACKEND: &str = "vello-cpu";
 
 /// Set to `true` at boot when [`auto_backend_override`] decided this GPU
 /// stack is unhealthy and redirected the renderer. Read later (post
@@ -79,8 +85,8 @@ pub fn auto_backend_override() -> Option<BackendOverride> {
     // software renderer, which always presents correctly.
     Some(BackendOverride {
         env_key: "ICED_BACKEND",
-        env_value: "tiny-skia",
-        reason: format!("{defect}; redirecting the auto renderer to software (tiny-skia)"),
+        env_value: SOFTWARE_BACKEND,
+        reason: format!("{defect}; redirecting the auto renderer to software (vello-cpu)"),
     })
 }
 
@@ -91,7 +97,7 @@ pub fn auto_backend_override() -> Option<BackendOverride> {
 /// SwiftShader, WARP-GL) is its least mature combination and
 /// misrenders quads, background fills go missing and content leaks
 /// outside clips, while being no faster than the real software
-/// renderer. Redirect to tiny-skia, which is correct AND faster on a
+/// renderer. Redirect to vello-cpu, which is correct AND faster on a
 /// CPU. An empty enumeration is inconclusive (headless EGL quirks),
 /// so only positive evidence of a software-only GL stack redirects.
 pub fn opengl_backend_override() -> Option<BackendOverride> {
@@ -103,10 +109,10 @@ pub fn opengl_backend_override() -> Option<BackendOverride> {
     let defect = gl_defect(&enumerate(wgpu::Backends::GL))?;
     Some(BackendOverride {
         env_key: "ICED_BACKEND",
-        env_value: "tiny-skia",
+        env_value: SOFTWARE_BACKEND,
         reason: format!(
             "{defect}: the OpenGL selection would run software-rasterized GL, which \
-             misrenders; using the software renderer (tiny-skia) instead"
+             misrenders; using the software renderer (vello-cpu) instead"
         ),
     })
 }
@@ -307,7 +313,7 @@ mod tests {
     #[test]
     fn gl_software_only_is_a_defect() {
         // A WSLg session whose vGPU died: GL enumerates llvmpipe only.
-        // The explicit-OpenGL selection must fall back to tiny-skia.
+        // The explicit-OpenGL selection must fall back to vello-cpu.
         let adapters = [adapter("llvmpipe (LLVM 20.1.2, 256 bits)", 0xFFFF, 0, false)];
         let defect = gl_defect(&adapters).expect("software-only GL must be flagged");
         assert!(defect.contains("llvmpipe"));

@@ -272,7 +272,7 @@ the pending read), interaction-event broadcast to subscriptions
   subscriptions), so behavior matches the windowed app. Tray,
   single-instance IPC and the window itself are skipped.
 - Rendering picks wgpu-headless when a GPU adapter exists and falls
-  back to tiny-skia (CPU) otherwise, no display needed either way.
+  back to vello-cpu (CPU) otherwise, no display needed either way.
 - Screenshots come straight from the emulator's renderer and
   widget-state cache: scroll offsets, focus rings and carets all
   show, exactly like the windowed app.

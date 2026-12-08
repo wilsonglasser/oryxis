@@ -1877,8 +1877,8 @@ pub(crate) fn icon_tooltip_owned<'a>(
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
     )
+    .position(iced::widget::tooltip::Position::Bottom)
     .boxed()
 }
 
@@ -1898,8 +1898,8 @@ pub(crate) fn icon_tooltip<'a>(inner: Element<'a, Message>, tip: &'a str) -> Ele
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
     )
+    .position(iced::widget::tooltip::Position::Bottom)
     .boxed()
 }
 

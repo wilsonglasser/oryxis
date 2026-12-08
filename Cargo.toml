@@ -55,7 +55,7 @@ repository = "https://github.com/wilsonglasser/oryxis"
 # reports the desktop's light / dark preference, which nothing here reads
 # (the app always hands iced a theme of its own), and it is what brought
 # `mundy`, and through its build script `android-build`, into the tree.
-iced = { git = "https://github.com/wilsonglasser/iced", branch = "oryxis", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland", "wayland-dlopen", "wayland-decorations", "canvas", "tokio", "advanced", "image", "svg", "markdown", "highlighter"] }
+iced = { git = "https://github.com/wilsonglasser/iced", branch = "oryxis", default-features = false, features = ["wgpu", "vello-cpu", "crisp", "web-colors", "thread-pool", "x11", "wayland", "wayland-dlopen", "wayland-decorations", "canvas", "tokio", "advanced", "image", "svg", "markdown", "highlighter"] }
 
 # SSH
 # `des` enables 3des-cbc, needed for the per-host legacy-cipher override

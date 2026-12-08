@@ -109,7 +109,7 @@ iced = { workspace = true }
 # with, so Cargo resolves it to the exact locked revision; its
 # Emulator runs the real program (subscriptions, tasks, side effects)
 # without a window and renders screenshots via wgpu-headless or
-# tiny-skia. See src/harness.rs and docs/HARNESS.md.
+# vello-cpu. See src/harness.rs and docs/HARNESS.md.
 iced_test = { git = "https://github.com/wilsonglasser/iced", branch = "oryxis", optional = true }
 # Boot-time GPU adapter probe (renderer_probe.rs). Same wgpu the iced
 # fork renders with (one build in the tree via feature unification),

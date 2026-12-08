@@ -60,8 +60,8 @@ pub(crate) fn notice_banner<'a>(message: &str, on_dismiss: Message) -> Element<'
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Top,
-    );
+    )
+    .position(iced::widget::tooltip::Position::Top);
     container(
         dir_row(vec![
             iced_fonts::lucide::circle_alert().size(14).color(c.error).boxed(),

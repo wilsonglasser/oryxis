@@ -173,8 +173,8 @@ fn toolbar_icon_button(
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
     )
+    .position(iced::widget::tooltip::Position::Bottom)
     .boxed()
 }
 

@@ -802,8 +802,8 @@ fn toggle_action_btn<'a>(
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Top,
     )
+    .position(iced::widget::tooltip::Position::Top)
     .boxed()
 }
 
@@ -826,7 +826,7 @@ fn action_btn<'a>(
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Top,
     )
+    .position(iced::widget::tooltip::Position::Top)
     .boxed()
 }

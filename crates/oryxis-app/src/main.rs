@@ -280,7 +280,7 @@ fn main() -> iced::Result {
     //   - "opengl"   -> force wgpu's GL backend instead of Vulkan,
     //                   still hardware-accelerated; fixes most Vulkan-
     //                   on-Mesa corruption without the software cost.
-    //   - "software" -> force iced's tiny-skia (CPU) renderer; the
+    //   - "software" -> force iced's vello-cpu (CPU) renderer; the
     //                   terminal is a plain `canvas` widget so it renders
     //                   identically off the GPU.
     //   - "auto" / missing -> on Windows, probe the Vulkan/DX12 adapters
@@ -428,7 +428,9 @@ fn main() -> iced::Result {
                 unsafe { std::env::set_var("WGPU_BACKEND", "gl") }
             }
         }
-        Some("software") => unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") },
+        Some("software") => unsafe {
+            std::env::set_var("ICED_BACKEND", renderer_probe::SOFTWARE_BACKEND)
+        },
         _ => {
             // The probe is Windows-only: that's where the broken-DX12
             // class of hardware lives, and where GL (WGL) is a reliable
@@ -999,7 +1001,7 @@ fn renderer_fallback_action(
     if on_software {
         None // already on the software renderer, nothing safer to try
     } else if on_gl {
-        Some(("software", "ICED_BACKEND", "tiny-skia"))
+        Some(("software", "ICED_BACKEND", renderer_probe::SOFTWARE_BACKEND))
     } else {
         Some(("opengl", "WGPU_BACKEND", "gl"))
     }
@@ -1010,7 +1012,7 @@ fn renderer_fallback_action(
 /// Vulkan) expose an adapter whose shader capabilities don't match what
 /// iced_wgpu requires (e.g. `SHADER_FLOAT16_IN_FLOAT32`), so wgpu panics during
 /// shader validation *after* the device is created, which is past the point
-/// where iced would fall back to its tiny-skia software renderer. We catch that
+/// where iced would fall back to its vello-cpu software renderer. We catch that
 /// panic, escalate the renderer (see [`renderer_fallback_action`]), persist the
 /// choice in the `renderer_backend` setting so the next cold launch skips the
 /// crash, and re-exec.
@@ -1052,7 +1054,8 @@ fn install_renderer_fallback_hook() {
             .map(|l| l.file().to_string())
             .unwrap_or_default();
         let panic_text = format!("{msg} {file}");
-        let on_software = std::env::var("ICED_BACKEND").ok().as_deref() == Some("tiny-skia");
+        let on_software = std::env::var("ICED_BACKEND").ok().as_deref()
+            == Some(renderer_probe::SOFTWARE_BACKEND);
         let on_gl = std::env::var("WGPU_BACKEND").ok().as_deref() == Some("gl");
 
         let Some((setting, env_key, env_val)) =
@@ -1103,7 +1106,7 @@ mod renderer_fallback_tests {
     fn gl_escalates_to_software() {
         assert_eq!(
             renderer_fallback_action(1, "wgpu_core surface error", true, false),
-            Some(("software", "ICED_BACKEND", "tiny-skia"))
+            Some(("software", "ICED_BACKEND", crate::renderer_probe::SOFTWARE_BACKEND))
         );
     }
 

@@ -298,8 +298,8 @@ pub(crate) fn privacy_reveal_btn<'a>(revealed: bool) -> Element<'a, Message> {
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
     )
+    .position(iced::widget::tooltip::Position::Bottom)
     .boxed()
 }
 

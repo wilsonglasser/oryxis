@@ -136,8 +136,8 @@ impl Oryxis {
                     },
                     ..Default::default()
                 }),
-                iced::widget::tooltip::Position::Top,
             )
+            .position(iced::widget::tooltip::Position::Top)
             .boxed()
         };
         let actions_row: Element<'_, Message> = if self.vaults.cur().editor_form.editing_id.is_none() {

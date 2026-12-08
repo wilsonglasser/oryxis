@@ -323,7 +323,7 @@ pub struct Oryxis {
     // Vault
     pub(crate) vaults: crate::vault_slots::VaultSlots,
     // Vector logo handles (see boot.rs). SVG goes through iced's
-    // resvg/tiny-skia path instead of the wgpu image atlas, which on
+    // resvg path instead of the wgpu image atlas, which on
     // GNOME Wayland fractional scaling corrupted the raster PNG into
     // garbage once the window got a real app_id and was composited at a
     // non-integer scale. The small/large split is kept for call-site

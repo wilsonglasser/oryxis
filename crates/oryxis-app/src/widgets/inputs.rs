@@ -339,8 +339,8 @@ where
                 },
                 ..Default::default()
             }),
-        iced::widget::tooltip::Position::Bottom,
-    );
+    )
+    .position(iced::widget::tooltip::Position::Bottom);
     let toggle = wrap_eye(toggle.boxed());
 
     let (align, overlay_pad) = if rtl {

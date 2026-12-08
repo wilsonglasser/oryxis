@@ -273,8 +273,8 @@ pub(crate) fn header_cell<'a>(
             MouseArea::new(iced::widget::tooltip(
                 glyph.size(12).color(OryxisColors::t().accent),
                 tooltip_chip(tip),
-                iced::widget::tooltip::Position::Top,
-            ))
+            )
+            .position(iced::widget::tooltip::Position::Top))
             .interaction(iced::mouse::Interaction::Pointer),
         )
         .height(Length::Fill)

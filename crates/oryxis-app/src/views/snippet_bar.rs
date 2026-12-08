@@ -116,8 +116,8 @@ fn snippet_bar_button(snip: &oryxis_core::models::snippet::Snippet) -> Element<'
     iced::widget::tooltip(
         area,
         snippet_bar_tip(snip, pastes),
-        iced::widget::tooltip::Position::Top,
     )
+    .position(iced::widget::tooltip::Position::Top)
     .boxed()
 }
 

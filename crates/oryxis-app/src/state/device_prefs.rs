@@ -9,7 +9,7 @@
 pub(crate) struct DevicePrefs {
     pub(crate) sftp_default_editor: String,
     /// Renderer backend selection: "auto" (default), "opengl" (force
-    /// wgpu's GL backend, still GPU), or "software" (tiny-skia / CPU).
+    /// wgpu's GL backend, still GPU), or "software" (vello-cpu / CPU).
     /// `main` translates this into `WGPU_BACKEND` / `ICED_BACKEND` at
     /// startup, an escape hatch for GPU/driver stacks that corrupt the
     /// wgpu surface. Read at boot only (the env vars are resolved before
