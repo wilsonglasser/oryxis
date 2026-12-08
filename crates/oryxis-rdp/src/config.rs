@@ -97,10 +97,14 @@ impl RdpConfig {
             license_cache: None,
             timezone_info: TimezoneInfo::default(),
             compression_type: None,
-            // The pointer arrives as its own bitmap and is drawn by the
-            // client, inside the pane.
+            // The pointer arrives as its own bitmap (straight-alpha RGBA,
+            // `PointerShape::Bitmap`) and the pane draws it over the
+            // picture at the local pointer: no tile changes as it moves.
+            // IronRDP's software mode would draw it into the picture, and
+            // its premultiply there is `c * c >> 8` where `c * alpha / 255`
+            // belongs (ironrdp-graphics 0.11, pointer.rs).
             enable_server_pointer: true,
-            pointer_software_rendering: true,
+            pointer_software_rendering: false,
             multitransport_flags: None,
             support_dyn_vc_gfx_protocol: false,
         }

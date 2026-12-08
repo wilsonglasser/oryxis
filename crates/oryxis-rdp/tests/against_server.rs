@@ -104,6 +104,17 @@ const CYAN: [u8; 4] = [0, 255, 255, 255];
 const ORANGE: [u8; 4] = [255, 128, 0, 255];
 const DARK_GREEN: [u8; 4] = [0, 128, 0, 255];
 
+/// The pointer the test server sends for the P key (its `pointer_rgba`).
+fn pointer_rgba(x: u16, y: u16) -> [u8; 4] {
+    if y < 4 {
+        [200, 30, 10, 255]
+    } else if x >= 8 && y >= 8 {
+        [100, 100, 100, 128]
+    } else {
+        [10, 120, 220, 255]
+    }
+}
+
 async fn draws_the_known_picture(security: &str) {
     let server = server(security);
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
@@ -200,6 +211,24 @@ async fn draws_the_known_picture(security: &str) {
     }
     mover.join().unwrap();
     assert!(seen.len() >= 3, "the centre square stopped changing under input: {seen:?}");
+
+    // A pointer from the server reaches the surface as its own picture,
+    // top-down straight-alpha RGBA, and the desktop under it is left
+    // alone (the pane draws it over the picture).
+    input.send(RdpInput::MouseMove { x: 500, y: 400 });
+    input.send(RdpInput::KeyPressed { code: 0x19, extended: false });
+    input.send(RdpInput::KeyReleased { code: 0x19, extended: false });
+    until(&surface, 5, "the server's pointer", |s| matches!(s.pointer(), oryxis_rdp::PointerShape::Bitmap(_))).await;
+    {
+        let s = surface.lock().unwrap();
+        let oryxis_rdp::PointerShape::Bitmap(pointer) = s.pointer() else { unreachable!() };
+        assert_eq!((pointer.width, pointer.height, pointer.hotspot_x, pointer.hotspot_y), (16, 16, 2, 3));
+        let expected: Vec<u8> = (0..16u16).flat_map(|y| (0..16u16).flat_map(move |x| pointer_rgba(x, y))).collect();
+        assert_eq!(pointer.rgba, expected, "the pointer's pixels, top-down RGBA");
+        for (x, y) in [(500, 400), (502, 403), (510, 410)] {
+            assert_eq!(s.pixel(x, y), WHITE, "the desktop under the pointer at ({x}, {y})");
+        }
+    }
 
     // Stopping it ends the session, and the end says so.
     let RdpSessionParts { stop, finished, .. } = parts(session);

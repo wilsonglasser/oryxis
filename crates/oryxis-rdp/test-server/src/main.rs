@@ -17,7 +17,10 @@
 //! - a left / right button press paints a 16x16 square 20 px right and
 //!   below the last pointer position, orange / purple;
 //! - a vertical wheel turn paints the 40x40 square at (80, 0), dark green
-//!   for up (positive), dark red for down.
+//!   for up (positive), dark red for down;
+//! - the P key (scan code 0x19) also sends a pointer, `pointer_rgba`: 16x16,
+//!   hot spot (2, 3), its top rows unlike its bottom ones and a corner
+//!   translucent, so a client's channel order, row order and alpha show.
 
 use std::num::{NonZeroU16, NonZeroUsize};
 use std::time::Duration;
@@ -134,6 +137,40 @@ struct Input {
     pointer: (u16, u16),
 }
 
+const POINTER_SIZE: u16 = 16;
+
+/// The pointer the P key sends, top-down straight-alpha RGBA. The client
+/// test (tests/against_server.rs) expects exactly this picture.
+fn pointer_rgba(x: u16, y: u16) -> [u8; 4] {
+    if y < 4 {
+        [200, 30, 10, 255]
+    } else if x >= 8 && y >= 8 {
+        [100, 100, 100, 128]
+    } else {
+        [10, 120, 220, 255]
+    }
+}
+
+fn pointer() -> DisplayUpdate {
+    // `RGBAPointer.data` goes on the wire as written: a 32 bpp XOR mask,
+    // which is BGRA and bottom-up.
+    let mut data = Vec::with_capacity(usize::from(POINTER_SIZE) * usize::from(POINTER_SIZE) * 4);
+    for y in (0..POINTER_SIZE).rev() {
+        for x in 0..POINTER_SIZE {
+            let [r, g, b, a] = pointer_rgba(x, y);
+            data.extend_from_slice(&[b, g, r, a]);
+        }
+    }
+    DisplayUpdate::RGBAPointer(ironrdp_server::RGBAPointer {
+        cache_index: 0,
+        width: POINTER_SIZE,
+        height: POINTER_SIZE,
+        hot_x: 2,
+        hot_y: 3,
+        data,
+    })
+}
+
 fn square(x: u16, y: u16, size: u16, bgra: [u8; 4]) -> DisplayUpdate {
     let size_x = size.min(WIDTH.saturating_sub(x)).max(1);
     let size_y = size.min(HEIGHT.saturating_sub(y)).max(1);
@@ -146,6 +183,9 @@ impl ironrdp_server::RdpServerInputHandler for Input {
             ironrdp_server::KeyboardEvent::Pressed { code, extended: _ } => {
                 let bgra = if code == 0x1E { [255, 255, 0, 255] } else { [code, code, code, 255] };
                 self.pending.push(square(0, 0, 40, bgra));
+                if code == 0x19 {
+                    self.pending.push(pointer());
+                }
             }
             ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.push(square(40, 0, 40, [0, 128, 255, 255])),
             ironrdp_server::KeyboardEvent::Released { .. }

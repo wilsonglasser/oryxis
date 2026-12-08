@@ -50,6 +50,14 @@ type escape
 # every assertion after a key reads.
 move (600, 400)
 absent "Rename Tab"
+# The P key makes the server send its pointer: the pane draws it over
+# the picture at the local pointer (`pane pixel` reads the picture, so the
+# screenshot is where it shows), the desktop under it untouched.
+type з@keyp
+pane pixel (20, 20) is #191919
+move (900, 600)
+screenshot rdp-pointer
+pane pixel (530, 390) is #ffffff
 # The app keeps its tab chords; Ctrl+Alt+Enter hands the desktop every
 # key, Ctrl+Shift+W included (W's scan code paints its grey), and hands
 # them back.

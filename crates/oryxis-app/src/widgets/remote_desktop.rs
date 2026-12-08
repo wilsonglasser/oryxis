@@ -19,7 +19,7 @@ use iced::advanced::widget::{tree, Tree, Widget};
 use iced::advanced::{layout, mouse, renderer, Layout, Renderer as _, Shell};
 use iced::{Color, Element, Event, Length, Point, Rectangle, Size, Theme};
 
-use oryxis_rdp::{PointerShape, RdpInput, RdpInputSender, RdpMouseButton, RdpSurface};
+use oryxis_rdp::{PointerShape, RdpInput, RdpInputSender, RdpMouseButton, RdpSurface, RemotePointer};
 
 /// The images of one surface's tiles, kept between frames.
 #[derive(Default)]
@@ -29,6 +29,26 @@ pub(crate) struct TileCache(RefCell<Tiles>);
 struct Tiles {
     size: (u16, u16),
     tiles: Vec<Option<Tile>>,
+    /// The server's pointer as an image, kept with the `Arc` it was made
+    /// from (compared by identity: a new shape is a new `Arc`).
+    pointer: Option<PointerImage>,
+}
+
+struct PointerImage {
+    source: Arc<RemotePointer>,
+    handle: iced::advanced::image::Handle,
+    _allocation: Option<iced::advanced::image::Allocation>,
+}
+
+/// Where the server's pointer is drawn for the local pointer at `at`: its
+/// hot spot under `at`, scaled like the picture.
+pub(crate) fn pointer_on_screen(scale: f32, at: Point, pointer: &RemotePointer) -> Rectangle {
+    Rectangle {
+        x: at.x - f32::from(pointer.hotspot_x) * scale,
+        y: at.y - f32::from(pointer.hotspot_y) * scale,
+        width: f32::from(pointer.width) * scale,
+        height: f32::from(pointer.height) * scale,
+    }
 }
 
 struct Tile {
@@ -87,6 +107,9 @@ struct PointerState {
     pressed: [bool; 5],
     last: Option<(u16, u16)>,
     wheel_pixels: f32,
+    /// Whether the last frame drew the server's pointer: leaving the
+    /// picture needs one more frame, to take it away.
+    pointer_drawn: bool,
 }
 
 /// Pixels of a smooth scroll that make one wheel notch (120 units).
@@ -135,6 +158,22 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         let Event::Mouse(event) = event else {
             return;
         };
+        // The server's pointer follows the local one, drawn by this
+        // widget: nothing else asks for a frame when only the mouse moved.
+        if let mouse::Event::CursorMoved { .. } = event {
+            let state = tree.state.downcast_mut::<PointerState>();
+            let draws = self.surface.lock().is_ok_and(|surface| {
+                matches!(surface.pointer(), PointerShape::Bitmap(_))
+                    && cursor
+                        .position()
+                        .and_then(|at| desktop_point(layout.bounds(), surface.width(), surface.height(), at, false))
+                        .is_some()
+            });
+            if draws || state.pointer_drawn {
+                state.pointer_drawn = draws;
+                shell.request_redraw();
+            }
+        }
         let Some(input) = self.input else {
             return;
         };
@@ -244,7 +283,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         _theme: &Theme,
         _style: &renderer::Style,
         layout: Layout,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
@@ -288,6 +327,35 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
                 );
             }
         }
+        // The server's pointer, over the picture at the local pointer and
+        // clipped to the pane (the system's is hidden there:
+        // `mouse_interaction`).
+        let PointerShape::Bitmap(pointer) = surface.pointer() else {
+            return;
+        };
+        if pointer.width == 0 || pointer.height == 0 {
+            return;
+        }
+        let Some(at) = cursor.position().filter(|&at| desktop_point(bounds, width, height, at, false).is_some()) else {
+            return;
+        };
+        let fresh = cache.pointer.as_ref().is_none_or(|p| !Arc::ptr_eq(&p.source, pointer));
+        if fresh {
+            let handle = iced::advanced::image::Handle::from_rgba(
+                u32::from(pointer.width),
+                u32::from(pointer.height),
+                pointer.rgba.clone(),
+            );
+            let allocation = renderer.load_image(&handle).ok();
+            cache.pointer = Some(PointerImage { source: Arc::clone(pointer), handle, _allocation: allocation });
+        }
+        if let Some(image) = &cache.pointer {
+            renderer.draw_image(
+                iced::advanced::image::Image::new(image.handle.clone()),
+                pointer_on_screen(scale, at, pointer),
+                bounds,
+            );
+        }
     }
 }
 
@@ -318,6 +386,13 @@ mod tests {
         // A drag past the picture is pinned to its edge.
         assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(100.0, 10.0), true), Some((0, 10)));
         assert_eq!(super::desktop_point(bounds, 640, 480, iced::Point::new(1250.0, 900.0), true), Some((639, 479)));
+    }
+
+    #[test]
+    fn the_servers_pointer_puts_its_hot_spot_under_the_local_one() {
+        let pointer = oryxis_rdp::RemotePointer { width: 16, height: 16, hotspot_x: 2, hotspot_y: 3, rgba: Vec::new() };
+        let at = super::pointer_on_screen(2.0, iced::Point::new(100.0, 50.0), &pointer);
+        assert_eq!(at, Rectangle { x: 96.0, y: 44.0, width: 32.0, height: 32.0 });
     }
 
     #[test]
