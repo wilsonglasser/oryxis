@@ -75,7 +75,10 @@ pub fn remote_file_name(remote: &str) -> Result<String, String> {
         && name != "."
         && name != ".."
         && !name.contains(['\\', '/', '\0'])
-        && !(name.len() >= 2 && name.as_bytes()[1] == b':');
+        && !(name.len() >= 2 && name.as_bytes()[1] == b':')
+        // On Windows a device name (`CON`, `aux.txt`) or a trailing dot
+        // or space would write somewhere other than the file named here.
+        && oryxis_ssh::sftp::is_safe_entry_name_on(name, cfg!(windows));
     if plain {
         Ok(name.to_string())
     } else {
@@ -83,10 +86,16 @@ pub fn remote_file_name(remote: &str) -> Result<String, String> {
     }
 }
 
+/// Whether the file is saved under the remote name: the raw local path
+/// ends in a separator or names a directory.
+fn takes_remote_name(raw: &str, is_dir: bool) -> bool {
+    raw.trim_end().ends_with(['/', '\\']) || is_dir
+}
+
 /// Where the file lands: `local` itself, or `local/<name>` when the raw
 /// path ends in a separator or `local` is a directory (`is_dir`).
 pub fn local_target(local: &Path, raw: &str, name: &str, is_dir: bool) -> PathBuf {
-    if raw.trim_end().ends_with(['/', '\\']) || is_dir {
+    if takes_remote_name(raw, is_dir) {
         local.join(name)
     } else {
         local.to_path_buf()
@@ -138,7 +147,14 @@ pub async fn handle_sftp_download(
     // for: a refusal here costs the host nothing.
     let wsl_distro = std::env::var(WSL_DISTRO_ENV).ok();
     let local = local_path(raw_local, cfg!(windows), wsl_distro.as_deref())?;
-    let name = remote_file_name(&remote)?;
+    // The remote name has to be one this machine can save only when the
+    // file is saved under it; a full local_path names the file itself.
+    let into_folder = takes_remote_name(raw_local, local.is_dir());
+    let name = match remote_file_name(&remote) {
+        Ok(name) => name,
+        Err(e) if into_folder => return Err(e),
+        Err(_) => local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+    };
     let target = local_target(&local, raw_local, &name, local.is_dir());
     let parent = target
         .parent()
@@ -256,6 +272,11 @@ mod tests {
         assert_eq!(remote_file_name("/srv/dir/").unwrap(), "dir");
         for bad in ["/", "", "/srv/..", "/srv/.", "/x/a\\..\\evil", "/x/C:evil"] {
             assert!(remote_file_name(bad).is_err(), "{bad:?}");
+        }
+        // A Windows device name or a trailing dot / space would land
+        // somewhere else there; on unix they are ordinary names.
+        for windows_only in ["/srv/CON", "/srv/aux.txt", "/srv/notes.", "/srv/notes "] {
+            assert_eq!(remote_file_name(windows_only).is_err(), cfg!(windows), "{windows_only:?}");
         }
     }
 

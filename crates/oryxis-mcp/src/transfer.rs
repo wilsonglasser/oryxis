@@ -141,16 +141,28 @@ pub(crate) enum Remote {
     Absent,
     File { mode: Option<u32> },
     Dir,
+    /// A FIFO, device or socket: writing to one is not replacing a file,
+    /// and the in-place fallback would write INTO it.
+    Special,
+}
+
+impl Remote {
+    /// What a `stat` that answered says, from its permission bits (a
+    /// server that sends none is taken as a plain file).
+    fn of_permissions(permissions: Option<u32>) -> Self {
+        match permissions {
+            Some(p) if p & 0o170000 == 0o040000 => Remote::Dir,
+            Some(p) if p & 0o170000 != 0o100000 => Remote::Special,
+            p => Remote::File { mode: p.map(|p| p & 0o7777) },
+        }
+    }
 }
 
 /// `stat` read for a write decision: "no such file" is absent, any other
 /// failure is an error (never a reason to write).
 pub(crate) async fn look(client: &SftpClient, path: &str) -> Result<Remote, String> {
     match client.stat(path).await {
-        Ok(st) => Ok(match st.permissions {
-            Some(p) if p & 0o170000 == 0o040000 => Remote::Dir,
-            p => Remote::File { mode: p.map(|p| p & 0o7777) },
-        }),
+        Ok(st) => Ok(Remote::of_permissions(st.permissions)),
         Err(SshError::Channel(why)) if why.contains(": No such file") => Ok(Remote::Absent),
         Err(e) => Err(format!("could not check {path} on the host: {e}")),
     }
@@ -257,6 +269,7 @@ pub async fn handle_sftp_upload(
     let keep_mode = match existing {
         Remote::Absent => None,
         Remote::Dir => return Err(format!("{target} is a directory on the host")),
+        Remote::Special => return Err(format!("{target} is not a regular file on the host")),
         Remote::File { mode: old } if overwrite => old,
         Remote::File { .. } => {
             return Err(format!("{target} already exists on the host; pass overwrite: true to replace it"))
@@ -426,5 +439,16 @@ mod tests {
         assert!(m(json!("99")).is_err());
         assert!(m(json!(644)).is_err());
         assert!(m(json!("")).is_err());
+    }
+
+    #[test]
+    fn only_a_regular_file_is_a_file_an_upload_may_replace() {
+        assert!(matches!(Remote::of_permissions(Some(0o100644)), Remote::File { mode: Some(0o644) }));
+        assert!(matches!(Remote::of_permissions(None), Remote::File { mode: None }));
+        assert!(matches!(Remote::of_permissions(Some(0o040755)), Remote::Dir));
+        // FIFO, character device, block device, socket.
+        for special in [0o010644, 0o020666, 0o060660, 0o140755] {
+            assert!(matches!(Remote::of_permissions(Some(special)), Remote::Special), "{special:o}");
+        }
     }
 }

@@ -562,9 +562,9 @@ panel turns it on, next to the other optional ones). Switching it back off close
 
 - **AI integration.** Expose your SSH hosts to AI assistants via the
   [Model Context Protocol](https://modelcontextprotocol.io/).
-- **10 tools.** `list_vaults`, `list_hosts`, `get_host`, `ssh_execute`,
-  `sftp_upload`, `list_groups`, `list_keys`, `accept_host_key`,
-  `create_host`, `update_host`.
+- **11 tools.** `list_vaults`, `list_hosts`, `get_host`, `ssh_execute`,
+  `sftp_upload`, `sftp_download`, `list_groups`, `list_keys`,
+  `accept_host_key`, `create_host`, `update_host`.
 - **Writes are opt-in.** With "Allow the MCP server to add and edit hosts"
   on (Settings > MCP Server, off by default), an assistant can create SSH
   hosts and change their fields. Folders are resolved, never created;
@@ -580,6 +580,12 @@ panel turns it on, next to the other optional ones). Switching it back off close
   a dropped link leaves the destination untouched; a file already there is
   replaced only when the call asks and keeps its permissions. A client in
   WSL can name its own Linux paths. Long uploads report their progress.
+- **Downloads have their own switch.** With "Allow the MCP server to save
+  files from hosts" on (Settings > MCP Server, off by default, separate from
+  uploads because it writes this computer's disk), `sftp_download` saves
+  one file from a host here. It arrives under a scratch name renamed into
+  place at the end; a file already here is replaced only when the call
+  asks, and nothing is created but the file itself.
 - **Host keys stay pinned, and the agent is told.** A dial to a host whose
   key the vault has not pinned fails with the key type and fingerprint;
   `accept_host_key` pins exactly that key once the user has checked it. A
