@@ -663,7 +663,7 @@ impl TerminalTab {
             // relaunch message that recreates them; mirror it into a
             // serializable spec. SSM (relaunch None) and anything else stay
             // unpersisted.
-            PaneOrigin::Ephemeral => match self.active().relaunch.as_deref() {
+            PaneOrigin::Ephemeral => match self.active_term().and_then(|t| t.relaunch.as_deref()) {
                 Some(crate::messages::Message::Cloud(CloudMessage::ConnectEcsExecTask {
                     group_id,
                     task_id,
@@ -750,7 +750,7 @@ impl TerminalTab {
         self.pane_grid
             .panes
             .iter()
-            .find(|(_, p)| p.purpose == PanePurpose::SftpConsole)
+            .find(|(_, p)| p.is_sftp_console())
             .map(|(handle, _)| *handle)
     }
 
@@ -762,14 +762,14 @@ impl TerminalTab {
         if self
             .pane_grid
             .get(self.focused)
-            .is_some_and(|p| p.purpose != PanePurpose::SftpConsole)
+            .is_some_and(|p| !p.is_sftp_console())
         {
             return Some(self.focused);
         }
         self.pane_grid
             .panes
             .iter()
-            .find(|(_, p)| p.purpose != PanePurpose::SftpConsole)
+            .find(|(_, p)| !p.is_sftp_console())
             .map(|(handle, _)| *handle)
     }
 
@@ -792,7 +792,7 @@ impl TerminalTab {
     /// tab takes the answer with it, and the tab it left stops nudging
     /// panes that never needed it.
     pub fn ssm_keepalive(&self) -> bool {
-        self.pane_grid.panes.values().any(|p| p.plugin_backed)
+        self.terms().any(|p| p.plugin_backed)
     }
 
     /// Currently focused pane. Falls back to the first pane if `focused`
@@ -832,6 +832,36 @@ impl TerminalTab {
     /// only need to ask a pane a question.
     pub fn pane_by_id(&self, id: Uuid) -> Option<&Pane> {
         self.pane_grid.panes.values().find(|p| p.id == id)
+    }
+
+    /// The focused pane's terminal, when the focused pane is a terminal.
+    pub fn active_term(&self) -> Option<&TerminalPane> {
+        self.active().term()
+    }
+
+    /// The focused pane's terminal, when the focused pane is a terminal.
+    pub fn active_term_mut(&mut self) -> Option<&mut TerminalPane> {
+        self.active_mut().term_mut()
+    }
+
+    /// The terminal of the pane with this id, when it is a terminal.
+    pub fn term_by_id(&self, id: Uuid) -> Option<&TerminalPane> {
+        self.pane_by_id(id)?.term()
+    }
+
+    /// The terminal of the pane with this id, when it is a terminal.
+    pub fn term_by_id_mut(&mut self, id: Uuid) -> Option<&mut TerminalPane> {
+        self.pane_by_id_mut(id)?.term_mut()
+    }
+
+    /// Every terminal in this tab's grid, in no particular order.
+    pub fn terms(&self) -> impl Iterator<Item = &TerminalPane> {
+        self.pane_grid.panes.values().filter_map(Pane::term)
+    }
+
+    /// Every terminal in this tab's grid, in no particular order.
+    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut TerminalPane> {
+        self.pane_grid.panes.values_mut().filter_map(Pane::term_mut)
     }
 
     /// A pane's rect for HIT-TESTING, which is not the rect it reports.
@@ -931,6 +961,11 @@ impl TerminalTab {
             .unwrap_or_else(|| self.active())
     }
 
+    /// The terminal of [`Self::sftp_source`], when that pane is one.
+    pub fn sftp_source_term(&self) -> Option<&TerminalPane> {
+        self.sftp_source().term()
+    }
+
     /// Whether broadcast input has anything to broadcast TO: two or
     /// more panes that take the fan-out.
     ///
@@ -942,7 +977,7 @@ impl TerminalTab {
         self.pane_grid
             .panes
             .values()
-            .filter(|p| p.purpose != PanePurpose::SftpConsole)
+            .filter(|p| !p.is_sftp_console())
             .count()
             > 1
     }
@@ -966,18 +1001,21 @@ impl TerminalTab {
                 .panes
                 .values()
                 .filter(|p| {
-                    !p.broadcast_opt_out
-                        && p.zmodem.is_none()
-                        && p.purpose != PanePurpose::SftpConsole
+                    p.term().is_some_and(|t| {
+                        !t.broadcast_opt_out
+                            && t.zmodem.is_none()
+                            && t.purpose != PanePurpose::SftpConsole
+                    })
                 })
                 .map(|p| p.id)
                 .collect()
         } else {
+            // Typed input goes to the focused terminal; a pane that is
+            // not a terminal takes none of it through here.
             let active = self.active();
-            if active.zmodem.is_some() {
-                Vec::new()
-            } else {
-                vec![active.id]
+            match active.term() {
+                Some(t) if t.zmodem.is_none() => vec![active.id],
+                _ => Vec::new(),
             }
         }
     }
@@ -1033,7 +1071,7 @@ impl TerminalTab {
         }
         if !self.broadcast_capable() && self.broadcast {
             self.broadcast = false;
-            for pane in self.pane_grid.panes.values_mut() {
+            for pane in self.terms_mut() {
                 pane.broadcast_opt_out = false;
             }
         }
@@ -1074,8 +1112,9 @@ impl TerminalTab {
         // sweep, the chip and the tab jump all read that answer off the
         // suffix; without it a lone survivor sat dead with nobody
         // dialling it back. The card stays: the two answers coexist.
-        if survivor.ended
-            && matches!(survivor.end_verdict, Some(PaneEndVerdict::Disconnected))
+        if survivor
+            .term()
+            .is_some_and(|t| t.ended && matches!(t.end_verdict, Some(PaneEndVerdict::Disconnected)))
             && !self.label.ends_with(" (disconnected)")
         {
             self.label.push_str(" (disconnected)");
@@ -1094,7 +1133,7 @@ impl TerminalTab {
         // The focused pane's shell-set title wins when auto-title is on, so
         // the tab reads as the running program / remote prompt.
         if auto_title
-            && let Some(t) = self.active().osc_title.as_deref()
+            && let Some(t) = self.active_term().and_then(|t| t.osc_title.as_deref())
             && !t.is_empty()
         {
             return t;
@@ -1184,7 +1223,7 @@ mod terminal_tab_tests {
     fn a_plugin_pane_takes_the_keepalive_with_it() {
         let mut tab = TerminalTab::new_single("ssm".into(), dummy_terminal());
         let plugin = tab.focused;
-        tab.pane_grid.get_mut(plugin).unwrap().plugin_backed = true;
+        tab.pane_grid.get_mut(plugin).unwrap().term_mut().unwrap().plugin_backed = true;
         let _ssh = split(&mut tab, pane_grid::Axis::Horizontal);
         assert!(tab.ssm_keepalive(), "a split holding a plugin pane keeps it alive");
 
@@ -1205,7 +1244,7 @@ mod terminal_tab_tests {
         let dead = tab.focused;
         let live = split(&mut tab, pane_grid::Axis::Horizontal);
         {
-            let pane = tab.pane_grid.get_mut(dead).unwrap();
+            let pane = tab.pane_grid.get_mut(dead).unwrap().term_mut().unwrap();
             pane.ended = true;
             pane.end_verdict = Some(PaneEndVerdict::Disconnected);
         }
@@ -1220,7 +1259,7 @@ mod terminal_tab_tests {
         assert_eq!(own.label, "p", "a live pane took a suffix it has no claim to");
         let exited = own.focused;
         {
-            let pane = own.pane_grid.get_mut(exited).unwrap();
+            let pane = own.pane_grid.get_mut(exited).unwrap().term_mut().unwrap();
             pane.ended = true;
             pane.end_verdict = Some(PaneEndVerdict::Exited(None));
         }
@@ -1234,7 +1273,7 @@ mod terminal_tab_tests {
         let dead = tab.focused;
         let _live = split(&mut tab, pane_grid::Axis::Horizontal);
         {
-            let pane = tab.pane_grid.get_mut(dead).unwrap();
+            let pane = tab.pane_grid.get_mut(dead).unwrap().term_mut().unwrap();
             pane.ended = true;
             pane.end_verdict = Some(PaneEndVerdict::Disconnected);
         }
@@ -1287,6 +1326,8 @@ mod terminal_tab_tests {
         let console = split(&mut tab, pane_grid::Axis::Horizontal);
         tab.pane_by_id_mut(tab.pane_grid.get(console).unwrap().id)
             .unwrap()
+            .term_mut()
+            .unwrap()
             .purpose = PanePurpose::SftpConsole;
         tab.maximize_handle(console);
         assert_eq!(tab.pane_grid.maximized(), Some(console));
@@ -1313,7 +1354,7 @@ mod terminal_tab_tests {
 
         let second = split(&mut tab, pane_grid::Axis::Vertical);
         let console = split(&mut tab, pane_grid::Axis::Horizontal);
-        tab.pane_grid.get_mut(console).unwrap().purpose = PanePurpose::SftpConsole;
+        tab.pane_grid.get_mut(console).unwrap().term_mut().unwrap().purpose = PanePurpose::SftpConsole;
 
         assert_eq!(tab.console_pane(), Some(console));
         tab.focused = second;
@@ -1423,7 +1464,7 @@ mod terminal_tab_tests {
         let shell = tab.focused;
         let shell_id = tab.pane_grid.get(shell).unwrap().id;
         let console = split(&mut tab, pane_grid::Axis::Horizontal);
-        tab.pane_grid.get_mut(console).unwrap().purpose = PanePurpose::SftpConsole;
+        tab.pane_grid.get_mut(console).unwrap().term_mut().unwrap().purpose = PanePurpose::SftpConsole;
 
         // Standing in the console, which is where the zoomed layout
         // leaves the user.
@@ -1450,7 +1491,7 @@ mod terminal_tab_tests {
         let mut tab = TerminalTab::new_single("a".into(), dummy_terminal());
         let shell = tab.focused;
         let console = split(&mut tab, pane_grid::Axis::Horizontal);
-        tab.pane_grid.get_mut(console).unwrap().purpose = PanePurpose::SftpConsole;
+        tab.pane_grid.get_mut(console).unwrap().term_mut().unwrap().purpose = PanePurpose::SftpConsole;
         let console_id = tab.pane_grid.get(console).unwrap().id;
         assert!(!tab.broadcast_capable(), "shell + console is not a broadcast");
 
@@ -1669,15 +1710,15 @@ mod terminal_tab_tests {
         assert_eq!(all, expect);
 
         // An opted-out pane is skipped while the rest still receive.
-        tab.pane_by_id_mut(id2).unwrap().broadcast_opt_out = true;
+        tab.term_by_id_mut(id2).unwrap().broadcast_opt_out = true;
         assert!(!tab.broadcast_target_ids().contains(&id2));
         assert_eq!(tab.broadcast_target_ids().len(), 2);
 
         // A pane mid-ZMODEM is skipped even when not opted out (its byte
         // channel belongs to the transfer).
-        tab.pane_by_id_mut(id2).unwrap().broadcast_opt_out = false;
+        tab.term_by_id_mut(id2).unwrap().broadcast_opt_out = false;
         let (wire_tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        tab.pane_by_id_mut(id3).unwrap().zmodem = Some(ZmodemPane {
+        tab.term_by_id_mut(id3).unwrap().zmodem = Some(ZmodemPane {
             direction: oryxis_zmodem::Direction::Download,
             wire_tx,
             abort: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -1708,7 +1749,7 @@ mod terminal_tab_tests {
         tab.custom_name = Some("prod db".into());
         assert_eq!(tab.display_label(true), "prod db");
         // ...an OSC title with auto-title on...
-        tab.active_mut().osc_title = Some("vim main.rs".into());
+        tab.active_term_mut().unwrap().osc_title = Some("vim main.rs".into());
         assert_eq!(tab.display_label(true), "prod db");
         // ...and the session-group name.
         tab.session_group_id = Some(Uuid::new_v4());

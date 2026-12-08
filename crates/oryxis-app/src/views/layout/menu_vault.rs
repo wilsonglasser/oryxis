@@ -25,7 +25,7 @@ impl Oryxis {
             let selection = self
                 .active_tab
                 .and_then(|i| self.tabs.get(i))
-                .map(|t| t.active())
+                .and_then(|t| t.active_term())
                 .map(|p| crate::dispatch_sidebar_files::selected_items(&p.files))
                 .unwrap_or_default();
             let n = selection.len();
@@ -300,7 +300,7 @@ impl Oryxis {
                 // for the opposite reason: it let its SSH go. That one
                 // still gets the entry, because it opens a TAB of its
                 // own rather than a surface inside this one.
-                t.active().session.as_ref().is_some_and(|s| {
+                t.active_term().and_then(|p| p.session.as_ref()).is_some_and(|s| {
                     s.ssh().is_some() || s.survives_roaming()
                 })
                     || self.vaults.cur().connections.iter().any(|c| {
@@ -333,7 +333,7 @@ impl Oryxis {
             } else if self
                 .tabs
                 .get(idx)
-                .and_then(|t| t.active().session.as_ref())
+                .and_then(|t| t.active_term().and_then(|p| p.session.as_ref()))
                 .is_some_and(|s| s.survives_roaming())
             {
                 // Says what it does: this one opens a separate tab,
@@ -1374,7 +1374,7 @@ impl Oryxis {
         // So is the pane's own transfer (ZMODEM, a drop upload): the
         // keyboard door to the Cancel its strip carries, which may sit on
         // the mouse-only status bar.
-        let transfer_cancel = self.pane_by_id(pane_id).and_then(|p| {
+        let transfer_cancel = self.term_by_id(pane_id).and_then(|p| {
             if p.zmodem.is_some() {
                 Some(Message::Zmodem(crate::app::ZmodemMessage::ZmodemCancel(pane_id)))
             } else {

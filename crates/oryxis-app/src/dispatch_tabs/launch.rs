@@ -49,7 +49,7 @@ impl Oryxis {
             || self
                 .tabs
                 .iter()
-                .flat_map(|t| t.pane_grid.panes.values())
+                .flat_map(|t| t.terms())
                 .any(|p| p.connecting);
         if in_flight {
             return None;
@@ -156,8 +156,12 @@ impl Oryxis {
                 if auto_open && let Some(side) = self.sidebar_auto_open_side() {
                     self.tabs[tab_idx].sidebar_open[side.idx()] = true;
                 }
-                let pane = self.tabs[tab_idx].active_mut();
-                pane.origin = crate::state::PaneOrigin::Host(id);
+                let whole = self.tabs[tab_idx].active_mut();
+                let pane_id = whole.id;
+                whole.origin = crate::state::PaneOrigin::Host(id);
+                // A restored tab is a terminal pane (pin_spec only
+                // describes terminal sessions).
+                let pane = whole.term_mut()?;
                 pane.connecting = true;
                 pane.ended = false;
                 pane.end_verdict = None;
@@ -168,7 +172,6 @@ impl Oryxis {
                             .as_bytes(),
                     );
                 }
-                let pane_id = pane.id;
                 Some(self.spawn_ssh_for_pane(conn_idx, tab_idx, pane_id))
             }
             crate::state::PinnedTabSpec::LocalShell {
@@ -182,8 +185,12 @@ impl Oryxis {
                     program,
                     args,
                 };
-                let pane = self.tabs[tab_idx].active_mut();
-                pane.origin = crate::state::PaneOrigin::Local(spec.clone());
+                let whole = self.tabs[tab_idx].active_mut();
+                let pane_id = whole.id;
+                whole.origin = crate::state::PaneOrigin::Local(spec.clone());
+                // A restored tab is a terminal pane (pin_spec only
+                // describes terminal sessions).
+                let pane = whole.term_mut()?;
                 pane.connecting = true;
                 pane.ended = false;
                 pane.end_verdict = None;
@@ -193,7 +200,6 @@ impl Oryxis {
                             .as_bytes(),
                     );
                 }
-                let pane_id = pane.id;
                 // Spawned into the placeholder's own terminal, the same
                 // answer a restart gives; it clears the in-flight flag
                 // itself, since no `SshConnected` follows a local spawn.

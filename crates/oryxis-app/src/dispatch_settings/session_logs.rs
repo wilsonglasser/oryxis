@@ -46,7 +46,7 @@ impl Oryxis {
                 // middle is missing.
                 if !self.vaults.cur().prefs.session_log_file {
                     for tab in &mut self.tabs {
-                        for pane in tab.pane_grid.panes.values_mut() {
+                        for pane in tab.terms_mut() {
                             pane.session_log_file = None;
                         }
                     }

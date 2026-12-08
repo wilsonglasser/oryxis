@@ -215,9 +215,7 @@ impl Oryxis {
             .and_then(|i| self.tabs.get(i))
             .filter(|t| t.broadcast)
             .map(|t| {
-                t.pane_grid
-                    .panes
-                    .values()
+                t.terms()
                     .filter(|p| !p.broadcast_opt_out && p.zmodem.is_none())
                     .count()
             })

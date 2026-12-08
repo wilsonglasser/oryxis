@@ -172,7 +172,7 @@ impl Oryxis {
         if src
             .pane_grid
             .get(handle)
-            .is_some_and(|p| p.purpose == crate::state::PanePurpose::SftpConsole)
+            .is_some_and(|p| p.is_sftp_console())
             && dest.console_pane().is_some()
         {
             return false;
@@ -555,7 +555,7 @@ mod tests {
         let mut leaving = pane("leaving");
         let log_id = uuid::Uuid::new_v4();
         let leaving_id = leaving.id;
-        leaving.session_log_id = Some(log_id);
+        leaving.term_mut().unwrap().session_log_id = Some(log_id);
         leaving.origin = PaneOrigin::Host(uuid::Uuid::new_v4());
         let (second, _) = src
             .pane_grid
@@ -579,7 +579,7 @@ mod tests {
             .get(landed.first().expect("a landed handle"))
             .expect("the arrived pane");
         assert_eq!(arrived.id, leaving_id, "the pane was rebuilt instead of moved");
-        assert_eq!(arrived.session_log_id, Some(log_id), "the recording was ended");
+        assert_eq!(arrived.term().unwrap().session_log_id, Some(log_id), "the recording was ended");
         assert!(matches!(arrived.origin, PaneOrigin::Host(_)), "the origin was lost");
 
         // And the source settled behind it.

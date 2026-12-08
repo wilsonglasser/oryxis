@@ -195,8 +195,10 @@ impl Oryxis {
             let targets = tab.broadcast_target_ids();
             active_received = targets.contains(&tab.active().id);
             for pane in tab.pane_grid.panes.values_mut() {
-                if targets.contains(&pane.id) {
-                    Self::write_bytes_to_pane(pane, bytes, snap);
+                if targets.contains(&pane.id)
+                    && let Some(term) = pane.term_mut()
+                {
+                    Self::write_bytes_to_pane(term, bytes, snap);
                 }
             }
         }
@@ -226,7 +228,7 @@ impl Oryxis {
     /// target) and never for typing that belongs to another surface, such as
     /// the sidebar's chat or search inputs.
     pub(crate) fn write_bytes_to_pane(
-        pane: &mut crate::state::Pane,
+        pane: &mut crate::state::TerminalPane,
         bytes: &[u8],
         snap_to_bottom: bool,
     ) {
@@ -278,7 +280,7 @@ impl Oryxis {
             return;
         }
         if let Some(tab) = self.tabs.get_mut(tab_idx)
-            && let Some(pane) = tab.pane_by_id_mut(pane_id)
+            && let Some(pane) = tab.term_by_id_mut(pane_id)
             && pane.zmodem.is_none()
         {
             Self::write_bytes_to_pane(pane, bytes, snap);
@@ -305,7 +307,8 @@ impl Oryxis {
         }
         if let Some(tab) = self.tabs.get(tab_idx)
             && !tab.files_mode
-            && let Ok(state) = tab.active().terminal.lock()
+            && let Some(term) = tab.active_term()
+            && let Ok(state) = term.terminal.lock()
         {
             state.pending_scroll.set(Some(0));
         }
@@ -325,8 +328,9 @@ impl Oryxis {
         let want_smart = self.vaults.cur().prefs.smart_tabs;
         let mut captured: Vec<(Uuid, String)> = Vec::new();
         let mut session_cmds: Vec<(Uuid, Option<i64>, String)> = Vec::new();
-        if let Some(tab) = self.tabs.get_mut(tab_idx) {
-            let pane = tab.active_mut();
+        if let Some(tab) = self.tabs.get_mut(tab_idx)
+            && let Some((head, pane)) = tab.active_mut().split_term_mut()
+        {
             let want_session = pane.session_log_id.is_some();
             if !want_history && !want_smart && !want_session {
                 return;
@@ -341,7 +345,7 @@ impl Oryxis {
             // one reads the input, the other (`observe_output_marks`)
             // reads the OSC 133 marks. Missing either lets the console
             // in through the side the reviewer was not looking at.
-            let host = match &pane.origin {
+            let host = match head.origin {
                 crate::state::PaneOrigin::Host(hid)
                     if pane.purpose != crate::state::PanePurpose::SftpConsole =>
                 {
@@ -580,8 +584,10 @@ impl Oryxis {
         let Some(tab) = self.tabs.get(tab_idx) else {
             return;
         };
-        let bracketed = tab
-            .active()
+        let Some(term) = tab.active_term() else {
+            return;
+        };
+        let bracketed = term
             .terminal
             .lock()
             .map(|s| s.bracketed_paste_enabled())
@@ -621,9 +627,9 @@ mod tests {
     /// A pane with no live session still writes into its local terminal
     /// state, which is all this test needs: the assertion is about the
     /// queued scroll, not the transport.
-    fn test_pane() -> crate::state::Pane {
+    fn test_pane() -> crate::state::TerminalPane {
         let term = oryxis_terminal::TerminalState::new_no_pty(80, 24).unwrap();
-        crate::state::Pane::new("test".into(), std::sync::Arc::new(std::sync::Mutex::new(term)))
+        crate::state::TerminalPane::new(std::sync::Arc::new(std::sync::Mutex::new(term)))
     }
 
     /// Issue #111: input sent to the PTY queues the jump back to the live

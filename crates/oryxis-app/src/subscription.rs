@@ -374,7 +374,7 @@ impl Oryxis {
                 std::time::Duration::from_secs(u64::from(self.vaults.cur().prefs.smart_long_secs));
             let mut any_running = false;
             let mut any_busy = false;
-            for pane in self.tabs.iter().flat_map(|t| t.pane_grid.panes.values()) {
+            for pane in self.tabs.iter().flat_map(|t| t.terms()) {
                 if let Some(run) = &pane.running_cmd {
                     any_running = true;
                     if run.started.elapsed() >= threshold {
@@ -453,7 +453,7 @@ impl Oryxis {
             && self
                 .active_tab
                 .and_then(|i| self.tabs.get(i))
-                .and_then(|t| t.active().session.as_ref().and_then(|s| s.ssh()))
+                .and_then(|t| t.active_term().and_then(|p| p.session.as_ref()).and_then(|s| s.ssh()))
                 .is_some_and(|s| s.is_alive())
         {
             subs.push(
@@ -479,7 +479,7 @@ impl Oryxis {
             && self
                 .active_tab
                 .and_then(|i| self.tabs.get(i))
-                .and_then(|t| t.active().session.as_ref().and_then(|s| s.mosh()))
+                .and_then(|t| t.active_term().and_then(|p| p.session.as_ref()).and_then(|s| s.mosh()))
                 .is_some_and(|m| m.is_alive())
         {
             subs.push(
@@ -525,10 +525,7 @@ impl Oryxis {
             || self.sftp_tabs.iter().any(|t| t.state.transfer.state.is_some())
             || self.tabs.iter().any(|t| {
                 t.files_state.transfer.state.is_some()
-                    || t.pane_grid
-                        .panes
-                        .values()
-                        .any(|p| p.files.transfer.state.is_some())
+                    || t.terms().any(|p| p.files.transfer.state.is_some())
             })
         {
             subs.push(

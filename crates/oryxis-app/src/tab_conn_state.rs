@@ -99,7 +99,7 @@ pub(crate) fn derive_conn_state(
     if dial == DialProgress::Dialing {
         return TabConnState::Connecting;
     }
-    if pane.connecting {
+    if pane.term().is_some_and(|t| t.connecting) {
         return TabConnState::Reconnecting;
     }
     // A dead dial keeps its card (and this state) until the user
@@ -131,9 +131,16 @@ pub(crate) fn derive_conn_state(
 /// itself, and a plugin-backed transport is a fact the pane carries
 /// (`Pane::plugin_backed`).
 pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
+    match &pane.content {
+        crate::state::PaneContent::Terminal(term) => derive_terminal_conn_state(pane, term),
+    }
+}
+
+/// [`derive_pane_conn_state`] for a terminal pane.
+fn derive_terminal_conn_state(pane: &Pane, term: &crate::state::TerminalPane) -> TabConnState {
     // Reached directly by the header, and already spent when the tab
     // derivation delegates here. Both readings are the same.
-    if pane.connecting {
+    if term.connecting {
         return TabConnState::Reconnecting;
     }
     // The verdict the pane recorded for ITSELF (issue #208) outranks
@@ -141,10 +148,10 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
     // `session: None` and keeps `PaneOrigin::Local`, so the origin
     // branch would answer "nothing to report" about a pane that is
     // showing the end of its own session.
-    if pane.ended {
+    if term.ended {
         return TabConnState::Lost;
     }
-    if let Some(session) = pane.session.as_ref() {
+    if let Some(session) = term.session.as_ref() {
         // A split tab never gets the label suffix (the relabel only
         // fires for single-pane tabs, so its live siblings keep the tab
         // connected), which makes the handle the only witness that this
@@ -170,7 +177,7 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
     if matches!(pane.origin, PaneOrigin::Local(_)) {
         return TabConnState::Idle;
     }
-    if pane.plugin_backed {
+    if term.plugin_backed {
         // Live by elimination: a dead plugin tab carries the suffix
         // the tab derivation handles.
         return TabConnState::Connected;
@@ -217,7 +224,7 @@ mod tests {
     #[test]
     fn a_dial_in_flight_wins_over_every_other_signal() {
         let mut t = tab("host (disconnected)");
-        t.active_mut().connecting = true;
+        t.active_term_mut().unwrap().connecting = true;
         assert_eq!(
             derive_conn_state(&t, DialProgress::Dialing),
             TabConnState::Connecting
@@ -227,7 +234,7 @@ mod tests {
     #[test]
     fn an_in_place_reconnect_reads_as_reconnecting() {
         let mut t = tab("host");
-        t.active_mut().connecting = true;
+        t.active_term_mut().unwrap().connecting = true;
         assert_eq!(
             derive_conn_state(&t, DialProgress::None),
             TabConnState::Reconnecting
@@ -252,7 +259,7 @@ mod tests {
     #[test]
     fn a_disconnected_label_reads_as_lost() {
         let mut t = tab("ECS · api (disconnected)");
-        t.active_mut().plugin_backed = true;
+        t.active_term_mut().unwrap().plugin_backed = true;
         assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Lost);
     }
 
@@ -263,7 +270,7 @@ mod tests {
     #[test]
     fn a_live_plugin_tab_reads_as_connected() {
         let mut t = tab("ECS · api (abc12345)");
-        t.active_mut().plugin_backed = true;
+        t.active_term_mut().unwrap().plugin_backed = true;
         assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Connected);
     }
 
@@ -280,7 +287,7 @@ mod tests {
             program: "/bin/bash".into(),
             args: Vec::new(),
         });
-        t.active_mut().ended = true;
+        t.active_term_mut().unwrap().ended = true;
         let pane = t.active();
         assert_eq!(derive_pane_conn_state(pane), TabConnState::Lost);
         assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Lost);

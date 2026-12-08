@@ -76,7 +76,7 @@ impl Oryxis {
             };
             run.next += 1;
             let pane_id = run.pane_id;
-            if self.pane_by_id(pane_id).is_none() {
+            if self.term_by_id(pane_id).is_none() {
                 self.snippet_runs.retain(|r| r.id != run_id);
                 break;
             }
@@ -115,7 +115,7 @@ impl Oryxis {
                 }
                 SnippetStep::Wait(SnippetWait::CommandEnd { timeout_ms, continue_on_error }) => {
                     let (integrated, busy) = self
-                        .pane_by_id(pane_id)
+                        .term_by_id(pane_id)
                         .map(|p| {
                             use crate::state::PromptState as P;
                             (!matches!(p.prompt, P::NoIntegration), matches!(p.prompt, P::Busy))
@@ -243,7 +243,7 @@ impl Oryxis {
         // Read before the send: the input capture moves the pane to Busy
         // as the command goes out.
         let at_prompt = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .is_some_and(|p| matches!(p.prompt, crate::state::PromptState::AtPrompt { .. }));
         if !self.write_snippet_command(pane_id, text) {
             return false;
@@ -323,7 +323,7 @@ impl Oryxis {
         // A typed command ends whatever a login script was waiting for,
         // like the user's own keystroke would.
         self.abort_login_script(pane_id);
-        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.pane_by_id_mut(pane_id)) else {
+        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.term_by_id_mut(pane_id)) else {
             return false;
         };
         if pane.zmodem.is_some() {
@@ -353,7 +353,7 @@ impl Oryxis {
         pane_id: Uuid,
         file: &SaveFileStep,
     ) -> Result<Task<Message>, &'static str> {
-        let pane = self.pane_by_id(pane_id).ok_or("snippet_run_pane_unavailable")?;
+        let pane = self.term_by_id(pane_id).ok_or("snippet_run_pane_unavailable")?;
         let text = {
             let state = pane.terminal.lock().map_err(|_| "snippet_run_pane_unavailable")?;
             match file.content {
@@ -364,7 +364,7 @@ impl Oryxis {
                 }
             }
         };
-        let label = pane.label.clone();
+        let label = self.pane_by_id(pane_id).map(|p| p.label.clone()).unwrap_or_default();
         let host = self.privacy_display_label(&label, &label, &self.privacy_terms());
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let name = crate::snippet_run::save_file_name(&file.name, &host, &date)
@@ -477,7 +477,7 @@ impl Oryxis {
         let alive: Vec<u64> = self
             .snippet_runs
             .iter()
-            .filter(|r| self.pane_by_id(r.pane_id).is_some())
+            .filter(|r| self.term_by_id(r.pane_id).is_some())
             .map(|r| r.id)
             .collect();
         self.snippet_runs.retain(|r| alive.contains(&r.id));
@@ -536,7 +536,7 @@ impl Oryxis {
                         // not report command ends, which is the useful
                         // thing to say.
                         let integrated = self
-                            .pane_by_id(run.pane_id)
+                            .term_by_id(run.pane_id)
                             .is_some_and(|p| !matches!(p.prompt, crate::state::PromptState::NoIntegration));
                         let key = if integrated { "snippet_run_timed_out" } else { "snippet_run_no_integration" };
                         self.stop_snippet_run(run_id, key, None)

@@ -13,7 +13,7 @@ impl Oryxis {
     ) -> Task<Message> {
         match message {
             SidebarFilesMessage::SidebarFilesStartEditPath => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 if pane.files.client.is_none() {
@@ -27,14 +27,14 @@ impl Oryxis {
                 ));
             }
             SidebarFilesMessage::SidebarFilesEditPath(s) => {
-                if let Some(pane) = self.active_pane_mut()
+                if let Some(pane) = self.active_term_mut()
                     && pane.files.path_editing.is_some()
                 {
                     pane.files.path_editing = Some(s);
                 }
             }
             SidebarFilesMessage::SidebarFilesEditBlur => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     let files = &mut pane.files;
                     files.path_editing = None;
                     files.rename = None;
@@ -47,17 +47,17 @@ impl Oryxis {
                 }
             }
             SidebarFilesMessage::SidebarFilesPathHistoryToggle => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     pane.files.path_history_open = !pane.files.path_history_open;
                 }
             }
             SidebarFilesMessage::SidebarFilesPathHistoryClose => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     pane.files.path_history_open = false;
                 }
             }
             SidebarFilesMessage::SidebarFilesPathHistoryPick(path) => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     pane.files.path_history_open = false;
                 }
                 // Navigate also closes a pending path edit, so picking
@@ -67,7 +67,7 @@ impl Oryxis {
                 ));
             }
             SidebarFilesMessage::SidebarFilesCommitPath => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some(input) = pane.files.path_editing.take() else {
@@ -90,7 +90,7 @@ impl Oryxis {
                 if pane.files.follow() {
                     pane.files.follow_disabled = true;
                 }
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 // Same optimistic adoption as SidebarFilesNavigate; the
                 // canonicalized path from the listing replaces this
                 // best-effort value when it lands.

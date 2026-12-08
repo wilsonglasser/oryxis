@@ -425,7 +425,7 @@ impl Oryxis {
                 && let Some(at) = self.cur_active_tab()
                 && let Some(tab) = self.tabs.get_mut(at)
             {
-                for pane in tab.pane_grid.panes.values_mut() {
+                for pane in tab.terms_mut() {
                     pane.attention = None;
                 }
             }
@@ -594,10 +594,10 @@ impl Oryxis {
     /// resize, so it stays off the SSH and local panes that share a
     /// split with a plugin one: those have nothing to keep alive and
     /// would only see their layout twitch.
-    pub(crate) fn plugin_panes(&self) -> impl Iterator<Item = &crate::state::Pane> {
+    pub(crate) fn plugin_panes(&self) -> impl Iterator<Item = &crate::state::TerminalPane> {
         self.tabs
             .iter()
-            .flat_map(|t| t.pane_grid.panes.values())
+            .flat_map(|t| t.terms())
             .filter(|p| p.plugin_backed)
     }
 

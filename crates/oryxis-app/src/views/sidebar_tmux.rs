@@ -32,7 +32,7 @@ impl Oryxis {
         let Some(tab_idx) = self.cur_active_tab() else {
             return placeholder(t("files_no_session"));
         };
-        if tab.active().session.as_ref().and_then(|s| s.ssh()).is_none() {
+        if tab.active_term().and_then(|p| p.session.as_ref()).and_then(|s| s.ssh()).is_none() {
             return placeholder(t("files_no_session"));
         }
         let pane_id = tab.active().id;

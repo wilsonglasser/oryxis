@@ -102,13 +102,13 @@ impl Oryxis {
         // The gesture landed, so the "hold Ctrl and click" hint has done
         // its job for this pane (HintMode::Once). In-memory only, exactly
         // like the widget-driven path it replaces.
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.link_hint_shown = true;
         }
         let Some(tab_idx) = self.pane_tab_index(pane_id) else {
             return Task::none();
         };
-        let Some(pane) = self.tabs[tab_idx].pane_by_id(pane_id) else {
+        let Some((pane_head, pane)) = self.tabs[tab_idx].pane_by_id(pane_id).and_then(|p| p.split_term()) else {
             return Task::none();
         };
         let owns_pty = pane.terminal.lock().is_ok_and(|t| t.pty.is_some());
@@ -117,7 +117,7 @@ impl Oryxis {
             return self.launch_link(url);
         }
         let tunnelable = pane.session.as_ref().is_some_and(|t| t.ssh().is_some());
-        let label = pane.label.clone();
+        let label = pane_head.label.to_string();
         let host_label = self.privacy_display_label(&label, &label, &self.privacy_terms());
         let callback = self.link_callback(&url);
         // A callback with nowhere to be tunnelled (telnet, serial, mosh,
@@ -216,7 +216,7 @@ impl Oryxis {
             return self.launch_link(url);
         };
         let Some(ssh) = pane_id
-            .and_then(|id| self.pane_by_id(id))
+            .and_then(|id| self.term_by_id(id))
             .and_then(|p| p.session.as_ref())
             .and_then(|t| t.ssh())
             .cloned()

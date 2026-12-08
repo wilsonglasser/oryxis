@@ -1232,7 +1232,7 @@ impl Oryxis {
             let base = t.label.trim_end_matches(" (disconnected)");
             if base == conn.label {
                 // SSH handles only: the export upload rides SFTP.
-                t.active().session.as_ref().and_then(|s| s.ssh()).cloned()
+                t.active_term().and_then(|p| p.session.as_ref()).and_then(|s| s.ssh()).cloned()
             } else {
                 None
             }

@@ -69,7 +69,11 @@ impl Oryxis {
         // the shell kept going. So the request becomes a tab of its
         // own, against the same host, where the connection is visibly
         // separate and can die without taking the session with it.
-        if self.tabs[idx].sftp_source().session.as_ref().is_some_and(|s| s.survives_roaming()) {
+        if self.tabs[idx]
+            .sftp_source_term()
+            .and_then(|t| t.session.as_ref())
+            .is_some_and(|s| s.survives_roaming())
+        {
             self.sftp_open_at_path = None;
             return match self.sftp_tab_for_pane_host(idx) {
                 Some(task) => Task::batch(vec![select, task]),
@@ -83,8 +87,8 @@ impl Oryxis {
         // which is exactly what keeps its handover from re-entering
         // itself, and would read here as "this tab has no session".
         let Some(session) = self.tabs[idx]
-            .sftp_source()
-            .session
+            .sftp_source_term()
+            .and_then(|t| t.session.as_ref())
             .as_ref()
             .and_then(|s| s.ssh())
             .cloned()
@@ -125,7 +129,10 @@ impl Oryxis {
         // there; an explicit directory hint (an expand affordance) wins.
         // A remote shell reports a POSIX path; anything else is not a
         // path this pane can list.
-        let shell_cwd = self.tabs[idx].sftp_source().cwd.clone().filter(|d| d.starts_with('/'));
+        let shell_cwd = self.tabs[idx]
+            .sftp_source_term()
+            .and_then(|t| t.cwd.clone())
+            .filter(|d| d.starts_with('/'));
         if self.sftp_open_at_path.is_none()
             && let Some(cwd) = shell_cwd
             && self.tabs[idx].files_followed_cwd.as_deref() != Some(cwd.as_str())
@@ -446,7 +453,7 @@ impl Oryxis {
             .filter(|(_, t)| {
                 t.pane_grid.panes.values().any(|p| {
                     p.label.trim_end_matches(" (disconnected)") == host
-                        && p.session.as_ref().and_then(|s| s.ssh()).is_some()
+                        && p.term().and_then(|t| t.session.as_ref()).and_then(|s| s.ssh()).is_some()
                 })
             })
             .map(|(i, _)| i)

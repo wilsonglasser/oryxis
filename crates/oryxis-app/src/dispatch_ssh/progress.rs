@@ -198,7 +198,8 @@ impl Oryxis {
                 // CRLF.
                 if let Some(tab_idx) = self.pane_tab_index(pane_id)
                     && let Some(tab) = self.tabs.get(tab_idx)
-                    && let Ok(mut state) = tab.active().terminal.lock()
+                    && let Some(term) = tab.active_term()
+                    && let Ok(mut state) = term.terminal.lock()
                 {
                     let normalized = text.replace("\r\n", "\n").replace('\n', "\r\n");
                     state.process(normalized.as_bytes());
@@ -220,7 +221,7 @@ impl Oryxis {
                 // stray escape from a relayed server line would act.
                 let text = oryxis_ssh::sanitize_proxy_line(&line.text);
                 if !text.trim().is_empty()
-                    && let Some(pane) = self.pane_by_id_mut(pane_id)
+                    && let Some(pane) = self.term_by_id_mut(pane_id)
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.process(format!("\x1b[2m{}\x1b[0m\r\n", text).as_bytes());
@@ -228,7 +229,7 @@ impl Oryxis {
             }
             SshMessage::SshPaneSecurityKey(pane_id, notice) => {
                 let text = crate::connect_methods::security_key_notice_text(notice);
-                if let Some(pane) = self.pane_by_id_mut(pane_id)
+                if let Some(pane) = self.term_by_id_mut(pane_id)
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.process(format!("\x1b[2m[{text}]\x1b[0m\r\n").as_bytes());
@@ -240,7 +241,7 @@ impl Oryxis {
                 if text.trim().is_empty() {
                     return Task::none();
                 }
-                if let Some(pane) = self.pane_by_id_mut(pane_id)
+                if let Some(pane) = self.term_by_id_mut(pane_id)
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     let normalized = text.replace("\r\n", "\n").replace('\n', "\r\n");

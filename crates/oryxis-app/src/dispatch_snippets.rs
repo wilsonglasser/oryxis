@@ -98,8 +98,10 @@ impl Oryxis {
         let Some(tab) = self.tabs.get(tab_idx) else {
             return;
         };
-        let bracketed = tab
-            .active()
+        let Some(term) = tab.active_term() else {
+            return;
+        };
+        let bracketed = term
             .terminal
             .lock()
             .map(|s| s.bracketed_paste_enabled())

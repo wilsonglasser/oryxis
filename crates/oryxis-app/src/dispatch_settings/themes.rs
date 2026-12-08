@@ -427,7 +427,7 @@ impl Oryxis {
         let vault = self.vaults.current_id();
         for tab in self.tabs.iter().filter(|t| t.vault.is_none_or(|v| v == vault)) {
             let palette = self.resolve_terminal_palette_for_label(&tab.label);
-            for pane in tab.pane_grid.panes.values() {
+            for pane in tab.terms() {
                 if let Ok(mut state) = pane.terminal.lock() {
                     state.set_palette(palette.clone());
                 }
@@ -447,8 +447,8 @@ impl Oryxis {
         };
         let vault = self.vaults.current_id();
         for tab in self.tabs.iter().filter(|t| t.vault.is_none_or(|v| v == vault)) {
-            for pane in tab.pane_grid.panes.values() {
-                if matches!(pane.origin, crate::state::PaneOrigin::Host(_)) {
+            for (head, pane) in tab.pane_grid.panes.values().filter_map(|p| p.split_term()) {
+                if matches!(head.origin, crate::state::PaneOrigin::Host(_)) {
                     continue;
                 }
                 if let Ok(mut state) = pane.terminal.lock() {
@@ -471,7 +471,7 @@ impl Oryxis {
             if tab_base != base {
                 continue;
             }
-            for pane in tab.pane_grid.panes.values() {
+            for pane in tab.terms() {
                 if let Ok(mut state) = pane.terminal.lock() {
                     state.set_palette(palette.clone());
                 }

@@ -329,10 +329,10 @@ impl Oryxis {
         if tab.files_mode && self.cur_hybrid_owner() == Some(tab._id) {
             return None;
         }
-        let pane = tab.active();
+        let (pane, term) = tab.active().split_term()?;
         Some(crate::widgets::ImeTarget {
             bounds: pane.bounds.clone(),
-            terminal: Arc::clone(&pane.terminal),
+            terminal: Arc::clone(&term.terminal),
             font_size: self.terminal_font_px(),
             font_name: self.vaults.cur().terminal_font_name.clone(),
             font_weight: self.vaults.cur().terminal_font_weight.font_weight(),
@@ -346,8 +346,8 @@ impl Oryxis {
     /// coexist on a pane (the drop router refuses a second transfer), so
     /// ZMODEM being checked first is not a preference.
     pub(crate) fn pane_transfer(&self) -> Option<PaneTransfer> {
-        let pane = self.cur_active_tab().and_then(|i| self.tabs.get(i)).map(|t| t.active())?;
-        let pane_id = pane.id;
+        let (head, pane) = self.cur_active_tab().and_then(|i| self.tabs.get(i))?.active().split_term()?;
+        let pane_id = head.id;
         let (verb, name, batch, transferred, total, cancel) = if let Some(zm) = pane.zmodem.as_ref() {
             let verb = match zm.direction {
                 oryxis_zmodem::Direction::Download => t("zmodem_downloading"),
@@ -719,12 +719,15 @@ impl Oryxis {
         // its dividers stay grabbable with the panes flush.
         resize_margins: (f32, f32, f32, f32),
     ) -> Element<'a, Message> {
+        // What the pane shows decides how it is drawn; a new kind of
+        // pane is a new arm here.
+        let crate::state::PaneContent::Terminal(term) = &pane.content;
         // Resolved once for this pane's tab: the picture (if any) and the
         // translucent-backdrop alpha both decide who paints the base fill.
         let appearance = self.active_terminal_appearance();
-        let mut term_view = TerminalView::new(Arc::clone(&pane.terminal))
+        let mut term_view = TerminalView::new(Arc::clone(&term.terminal))
             .focused(is_focused)
-            .with_bell_flash(pane.bell_flash)
+            .with_bell_flash(term.bell_flash)
             .with_font_size(self.terminal_font_px())
             .with_font_name(&self.vaults.cur().terminal_font_name)
             .with_font_weight(self.vaults.cur().terminal_font_weight.font_weight())
@@ -763,7 +766,7 @@ impl Oryxis {
             .with_transparent_bg(appearance.alpha.is_some() || appearance.image.is_some())
             // C5: a host with `disable_mouse_reporting` keeps clicks local
             // even when the remote turns on mouse tracking.
-            .with_mouse_reporting(!pane.quirks.disable_mouse_reporting)
+            .with_mouse_reporting(!term.quirks.disable_mouse_reporting)
             .with_word_delimiters(&self.vaults.cur().prefs.word_delimiters)
             .with_resize_margins(resize_margins)
             .on_paste_request(Message::Terminal(TerminalMessage::TerminalPasteFromClipboard))
@@ -794,7 +797,7 @@ impl Oryxis {
         // force-on so the forced HUD isn't missing its net row.
         let hud_on = self.device_prefs.perf_overlay
             || std::env::var("ORYXIS_TERM_PERF").is_ok_and(|v| !v.is_empty() && v != "0");
-        if hud_on && let Some(ssh) = pane.session.as_ref().and_then(|t| t.ssh()) {
+        if hud_on && let Some(ssh) = term.session.as_ref().and_then(|t| t.ssh()) {
             let q = ssh.net_quality();
             let ms = |d: std::time::Duration| d.as_secs_f32() * 1000.0;
             term_view = term_view.with_net_hud(Some(oryxis_terminal::NetHud {
@@ -818,10 +821,10 @@ impl Oryxis {
         // Wire the teaching hints only while they should still show for
         // this pane, so the widget stops emitting once HintMode::Once has
         // retired them (and never emits under Never).
-        if self.vaults.cur().prefs.hint_mode.should_show(pane.mouse_hint_shown) {
+        if self.vaults.cur().prefs.hint_mode.should_show(term.mouse_hint_shown) {
             term_view = term_view.on_mouse_capture_hint(|| Message::Terminal(TerminalMessage::TerminalMouseCaptureHint));
         }
-        if self.vaults.cur().prefs.hint_mode.should_show(pane.link_hint_shown) {
+        if self.vaults.cur().prefs.hint_mode.should_show(term.link_hint_shown) {
             term_view = term_view.on_link_click_hint(|| Message::Terminal(TerminalMessage::TerminalLinkClickHint));
         }
         // The OS input method is asked for at the window root
@@ -839,7 +842,7 @@ impl Oryxis {
             iced::widget::Stack::<iced::Element<'_, _>>::new()
                 .push(
                     canvas(oryxis_terminal::Backdrop::new(
-                        Arc::clone(&pane.terminal),
+                        Arc::clone(&term.terminal),
                         image,
                     ))
                     .width(Length::Fill)
@@ -860,10 +863,10 @@ impl Oryxis {
         // the corner while open; otherwise a broadcast chip (C2) sits there
         // whenever the tab is armed, showing this pane's participate / muted
         // state and toggling it on click.
-        let overlay: Option<Element<'a, Message>> = if pane.search_open && is_focused {
-            Some(self.terminal_find_bar(pane))
+        let overlay: Option<Element<'a, Message>> = if term.search_open && is_focused {
+            Some(self.terminal_find_bar(pane, term))
         } else if tab_broadcast {
-            Some(self.broadcast_chip(pane))
+            Some(self.broadcast_chip(pane, term))
         } else {
             None
         };
@@ -872,7 +875,7 @@ impl Oryxis {
         // visible text) can't phish the click. Read non-blocking, a PTY
         // output burst holds this same lock, and a blocking read would hitch
         // the paint for every pane every frame; a skipped frame is invisible.
-        let link_chip: Option<Element<'a, Message>> = pane
+        let link_chip: Option<Element<'a, Message>> = term
             .terminal
             .try_lock()
             .ok()
@@ -893,7 +896,7 @@ impl Oryxis {
         // left once the panes sit flush); only the siblings go bare, so
         // the ring is still built whenever the tab is split.
         let ring: Option<Element<'a, Message>> = multipane.then(|| {
-            let participating = tab_broadcast && !pane.broadcast_opt_out;
+            let participating = tab_broadcast && !term.broadcast_opt_out;
             // Broadcast is the louder signal and wins: keystrokes going
             // to several hosts at once matters more than which pane the
             // caret is in.
@@ -930,7 +933,7 @@ impl Oryxis {
         // takes the scrollback. Headers are opt-in and split-only, so
         // the card remains the default answer and the only one a lone
         // pane ever gets.
-        let ended_card: Option<Element<'a, Message>> = (pane.ended
+        let ended_card: Option<Element<'a, Message>> = (term.ended
             && !(multipane && self.vaults.cur().prefs.pane_headers))
             .then(|| self.pane_ended_card(pane));
         if overlay.is_none() && link_chip.is_none() && ring.is_none() && ended_card.is_none() {
@@ -1081,8 +1084,8 @@ impl Oryxis {
             // The pane's own verdict when it recorded one (a local shell
             // says how it exited); the tab's word otherwise.
             let words = pane
-                .end_verdict
-                .as_ref()
+                .term()
+                .and_then(|t| t.end_verdict.as_ref())
                 .map(crate::state::PaneEndVerdict::text)
                 .unwrap_or_else(|| t("status_bar_disconnected").to_string());
             label = format!("{label} ({words})");
@@ -1247,8 +1250,12 @@ impl Oryxis {
     /// corner while its tab is armed. Shows `radio` (participating, warning
     /// tint) or `volume_x` (muted, dimmed) and toggles this pane's
     /// participation on click.
-    fn broadcast_chip<'a>(&self, pane: &'a crate::state::Pane) -> Element<'a, Message> {
-        let muted = pane.broadcast_opt_out;
+    fn broadcast_chip<'a>(
+        &self,
+        pane: &'a crate::state::Pane,
+        term: &'a crate::state::TerminalPane,
+    ) -> Element<'a, Message> {
+        let muted = term.broadcast_opt_out;
         let (glyph, color, tip) = if muted {
             (iced_fonts::lucide::volume_x(), OryxisColors::t().text_muted, t("broadcast_pane_unmute"))
         } else {
@@ -1283,18 +1290,22 @@ impl Oryxis {
     /// The scrollback find-bar row (C1): needle input + `N / M` counter +
     /// prev / next / close. The match set lives on the widget's
     /// `TerminalState.search`; the counter is read without blocking here.
-    fn terminal_find_bar<'a>(&'a self, pane: &'a crate::state::Pane) -> Element<'a, Message> {
+    fn terminal_find_bar<'a>(
+        &'a self,
+        pane: &'a crate::state::Pane,
+        term: &'a crate::state::TerminalPane,
+    ) -> Element<'a, Message> {
         let colors = OryxisColors::t();
         // Read non-blocking like the link chip: a PTY output burst holds
         // this same lock, and a blocking read would hitch the paint. On
         // contention skip the counter this frame (a skipped frame is
         // invisible) rather than showing a misleading "no matches".
-        let count = pane.terminal.try_lock().ok().map(|s| s.search_count());
+        let count = term.terminal.try_lock().ok().map(|s| s.search_count());
         let count_label = match count {
             Some(Some((cur, total))) if total > 0 => t("terminal_search_count")
                 .replace("{current}", &cur.to_string())
                 .replace("{total}", &total.to_string()),
-            Some(_) if !pane.search_query.is_empty() => t("terminal_search_no_matches").to_string(),
+            Some(_) if !term.search_query.is_empty() => t("terminal_search_no_matches").to_string(),
             _ => String::new(),
         };
         // Fit the bar to the pane it floats in. It used to be all fixed
@@ -1319,7 +1330,7 @@ impl Oryxis {
         let buttons_w = if show_steps { BTN * 3.0 } else { BTN };
         let input_w = (budget - buttons_w - if show_counter { COUNTER_W } else { 0.0 })
             .clamp(60.0, 200.0);
-        let input = text_input(t("terminal_search_placeholder"), &pane.search_query)
+        let input = text_input(t("terminal_search_placeholder"), &term.search_query)
             .id(iced::widget::Id::new("terminal-buffer-search"))
             .on_input(|v| Message::Terminal(TerminalMessage::TerminalSearchInput(v)))
             .width(Length::Fixed(input_w))

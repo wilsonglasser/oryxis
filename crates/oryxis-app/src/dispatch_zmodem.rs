@@ -40,7 +40,7 @@ impl Oryxis {
     /// non-UTF-8 host's charset decoder corrupts every inbound frame.
     pub(crate) fn set_zmodem_binary_inbound(&self, pane_id: Uuid, on: bool) {
         if let Some(TerminalTransport::Telnet(t)) = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .and_then(|p| p.session.as_ref())
         {
             t.set_binary_inbound(on);
@@ -64,7 +64,7 @@ impl Oryxis {
         // sender; serial's `write_sender` is already the raw, echo-free
         // wire path; an SSH PTY channel is 8-bit clean as-is.
         let Some((wire_out, is_serial)) = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .and_then(|p| p.session.as_ref())
             .map(|s| {
                 // Serial is byte-rate-limited: it needs a small streaming
@@ -99,7 +99,7 @@ impl Oryxis {
         // the stash and skip the picker. Taken regardless of direction so
         // a stale stash can never leak into an unrelated later `sz`.
         let preset_sources: Option<Vec<std::path::PathBuf>> =
-            self.pane_by_id_mut(pane_id).and_then(|p| {
+            self.term_by_id_mut(pane_id).and_then(|p| {
                 if p.pending_drop_sources.is_empty() {
                     None
                 } else {
@@ -114,7 +114,7 @@ impl Oryxis {
         // Seed the divert with the detector's first wire bytes, then flip
         // the pane into transfer mode so every later batch follows.
         let _ = wire_tx.send(first_wire);
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.zmodem = Some(ZmodemPane {
                 direction,
                 wire_tx,
@@ -439,7 +439,7 @@ impl Oryxis {
         // tells two of them apart in a notification list.
         let mut finished: Option<(String, String)> = None;
         {
-            let Some(pane) = self.pane_by_id_mut(pane_id) else {
+            let Some(pane) = self.term_by_id_mut(pane_id) else {
                 return Task::none();
             };
             let file_name = pane
@@ -740,7 +740,7 @@ impl Oryxis {
                 self.update(Message::Zmodem(ZmodemMessage::ZmodemDelivered { dir, files: moved }))
             }
             ZmodemMessage::ZmodemCancel(pane_id) => {
-                if let Some(pane) = self.pane_by_id_mut(pane_id)
+                if let Some(pane) = self.term_by_id_mut(pane_id)
                     && let Some(zm) = pane.zmodem.as_ref()
                 {
                     // Cooperative cancel: raise the flag, then wake the
@@ -761,7 +761,7 @@ impl Oryxis {
                 // and explain. When the transfer did start, the stash was
                 // consumed by `begin_zmodem_transfer` and this is a no-op,
                 // so the timeout can never touch a running transfer.
-                if let Some(pane) = self.pane_by_id_mut(pane_id)
+                if let Some(pane) = self.term_by_id_mut(pane_id)
                     && !pane.pending_drop_sources.is_empty()
                 {
                     pane.pending_drop_sources.clear();

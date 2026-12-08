@@ -249,7 +249,9 @@ impl Oryxis {
                     label.clone(),
                     Arc::clone(&terminal),
                 );
-                new_tab.active_mut().session_log_id = session_log_id;
+                if let Some(term) = new_tab.active_term_mut() {
+                    term.session_log_id = session_log_id;
+                }
                 // Referenceable by id, so a session group saved
                 // from this tab can reconnect this pane. Quick hosts get
                 // their own origin so vault-backed features opt in
@@ -267,8 +269,10 @@ impl Oryxis {
                 // ride the PANE from here (issue #188). Taken rather
                 // than read: a flag that outlived its request would turn
                 // the next ordinary tab into a console.
-                if std::mem::take(&mut self.pending_console_purpose) {
-                    new_tab.active_mut().purpose = crate::state::PanePurpose::SftpConsole;
+                if std::mem::take(&mut self.pending_console_purpose)
+                    && let Some(term) = new_tab.active_term_mut()
+                {
+                    term.purpose = crate::state::PanePurpose::SftpConsole;
                 }
                 // Auto-open the terminal sidebar, decided once at tab
                 // birth: per-host override wins, the global setting is
@@ -296,8 +300,12 @@ impl Oryxis {
                 // OSC 52 override lives deep in the emulator event handler,
                 // so it's pushed into the terminal state here.
                 let resolved_quirks = self.resolve_quirks(&conn);
-                new_tab.active_mut().quirks = resolved_quirks;
-                if let Ok(term) = new_tab.active().terminal.lock() {
+                if let Some(term) = new_tab.active_term_mut() {
+                    term.quirks = resolved_quirks;
+                }
+                if let Some(term_pane) = new_tab.active_term()
+                    && let Ok(term) = term_pane.terminal.lock()
+                {
                     let (w, r) =
                         resolved_quirks.osc52.map(|o| o.overrides()).unwrap_or((None, None));
                     term.set_osc52_override(w, r);
@@ -307,8 +315,10 @@ impl Oryxis {
                 {
                     // Relaunch message so Duplicate Tab (here or in a new
                     // window) can recreate this ad-hoc session.
-                    new_tab.active_mut().relaunch =
-                        Some(Box::new(Message::Ssh(SshMessage::QuickConnect(Box::new(entry.clone())))));
+                    if let Some(term) = new_tab.active_term_mut() {
+                        term.relaunch =
+                            Some(Box::new(Message::Ssh(SshMessage::QuickConnect(Box::new(entry.clone())))));
+                    }
                 }
                 // Stable id of this tab's pane: PTY output and
                 // session events route to it, so the right pane
@@ -1075,7 +1085,7 @@ impl Oryxis {
             .get(tab_idx)
             .and_then(|t| t.pane_grid.get(target))
             .filter(|p| matches!(p.origin, crate::state::PaneOrigin::Local(_)))
-            .and_then(|p| p.cwd.clone());
+            .and_then(|p| p.term()?.cwd.clone());
         let result = match &pick {
             Some((program, args, _)) => TerminalState::new_with_command(
                 DEFAULT_TERM_COLS as u16,
@@ -1313,8 +1323,8 @@ impl Oryxis {
             .map(|c| (c.id, self.resolve_quirks(c)))
             .collect();
         for tab in &mut self.tabs {
-            for pane in tab.pane_grid.panes.values_mut() {
-                let crate::state::PaneOrigin::Host(id) = pane.origin else {
+            for (head, pane) in tab.pane_grid.panes.values_mut().filter_map(|p| p.split_term_mut()) {
+                let crate::state::PaneOrigin::Host(id) = *head.origin else {
                     continue;
                 };
                 let Some(quirks) = resolved.get(&id).copied() else {
@@ -1384,7 +1394,7 @@ impl Oryxis {
         let (cols, rows) = self
             .tabs
             .get(tab_idx)
-            .and_then(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .and_then(|t| t.term_by_id(pane_id))
             .and_then(|p| p.terminal.lock().ok().map(|t| (t.cols(), t.rows())))
             .unwrap_or((DEFAULT_TERM_COLS as u16, DEFAULT_TERM_ROWS as u16));
         let env_vars: Vec<(String, String)> = conn
@@ -1471,7 +1481,7 @@ impl Oryxis {
         if let Some(pane) = self
             .tabs
             .get_mut(tab_idx)
-            .and_then(|t| t.pane_by_id_mut(pane_id))
+            .and_then(|t| t.term_by_id_mut(pane_id))
         {
             pane.quirks = quirks;
             if let Ok(term) = pane.terminal.lock() {
@@ -1501,7 +1511,7 @@ impl Oryxis {
                 if let Some(pane) = self
                     .tabs
                     .get_mut(tab_idx)
-                    .and_then(|t| t.pane_by_id_mut(pane_id))
+                    .and_then(|t| t.term_by_id_mut(pane_id))
                 {
                     pane.connecting = false;
                 }
@@ -1594,7 +1604,7 @@ impl Oryxis {
             self.vaults.cur_mut().session_logs_total += 1;
         }
         if let Some(log_id) = session_log_id
-            && let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id)
+            && let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id)
         {
             pane.start_session_log(log_id);
         }
@@ -1783,7 +1793,7 @@ impl Oryxis {
         .abortable();
         // The pane owns the handle so closing it (or its tab, or the
         // manual lock) stops a dial still in flight (`Pane::abort_dial`).
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.dial_task = Some(dial_handle);
         }
         dial

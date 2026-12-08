@@ -65,7 +65,9 @@ impl Oryxis {
         };
 
         let mut new_tab = TerminalTab::new_single(label.clone(), Arc::clone(&terminal));
-        new_tab.active_mut().session_log_id = session_log_id;
+        if let Some(term) = new_tab.active_term_mut() {
+            term.session_log_id = session_log_id;
+        }
         new_tab.active_mut().origin = match origin {
             crate::state::ProgressOrigin::Saved(_) => crate::state::PaneOrigin::Host(conn.id),
             crate::state::ProgressOrigin::Quick(id) => crate::state::PaneOrigin::QuickHost(id),
@@ -73,15 +75,20 @@ impl Oryxis {
         // C5: serial consoles get the same per-host quirks (their core
         // audience: legacy line disciplines, appliance keyboards).
         let resolved_quirks = self.resolve_quirks(&conn);
-        new_tab.active_mut().quirks = resolved_quirks;
-        if let Ok(term) = new_tab.active().terminal.lock() {
+        if let Some(term) = new_tab.active_term_mut() {
+            term.quirks = resolved_quirks;
+        }
+        if let Some(term_pane) = new_tab.active_term()
+            && let Ok(term) = term_pane.terminal.lock()
+        {
             let (w, r) = resolved_quirks.osc52.map(|o| o.overrides()).unwrap_or((None, None));
             term.set_osc52_override(w, r);
         }
         if let crate::state::ProgressOrigin::Quick(id) = origin
             && let Some(entry) = self.vaults.cur().quick_connects.get(&id)
+            && let Some(term) = new_tab.active_term_mut()
         {
-            new_tab.active_mut().relaunch = Some(Box::new(Message::Ssh(SshMessage::QuickConnect(Box::new(entry.clone())))));
+            term.relaunch = Some(Box::new(Message::Ssh(SshMessage::QuickConnect(Box::new(entry.clone())))));
         }
         let pane_id = new_tab.active().id;
         self.tabs.push(new_tab);
@@ -162,7 +169,7 @@ impl Oryxis {
             self.vaults.cur_mut().session_logs_total += 1;
         }
         if let Some(log_id) = session_log_id
-            && let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id)
+            && let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id)
         {
             pane.start_session_log(log_id);
         }

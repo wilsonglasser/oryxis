@@ -75,10 +75,7 @@ impl Oryxis {
         for pane in tab.pane_grid.panes.values() {
             // A dial still in flight (a command proxy parked on a login)
             // stops with its tab, proxy process included.
-            pane.abort_dial();
-            if let Some(session) = &pane.session {
-                session.close();
-            }
+            pane.close_session();
         }
     }
 
@@ -141,10 +138,8 @@ impl Oryxis {
             return;
         };
         let bracketed = tab
-            .active()
-            .terminal
-            .lock()
-            .map(|s| s.bracketed_paste_enabled())
+            .active_term()
+            .and_then(|t| t.terminal.lock().ok().map(|s| s.bracketed_paste_enabled()))
             .unwrap_or(false);
         let payload = oryxis_terminal::wrap_paste(text, bracketed);
         paste_trace("write", "to session", text, Some(bracketed));
@@ -209,7 +204,7 @@ impl Oryxis {
                     let old = tab.focused;
                     tab.focused = pane;
                     if old != pane
-                        && let Some(old_pane) = tab.pane_grid.get(old)
+                        && let Some(old_pane) = tab.pane_grid.get(old).and_then(|p| p.term())
                         && let Ok(mut state) = old_pane.terminal.lock()
                     {
                         state.set_preedit(String::new());
@@ -399,11 +394,11 @@ impl Oryxis {
                 let mut closed_pane = None;
                 if let Some(pane) = tab.pane_grid.panes.get_mut(&target) {
                     // A dial still in flight stops with the pane.
-                    pane.abort_dial();
-                    if let Some(session) = pane.session.take() {
-                        session.close();
+                    pane.close_session();
+                    if let Some(term) = pane.term_mut() {
+                        term.session = None;
+                        ended_log = term.session_log_id.take();
                     }
-                    ended_log = pane.session_log_id.take();
                     closed_pane = Some(pane.id);
                     closed_host = match pane.origin {
                         crate::state::PaneOrigin::Host(id) => Some(id),
@@ -451,7 +446,7 @@ impl Oryxis {
                 // nothing about the shell now running here.
                 let current = self
                     .pane_tab_index(pane_id)
-                    .and_then(|i| self.tabs[i].pane_by_id(pane_id))
+                    .and_then(|i| self.tabs[i].term_by_id(pane_id))
                     .map(|p| p.local_generation);
                 if current != Some(generation) {
                     return Task::none();
@@ -468,7 +463,7 @@ impl Oryxis {
                     self.flush_session_logs_final();
                     let log_id = self
                         .pane_tab_index(pane_id)
-                        .and_then(|i| self.tabs[i].pane_by_id_mut(pane_id))
+                        .and_then(|i| self.tabs[i].term_by_id_mut(pane_id))
                         .and_then(|p| p.session_log_id.take());
                     if let Some(log_id) = log_id {
                         self.end_session_log_now(log_id);
@@ -481,7 +476,7 @@ impl Oryxis {
                 // the output it exited on.
                 if let Some(pane) = self
                     .pane_tab_index(pane_id)
-                    .and_then(|i| self.tabs[i].pane_by_id(pane_id))
+                    .and_then(|i| self.tabs[i].term_by_id(pane_id))
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.process(oryxis_terminal::SESSION_MODE_RESET);
@@ -635,6 +630,7 @@ impl Oryxis {
                     .iter_mut()
                     .flat_map(|t| t.pane_grid.panes.values_mut())
                     .find(|p| p.id == pane_id)
+                    .and_then(|p| p.term_mut())
                 {
                     pane.bell_flash = false;
                 }
@@ -666,6 +662,7 @@ impl Oryxis {
                     .iter_mut()
                     .flat_map(|t| t.pane_grid.panes.values_mut())
                     .find(|p| p.id == pane_id)
+                    .and_then(|p| p.term_mut())
                 {
                     pane.sync_flush_scheduled = false;
                     let mut reschedule: Option<std::time::Duration> = None;
@@ -712,8 +709,8 @@ impl Oryxis {
             TerminalMessage::TerminalSearchOpen => {
                 if let Some(idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(idx)
+                    && let Some(pane) = tab.active_term_mut()
                 {
-                    let pane = tab.active_mut();
                     pane.search_open = true;
                     if let Ok(mut state) = pane.terminal.lock() {
                         state.search_open();
@@ -731,8 +728,8 @@ impl Oryxis {
             TerminalMessage::TerminalSearchInput(v) => {
                 if let Some(idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(idx)
+                    && let Some(pane) = tab.active_term_mut()
                 {
-                    let pane = tab.active_mut();
                     pane.search_query = v;
                     if let Ok(mut state) = pane.terminal.lock() {
                         state.search_set_query(&pane.search_query);
@@ -742,7 +739,8 @@ impl Oryxis {
             TerminalMessage::TerminalSearchStep(forward) => {
                 if let Some(idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(idx)
-                    && let Ok(mut state) = tab.active_mut().terminal.lock()
+                    && let Some(term) = tab.active_term()
+                    && let Ok(mut state) = term.terminal.lock()
                 {
                     state.search_step(forward);
                 }
@@ -750,8 +748,8 @@ impl Oryxis {
             TerminalMessage::TerminalSearchClose => {
                 if let Some(idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(idx)
+                    && let Some(pane) = tab.active_term_mut()
                 {
-                    let pane = tab.active_mut();
                     pane.search_open = false;
                     if let Ok(mut state) = pane.terminal.lock() {
                         state.search_close();
@@ -791,7 +789,7 @@ impl Oryxis {
                     if !tab.broadcast {
                         // Disarm: clear every opt-out so a later re-arm
                         // starts clean (all panes participate).
-                        for pane in tab.pane_grid.panes.values_mut() {
+                        for pane in tab.terms_mut() {
                             pane.broadcast_opt_out = false;
                         }
                     }
@@ -803,6 +801,7 @@ impl Oryxis {
                     .iter_mut()
                     .flat_map(|t| t.pane_grid.panes.values_mut())
                     .find(|p| p.id == pane_id)
+                    .and_then(|p| p.term_mut())
                 {
                     pane.broadcast_opt_out = !pane.broadcast_opt_out;
                 }
@@ -858,7 +857,7 @@ impl Oryxis {
                 // The live selection, which the widget hands a right-click
                 // and nothing hands a key: read off the emulator, under the
                 // same rule as the widget (an empty range offers no Copy).
-                let selection = self.pane_by_id(pane_id).and_then(|pane| {
+                let selection = self.term_by_id(pane_id).and_then(|pane| {
                     let state = pane.terminal.lock().ok()?;
                     let range = state.selection_range()?;
                     let text = state.get_selection_text(&range);
@@ -975,7 +974,7 @@ impl Oryxis {
                 // Cooperative: the upload task sees the flag on its next
                 // progress tick, kills the in-flight write and sweeps the
                 // partial file. The card clears when `Cancelled` arrives.
-                if let Some(pane) = self.pane_by_id(pane_id)
+                if let Some(pane) = self.term_by_id(pane_id)
                     && let Some(up) = pane.drop_upload.as_ref()
                 {
                     up.abort.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -999,7 +998,7 @@ impl Oryxis {
                 // dispatched: the write resolves through the runtime and
                 // comes back as a toast, so nothing downstream needs the
                 // render lock, and nothing should be holding it.
-                let text = self.pane_by_id(pane_id).and_then(|pane| {
+                let text = self.term_by_id(pane_id).and_then(|pane| {
                     let state = pane.terminal.lock().ok()?;
                     let text = state.visible_text();
                     (!text.is_empty()).then_some(text)
@@ -1013,7 +1012,7 @@ impl Oryxis {
                 use oryxis_terminal::LastCommandUnavailable as Why;
                 // Read under the lock, copied after it: the clipboard write
                 // resolves through the runtime and toasts on its own.
-                let read = self.pane_by_id(pane_id).map(|pane| match pane.terminal.lock() {
+                let read = self.term_by_id(pane_id).map(|pane| match pane.terminal.lock() {
                     Ok(state) => state.last_command(),
                     Err(_) => Err(Why::NoneSeen),
                 });
@@ -1032,7 +1031,7 @@ impl Oryxis {
             }
             TerminalMessage::TerminalClearScrollback(pane_id) => {
                 self.overlay = None;
-                if let Some(pane) = self.pane_by_id(pane_id)
+                if let Some(pane) = self.term_by_id(pane_id)
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.clear_scrollback();
@@ -1088,8 +1087,9 @@ impl Oryxis {
                 // (harmless under Always, where the view ignores the flag).
                 if let Some(tab_idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(tab_idx)
+                    && let Some(term) = tab.active_term_mut()
                 {
-                    tab.active_mut().mouse_hint_shown = true;
+                    term.mouse_hint_shown = true;
                 }
                 // Longer dwell than the default toast: this one is a sentence
                 // to read, not a one-word "Copied" confirmation.
@@ -1102,8 +1102,9 @@ impl Oryxis {
                 // it (harmless under Always, where the view ignores the flag).
                 if let Some(tab_idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(tab_idx)
+                    && let Some(term) = tab.active_term_mut()
                 {
-                    tab.active_mut().link_hint_shown = true;
+                    term.link_hint_shown = true;
                 }
                 // Same longer dwell as the mouse-capture hint: a sentence.
                 return self.show_toast_secs(crate::i18n::t("terminal_link_hint").to_string(), 5);
@@ -1202,7 +1203,8 @@ impl Oryxis {
                 }
                 if let Some(tab_idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get(tab_idx)
-                    && let Ok(mut state) = tab.active().terminal.lock()
+                    && let Some(term) = tab.active_term()
+                    && let Ok(mut state) = term.terminal.lock()
                 {
                     state.set_preedit(text);
                 }
@@ -1224,7 +1226,8 @@ impl Oryxis {
     fn clear_focused_pane_preedit(&mut self) {
         if let Some(tab_idx) = self.cur_active_tab()
             && let Some(tab) = self.tabs.get(tab_idx)
-            && let Ok(mut state) = tab.active().terminal.lock()
+            && let Some(term) = tab.active_term()
+            && let Ok(mut state) = term.terminal.lock()
         {
             state.set_preedit(String::new());
         }
@@ -1244,5 +1247,17 @@ impl Oryxis {
             .iter_mut()
             .flat_map(|t| t.pane_grid.panes.values_mut())
             .find(|p| p.id == pane_id)
+    }
+
+    /// The terminal of the pane with this id, across every tab, when that
+    /// pane is a terminal (shared read).
+    pub(crate) fn term_by_id(&self, pane_id: uuid::Uuid) -> Option<&crate::state::TerminalPane> {
+        self.pane_by_id(pane_id)?.term()
+    }
+
+    /// The terminal of the pane with this id, across every tab, when that
+    /// pane is a terminal (mutable).
+    pub(crate) fn term_by_id_mut(&mut self, pane_id: uuid::Uuid) -> Option<&mut crate::state::TerminalPane> {
+        self.pane_by_id_mut(pane_id)?.term_mut()
     }
 }

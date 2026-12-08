@@ -56,7 +56,7 @@ impl Oryxis {
                 // "all its UI hidden when off" rule.
                 if !self.vaults.cur().prefs.smart_tabs {
                     for tab in &mut self.tabs {
-                        for pane in tab.pane_grid.panes.values_mut() {
+                        for pane in tab.terms_mut() {
                             pane.attention = None;
                             pane.running_cmd = None;
                             pane.last_submitted = None;

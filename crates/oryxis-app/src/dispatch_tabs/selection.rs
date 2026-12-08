@@ -235,7 +235,7 @@ impl Oryxis {
             || self
                 .tabs
                 .iter()
-                .flat_map(|t| t.pane_grid.panes.values())
+                .flat_map(|t| t.terms())
                 .any(|p| p.connecting)
     }
 

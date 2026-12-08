@@ -42,7 +42,7 @@ impl Oryxis {
                 let quick_id = self
                     .tabs
                     .iter()
-                    .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+                    .find_map(|t| t.pane_by_id(pane_id))
                     .and_then(|p| match p.origin {
                         crate::state::PaneOrigin::QuickHost(id) => Some(id),
                         _ => None,
@@ -279,7 +279,7 @@ impl Oryxis {
                 if self
                     .tabs
                     .iter()
-                    .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+                    .find_map(|t| t.term_by_id(pane_id))
                     .and_then(|p| p.session.as_ref())
                     .is_some_and(|s| s.is_alive())
                 {
@@ -317,7 +317,7 @@ impl Oryxis {
                     // would be a list of buttons that cannot work.
                     self.tmux_reset_pane(&pane_id);
                     // Clear the disconnected pane's session + end its log.
-                    let log_id = self.tabs[tab_idx].pane_by_id_mut(pane_id).and_then(|p| {
+                    let log_id = self.tabs[tab_idx].term_by_id_mut(pane_id).and_then(|p| {
                         // Close (not just drop) the dead session: SFTP
                         // mounts hold their own Arc clones, so dropping
                         // the pane's alone would leak the writer/quality
@@ -488,7 +488,7 @@ impl Oryxis {
                 // Attach the session to the specific pane that connected
                 // and forward future viewport resizes to the server so
                 // remote `top`/`vim` re-layout instead of overflowing.
-                if let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id) {
+                if let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id) {
                     pane.session = Some(session.clone());
                     // The reconnect dial resolved; re-arm ReconnectTab.
                     pane.connecting = false;
@@ -583,7 +583,7 @@ impl Oryxis {
                 // The snippet's run waits for the login script like the
                 // startup command does, or starts now when there is none.
                 let startup_run_task = match startup_run {
-                    Some(run) => match self.pane_by_id_mut(pane_id).and_then(|p| p.login_script.as_mut()) {
+                    Some(run) => match self.term_by_id_mut(pane_id).and_then(|p| p.login_script.as_mut()) {
                         Some(script) => {
                             script.pending_run = Some(run);
                             Task::none()

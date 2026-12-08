@@ -25,7 +25,7 @@ impl Oryxis {
     fn active_pane_has_ssh(&self) -> bool {
         self.cur_active_tab()
             .and_then(|i| self.tabs.get(i))
-            .and_then(|t| t.active().session.as_ref().and_then(|s| s.ssh()))
+            .and_then(|t| t.active_term().and_then(|p| p.session.as_ref()).and_then(|s| s.ssh()))
             .is_some()
     }
 
@@ -36,7 +36,7 @@ impl Oryxis {
             .and_then(|i| self.tabs.get(i))
             .map(|t| t.active())
             .is_some_and(|p| {
-                p.session.is_none()
+                p.term().is_some_and(|t| t.session.is_none())
                     && matches!(p.origin, crate::state::PaneOrigin::Local(_))
             })
     }

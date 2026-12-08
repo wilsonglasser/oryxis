@@ -68,7 +68,8 @@ impl Oryxis {
             if let Some(old_idx) = self.cur_active_tab()
                 && old_idx != idx
                 && let Some(old) = self.tabs.get(old_idx)
-                && let Ok(mut state) = old.active().terminal.lock()
+                && let Some(term) = old.active_term()
+                && let Ok(mut state) = term.terminal.lock()
             {
                 state.set_preedit(String::new());
             }
@@ -84,7 +85,7 @@ impl Oryxis {
             self.active_view = View::Terminal;
             // Viewing the tab consumes its smart-tab attention dot
             // (every pane: a split shows them all at once).
-            for pane in self.tabs[idx].pane_grid.panes.values_mut() {
+            for pane in self.tabs[idx].terms_mut() {
                 pane.attention = None;
             }
             // The History tab is per-host; follow the tab switch.
@@ -319,12 +320,7 @@ impl Oryxis {
                 // instead, so both are read. Without this a split whose
                 // FOCUSED pane is a local shell reads as nothing to lose
                 // while the plugin sibling is mid-session.
-                .any(|p| {
-                    p.session.as_ref().is_some_and(|s| s.is_alive())
-                        || (p.plugin_backed
-                            && !p.ended
-                            && !t.label.ends_with(" (disconnected)"))
-                }))
+                .any(|p| p.holds_live_session(t.label.ends_with(" (disconnected)"))))
     }
 
     /// How many of `idxs` would drop a live session.
@@ -556,7 +552,7 @@ impl Oryxis {
                 .connecting
                 .as_ref()
                 .is_some_and(|c| c.tab_idx == idx)
-                || tab.pane_grid.panes.values().any(|p| p.connecting);
+                || tab.pane_grid.panes.values().any(|p| p.is_dialing());
             if in_flight {
                 return Task::none();
             }
@@ -608,6 +604,9 @@ impl Oryxis {
             // session and re-key the pane below so the dying stream's
             // trailing messages don't stack a second session onto this
             // terminal; see the `new_pane_id` swap in the reuse branch.
+            // The in-place path re-dials a TERMINAL session into the
+            // focused pane; a pane of another kind takes the rebuild below.
+            tab.active_term()?;
             let base_label =
                 tab.label.trim_end_matches(" (disconnected)").to_string();
             let pane_id = tab.active().id;
@@ -655,7 +654,9 @@ impl Oryxis {
             // relabeling it "(disconnected)" mid-reconnect. `focused` is
             // a pane_grid handle, not the Uuid, so it survives the swap.
             let new_pane_id = uuid::Uuid::new_v4();
-            let ended_log = self.tabs[idx].pane_by_id_mut(pane_id).and_then(|pane| {
+            let ended_log = self.tabs[idx].pane_by_id_mut(pane_id).and_then(|whole| {
+                whole.id = new_pane_id;
+                let pane = whole.term_mut()?;
                 // Explicitly close a still-live session. Dropping the
                 // pane's Arc alone never tears it down: the stream task
                 // holds its own Arc, so without close() the engine
@@ -665,7 +666,6 @@ impl Oryxis {
                 if let Some(session) = pane.session.take() {
                     session.close();
                 }
-                pane.id = new_pane_id;
                 // Mark the dial in flight so a repeat Reconnect (held
                 // chord, auto-tick race) is a no-op until this one
                 // resolves (SshConnected / SshDisconnected /
@@ -766,7 +766,7 @@ impl Oryxis {
             let local_respawn = if conn_idx.is_none() && quick_entry.is_none() {
                 match &tab.active().origin {
                     crate::state::PaneOrigin::Local(spec) => {
-                        Some((spec.clone(), tab.active().cwd.clone()))
+                        Some((spec.clone(), tab.active_term().and_then(|t| t.cwd.clone())))
                     }
                     _ => None,
                 }
@@ -781,7 +781,7 @@ impl Oryxis {
             } else if let Some(entry) = quick_entry {
                 Some(Message::Ssh(SshMessage::QuickConnect(Box::new(entry))))
             } else if local_respawn.is_none() {
-                tab.active().relaunch.as_deref().cloned()
+                tab.active_term().and_then(|t| t.relaunch.as_deref()).cloned()
             } else {
                 None
             };
@@ -898,7 +898,7 @@ impl Oryxis {
             }
             // Cloud tabs with no saved connection (ECS Exec,
             // kubectl pod) carry the message that re-opens them.
-            if let Some(relaunch) = tab.active().relaunch.as_deref() {
+            if let Some(relaunch) = tab.active_term().and_then(|t| t.relaunch.as_deref()) {
                 let msg = relaunch.clone();
                 self.arm_tab_placement(source_id);
                 return Task::done(msg);
@@ -1031,7 +1031,7 @@ impl Oryxis {
             self.active_tab = Some(idx);
             self.remember_terminal_tab_focus(idx);
             self.active_view = View::Terminal;
-            if let Some(pane) = self.tabs[idx].pane_grid.panes.values().next()
+            if let Some(pane) = self.tabs[idx].pane_grid.panes.values().next().and_then(|p| p.term())
                 && let Ok(mut term) = pane.terminal.lock()
             {
                 let hint = format!(

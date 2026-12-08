@@ -1118,9 +1118,9 @@ impl Oryxis {
         pane_id: uuid::Uuid,
     ) -> Option<(bool, Box<crate::state::SftpState>)> {
         let tab = self.tabs.get(tab_idx)?;
-        let pane = tab.pane_grid.panes.values().find(|p| p.id == pane_id)?;
+        let (head, pane) = tab.pane_by_id(pane_id)?.split_term()?;
         let own = pane.session.as_ref().and_then(|t| t.ssh())?;
-        let label = pane.label.trim_end_matches(" (disconnected)").to_string();
+        let label = head.label.trim_end_matches(" (disconnected)").to_string();
         let tab_id = tab._id;
         let st: &crate::state::SftpState = if self.hybrid_sftp_owner == Some(tab_id) {
             &self.sftp
@@ -1620,7 +1620,7 @@ impl Oryxis {
         owner: uuid::Uuid,
     ) -> Option<&mut crate::state::TransferSlot> {
         if self.is_sidebar_owner(owner) {
-            return self.pane_by_id_any_tab(owner).map(|p| &mut p.files.transfer);
+            return self.term_by_id_mut(owner).map(|p| &mut p.files.transfer);
         }
         Some(&mut self.sftp.transfer)
     }
@@ -1645,7 +1645,7 @@ impl Oryxis {
         message: String,
     ) {
         if self.is_sidebar_owner(owner) {
-            if let Some(pane) = self.pane_by_id_any_tab(owner) {
+            if let Some(pane) = self.term_by_id_mut(owner) {
                 pane.files.notice = Some(message);
             }
             return;
@@ -1660,7 +1660,7 @@ impl Oryxis {
         if !self.is_sidebar_owner(owner) {
             return None;
         }
-        let pane = self.pane_by_id_any_tab(owner)?;
+        let pane = self.term_by_id_mut(owner)?;
         let client = pane.files.client.clone()?;
         let path = pane.files.path.clone();
         pane.files.loading = true;

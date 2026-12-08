@@ -474,7 +474,7 @@ impl Oryxis {
             t.pane_grid
                 .panes
                 .values()
-                .any(|p| p.saved_conn_id() == Some(conn.id) && p.session.is_some())
+                .any(|p| p.saved_conn_id() == Some(conn.id) && p.term().is_some_and(|t| t.session.is_some()))
         });
         // Same icon resolution as the dashboard host card, minus the
         // connected-green fallback: the live DOT is the tree's only

@@ -277,7 +277,7 @@ impl Oryxis {
                 let Some(idx) = self.chat_tab_index(tab_id) else {
                     return Task::none();
                 };
-                let terminal = Arc::clone(&self.tabs[idx].active().terminal);
+                let terminal = self.tabs[idx].active_term().map(|t| Arc::clone(&t.terminal));
                 let pane_label = self.tabs[idx].active().label.clone();
                 let privacy_terms = self
                     .privacy_active_for_label(&pane_label)
@@ -293,9 +293,8 @@ impl Oryxis {
                 // repainted in place, so no anchor is meaningful and the poll
                 // keeps the undelimited tail.
                 let anchor = terminal
-                    .lock()
-                    .ok()
-                    .and_then(|state| state.abs_cursor_logical_start());
+                    .as_ref()
+                    .and_then(|t| t.lock().ok().and_then(|state| state.abs_cursor_logical_start()));
 
                 // Write the command, clearing any half-typed prompt line
                 // first (Ctrl+U) so the AI's command isn't concatenated onto
@@ -306,16 +305,20 @@ impl Oryxis {
                 bytes.push(0x15); // Ctrl+U: discard a partially-typed line
                 bytes.extend_from_slice(command.as_bytes());
                 bytes.push(b'\n');
-                let write_ok = {
-                    let pane = self.tabs[idx].active();
-                    if let Some(ref session) = pane.session {
-                        session.write(&bytes).is_ok()
-                    } else if let Ok(mut state) = pane.terminal.lock() {
-                        state.write(&bytes);
-                        true
-                    } else {
-                        false
+                // A focused pane that is not a terminal takes no command:
+                // reported like a session that is gone.
+                let write_ok = match self.tabs[idx].active_term() {
+                    Some(pane) => {
+                        if let Some(ref session) = pane.session {
+                            session.write(&bytes).is_ok()
+                        } else if let Ok(mut state) = pane.terminal.lock() {
+                            state.write(&bytes);
+                            true
+                        } else {
+                            false
+                        }
                     }
+                    None => false,
                 };
                 if write_ok {
                     // AI-run commands are commands executed on the host:
@@ -356,6 +359,9 @@ impl Oryxis {
                     }
                     return Task::none();
                 }
+                let Some(terminal) = terminal else {
+                    return Task::none();
+                };
 
                 // Push a *running* Tool exchange (output `None`). Until the
                 // poll fills it in, the message builder renders it as flat

@@ -575,7 +575,7 @@ impl Pane {
     /// tab's answer, which is also what the tab chip does.
     pub fn display_label(&self, auto_title: bool) -> &str {
         if auto_title
-            && let Some(t) = self.osc_title.as_deref()
+            && let Some(t) = self.term().and_then(|t| t.osc_title.as_deref())
             && !t.is_empty()
         {
             return t;
@@ -620,9 +620,13 @@ impl TriggerRuntime {
     }
 }
 
-/// One terminal pane, owns its alacritty grid and (optionally) the
-/// remote session feeding it. A `TerminalTab` holds one or more panes
-/// in a `pane_grid::State`, which owns their split layout.
+/// One pane of a tab's grid. What every pane has, whatever it shows: its
+/// identity, its label and where it was last drawn. What it SHOWS is the
+/// [`PaneContent`]; today a terminal, and the remote desktop (embedded RDP /
+/// VNC, EMBEDDED_RDP_PLAN.md) is the next kind. A path that only makes
+/// sense for a terminal reaches it through [`Pane::term`] /
+/// [`Pane::term_mut`], so a pane of another kind is passed over
+/// explicitly, never by accident.
 pub(crate) struct Pane {
     /// Stable identity used to route PTY output / session events to the
     /// right pane (the `pane_grid::Pane` handle is only unique within a
@@ -632,6 +636,38 @@ pub(crate) struct Pane {
     /// The tab bar shows the *focused* pane's label + icon, so a tab split
     /// across two hosts reads as whichever pane you're in.
     pub label: String,
+    /// Screen rect of this pane's canvas as last drawn, written by a
+    /// `bounds_reporter` wrapper each frame. Read by the OS-drop router
+    /// to find the pane under the cursor: a split tab can hold panes on
+    /// different hosts, so "the focused pane" is not always the pane the
+    /// user dropped onto.
+    pub bounds: crate::widgets::BoundsCell,
+    /// What this pane reconnects to when restored from a saved session group.
+    /// Defaults to `Ephemeral`; the creating site overrides it to `Host` or
+    /// `Local` when the pane is referenceable.
+    pub origin: PaneOrigin,
+    /// What the pane shows.
+    pub content: PaneContent,
+}
+
+/// A pane's own fields, borrowed beside its content
+/// ([`Pane::split_term_mut`]).
+pub(crate) struct PaneHead<'a> {
+    pub id: Uuid,
+    pub label: &'a str,
+    pub origin: &'a PaneOrigin,
+    pub bounds: &'a crate::widgets::BoundsCell,
+}
+
+/// The kinds of content a [`Pane`] can show.
+pub(crate) enum PaneContent {
+    /// A terminal: an alacritty grid fed by a PTY or a remote session.
+    Terminal(Box<TerminalPane>),
+}
+
+/// A terminal pane's own state: the grid and (optionally) the remote
+/// session feeding it, and everything that hangs off the byte stream.
+pub(crate) struct TerminalPane {
     pub terminal: Arc<Mutex<TerminalState>>,
     /// Remote transport handle (SSH or Telnet; None for local shell).
     pub session: Option<TerminalTransport>,
@@ -695,10 +731,6 @@ pub(crate) struct Pane {
     /// each time, and a folder that came back would start a new file.
     /// Cleared with the recording it belongs to.
     pub session_log_file_stopped: bool,
-    /// What this pane reconnects to when restored from a saved session group.
-    /// Defaults to `Ephemeral`; the creating site overrides it to `Host` or
-    /// `Local` when the pane is referenceable.
-    pub origin: PaneOrigin,
     /// This pane's session ended and the pane is still here, waiting for
     /// the user to restart it or close it (issue #208).
     ///
@@ -871,12 +903,6 @@ pub(crate) struct Pane {
     /// the file picker. Cleared by the detect-timeout (remote has no
     /// lrzsz) and on disconnect.
     pub pending_drop_sources: Vec<std::path::PathBuf>,
-    /// Screen rect of this pane's canvas as last drawn, written by a
-    /// `bounds_reporter` wrapper each frame. Read by the OS-drop router
-    /// to find the pane under the cursor: a split tab can hold panes on
-    /// different hosts, so "the focused pane" is not always the pane the
-    /// user dropped onto.
-    pub bounds: crate::widgets::BoundsCell,
     /// `HintMode::Once` bookkeeping: set once the "hold Shift to select"
     /// mouse-capture toast has fired for this pane, so it retires here.
     /// In-memory only, a fresh pane (new tab / host) starts over.
@@ -967,6 +993,93 @@ pub(crate) fn default_chat_mode() -> crate::state::ChatMode {
 }
 
 impl Pane {
+    /// A terminal pane over `terminal`, with a fresh identity.
+    pub fn new(label: String, terminal: Arc<Mutex<TerminalState>>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            label,
+            bounds: crate::widgets::new_bounds_cell(),
+            origin: PaneOrigin::Ephemeral,
+            content: PaneContent::Terminal(Box::new(TerminalPane::new(terminal))),
+        }
+    }
+
+    /// The terminal this pane shows, when it shows one.
+    pub fn term(&self) -> Option<&TerminalPane> {
+        match &self.content {
+            PaneContent::Terminal(t) => Some(t),
+        }
+    }
+
+    /// The terminal this pane shows, when it shows one.
+    pub fn term_mut(&mut self) -> Option<&mut TerminalPane> {
+        match &mut self.content {
+            PaneContent::Terminal(t) => Some(t),
+        }
+    }
+
+    /// The pane's own fields and its terminal, borrowed apart so a
+    /// handler holding the terminal mutably can still read the label and
+    /// the origin.
+    pub fn split_term_mut(&mut self) -> Option<(PaneHead<'_>, &mut TerminalPane)> {
+        let Pane { id, label, origin, bounds, content } = self;
+        match content {
+            PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
+        }
+    }
+
+    /// Whether this pane is a tab's SFTP console ([`PanePurpose`]).
+    pub fn is_sftp_console(&self) -> bool {
+        self.term().is_some_and(|t| t.purpose == PanePurpose::SftpConsole)
+    }
+
+    /// Shared twin of [`Pane::split_term_mut`].
+    pub fn split_term(&self) -> Option<(PaneHead<'_>, &TerminalPane)> {
+        let Pane { id, label, origin, bounds, content } = self;
+        match content {
+            PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
+        }
+    }
+
+    /// Whether closing this pane would end something the user may want
+    /// to keep: a live session, or a plugin-backed one (SSM, ECS Exec,
+    /// kubectl) that has no handle to ask and is live until its verdict
+    /// says otherwise. `tab_lost` is the tab's own "(disconnected)"
+    /// verdict, which is how a LONE pane ends.
+    pub fn holds_live_session(&self, tab_lost: bool) -> bool {
+        match &self.content {
+            PaneContent::Terminal(t) => {
+                t.session.as_ref().is_some_and(|s| s.is_alive())
+                    || (t.plugin_backed && !t.ended && !tab_lost)
+            }
+        }
+    }
+
+    /// Whether an in-place dial for this pane (a split, a reconnect, a
+    /// restored tab) is in flight.
+    pub fn is_dialing(&self) -> bool {
+        match &self.content {
+            PaneContent::Terminal(t) => t.connecting,
+        }
+    }
+
+    /// End whatever this pane is connected to: a dial still in flight
+    /// stops and a live session closes. Every teardown path (a tab or a
+    /// pane closed, the manual lock) goes through here, so a new kind of
+    /// pane answers it once.
+    pub fn close_session(&self) {
+        match &self.content {
+            PaneContent::Terminal(t) => {
+                t.abort_dial();
+                if let Some(session) = &t.session {
+                    session.close();
+                }
+            }
+        }
+    }
+}
+
+impl TerminalPane {
     /// Stop this pane's dial if one is still in flight. A connected
     /// pane's task carries its live session, which is closed through the
     /// session instead, so this leaves it alone.
@@ -978,10 +1091,8 @@ impl Pane {
         }
     }
 
-    pub fn new(label: String, terminal: Arc<Mutex<TerminalState>>) -> Self {
+    pub fn new(terminal: Arc<Mutex<TerminalState>>) -> Self {
         Self {
-            id: Uuid::new_v4(),
-            label,
             terminal,
             session: None,
             purpose: PanePurpose::default(),
@@ -995,7 +1106,6 @@ impl Pane {
             session_log_last_size: None,
             session_log_file: None,
             session_log_file_stopped: false,
-            origin: PaneOrigin::Ephemeral,
             ended: false,
             end_verdict: None,
             plugin_backed: false,
@@ -1025,7 +1135,6 @@ impl Pane {
             zmodem: None,
             drop_upload: None,
             pending_drop_sources: Vec::new(),
-            bounds: crate::widgets::new_bounds_cell(),
             mouse_hint_shown: false,
             link_hint_shown: false,
             files: PaneFiles::default(),

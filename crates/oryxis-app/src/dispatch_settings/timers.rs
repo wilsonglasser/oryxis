@@ -93,7 +93,7 @@ impl Oryxis {
                     .tabs
                     .iter()
                     .flat_map(|t| t.pane_grid.panes.values())
-                    .filter(|p| p.session.as_ref().is_some_and(|s| !s.is_alive()))
+                    .filter(|p| p.term().is_some_and(|t| t.session.as_ref().is_some_and(|s| !s.is_alive())))
                     .map(|p| p.id)
                     .collect();
                 if !dead.is_empty() {

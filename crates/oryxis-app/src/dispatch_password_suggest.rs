@@ -208,6 +208,7 @@ impl Oryxis {
             _ => None,
         });
         let target = pane
+            .and_then(|p| p.term())
             .and_then(|p| p.password_prompt_sig.as_ref())
             .and_then(|(text, _)| oryxis_terminal::prompt_detect::prompt_target(text));
         let entries = rank_password_sources(
@@ -284,7 +285,7 @@ impl Oryxis {
             return;
         }
         let Some((x, y, caret_top)) = self.password_suggest_anchor(pane_id) else {
-            if let Some(pane) = self.pane_by_id_mut(pane_id) {
+            if let Some(pane) = self.term_by_id_mut(pane_id) {
                 pane.password_prompt_sig = None;
             }
             return;
@@ -309,8 +310,8 @@ impl Oryxis {
     /// `None` before the pane has ever been drawn (no reported bounds),
     /// which also means the user cannot be looking at it.
     fn password_suggest_anchor(&self, pane_id: uuid::Uuid) -> Option<(f32, f32, f32)> {
-        let pane = self.pane_by_id(pane_id)?;
-        let bounds = pane.bounds.get();
+        let (pane_head, pane) = self.pane_by_id(pane_id)?.split_term()?;
+        let bounds = pane_head.bounds.get();
         if bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }

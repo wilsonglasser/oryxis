@@ -169,7 +169,7 @@ impl Oryxis {
         let remote_active = self
             .cur_active_tab()
             .and_then(|i| self.tabs.get(i))
-            .map(|t| t.active().session.is_some())
+            .map(|t| t.active_term().is_some_and(|p| p.session.is_some()))
             .unwrap_or(false);
         let sudo_row: Element<'_, Message> = if remote_active {
             // The ring wraps the button itself, INSIDE the padded

@@ -36,7 +36,7 @@ impl Oryxis {
                         .pane_grid
                         .panes
                         .values()
-                        .any(|p| p.id == pane_id && p.relaunch.is_some());
+                        .any(|p| p.id == pane_id && p.term().is_some_and(|t| t.relaunch.is_some()));
                 let hint = if reconnectable {
                     crate::i18n::t("cloud_session_ended_hint")
                 } else {
@@ -44,7 +44,7 @@ impl Oryxis {
                 };
                 let split = tab.pane_grid.panes.len() > 1;
                 if let Some(pane) =
-                    tab.pane_grid.panes.values_mut().find(|p| p.id == pane_id)
+                    tab.term_by_id_mut(pane_id)
                     && let Ok(mut term) = pane.terminal.lock()
                 {
                     let notice = format!("\r\n\x1b[2m  {}\x1b[0m\r\n", hint);
@@ -458,7 +458,7 @@ impl Oryxis {
                                     container: container.clone(),
                                     label: tab.label.clone(),
                                 });
-                            if let Some(pane) = tab.pane_grid.panes.values().next()
+                            if let Some(pane) = tab.terms().next()
                                 && let Ok(mut term) = pane.terminal.lock()
                             {
                                 let notice = format!(

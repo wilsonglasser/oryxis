@@ -430,7 +430,9 @@ impl Oryxis {
         // front (tab id for routing, terminal handle, Privacy-Mode inputs,
         // provider config) so the mutable history push doesn't collide.
         let tab_id = self.tabs[idx]._id;
-        let terminal = Arc::clone(&self.tabs[idx].active().terminal);
+        // The focused pane's screen is the context; a pane that is not a
+        // terminal has none to give.
+        let terminal = self.tabs[idx].active_term().map(|t| Arc::clone(&t.terminal));
         let pane_label = self.tabs[idx].active().label.clone();
         let privacy_terms = self
             .privacy_active_for_label(&pane_label)
@@ -459,12 +461,12 @@ impl Oryxis {
 
         // Snapshot the last ~50 lines of terminal output for context,
         // redacted when Privacy Mode is active for this pane.
-        let terminal_context = capture_terminal_context(
-            &terminal,
-            50,
-            privacy_terms.as_deref(),
-            self.privacy_classes(),
-        );
+        let terminal_context = terminal
+            .as_ref()
+            .map(|terminal| {
+                capture_terminal_context(terminal, 50, privacy_terms.as_deref(), self.privacy_classes())
+            })
+            .unwrap_or_default();
 
         let tab = &mut self.tabs[idx];
         tab.chat_loading = true;

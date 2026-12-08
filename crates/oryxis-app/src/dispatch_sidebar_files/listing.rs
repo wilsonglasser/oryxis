@@ -14,7 +14,7 @@ impl Oryxis {
     ) -> Task<Message> {
         match message {
             SidebarFilesMessage::SidebarFilesMounted(pane_id, seq, client, home, path, mut entries) => {
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 // Superseded (a newer request, or a disconnect reset that
@@ -63,7 +63,7 @@ impl Oryxis {
                 return self.sidebar_files_sync();
             }
             SidebarFilesMessage::SidebarFilesListed(pane_id, seq, path, mut entries) => {
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 // Out-of-order completion of a superseded listing: drop,
@@ -91,7 +91,7 @@ impl Oryxis {
                 return self.sidebar_files_sync();
             }
             SidebarFilesMessage::SidebarFilesError(pane_id, seq, e) => {
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 // A stale error must not clear the flags (or paint the

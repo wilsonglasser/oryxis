@@ -26,18 +26,23 @@ impl Oryxis {
         &'a self,
         tab: &'a crate::state::TerminalTab,
     ) -> Element<'a, Message> {
-        let pane = tab.active();
+        let head = tab.active();
+        // The Files sidebar is a terminal's (its SFTP rides the shell's
+        // session); with a pane of another kind focused it shows nothing.
+        let Some(pane) = head.term() else {
+            return iced::widget::Column::<Element<'_, Message>>::new().boxed();
+        };
         let files = &pane.files;
         // The transfer belongs to the PANE, so its cancel is routed by
         // pane id: another SFTP surface may be the focused owner.
-        let pane_id = pane.id;
+        let pane_id = head.id;
 
         // A local shell browses the app's own filesystem (issue #145);
         // everything else needs the SSH transport. Disconnected
         // mid-view (the tab button hides on the next frame; this
         // covers the one where it hasn't yet).
         let is_local_pane = pane.session.is_none()
-            && matches!(pane.origin, crate::state::PaneOrigin::Local(_));
+            && matches!(head.origin, crate::state::PaneOrigin::Local(_));
         if !is_local_pane && pane.session.as_ref().and_then(|s| s.ssh()).is_none() {
             return sidebar_placeholder(t("files_no_session"));
         }

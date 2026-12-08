@@ -200,7 +200,7 @@ impl Oryxis {
                 if self
                     .active_tab
                     .and_then(|i| self.tabs.get(i))
-                    .map(|t| t.active().search_open)
+                    .and_then(|t| t.active_term()).map(|p| p.search_open)
                     .unwrap_or(false)
                 {
                     if let keyboard::Event::KeyPressed { key, modifiers, .. } = &event {
@@ -449,7 +449,7 @@ impl Oryxis {
                             .tabs
                             .get(tab_idx)
                             .and_then(|t| {
-                                t.active().terminal.lock().ok().map(|s| s.application_cursor_keys())
+                                t.active_term().and_then(|p| p.terminal.lock().ok()).map(|s| s.application_cursor_keys())
                             })
                             .unwrap_or(false);
                         // C5: the focused pane's resolved legacy keyboard
@@ -457,7 +457,7 @@ impl Oryxis {
                         let pane_quirks = self
                             .tabs
                             .get(tab_idx)
-                            .map(|t| t.active().quirks)
+                            .and_then(|t| t.active_term()).map(|p| p.quirks)
                             .unwrap_or(oryxis_core::models::terminal_quirks::DEFAULT_QUIRKS);
                         // Ctrl+D on a logged-out session (SSH / exec tab
                         // relabelled "(disconnected)") has no shell left to

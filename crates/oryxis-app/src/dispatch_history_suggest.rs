@@ -38,7 +38,7 @@
 use iced::Task;
 
 use crate::app::{Message, Oryxis, TerminalMessage};
-use crate::state::{HistorySuggestion, OverlayContent, OverlayState, Pane, PromptState};
+use crate::state::{HistorySuggestion, OverlayContent, OverlayState, PromptState};
 
 /// Rows the popup offers at most. Eight is what a glance takes in; the
 /// sidebar History tab is where the whole list lives.
@@ -65,7 +65,7 @@ pub(crate) enum HistoryProbe {
 /// the terminal lock of the output funnel, after the batch was processed
 /// and the OSC 133 marks applied, so `pane.prompt` and the rows it points
 /// at describe this very batch.
-pub(crate) fn probe_history_suggest(pane: &Pane, term: &oryxis_terminal::TerminalState) -> HistoryProbe {
+pub(crate) fn probe_history_suggest(pane: &crate::state::TerminalPane, term: &oryxis_terminal::TerminalState) -> HistoryProbe {
     if term.is_alt_screen() {
         return HistoryProbe::Off;
     }
@@ -218,11 +218,12 @@ impl Oryxis {
         if tab.files_mode {
             return None;
         }
-        let pane = tab.active();
+        let head = tab.active();
+        let pane = head.term()?;
         // Only a saved host has a history (the capture keys on it), and
         // an SFTP console's vocabulary is `sftp(1)`'s, kept out of the
         // history for the same reason it is not offered back here.
-        if !matches!(pane.origin, crate::state::PaneOrigin::Host(_))
+        if !matches!(head.origin, crate::state::PaneOrigin::Host(_))
             || pane.purpose == crate::state::PanePurpose::SftpConsole
         {
             return None;
@@ -231,7 +232,7 @@ impl Oryxis {
         if pane.login_script.is_some() || pane.zmodem.is_some() {
             return None;
         }
-        Some(pane.id)
+        Some(head.id)
     }
 
     /// The open popup's pane, when one is up.
@@ -268,10 +269,10 @@ impl Oryxis {
     /// selection, since the rows are about to be refiltered and Enter
     /// must not accept one the user has not seen.
     pub(crate) fn history_suggest_after_input(&mut self, tab_idx: usize) {
-        let Some(pane) = self.tabs.get_mut(tab_idx).map(|t| t.active_mut()) else {
+        let Some((head, pane)) = self.tabs.get_mut(tab_idx).and_then(|t| t.active_mut().split_term_mut()) else {
             return;
         };
-        let pane_id = pane.id;
+        let pane_id = head.id;
         if pane.input_tracker.line_is_empty() {
             pane.history_suggest = Default::default();
             self.dismiss_history_suggest_for(pane_id);
@@ -294,14 +295,14 @@ impl Oryxis {
     /// the pane pending and closes a popup the grid no longer backs.
     pub(crate) fn refresh_history_suggest(&mut self, pane_id: uuid::Uuid, probe: HistoryProbe) {
         let HistoryProbe::Match { typed, anchor } = probe else {
-            if let Some(pane) = self.pane_by_id_mut(pane_id) {
+            if let Some(pane) = self.term_by_id_mut(pane_id) {
                 // `Off` is settled; `NotYet` asks the next batch again.
                 pane.history_suggest.pending = probe == HistoryProbe::NotYet;
             }
             self.dismiss_history_suggest_for(pane_id);
             return;
         };
-        let Some(pane) = self.pane_by_id_mut(pane_id) else {
+        let Some((head, pane)) = self.pane_by_id_mut(pane_id).and_then(|p| p.split_term_mut()) else {
             return;
         };
         // The echo was found: this write is answered.
@@ -310,7 +311,7 @@ impl Oryxis {
             self.dismiss_history_suggest_for(pane_id);
             return;
         }
-        let crate::state::PaneOrigin::Host(host) = pane.origin else {
+        let crate::state::PaneOrigin::Host(host) = *head.origin else {
             return;
         };
         // The pool is decrypted once per composed line: the first probe
@@ -332,11 +333,11 @@ impl Oryxis {
                 // keeping them: Enter completes a row here.
                 .filter(|c| !crate::ai::is_obviously_destructive(c))
                 .collect();
-            if let Some(pane) = self.pane_by_id_mut(pane_id) {
+            if let Some(pane) = self.term_by_id_mut(pane_id) {
                 pane.history_suggest.pool = Some(pool);
             }
         }
-        let Some(pane) = self.pane_by_id(pane_id) else {
+        let Some(pane) = self.term_by_id(pane_id) else {
             return;
         };
         let entries = rank_history(pane.history_suggest.pool.as_deref().unwrap_or(&[]), &typed);
@@ -346,7 +347,7 @@ impl Oryxis {
         }
         let Some((x, y, caret_top)) = self.history_suggest_anchor(pane_id, anchor) else {
             // Not drawn yet: the next batch tries again.
-            if let Some(pane) = self.pane_by_id_mut(pane_id) {
+            if let Some(pane) = self.term_by_id_mut(pane_id) {
                 pane.history_suggest.pending = true;
             }
             return;
@@ -507,7 +508,7 @@ impl Oryxis {
                 // until the line is submitted or emptied, which
                 // `history_suggest_after_input` resets.
                 if let Some(pane_id) = self.history_suggest_pane()
-                    && let Some(pane) = self.pane_by_id_mut(pane_id)
+                    && let Some(pane) = self.term_by_id_mut(pane_id)
                 {
                     pane.history_suggest.muted = true;
                 }
@@ -524,7 +525,7 @@ impl Oryxis {
                 let Some(tab_idx) = self.pane_tab_index(pane_id) else {
                     return Task::none();
                 };
-                let Some(pane) = self.pane_by_id_mut(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 // The line as the mirror holds it NOW, not as the popup
@@ -700,7 +701,7 @@ mod tests {
         let term = std::sync::Arc::new(std::sync::Mutex::new(
             oryxis_terminal::TerminalState::new_no_pty(80, 24).unwrap(),
         ));
-        let mut pane = Pane::new("t".into(), term.clone());
+        let mut pane = crate::state::TerminalPane::new(term.clone());
         pane.prompt = prompt;
         pane.input_tracker.feed(typed);
         let mut state = term.lock().unwrap();

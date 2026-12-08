@@ -149,7 +149,8 @@ impl Oryxis {
                             // can a session that died without its pane
                             // noticing yet: mounting on it would fail
                             // with "session closed", dial fresh instead.
-                            p.session
+                            p.term()?
+                                .session
                                 .as_ref()
                                 .and_then(|s| s.ssh())
                                 .filter(|s| s.is_alive())

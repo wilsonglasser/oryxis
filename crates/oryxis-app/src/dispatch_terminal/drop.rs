@@ -140,7 +140,9 @@ impl Oryxis {
             .collect();
         let pane_id =
             pane_under(self.cur_mouse(), &rects).unwrap_or_else(|| tab.active().id);
-        let Some(pane) = tab.pane_grid.panes.values().find(|p| p.id == pane_id) else {
+        // A file dropped on a pane that is not a terminal has nowhere to
+        // go: there is no shell to type into nor a session to send over.
+        let Some(pane) = tab.term_by_id(pane_id) else {
             return Task::none();
         };
 
@@ -188,8 +190,9 @@ impl Oryxis {
         // runs where the shell runs and lands in the container's own
         // working directory. It outranks the sidebar directory too: that
         // browser rides the same host-bound SFTP.
-        let zmodem_drops = pane
-            .saved_conn_id()
+        let zmodem_drops = tab
+            .pane_by_id(pane_id)
+            .and_then(|p| p.saved_conn_id())
             .and_then(|id| self.vaults.cur().connections.iter().find(|c| c.id == id))
             .is_some_and(|c| c.zmodem_drops);
 
@@ -248,7 +251,7 @@ impl Oryxis {
         if let Some(key) = toast {
             self.set_toast(crate::i18n::t(key).to_string());
         }
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.pending_drop_sources = files;
         }
         // Straight to the transport's write sender, NOT
@@ -283,7 +286,7 @@ impl Oryxis {
         // the same scratch-name choice as every other one.
         let temp_name = self.vaults.cur().prefs.sftp_upload_temp_name;
         let abort = Arc::new(AtomicBool::new(false));
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.drop_upload = Some(DropUploadPane {
                 file_name: None,
                 batch: None,
@@ -417,7 +420,7 @@ impl Oryxis {
         action: crate::state::OverwriteAction,
         apply_to_all: bool,
     ) -> Task<Message> {
-        let Some(pane) = self.pane_by_id_mut(pane_id) else {
+        let Some(pane) = self.term_by_id_mut(pane_id) else {
             return Task::none();
         };
         let Some(up) = pane.drop_upload.as_mut() else {
@@ -565,7 +568,7 @@ impl Oryxis {
         // the overwrite modal; the modal write happens after the pane
         // borrow below ends.
         let mut park_prompt: Option<crate::state::OverwritePrompt> = None;
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             let file_name = pane
                 .drop_upload
                 .as_ref()

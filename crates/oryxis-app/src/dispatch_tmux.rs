@@ -456,7 +456,7 @@ impl Oryxis {
     fn pane_alt_screen(&self, pane_id: Uuid) -> bool {
         self.tabs
             .iter()
-            .find_map(|tab| tab.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|tab| tab.term_by_id(pane_id))
             .is_some_and(|pane| pane.alt_screen)
     }
 
@@ -470,7 +470,7 @@ impl Oryxis {
         let pane = self
             .tabs
             .iter()
-            .find_map(|tab| tab.pane_grid.panes.values().find(|p| p.id == pane_id))?;
+            .find_map(|tab| tab.term_by_id(pane_id))?;
         let ssh = pane.session.as_ref().and_then(|s| s.ssh())?;
         ssh.is_alive().then(|| ssh.clone())
     }
@@ -494,7 +494,7 @@ impl Oryxis {
         if !self.tmux_tab_visible() {
             return Task::none();
         }
-        let Some(pane_id) = self.active_pane_mut().map(|p| p.id) else {
+        let Some(pane_id) = self.active_split_mut().map(|(head, _)| head.id) else {
             return Task::none();
         };
         if self.tmux_session_for_pane(pane_id).is_none() {
@@ -532,7 +532,7 @@ impl Oryxis {
         // Only the pane the tab is reading (the active tab's focused
         // pane): a background pane's vim session is not this tab's
         // business.
-        if self.active_pane_mut().map(|p| p.id) != Some(pane_id) {
+        if self.active_split_mut().map(|(head, _)| head.id) != Some(pane_id) {
             return Task::none();
         }
         self.tmux_list(pane_id)

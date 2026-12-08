@@ -23,7 +23,7 @@ impl Oryxis {
                 let plain = !(self.modifiers.control()
                     || self.modifiers.command()
                     || self.modifiers.shift());
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 if !plain {
@@ -46,7 +46,7 @@ impl Oryxis {
                 let plain = !(self.modifiers.control()
                     || self.modifiers.command()
                     || self.modifiers.shift());
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 pane.files.path_editing = None;
@@ -86,7 +86,7 @@ impl Oryxis {
                 // reason: the arm below is built while the pane borrow
                 // is live.
                 let press_pos = self.cur_mouse();
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 // Clicking a row is also the path editor's blur, same
@@ -190,7 +190,7 @@ impl Oryxis {
                 self.drag_out_arm = arm;
             }
             SidebarFilesMessage::SidebarFilesToggleFollow => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     pane.files.follow_disabled = !pane.files.follow_disabled;
                 }
                 // Re-enabling the pin snaps the browser back to the
@@ -198,7 +198,7 @@ impl Oryxis {
                 return self.sidebar_files_sync();
             }
             SidebarFilesMessage::SidebarFilesToggleHidden => {
-                if let Some(pane) = self.active_pane_mut() {
+                if let Some(pane) = self.active_term_mut() {
                     pane.files.show_hidden = !pane.files.show_hidden;
                     // A row that just left the list leaves the selection
                     // with it: otherwise Ctrl+A with dotfiles shown, then
@@ -215,14 +215,14 @@ impl Oryxis {
                 }
             }
             SidebarFilesMessage::SidebarFilesDismissNotice(pane_id) => {
-                if let Some(pane) = self.pane_by_id_any_tab(pane_id) {
+                if let Some(pane) = self.term_by_id_mut(pane_id) {
                     pane.files.notice = None;
                 }
             }
             SidebarFilesMessage::SidebarFilesRefresh => {
                 // Also fired from the background context menu.
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 pane.files.error = None;
@@ -234,7 +234,7 @@ impl Oryxis {
                     (Some(client), false) => {
                         let client = client.clone();
                         let path = pane.files.path.clone();
-                        let pane_id = pane.id;
+                        let pane_id = pane_head.id;
                         pane.files.loading = true;
                         let seq = pane.files.next_req();
                         return list_dir_task(client, path, pane_id, seq);
@@ -247,7 +247,7 @@ impl Oryxis {
                 // Also fired from the row context menu and the
                 // ".." row; dismiss the overlay and clear selection.
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.clone() else {
@@ -274,7 +274,7 @@ impl Oryxis {
                     pane.files.follow_disabled = true;
                     unpinned = true;
                 }
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 // Optimistic UI: adopt the target path on screen NOW and
                 // clear the old listing, so the click answers instantly
                 // (the roundtrip used to look like a freeze, owner QA).
@@ -319,7 +319,7 @@ impl Oryxis {
                 // mode) at the browser's current directory. Owner QA
                 // 2026-07-05: expanding must NOT open a standalone tab.
                 let path = self
-                    .active_pane_mut()
+                    .active_term_mut()
                     .map(|p| p.files.path.clone())
                     .unwrap_or_default();
                 return self.update(Message::SidebarFiles(SidebarFilesMessage::SidebarFilesOpenSftpAt(path)));

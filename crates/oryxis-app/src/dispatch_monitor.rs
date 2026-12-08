@@ -374,7 +374,7 @@ impl Oryxis {
         }
         let idx = self.cur_active_tab()?;
         let pane = self.tabs.get(idx)?.active();
-        let ssh = pane.session.as_ref().and_then(|s| s.ssh())?;
+        let ssh = pane.term()?.session.as_ref().and_then(|s| s.ssh())?;
         ssh.is_alive().then(|| (conn_id, ssh.clone()))
     }
 

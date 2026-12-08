@@ -20,7 +20,7 @@ impl Oryxis {
                 // row re-selects just that row so the menu can never
                 // silently target a different set than the rows shown
                 // highlighted.
-                if let Some(pane) = self.active_pane_mut()
+                if let Some(pane) = self.active_term_mut()
                     && !pane.files.selected.iter().any(|p| p == &path)
                 {
                     pane.files.selected = vec![path.clone()];
@@ -39,7 +39,7 @@ impl Oryxis {
                 // menu is dismissed; the selection stays, copying is
                 // not an action "on" the rows the way delete is.
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 let paths: Vec<String> = super::selected_items(&pane.files)
@@ -55,7 +55,7 @@ impl Oryxis {
                 // Directory-level menu for the current folder; only once
                 // mounted (an unmounted browser has nothing to act on).
                 let Some(dir) = self
-                    .active_pane_mut()
+                    .active_term_mut()
                     .filter(|p| p.files.client.is_some() && !p.files.path.is_empty())
                     .map(|p| p.files.path.clone())
                 else {
@@ -70,7 +70,7 @@ impl Oryxis {
             }
             SidebarFilesMessage::SidebarFilesShowProperties(path, is_dir) => {
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 // Properties applies chmod through the raw SFTP

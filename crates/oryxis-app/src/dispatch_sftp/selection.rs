@@ -416,8 +416,9 @@ impl Oryxis {
                     && !self.cursor_over_sidebar()
                     && let Some(idx) = self.cur_active_tab()
                     && let Some(tab) = self.tabs.get_mut(idx)
+                    && let Some(term) = tab.active_term_mut()
                 {
-                    let files = &mut tab.active_mut().files;
+                    let files = &mut term.files;
                     if files.path_editing.is_some()
                         || files.rename.is_some()
                         || files.new_entry.is_some()

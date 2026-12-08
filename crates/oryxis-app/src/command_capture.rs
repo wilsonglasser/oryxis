@@ -33,7 +33,7 @@
 //! Both paths honor the `HISTCONTROL=ignorespace` convention: a command
 //! starting with a space is deliberately not recorded.
 
-use crate::state::{InbandCapture, Pane, PendingCapture, PromptState};
+use crate::state::{InbandCapture, PendingCapture, PromptState, TerminalPane};
 use oryxis_terminal::{PositionedShellMark, ShellMark};
 
 /// Upper bound on a recorded command. Anything longer is a paste blob, not a
@@ -44,7 +44,7 @@ const MAX_COMMAND: usize = 4096;
 /// the commands captured by Enter presses inside this write. Call on every
 /// user-originated write to the pane's PTY/SSH channel (and only those:
 /// programmatic secrets like the sudo-password autofill must bypass this).
-pub(crate) fn observe_input(pane: &mut Pane, bytes: &[u8]) -> Vec<String> {
+pub(crate) fn observe_input(pane: &mut TerminalPane, bytes: &[u8]) -> Vec<String> {
     let lines = pane.input_tracker.feed(bytes);
     if lines.is_empty() {
         return Vec::new();
@@ -434,7 +434,7 @@ mod tests {
         let term = std::sync::Arc::new(std::sync::Mutex::new(
             oryxis_terminal::TerminalState::new_no_pty(80, 24).unwrap(),
         ));
-        let mut pane = crate::state::Pane::new("t".into(), term);
+        let mut pane = crate::state::TerminalPane::new(term);
         pane.prompt = PromptState::NoIntegration;
         assert_eq!(observe_input(&mut pane, b"echo typed\r").len(), 0);
         pane.inband.seen = true;

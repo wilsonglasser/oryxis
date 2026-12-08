@@ -15,7 +15,7 @@ impl Oryxis {
         match message {
             SidebarFilesMessage::SidebarFilesStartRename(path) => {
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 let basename = files_basename(&path);
@@ -26,14 +26,14 @@ impl Oryxis {
                 ));
             }
             SidebarFilesMessage::SidebarFilesRenameInput(s) => {
-                if let Some(pane) = self.active_pane_mut()
+                if let Some(pane) = self.active_term_mut()
                     && let Some((_, input)) = pane.files.rename.as_mut()
                 {
                     *input = s;
                 }
             }
             SidebarFilesMessage::SidebarFilesRenameCommit => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some((original, input)) = pane.files.rename.take() else {
@@ -56,7 +56,7 @@ impl Oryxis {
                     return Task::none();
                 };
                 let list_path = pane.files.path.clone();
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 pane.files.loading = true;
                 pane.files.error = None;
                 let seq = pane.files.next_req();
@@ -70,7 +70,7 @@ impl Oryxis {
             }
             SidebarFilesMessage::SidebarFilesStartNewEntry(kind) => {
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some(pane) = self.active_term_mut() else {
                     return Task::none();
                 };
                 if pane.files.client.is_none() {
@@ -83,14 +83,14 @@ impl Oryxis {
                 ));
             }
             SidebarFilesMessage::SidebarFilesNewEntryInput(s) => {
-                if let Some(pane) = self.active_pane_mut()
+                if let Some(pane) = self.active_term_mut()
                     && let Some((_, input)) = pane.files.new_entry.as_mut()
                 {
                     *input = s;
                 }
             }
             SidebarFilesMessage::SidebarFilesNewEntryCommit => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some((kind, input)) = pane.files.new_entry.take() else {
@@ -107,7 +107,7 @@ impl Oryxis {
                 };
                 let target = files_join(&pane.files.path, name);
                 let list_path = pane.files.path.clone();
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 pane.files.loading = true;
                 pane.files.error = None;
                 let seq = pane.files.next_req();
@@ -171,14 +171,14 @@ impl Oryxis {
                 });
             }
             SidebarFilesMessage::SidebarFilesDeleteConfirmed(path, is_dir) => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.clone() else {
                     return Task::none();
                 };
                 let list_path = pane.files.path.clone();
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 pane.files.loading = true;
                 pane.files.error = None;
                 let seq = pane.files.next_req();
@@ -191,14 +191,14 @@ impl Oryxis {
                 });
             }
             SidebarFilesMessage::SidebarFilesDeleteConfirmedSelection(targets) => {
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.clone() else {
                     return Task::none();
                 };
                 let list_path = pane.files.path.clone();
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 pane.files.loading = true;
                 pane.files.error = None;
                 let seq = pane.files.next_req();

@@ -131,7 +131,7 @@ impl Oryxis {
             return leave_files;
         };
         if let Some(tab) = self.tabs.get_mut(tab_idx) {
-            if let Some(pane) = tab.pane_by_id_mut(pane_id) {
+            if let Some(pane) = tab.term_by_id_mut(pane_id) {
                 pane.purpose = PanePurpose::SftpConsole;
             }
             if layout.starts_maximized() {
@@ -164,7 +164,7 @@ impl Oryxis {
             return TabSurface::Files;
         }
         match tab.pane_grid.get(tab.focused) {
-            Some(p) if p.purpose == PanePurpose::SftpConsole => TabSurface::Console,
+            Some(p) if p.is_sftp_console() => TabSurface::Console,
             _ => TabSurface::Terminal,
         }
     }
@@ -292,7 +292,7 @@ impl Oryxis {
         // The shell's own directory, when it reported one. This is the
         // trick SecureCRT's SFTP tab needs an escape sequence for; OSC 7
         // already told us.
-        let dir = pane.cwd.clone().filter(|d| d.starts_with('/'));
+        let dir = pane.term().and_then(|t| t.cwd.clone()).filter(|d| d.starts_with('/'));
         Some((conn, dir))
     }
 
@@ -324,7 +324,7 @@ impl Oryxis {
     pub(crate) fn pane_purpose(&self, pane_id: uuid::Uuid) -> PanePurpose {
         self.tabs
             .iter()
-            .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|t| t.term_by_id(pane_id))
             .map(|p| p.purpose)
             .unwrap_or_default()
     }
@@ -345,13 +345,13 @@ impl Oryxis {
         let cols = self
             .tabs
             .iter()
-            .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|t| t.term_by_id(pane_id))
             .and_then(|p| p.terminal.lock().ok().map(|t| t.cols()))
             .map_or(80, |c| c.max(1));
         let label = self
             .tabs
             .iter()
-            .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|t| t.pane_by_id(pane_id))
             .map(|p| p.label.clone())
             .unwrap_or_else(|| "host".to_string());
         let start_dir = self.pending_console_dir.take();

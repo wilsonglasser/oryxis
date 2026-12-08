@@ -132,8 +132,9 @@ impl Oryxis {
     pub(crate) fn close_files_path_edit(&mut self) {
         if let Some(idx) = self.cur_active_tab()
             && let Some(tab) = self.tabs.get_mut(idx)
+            && let Some(term) = tab.active_term_mut()
         {
-            let files = &mut tab.active_mut().files;
+            let files = &mut term.files;
             files.path_editing = None;
             files.path_history_open = false;
         }
@@ -189,7 +190,7 @@ impl Oryxis {
         if tab != TerminalSidebarTab::Files {
             return None;
         }
-        let pane = self.tabs.get(self.cur_active_tab()?)?.active();
+        let pane = self.tabs.get(self.cur_active_tab()?)?.active_term()?;
         if pane.files.path_editing.is_some()
             || pane.files.rename.is_some()
             || pane.files.new_entry.is_some()
@@ -356,7 +357,7 @@ impl Oryxis {
             && matches!(key, keyboard::Key::Character(c) if c.as_str().eq_ignore_ascii_case("a"))
         {
             let idx = self.cur_active_tab()?;
-            let files = &mut self.tabs.get_mut(idx)?.active_mut().files;
+            let files = &mut self.tabs.get_mut(idx)?.active_term_mut()?.files;
             // DECLINE rather than consume while an inline edit owns the
             // keyboard: there Ctrl+A is the text input's own select-all,
             // and swallowing it here would leave the field with a key
@@ -640,8 +641,9 @@ impl Oryxis {
                     // SFTP pane's Esc).
                     if let Some(idx) = self.cur_active_tab()
                         && let Some(tab) = self.tabs.get_mut(idx)
+                        && let Some(term) = tab.active_term_mut()
                     {
-                        let files = &mut tab.active_mut().files;
+                        let files = &mut term.files;
                         files.path_editing = None;
                         files.rename = None;
                         files.new_entry = None;

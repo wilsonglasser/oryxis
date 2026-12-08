@@ -228,8 +228,8 @@ impl Oryxis {
     fn dash_live_keys(&self) -> std::collections::HashSet<MonitorKey> {
         let mut keys = std::collections::HashSet::new();
         for tab in &self.tabs {
-            for pane in tab.pane_grid.panes.values() {
-                let crate::state::PaneOrigin::Host(id) = pane.origin else {
+            for (head, pane) in tab.pane_grid.panes.values().filter_map(|p| p.split_term()) {
+                let crate::state::PaneOrigin::Host(id) = *head.origin else {
                     continue;
                 };
                 if pane
@@ -629,8 +629,8 @@ impl Oryxis {
         key: &MonitorKey,
     ) -> Option<(Uuid, std::sync::Arc<oryxis_ssh::SshSession>)> {
         for tab in &self.tabs {
-            for pane in tab.pane_grid.panes.values() {
-                let crate::state::PaneOrigin::Host(id) = pane.origin else {
+            for (head, pane) in tab.pane_grid.panes.values().filter_map(|p| p.split_term()) {
+                let crate::state::PaneOrigin::Host(id) = *head.origin else {
                     continue;
                 };
                 if self.monitor_key(&id).is_some_and(|k| k == *key)
@@ -650,7 +650,10 @@ impl Oryxis {
         self.tabs.iter().position(|t| {
             t.pane_grid.panes.values().any(|p| {
                 matches!(p.origin, crate::state::PaneOrigin::Host(id) if id == conn_id)
-                    && p.session.as_ref().and_then(|s| s.ssh()).is_some_and(|s| s.is_alive())
+                    && p.term()
+                        .and_then(|t| t.session.as_ref())
+                        .and_then(|s| s.ssh())
+                        .is_some_and(|s| s.is_alive())
             })
         })
     }

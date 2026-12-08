@@ -103,7 +103,7 @@ impl Oryxis {
                     None => snippet.command.clone(),
                 };
                 let allowed = self
-                    .pane_by_id(pane_id)
+                    .term_by_id(pane_id)
                     .and_then(|p| p.triggers.get(rule_id))
                     .and_then(|t| t.snippet_allowed);
                 match allowed {
@@ -116,14 +116,14 @@ impl Oryxis {
                         // One question at a time per rule: a burst of
                         // matching lines must not stack dialogs.
                         let already_asking = self
-                            .pane_by_id(pane_id)
+                            .term_by_id(pane_id)
                             .and_then(|p| p.triggers.get(rule_id))
                             .is_some_and(|t| t.asking);
                         if already_asking || self.trigger_confirm.is_some() {
                             return Task::none();
                         }
                         let line = self.trigger_body_for_display(pane_id, line);
-                        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+                        if let Some(pane) = self.term_by_id_mut(pane_id) {
                             pane.triggers.entry(rule_id.to_string()).or_default().asking = true;
                         }
                         self.trigger_confirm = Some(TriggerConfirmCard {
@@ -171,7 +171,7 @@ impl Oryxis {
         let Some(card) = self.trigger_confirm.take() else {
             return Task::none();
         };
-        if let Some(pane) = self.pane_by_id_mut(card.pane_id) {
+        if let Some(pane) = self.term_by_id_mut(card.pane_id) {
             let entry = pane.triggers.entry(card.rule_id.clone()).or_default();
             entry.asking = false;
             entry.snippet_allowed = Some(allow);
@@ -227,7 +227,7 @@ impl Oryxis {
             if tab.files_mode {
                 continue;
             }
-            if let Some(pane) = tab.pane_grid.panes.values_mut().find(|p| p.id == pane_id) {
+            if let Some(pane) = tab.term_by_id_mut(pane_id) {
                 Self::write_bytes_to_pane(pane, &bytes, snap);
                 break;
             }
@@ -244,7 +244,7 @@ impl Oryxis {
     /// flag with it. A third one that forgot would strand the rule: it
     /// would believe a question is still on screen and never ask again.
     pub(crate) fn reset_triggers_for_pane(&mut self, pane_id: uuid::Uuid) {
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.triggers.clear();
         }
         if self

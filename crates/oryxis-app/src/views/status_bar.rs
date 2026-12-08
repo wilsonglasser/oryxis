@@ -115,7 +115,7 @@ impl Oryxis {
         // (the SSH RTT probe), grid size and cwd. Each is off by default
         // and individually toggleable, so the bar only carries what the
         // user asked for. Muted labels, so they read as ambient info.
-        if let Some(pane) = self.cur_active_tab().and_then(|i| self.tabs.get(i)).map(|t| t.active()) {
+        if let Some(pane) = self.cur_active_tab().and_then(|i| self.tabs.get(i)).and_then(|t| t.active_term()) {
             // One slot, read from whichever transport the pane holds.
             // mosh rides the latency toggle rather than a setting of its
             // own because this is the "how is the network under this

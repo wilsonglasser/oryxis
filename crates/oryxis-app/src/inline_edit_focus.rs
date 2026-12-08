@@ -102,7 +102,12 @@ impl Oryxis {
                 });
             }
         }
-        for pane in self.tabs.iter().flat_map(|t| t.pane_grid.panes.values()) {
+        for (head, pane) in self
+            .tabs
+            .iter()
+            .flat_map(|t| t.pane_grid.panes.values())
+            .filter_map(|p| p.split_term())
+        {
             let Some((path, _)) = &pane.files.rename else {
                 continue;
             };
@@ -119,7 +124,7 @@ impl Oryxis {
             );
             if found {
                 anchors.push(InlineEditAnchor {
-                    identity: format!("files:{}:{path}", pane.id),
+                    identity: format!("files:{}:{path}", head.id),
                     preceding: h.finish(),
                     input_id: "sidebar-files-rename",
                 });

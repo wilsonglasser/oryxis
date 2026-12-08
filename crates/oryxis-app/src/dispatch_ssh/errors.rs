@@ -14,7 +14,7 @@ impl Oryxis {
                 // marker so ReconnectTab works again (it is a no-op
                 // while a dial is pending).
                 if let Some(tab_idx) = self.pane_tab_index(pane_id)
-                    && let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id)
+                    && let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id)
                 {
                     pane.connecting = false;
                 }
@@ -27,7 +27,7 @@ impl Oryxis {
                 // in place with the mutated entry.
                 if let Some(qid) = self.pending_auth_switch
                     && let Some(tab_idx) = self.pane_tab_index(pane_id)
-                    && self.tabs[tab_idx].pane_by_id_mut(pane_id).is_some_and(|p| {
+                    && self.tabs[tab_idx].pane_by_id(pane_id).is_some_and(|p| {
                         matches!(
                             p.origin,
                             crate::state::PaneOrigin::QuickHost(q) if q == qid
@@ -35,7 +35,7 @@ impl Oryxis {
                     })
                 {
                     self.pending_auth_switch = None;
-                    if let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id)
+                    if let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id)
                         && let Ok(mut state) = pane.terminal.lock()
                     {
                         state.process(
@@ -50,6 +50,7 @@ impl Oryxis {
                     .iter()
                     .flat_map(|t| t.pane_grid.panes.values())
                     .find(|p| p.id == pane_id)
+                    .and_then(|p| p.term())
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.process(format!("\r\nConnection failed: {msg}\r\n").as_bytes());
@@ -194,6 +195,7 @@ impl Oryxis {
                     .iter()
                     .flat_map(|t| t.pane_grid.panes.values())
                     .find(|p| p.id == pane_id)
+                    .and_then(|p| p.term())
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     // Concurrent-connect fallback: no card tracks this

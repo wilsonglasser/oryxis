@@ -37,7 +37,7 @@ impl Oryxis {
         let Some(tab_idx) = self.pane_tab_index(pane_id) else {
             return 0;
         };
-        let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id) else {
+        let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id) else {
             return 0;
         };
         pane.local_generation += 1;
@@ -159,7 +159,7 @@ impl Oryxis {
 
         // A pane already holding the verdict must not be re-marked: the
         // notice would be printed twice into the same grid.
-        if self.tabs[tab_idx].pane_by_id(pane_id).is_some_and(|p| p.ended) {
+        if self.tabs[tab_idx].term_by_id(pane_id).is_some_and(|p| p.ended) {
             return Task::none();
         }
         if self.vaults.cur().prefs.pane_end_action == PaneEndAction::Close {
@@ -170,7 +170,7 @@ impl Oryxis {
                 pane_id,
             ))));
         }
-        if let Some(pane) = self.tabs[tab_idx].pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id) {
             pane.ended = true;
             pane.end_verdict = Some(verdict);
             if let Some(notice) = notice
@@ -198,9 +198,14 @@ impl Oryxis {
         let Some(tab_idx) = self.pane_tab_index(pane_id) else {
             return Task::none();
         };
+        // Restarting dials a terminal session into the pane; a pane of
+        // another kind is not restarted through here.
+        let Some(term) = self.tabs[tab_idx].term_by_id(pane_id) else {
+            return self.show_toast_secs(crate::i18n::t("reconnect_unsupported").to_string(), 4);
+        };
         // A dial already in flight for this pane: a second one would
         // stack two sessions onto one terminal.
-        if self.tabs[tab_idx].pane_by_id(pane_id).is_some_and(|p| p.connecting) {
+        if term.connecting {
             return Task::none();
         }
         let Some(target) = self.pane_restart_target(tab_idx, pane_id) else {
@@ -211,14 +216,15 @@ impl Oryxis {
         self.flush_session_logs_final();
         let label = target.label();
         let new_pane_id = Uuid::new_v4();
-        let ended_log = self.tabs[tab_idx].pane_by_id_mut(pane_id).and_then(|pane| {
+        let ended_log = self.tabs[tab_idx].pane_by_id_mut(pane_id).and_then(|whole| {
+            whole.id = new_pane_id;
+            let pane = whole.term_mut()?;
             // Explicitly close a still-live session: dropping the pane's
             // Arc alone never tears it down, because the stream task
             // holds its own.
             if let Some(session) = pane.session.take() {
                 session.close();
             }
-            pane.id = new_pane_id;
             pane.ended = false;
             pane.end_verdict = None;
             pane.connecting = true;

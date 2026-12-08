@@ -326,7 +326,7 @@ impl Oryxis {
         let Some(stored) = host.and_then(|h| self.vaults.cur().files_recent_folders.get(&h)).cloned() else {
             return;
         };
-        if let Some(pane) = self.pane_by_id_any_tab(pane_id)
+        if let Some(pane) = self.term_by_id_mut(pane_id)
             && pane.files.path_history.is_empty()
         {
             pane.files.path_history = stored;
@@ -406,11 +406,14 @@ impl Oryxis {
     pub(crate) fn sidebar_files_is_local(&self) -> bool {
         self.cur_active_tab()
             .and_then(|i| self.tabs.get(i))
-            .map(|t| t.active())
+            .and_then(|t| t.active_term())
             .is_some_and(|p| {
                 p.files.client.as_ref().is_some_and(|c| c.is_local())
                     || (p.session.is_none()
-                        && matches!(p.origin, crate::state::PaneOrigin::Local(_)))
+                        && self
+                            .cur_active_tab()
+                            .and_then(|i| self.tabs.get(i))
+                            .is_some_and(|t| matches!(t.active().origin, crate::state::PaneOrigin::Local(_))))
             })
     }
 
@@ -421,24 +424,25 @@ impl Oryxis {
     pub(crate) fn sidebar_files_multi(&self, path: &str) -> bool {
         self.cur_active_tab()
             .and_then(|i| self.tabs.get(i))
-            .map(|t| t.active())
+            .and_then(|t| t.active_term())
             .is_some_and(|p| {
                 p.files.selected.len() > 1 && p.files.selected.iter().any(|s| s == path)
             })
     }
 
-    pub(crate) fn active_pane_mut(&mut self) -> Option<&mut crate::state::Pane> {
+    /// The focused pane's terminal in the tab in front, when that pane
+    /// is a terminal (the sidebar Files browser is a terminal's).
+    pub(crate) fn active_term_mut(&mut self) -> Option<&mut crate::state::TerminalPane> {
         let idx = self.cur_active_tab()?;
-        Some(self.tabs.get_mut(idx)?.active_mut())
+        self.tabs.get_mut(idx)?.active_mut().term_mut()
     }
 
-    /// Find a pane by its stable id across every tab (async results
-    /// arrive after the user may have switched tabs / panes).
-    pub(crate) fn pane_by_id_any_tab(&mut self, pane_id: Uuid) -> Option<&mut crate::state::Pane> {
-        self.tabs
-            .iter_mut()
-            .flat_map(|t| t.pane_grid.panes.values_mut())
-            .find(|p| p.id == pane_id)
+    /// [`Self::active_term_mut`] with the pane's own fields beside it.
+    pub(crate) fn active_split_mut(
+        &mut self,
+    ) -> Option<(crate::state::PaneHead<'_>, &mut crate::state::TerminalPane)> {
+        let idx = self.cur_active_tab()?;
+        self.tabs.get_mut(idx)?.active_mut().split_term_mut()
     }
 
     /// Bring the visible Files browser in line with its pane: mount the
@@ -452,13 +456,13 @@ impl Oryxis {
         if !self.sidebar_tab_shown(TerminalSidebarTab::Files) {
             return Task::none();
         }
-        let Some(pane) = self.active_pane_mut() else {
+        let Some((head, pane)) = self.active_split_mut() else {
             return Task::none();
         };
         // A local shell browses the app's own filesystem (issue #145);
         // everything else needs the live SSH transport.
         let is_local = pane.session.is_none()
-            && matches!(pane.origin, crate::state::PaneOrigin::Local(_));
+            && matches!(head.origin, crate::state::PaneOrigin::Local(_));
         let ssh = pane.session.as_ref().and_then(|s| s.ssh()).cloned();
         if !is_local {
             let Some(ssh) = ssh.as_ref() else {
@@ -468,7 +472,7 @@ impl Oryxis {
                 return Task::none();
             }
         }
-        let pane_id = pane.id;
+        let pane_id = head.id;
 
         // Not mounted yet: open the channel (or, locally, resolve the
         // home) and land on the shell's cwd (when following) or the

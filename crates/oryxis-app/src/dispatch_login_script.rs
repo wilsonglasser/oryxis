@@ -106,7 +106,7 @@ impl Oryxis {
 
         let generation = self.login_script_generation.wrapping_add(1);
         self.login_script_generation = generation;
-        if let Some(pane) = self.pane_by_id_mut(pane_id) {
+        if let Some(pane) = self.term_by_id_mut(pane_id) {
             pane.login_script = Some(crate::state::LoginScriptRun {
                 runner,
                 conn_id,
@@ -136,7 +136,7 @@ impl Oryxis {
         generation: u64,
     ) -> Task<Message> {
         let current = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .and_then(|p| p.login_script.as_ref().map(|r| r.generation));
         if current != Some(generation) {
             // The run finished, was aborted, or a newer one replaced it.
@@ -144,7 +144,7 @@ impl Oryxis {
         }
         let now = std::time::Instant::now();
         let mut actions = Vec::new();
-        if let Some(pane) = self.pane_by_id_mut(pane_id)
+        if let Some(pane) = self.term_by_id_mut(pane_id)
             && let Some(run) = &mut pane.login_script
         {
             while let Some(action) = run.runner.poll(now) {
@@ -155,7 +155,7 @@ impl Oryxis {
             self.apply_script_action(pane_id, action);
         }
         let still_running = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .and_then(|p| p.login_script.as_ref().map(|r| r.generation))
             == Some(generation);
         // A run the tick finished hands over its startup snippet here.
@@ -173,7 +173,7 @@ impl Oryxis {
         // Cheap pre-check: the vast majority of batches belong to panes
         // with no script at all.
         let has_run = self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .is_some_and(|p| p.login_script.is_some());
         if !has_run {
             return;
@@ -182,7 +182,7 @@ impl Oryxis {
         // login prompt; suppress rather than risk matching inside a
         // binary frame.
         if self
-            .pane_by_id(pane_id)
+            .term_by_id(pane_id)
             .is_some_and(|p| p.zmodem.is_some())
         {
             return;
@@ -190,7 +190,7 @@ impl Oryxis {
 
         let now = std::time::Instant::now();
         let mut actions = Vec::new();
-        if let Some(pane) = self.pane_by_id_mut(pane_id)
+        if let Some(pane) = self.term_by_id_mut(pane_id)
             && let Some(run) = &mut pane.login_script
         {
             run.runner.feed(bytes);
@@ -208,7 +208,7 @@ impl Oryxis {
         match action {
             RunnerAction::Send { index, payload } => {
                 let conn_id = self
-                    .pane_by_id(pane_id)
+                    .term_by_id(pane_id)
                     .and_then(|p| p.login_script.as_ref().map(|r| r.conn_id));
                 let Some(conn_id) = conn_id else { return };
                 match payload {
@@ -257,7 +257,7 @@ impl Oryxis {
                 }
                 // Progress for the status bar, read from the engine so
                 // the two can never disagree.
-                if let Some(pane) = self.pane_by_id(pane_id)
+                if let Some(pane) = self.term_by_id(pane_id)
                     && let Some(run) = &pane.login_script
                     && !run.runner.is_done()
                 {
@@ -285,7 +285,7 @@ impl Oryxis {
             RunnerAction::Finished => {
                 // The run got us to the asset's shell, so NOW the
                 // startup command means what the user configured.
-                let run = self.pane_by_id_mut(pane_id).and_then(|p| p.login_script.take());
+                let run = self.term_by_id_mut(pane_id).and_then(|p| p.login_script.take());
                 let (startup, startup_run) = run.map_or((None, None), |r| (r.pending_startup, r.pending_run));
                 if let Some(cmd) = startup {
                     self.write_secret_to_pane(pane_id, format!("{cmd}\n").as_bytes());
@@ -345,7 +345,7 @@ impl Oryxis {
     /// meant to be, and firing a command into an unknown context is the
     /// one thing worse than not firing it.
     pub(crate) fn abort_login_script(&mut self, pane_id: uuid::Uuid) {
-        if let Some(pane) = self.pane_by_id_mut(pane_id)
+        if let Some(pane) = self.term_by_id_mut(pane_id)
             && pane.login_script.take().is_some()
         {
             tracing::info!(
@@ -360,7 +360,7 @@ impl Oryxis {
     /// script is running on the focused pane.
     pub(crate) fn login_script_progress(&self) -> Option<(usize, usize)> {
         let tab = self.tabs.get(self.cur_active_tab()?)?;
-        let run = tab.active().login_script.as_ref()?;
+        let run = tab.active_term()?.login_script.as_ref()?;
         (!run.runner.is_done()).then(|| run.runner.progress())
     }
 }

@@ -19,8 +19,8 @@ impl Oryxis {
     /// caret can sit below the pane; the clamp keeps the menu on the pane
     /// the key was pressed over instead of off its bottom edge.
     pub(crate) fn terminal_cursor_menu_anchor(&self, pane_id: Uuid) -> Option<(f32, f32)> {
-        let pane = self.pane_by_id(pane_id)?;
-        let bounds = pane.bounds.get();
+        let (pane_head, pane) = self.pane_by_id(pane_id)?.split_term()?;
+        let bounds = pane_head.bounds.get();
         if bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }

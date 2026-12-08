@@ -388,10 +388,7 @@ impl Oryxis {
         let attention_dot: Option<Color> = if tab.broadcast && !is_active {
             Some(OryxisColors::t().warning)
         } else if self.vaults.cur().prefs.smart_tabs {
-            tab.pane_grid
-                .panes
-                .values()
-                .filter_map(|p| p.attention)
+            tab.terms().filter_map(|p| p.attention)
                 .max()
                 .map(|a| match a {
                     crate::smart_tabs::TabAttention::Activity => {
@@ -416,7 +413,7 @@ impl Oryxis {
         // exists while a command is in flight.
         let busy_frame: Option<u8> = (self.vaults.cur().prefs.smart_tabs
             && self.vaults.cur().prefs.smart_long_secs > 0
-            && tab.pane_grid.panes.values().any(|p| {
+            && tab.terms().any(|p| {
                 p.running_cmd.as_ref().is_some_and(|run| {
                     run.started.elapsed().as_secs()
                         >= u64::from(self.vaults.cur().prefs.smart_long_secs)
@@ -539,9 +536,7 @@ impl Oryxis {
             // pane. The divert suspends OSC progress anyway, so
             // the transfer owning the slot loses nothing.
             let zmodem_progress = tab
-                .pane_grid
-                .panes
-                .values()
+                .terms()
                 .filter_map(|p| p.zmodem.as_ref())
                 .filter_map(|zm| {
                     zm.total.filter(|t| *t > 0).map(|total| {
@@ -559,10 +554,7 @@ impl Oryxis {
             // A sidebar browser's transfer counts too, and it is scanned
             // per pane, because that is where its slot lives.
             let sftp_progress = Self::transfer_border(self.hybrid_tab_slot(tab)).or_else(|| {
-                tab.pane_grid
-                    .panes
-                    .values()
-                    .find_map(|p| Self::transfer_border(&p.files.transfer))
+                tab.terms().find_map(|p| Self::transfer_border(&p.files.transfer))
             });
             session_tab(
                 idx,
@@ -585,7 +577,7 @@ impl Oryxis {
                 ctx.solid_fill,
                 // A transfer the user started wins over the shell's own
                 // OSC 9;4 report: it is the thing they are waiting on.
-                zmodem_progress.or(sftp_progress).or(tab.active().progress),
+                zmodem_progress.or(sftp_progress).or(tab.active_term().and_then(|t| t.progress)),
                 mode,
                 tab_address,
                 number,

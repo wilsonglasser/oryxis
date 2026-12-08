@@ -232,9 +232,10 @@ impl Oryxis {
                 // Connection it also carries the message that re-creates
                 // it, so Duplicate Tab and the dormant reopen can
                 // relaunch. Both travel with the pane if it leaves.
-                let pane = plugin_tab.active_mut();
-                pane.plugin_backed = true;
-                pane.relaunch = relaunch.map(Box::new);
+                if let Some(pane) = plugin_tab.active_term_mut() {
+                    pane.plugin_backed = true;
+                    pane.relaunch = relaunch.map(Box::new);
+                }
                 let pane_id = plugin_tab.active().id;
                 self.tabs.push(plugin_tab);
                 // SSM/ECS sessions don't go through the SSH connecting

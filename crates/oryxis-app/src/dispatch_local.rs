@@ -234,7 +234,7 @@ impl Oryxis {
         if let Some((label, steps)) = pending.run {
             return self.start_snippet_run_on_pane(pane_id, label, steps);
         }
-        let Some(pane) = self.pane_by_id(pane_id) else {
+        let Some(pane) = self.term_by_id(pane_id) else {
             return Task::none();
         };
         if let Ok(mut term) = pane.terminal.lock() {
@@ -289,14 +289,20 @@ impl Oryxis {
         };
 
         let mut new_tab = TerminalTab::new_single(conn.label.clone(), Arc::clone(&terminal));
-        new_tab.active_mut().session_log_id = session_log_id;
+        if let Some(term) = new_tab.active_term_mut() {
+            term.session_log_id = session_log_id;
+        }
         new_tab.active_mut().origin = match origin {
             crate::state::ProgressOrigin::Saved(_) => crate::state::PaneOrigin::Host(conn.id),
             crate::state::ProgressOrigin::Quick(id) => crate::state::PaneOrigin::QuickHost(id),
         };
         let resolved_quirks = self.resolve_quirks(&conn);
-        new_tab.active_mut().quirks = resolved_quirks;
-        if let Ok(term) = new_tab.active().terminal.lock() {
+        if let Some(term) = new_tab.active_term_mut() {
+            term.quirks = resolved_quirks;
+        }
+        if let Some(term_pane) = new_tab.active_term()
+            && let Ok(term) = term_pane.terminal.lock()
+        {
             let (w, r) = resolved_quirks.osc52.map(|o| o.overrides()).unwrap_or((None, None));
             term.set_osc52_override(w, r);
         }
@@ -305,8 +311,9 @@ impl Oryxis {
         // as the Telnet path does.
         if let crate::state::ProgressOrigin::Quick(id) = origin
             && let Some(entry) = self.vaults.cur().quick_connects.get(&id)
+            && let Some(term) = new_tab.active_term_mut()
         {
-            new_tab.active_mut().relaunch = Some(Box::new(Message::Ssh(
+            term.relaunch = Some(Box::new(Message::Ssh(
                 crate::app::SshMessage::QuickConnect(Box::new(entry.clone())),
             )));
         }
@@ -369,7 +376,7 @@ impl Oryxis {
         let Some(terminal) = self
             .tabs
             .get(tab_idx)
-            .and_then(|t| t.pane_by_id(pane_id))
+            .and_then(|t| t.term_by_id(pane_id))
             .map(|p| p.terminal.clone())
         else {
             return Task::none();
@@ -425,7 +432,7 @@ impl Oryxis {
         if session_log_id.is_some() {
             self.vaults.cur_mut().session_logs_total += 1;
         }
-        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.pane_by_id_mut(pane_id)) else {
+        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.term_by_id_mut(pane_id)) else {
             return Task::none();
         };
         // Nothing is being dialled: a local shell is live the moment its
@@ -468,14 +475,14 @@ impl Oryxis {
         let cwd = self
             .tabs
             .get(tab_idx)
-            .and_then(|t| t.pane_by_id(pane_id))
+            .and_then(|t| t.term_by_id(pane_id))
             .and_then(|p| p.cwd.clone());
         // Spawned INTO the pane's own terminal, so the scrollback the
         // user was reading stays and the new shell continues below it.
         let Some(terminal) = self
             .tabs
             .get(tab_idx)
-            .and_then(|t| t.pane_by_id(pane_id))
+            .and_then(|t| t.term_by_id(pane_id))
             .map(|p| p.terminal.clone())
         else {
             return Task::none();
@@ -511,7 +518,7 @@ impl Oryxis {
                 )));
             }
         };
-        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.pane_by_id_mut(pane_id))
+        let Some(pane) = self.tabs.get_mut(tab_idx).and_then(|t| t.term_by_id_mut(pane_id))
         else {
             return Task::none();
         };

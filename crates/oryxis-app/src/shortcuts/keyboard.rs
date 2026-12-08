@@ -215,7 +215,7 @@ impl Oryxis {
         let alt_screen = self
             .active_tab
             .and_then(|i| self.tabs.get(i))
-            .map(|t| t.active())
+            .and_then(|t| t.active_term())
             .and_then(|p| p.terminal.lock().ok().map(|s| s.is_alt_screen()))
             .unwrap_or(false);
         // A blocking modal owns the keyboard: only Esc may pass (step 3

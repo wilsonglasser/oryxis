@@ -366,7 +366,7 @@ pub(crate) fn spawn_local_shell(
         .and_then(|i| app.tabs.get(i))
         .map(|t| t.active())
         .filter(|p| matches!(p.origin, crate::state::PaneOrigin::Local(_)))
-        .and_then(|p| p.cwd.clone());
+        .and_then(|p| p.term()?.cwd.clone());
     spawn_local_shell_in(app, pick, inherit_cwd)
 }
 

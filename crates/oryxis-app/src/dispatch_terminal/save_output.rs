@@ -36,7 +36,7 @@ impl Oryxis {
     /// asks nothing, like Copy Screen on an empty viewport.
     pub(crate) fn open_save_output(&mut self, pane_id: Uuid) -> Task<Message> {
         self.overlay = None;
-        let Some(pane) = self.pane_by_id(pane_id) else {
+        let Some((pane_head, pane)) = self.pane_by_id(pane_id).and_then(|p| p.split_term()) else {
             return Task::none();
         };
         // The lock ends with the read: the dialog and everything after it
@@ -48,7 +48,7 @@ impl Oryxis {
         if text.is_empty() {
             return Task::none();
         }
-        let label = pane.label.clone();
+        let label = pane_head.label.to_string();
         let host_label = self.privacy_display_label(&label, &label, &self.privacy_terms());
         self.save_output = Some(SaveOutputCard {
             host_label,

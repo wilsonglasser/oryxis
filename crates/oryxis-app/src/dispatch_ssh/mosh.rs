@@ -61,7 +61,7 @@ impl Oryxis {
         let (cols, rows) = self
             .tabs
             .iter()
-            .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|t| t.term_by_id(pane_id))
             .and_then(|p| p.terminal.lock().ok().map(|t| (t.cols(), t.rows())))
             .map_or((80, 24), |(c, r)| (c.max(1), r.max(1)));
         // Where the UDP session goes: the host as configured, because
@@ -96,7 +96,7 @@ impl Oryxis {
         if let Some(pane) = self
             .tabs
             .iter_mut()
-            .find_map(|t| t.pane_grid.panes.values_mut().find(|p| p.id == pane_id))
+            .find_map(|t| t.term_by_id_mut(pane_id))
         {
             pane.mosh_ambiguous_width = Some(ambiguous_width_wide);
         }
@@ -230,7 +230,7 @@ impl Oryxis {
         let conn_id = self
             .tabs
             .iter()
-            .find_map(|t| t.pane_grid.panes.values().find(|p| p.id == pane_id))
+            .find_map(|t| t.pane_by_id(pane_id))
             .and_then(|p| match p.origin {
                 crate::state::PaneOrigin::Host(id) => Some(id),
                 _ => None,

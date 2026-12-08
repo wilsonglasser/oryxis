@@ -14,7 +14,7 @@ impl Oryxis {
         match message {
             SidebarFilesMessage::SidebarFilesDownload(path) => {
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 // Transfers only mean something over a session; a local
@@ -22,7 +22,7 @@ impl Oryxis {
                 if pane.files.client.as_ref().and_then(|c| c.sftp()).is_none() {
                     return Task::none();
                 }
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 let basename = files_basename(&path);
                 // Size hint for the progress total, read HERE because the
                 // row that was clicked belongs to THIS listing: the
@@ -67,7 +67,7 @@ impl Oryxis {
                 // instead of a save dialog, then every selected entry
                 // enqueues under it (directories walk recursively).
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 // A local browser has nothing to download (issue #145).
@@ -81,7 +81,7 @@ impl Oryxis {
                 if targets.is_empty() {
                     return Task::none();
                 }
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 let start = self
                     .last_download_dir
                     .clone()
@@ -110,7 +110,7 @@ impl Oryxis {
                 // The dialog resolved later, so the pane is resolved by
                 // id like any completion: the user is free to switch tabs
                 // while it is open.
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.as_ref().and_then(|c| c.sftp().cloned())
@@ -231,7 +231,7 @@ impl Oryxis {
                 // The dialog resolved later, so the pane is resolved by
                 // id like any completion: the user is free to switch tabs
                 // while it is open.
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.as_ref().and_then(|c| c.sftp().cloned())
@@ -287,13 +287,13 @@ impl Oryxis {
             }
             SidebarFilesMessage::SidebarFilesUploadInto(dir) => {
                 self.overlay = None;
-                let Some(pane) = self.active_pane_mut() else {
+                let Some((pane_head, pane)) = self.active_split_mut() else {
                     return Task::none();
                 };
                 if pane.files.client.is_none() {
                     return Task::none();
                 }
-                let pane_id = pane.id;
+                let pane_id = pane_head.id;
                 // The dialog is cancellable, so NOTHING is touched here (in
                 // particular the request stamp: bumping it now would leave a
                 // superseded in-flight listing's completion dropped with
@@ -319,7 +319,7 @@ impl Oryxis {
             SidebarFilesMessage::SidebarFilesUploadPicked(pane_id, dir, paths) => {
                 // The dialog returned real picks; the pane may have changed
                 // hands meanwhile, so resolve it by id like any completion.
-                let Some(pane) = self.pane_by_id_any_tab(pane_id) else {
+                let Some(pane) = self.term_by_id_mut(pane_id) else {
                     return Task::none();
                 };
                 let Some(client) = pane.files.client.as_ref().and_then(|c| c.sftp().cloned())
@@ -377,7 +377,7 @@ impl Oryxis {
             SidebarFilesMessage::SidebarFilesEdit(path) => {
                 self.overlay = None;
                 let Some(client) = self
-                    .active_pane_mut()
+                    .active_term_mut()
                     .and_then(|p| p.files.client.as_ref().and_then(|c| c.sftp().cloned()))
                 else {
                     return Task::none();
@@ -392,7 +392,7 @@ impl Oryxis {
                 // must be recognised as already being edited, not watched
                 // twice. Falls back to the pane's own label for panes with
                 // no vault connection (quick-connect, cloud, local).
-                let host = match self.active_pane_mut().map(|p| p.origin.clone()) {
+                let host = match self.active_split_mut().map(|(head, _)| head.origin.clone()) {
                     Some(crate::state::PaneOrigin::Host(id)) => self
                         .vaults.cur().connections
                         .iter()
@@ -400,9 +400,9 @@ impl Oryxis {
                         .map(|c| c.label.clone()),
                     _ => None,
                 }
-                .or_else(|| self.active_pane_mut().map(|p| p.label.clone()))
+                .or_else(|| self.active_split_mut().map(|(head, _)| head.label.to_string()))
                 .unwrap_or_default();
-                let surface = self.active_pane_mut().map(|p| crate::state::EditFetchSurface::SidebarFiles(p.id));
+                let surface = self.active_split_mut().map(|(head, _)| crate::state::EditFetchSurface::SidebarFiles(head.id));
                 self.start_edit_watch(
                     crate::state::SftpPaneSide::Right,
                     path,

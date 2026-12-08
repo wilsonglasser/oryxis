@@ -350,7 +350,8 @@ fn a_panes_purpose_survives_a_session_rebuild() {
     let terminal = std::sync::Arc::new(std::sync::Mutex::new(
         oryxis_terminal::widget::TerminalState::new_no_pty(80, 24).expect("terminal"),
     ));
-    let mut pane = Pane::new("console".to_string(), std::sync::Arc::clone(&terminal));
+    let mut whole = Pane::new("console".to_string(), std::sync::Arc::clone(&terminal));
+    let pane = whole.term_mut().expect("a new pane is a terminal");
     assert_eq!(pane.purpose, PanePurpose::Shell, "wrong default");
 
     pane.purpose = PanePurpose::SftpConsole;
@@ -379,7 +380,8 @@ fn a_new_pane_is_not_already_ended() {
     let terminal = std::sync::Arc::new(std::sync::Mutex::new(
         oryxis_terminal::widget::TerminalState::new_no_pty(80, 24).expect("terminal"),
     ));
-    let pane = Pane::new("host".to_string(), terminal);
+    let whole = Pane::new("host".to_string(), terminal);
+    let pane = whole.term().expect("a new pane is a terminal");
     assert!(!pane.ended, "a pane was born disconnected");
     // Nothing has been armed yet, and `arm_local_stream` returns the
     // POST-increment value, so no live pane ever carries 0. That is what
@@ -441,22 +443,22 @@ fn a_pane_broken_out_keeps_what_it_owns() {
     let mut pane = crate::state::Pane::new("host-b".to_string(), terminal);
     let log_id = uuid::Uuid::new_v4();
     let pane_id = pane.id;
-    pane.session_log_id = Some(log_id);
+    pane.term_mut().unwrap().session_log_id = Some(log_id);
     pane.origin = PaneOrigin::Local(LocalShellSpec {
         label: "PowerShell".into(),
         program: "powershell.exe".into(),
         args: Vec::new(),
     });
     // What describes the pane's OWN session rides on the pane.
-    pane.relaunch = Some(Box::new(crate::app::Message::NoOp));
-    pane.plugin_backed = true;
+    pane.term_mut().unwrap().relaunch = Some(Box::new(crate::app::Message::NoOp));
+    pane.term_mut().unwrap().plugin_backed = true;
 
     let tab = TerminalTab::adopting(pane);
     assert_eq!(tab.pane_count(), 1);
     let landed = tab.active();
     assert_eq!(landed.id, pane_id, "the pane was rebuilt instead of moved");
     assert_eq!(
-        landed.session_log_id,
+        landed.term().unwrap().session_log_id,
         Some(log_id),
         "the recording was ended or restarted",
     );
@@ -469,7 +471,7 @@ fn a_pane_broken_out_keeps_what_it_owns() {
     // Everything the SOURCE tab owned stays with the source.
     assert!(!tab.pinned, "a pin followed a pane out of its tab");
     assert!(
-        tab.active().relaunch.is_some(),
+        tab.active_term().unwrap().relaunch.is_some(),
         "the pane's relaunch message stayed behind",
     );
     assert!(tab.ssm_keepalive(), "the plugin fact stayed behind");

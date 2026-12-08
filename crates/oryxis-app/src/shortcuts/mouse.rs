@@ -249,7 +249,7 @@ impl Oryxis {
         // No active pane means no Files tab is really mounted, so this
         // is not a file surface after all: fall through rather than
         // swallow the press.
-        let pane = self.active_pane_mut()?;
+        let pane = self.active_term_mut()?;
         let current = pane.files.path.clone();
         let target = if back {
             pane.files.nav_go_back(current)

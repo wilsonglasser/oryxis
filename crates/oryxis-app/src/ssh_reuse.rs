@@ -162,7 +162,7 @@ impl Oryxis {
         let pane = self
             .tabs
             .iter()
-            .find_map(|tab| tab.pane_grid.panes.values().find(|p| p.id == pane_id))?;
+            .find_map(|tab| tab.pane_by_id(pane_id))?;
         let origin = match pane.origin {
             crate::state::PaneOrigin::Host(id) => id,
             crate::state::PaneOrigin::QuickHost(id) => id,
@@ -179,7 +179,7 @@ impl Oryxis {
     /// shared connection is a user-visible fact: when it dies, every
     /// tab on it dies at the same moment, and without a word from the
     /// app that reads as several tabs breaking at once for no reason.
-    pub(crate) fn pane_shares_connection(&self, pane: &crate::state::Pane) -> bool {
+    pub(crate) fn pane_shares_connection(&self, pane: &crate::state::TerminalPane) -> bool {
         pane.session
             .as_ref()
             .and_then(|t| t.ssh())

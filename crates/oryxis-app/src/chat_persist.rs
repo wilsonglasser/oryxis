@@ -67,7 +67,7 @@ impl Oryxis {
             crate::state::PaneOrigin::Host(id) => Some(id),
             _ => None,
         };
-        let session_log_id = pane.session_log_id;
+        let session_log_id = pane.term().and_then(|t| t.session_log_id);
         // The tab's own name, not the OSC title: a saved conversation wants
         // the host it happened on, not whichever program was running when
         // the last turn landed.

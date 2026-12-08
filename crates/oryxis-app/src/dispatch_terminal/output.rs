@@ -268,7 +268,7 @@ impl Oryxis {
         let mut stopped: Vec<uuid::Uuid> = Vec::new();
         let (here, window) = (self.vaults.current_id(), self.vaults.window_id());
         for tab in self.tabs.iter_mut().filter(|t| t.vault_or(window) == here) {
-            for pane in tab.pane_grid.panes.values_mut() {
+            for pane in tab.terms_mut() {
                 if let Some(log_id) = pane.session_log_id.take() {
                     pane.session_log_buf.clear();
                     pane.session_log_marks.clear();
@@ -339,7 +339,7 @@ impl Oryxis {
         self.tabs
             .iter()
             .filter(|t| t.vault_or(window) == vault)
-            .any(|t| t.pane_grid.panes.values().any(|p| p.session_log_id.is_some()))
+            .any(|t| t.terms().any(|p| p.session_log_id.is_some()))
     }
 
     /// One pass per open vault, each over that vault's tabs and into
@@ -365,7 +365,7 @@ impl Oryxis {
         mirror_failed.retain(|log_id| {
             self.tabs
                 .iter()
-                .flat_map(|t| t.pane_grid.panes.values())
+                .flat_map(|t| t.terms())
                 .any(|p| p.session_log_id == Some(*log_id) && !p.session_log_file_stopped)
         });
         self.session_log_mirror_failed = mirror_failed;
@@ -414,17 +414,18 @@ impl Oryxis {
             let mut resolved: Vec<(usize, usize, std::path::PathBuf)> = Vec::new();
             for (ti, tab) in self.tabs.iter().enumerate().filter(|(_, t)| mine(t)) {
                 for (pi, pane) in tab.pane_grid.panes.values().enumerate() {
-                    if let Some(log_id) = pane.session_log_id
-                        && pane.session_log_file.is_none()
-                        && !pane.session_log_file_stopped
+                    if let Some(term) = pane.term()
+                        && let Some(log_id) = term.session_log_id
+                        && term.session_log_file.is_none()
+                        && !term.session_log_file_stopped
                     {
                         resolved.push((ti, pi, self.session_log_file_path(&log_id, &pane.origin)));
                     }
                 }
             }
             for (ti, pi, path) in resolved {
-                if let Some(pane) = self.tabs[ti].pane_grid.panes.values_mut().nth(pi) {
-                    pane.session_log_file = Some(path);
+                if let Some(term) = self.tabs[ti].pane_grid.panes.values_mut().nth(pi).and_then(|p| p.term_mut()) {
+                    term.session_log_file = Some(path);
                 }
             }
         }
@@ -441,7 +442,7 @@ impl Oryxis {
                 .tabs
                 .iter()
                 .filter(|t| mine(t))
-                .flat_map(|t| t.pane_grid.panes.values())
+                .flat_map(|t| t.terms())
                 .filter_map(|p| p.session_log_id)
                 .collect();
             let (taken, kept): (Vec<_>, Vec<_>) =
@@ -453,7 +454,7 @@ impl Oryxis {
         // with resizes; see `session_log_rows`).
         let mut pending: Vec<(uuid::Uuid, PendingSessionRow)> = Vec::new();
         for tab in self.tabs.iter_mut().filter(|t| mine(t)) {
-            for pane in tab.pane_grid.panes.values_mut() {
+            for pane in tab.terms_mut() {
                 let Some(log_id) = pane.session_log_id else {
                     continue;
                 };
@@ -752,7 +753,7 @@ impl Oryxis {
             }
         }
         if !refused.is_empty() {
-            for pane in self.tabs.iter_mut().flat_map(|t| t.pane_grid.panes.values_mut()) {
+            for pane in self.tabs.iter_mut().flat_map(|t| t.terms_mut()) {
                 if pane.session_log_id.is_some_and(|id| refused.contains(&id)) {
                     pane.session_log_file = None;
                     pane.session_log_file_stopped = true;
@@ -789,7 +790,7 @@ impl Oryxis {
                 // detector runs; a detected `sz`/`rz` starts a transfer and
                 // the clean prefix still flows to the emulator below.
                 let mut zmodem_start: Option<(oryxis_zmodem::Direction, Vec<u8>)> = None;
-                if let Some(pane) = self.pane_by_id_mut(pane_id) {
+                if let Some(pane) = self.term_by_id_mut(pane_id) {
                     if let Some(zm) = pane.zmodem.as_mut() {
                         if let Err(unsent) = zm.wire_tx.send(std::mem::take(&mut bytes)) {
                             // The driver already ended; its terminal
@@ -835,7 +836,7 @@ impl Oryxis {
                 // would raise a popup for the prompt the script just
                 // answered.
                 let had_login_script = self
-                    .pane_by_id(pane_id)
+                    .term_by_id(pane_id)
                     .is_some_and(|p| p.login_script.is_some());
                 self.feed_login_script(pane_id, &bytes);
                 // Which output wait the batch is for is fixed BEFORE it is
@@ -880,7 +881,7 @@ impl Oryxis {
                 // re-read the setting would end up disagreeing with the
                 // model whose diff it is drawing.
                 let ambiguous_width_wide = self
-                    .pane_by_id(pane_id)
+                    .term_by_id(pane_id)
                     .and_then(|p| p.mosh_ambiguous_width)
                     .unwrap_or_else(|| {
                         rules_conn_id
@@ -977,7 +978,7 @@ impl Oryxis {
                 let history_pane = self.history_suggest_target();
                 let history_open_on = self.history_suggest_pane();
                 let mut history_probe: Option<crate::dispatch_history_suggest::HistoryProbe> = None;
-                if let Some((tab_idx, pane)) = self
+                if let Some((tab_idx, head, pane)) = self
                     .tabs
                     .iter_mut()
                     .enumerate()
@@ -985,6 +986,7 @@ impl Oryxis {
                         t.pane_grid.panes.values_mut().map(move |p| (ti, p))
                     })
                     .find(|(_, p)| p.id == pane_id)
+                    .and_then(|(ti, p)| p.split_term_mut().map(|(head, t)| (ti, head, t)))
                 {
                     let mut sync_deadline = None;
                     let mut new_title = None;
@@ -1113,7 +1115,7 @@ impl Oryxis {
                             // this one declines them.
                             if capture_enabled
                                 && pane.purpose != crate::state::PanePurpose::SftpConsole
-                                && let crate::state::PaneOrigin::Host(hid) = &pane.origin
+                                && let crate::state::PaneOrigin::Host(hid) = head.origin
                             {
                                 captured_cmds.extend(cmds.into_iter().map(|c| (*hid, c)));
                             }
@@ -1147,7 +1149,7 @@ impl Oryxis {
                                         );
                                         smart_notifications.push((
                                             tab_idx,
-                                            pane.label.clone(),
+                                            head.label.to_string(),
                                             crate::smart_tabs::finished_body(&f, true),
                                             crate::smart_tabs::finished_body(&f, false),
                                         ));
@@ -1248,14 +1250,14 @@ impl Oryxis {
                             let body = crate::i18n::t("smart_activity").to_string();
                             smart_notifications.push((
                                 tab_idx,
-                                pane.label.clone(),
+                                head.label.to_string(),
                                 body.clone(),
                                 body,
                             ));
                         }
                     }
                     pending_notification =
-                        new_notification.map(|body| (pane.label.clone(), body));
+                        new_notification.map(|body| (head.label.to_string(), body));
                     if let Some(cwd) = new_cwd {
                         cwd_changed = pane.cwd.as_deref() != Some(cwd.as_str());
                         pane.cwd = Some(cwd);
@@ -1283,7 +1285,7 @@ impl Oryxis {
                         if !pane.cwd_from_osc7
                             && (pane.session.as_ref().and_then(|s| s.ssh()).is_some()
                                 || matches!(
-                                    pane.origin,
+                                    *head.origin,
                                     crate::state::PaneOrigin::Local(_)
                                 ))
                             && let Some(dir) = crate::dispatch_sidebar_files::title_cwd(trimmed)
@@ -1515,6 +1517,7 @@ impl Oryxis {
                             .iter()
                             .flat_map(|t| t.pane_grid.panes.values())
                             .find(|p| p.id == pane_id)
+                            .and_then(|p| p.term())
                         && let Ok(mut state) = pane.terminal.lock()
                     {
                         state.write(format!("{script}\n").as_bytes());
