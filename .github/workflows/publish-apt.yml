@@ -1,0 +1,165 @@
+# Publishes the release's .deb packages to the apt repository on the
+# download mirror bucket (Cloudflare R2 `oryxis-dl`), served as
+# https://dl.oryxis.app/apt and, for mainland China, dl-cn.oryxis.app/apt:
+#
+#   apt/pool/main/o/oryxis/<package>_<version>_<arch>.deb
+#   apt/dists/stable/{InRelease,Release,Release.gpg}
+#   apt/dists/stable/main/binary-{amd64,arm64}/Packages{,.gz}
+#   apt/oryxis-archive-keyring.gpg   the repository's public key
+#   apt/oryxis.sources               the deb822 entry the .deb installs
+#
+# The .deb enrolls the repository itself (resources/apt/, shipped by
+# cargo-deb), so one install by hand is followed by `apt upgrade`. The
+# indexes are signed with the repository key in the APT_SIGNING_KEY
+# secret; its public half is resources/apt/oryxis-archive-keyring.gpg.
+# The pool keeps the newest three versions per architecture.
+#
+# Reusable: release.yml calls it with the tag once the GitHub release is
+# published. A manual run (re)publishes a tag, e.g. the first seeding.
+
+name: Publish apt repository
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag whose .deb packages are published
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose .deb packages are published
+        required: true
+        type: string
+
+# Two runs at once would each rebuild the indexes from the pool they
+# read, and the later upload would drop the other's package.
+concurrency:
+  group: apt-repository
+  cancel-in-progress: false
+
+jobs:
+  apt:
+    runs-on: ubuntu-latest
+    env:
+      BUCKET: oryxis-dl
+      AWS_ENDPOINT_URL: https://acd6c60770173234a03c6311de016dff.r2.cloudflarestorage.com
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            .github/scripts
+            resources/apt
+          sparse-checkout-cone-mode: false
+
+      - name: Download the release's .deb packages
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::$TAG is not an app release tag"; exit 1 ;;
+          esac
+          mkdir -p new
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'oryxis-linux-*.deb' --dir new
+          ls -la new
+
+      - name: Fetch the published pool
+        run: |
+          set -euo pipefail
+          mkdir -p repo/pool
+          aws s3 sync "s3://$BUCKET/apt/pool" repo/pool
+
+      - name: Import the repository key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APT_SIGNING_KEY:-}" ]; then
+            echo "::error::APT_SIGNING_KEY is not set"
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          # The key that signs has to be the one the package trusts.
+          want=$(gpg --batch --with-colons --show-keys resources/apt/oryxis-archive-keyring.gpg | awk -F: '/^fpr/{print $10; exit}')
+          gpg --batch --with-colons --list-secret-keys "$want" >/dev/null
+
+      - name: Build the repository
+        run: .github/scripts/build_apt_repo.sh repo new/*.deb
+
+      - name: Check the signature against the shipped keyring
+        run: gpgv --keyring "$PWD/resources/apt/oryxis-archive-keyring.gpg" repo/dists/stable/InRelease
+
+      # Packages first, then the indexes that name them, then the pruning:
+      # a client reading between two steps never meets an index pointing
+      # at a file that is not there yet or no longer there.
+      - name: Upload
+        run: |
+          set -euo pipefail
+          aws s3 sync repo/pool "s3://$BUCKET/apt/pool" \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync repo/dists "s3://$BUCKET/apt/dists" --delete \
+            --cache-control "public, max-age=300"
+          aws s3 cp resources/apt/oryxis-archive-keyring.gpg "s3://$BUCKET/apt/oryxis-archive-keyring.gpg" \
+            --content-type application/pgp-keys --cache-control "public, max-age=3600"
+          aws s3 cp resources/apt/oryxis.sources "s3://$BUCKET/apt/oryxis.sources" \
+            --content-type text/plain --cache-control "public, max-age=3600"
+          aws s3 sync repo/pool "s3://$BUCKET/apt/pool" --delete
+
+      # Same reason as publish-mirror.yml: the EdgeOne edge keeps its own
+      # TTL, and the indexes are rewritten in place on every release.
+      - name: Purge the China edge
+        env:
+          TENCENT_SECRET_ID: ${{ secrets.TENCENT_SECRET_ID }}
+          TENCENT_SECRET_KEY: ${{ secrets.TENCENT_SECRET_KEY }}
+          EDGEONE_ZONE_ID: ${{ secrets.EDGEONE_ZONE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TENCENT_SECRET_ID:-}" ]; then
+            echo "::warning::no EdgeOne credentials; dl-cn.oryxis.app/apt keeps its cached indexes until purged by hand"
+            exit 0
+          fi
+          python3 .github/scripts/edgeone_purge.py --selftest
+          base=https://dl-cn.oryxis.app/apt/dists/stable
+          python3 .github/scripts/edgeone_purge.py \
+            "$base/InRelease" "$base/Release" "$base/Release.gpg" \
+            "$base/main/binary-amd64/Packages" "$base/main/binary-amd64/Packages.gz" \
+            "$base/main/binary-arm64/Packages" "$base/main/binary-arm64/Packages.gz"
+
+      # What a user runs, in a clean Ubuntu: the shipped sources entry and
+      # keyring, `apt update`, and the candidate has to be this release.
+      - name: Verify with apt through the public endpoint
+        run: |
+          set -euo pipefail
+          want=$(dpkg-deb -f "$(ls new/*amd64*.deb | head -1)" Version)
+          for _ in $(seq 1 32); do
+            # The bare image has no CA bundle; the runner's is mounted
+            # so apt can verify the HTTPS endpoint.
+            got=$(docker run --rm \
+              -v /etc/ssl/certs:/etc/ssl/certs:ro \
+              -v "$PWD/resources/apt/oryxis-archive-keyring.gpg:/usr/share/keyrings/oryxis-archive-keyring.gpg:ro" \
+              -v "$PWD/resources/apt/oryxis.sources:/etc/apt/sources.list.d/oryxis.sources:ro" \
+              ubuntu:24.04 sh -c 'apt-get update -qq >/dev/null && apt-cache policy oryxis' \
+              | awk '/Candidate:/{print $2}') || true
+            [ "$got" = "$want" ] && break
+            sleep 10
+          done
+          if [ "$got" != "$want" ]; then
+            echo "::error::apt sees oryxis $got from dl.oryxis.app/apt, expected $want"
+            exit 1
+          fi
+          echo "apt candidate: oryxis $got"

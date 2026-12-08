@@ -55,6 +55,14 @@ Electron なし、webview なし、ベンダーサーバーなし。単一のネ
 winget install WilsonGlasser.Oryxis
 ```
 
+**Debian / Ubuntu (apt)**：以後は `apt upgrade` で更新されます。リリースページの `.deb` をインストールしても同じリポジトリが追加されます。
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
+curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.list.d/oryxis.sources >/dev/null
+sudo apt update && sudo apt install oryxis
+```
+
 **Arch Linux (AUR)**
 
 ```bash

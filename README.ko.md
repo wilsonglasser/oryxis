@@ -55,6 +55,14 @@ Electron 없음, webview 없음, 벤더 서버 없음. 네이티브 바이너리
 winget install WilsonGlasser.Oryxis
 ```
 
+**Debian / Ubuntu (apt)**: 이후로는 `apt upgrade`로 업데이트됩니다. 릴리스 페이지의 `.deb`를 설치해도 같은 저장소가 추가됩니다.
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
+curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.list.d/oryxis.sources >/dev/null
+sudo apt update && sudo apt install oryxis
+```
+
 **Arch Linux (AUR)**
 
 ```bash

@@ -760,3 +760,14 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets: inherit
+
+  # The .deb packages into the apt repository on the same bucket
+  # (dl.oryxis.app/apt), which every installed .deb enrolls: this is how
+  # a Debian / Ubuntu install gets the release through `apt upgrade`.
+  apt:
+    name: Publish apt repository
+    needs: [release]
+    uses: ./.github/workflows/publish-apt.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

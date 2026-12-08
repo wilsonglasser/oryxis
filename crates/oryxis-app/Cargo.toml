@@ -34,7 +34,13 @@ assets = [
     ["../../resources/logo_128.png", "usr/share/icons/hicolor/128x128/apps/oryxis.png", "644"],
     ["../../resources/logo_256.png", "usr/share/icons/hicolor/256x256/apps/oryxis.png", "644"],
     ["../../README.md", "usr/share/doc/oryxis/README.md", "644"],
+    # The package enrolls its own apt repository (dl.oryxis.app/apt,
+    # built by .github/workflows/publish-apt.yml): one install by hand,
+    # `apt upgrade` from then on. The keyring signs that repository only.
+    ["../../resources/apt/oryxis-archive-keyring.gpg", "usr/share/keyrings/", "644"],
+    ["../../resources/apt/oryxis.sources", "etc/apt/sources.list.d/", "644"],
 ]
+conf-files = ["/etc/apt/sources.list.d/oryxis.sources"]
 
 [dependencies]
 # ssh-agent server (agent_server): key encoding + signing, pinned to

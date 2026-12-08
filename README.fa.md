@@ -60,6 +60,18 @@ winget install WilsonGlasser.Oryxis
 
 <div dir="rtl">
 
+**Debian / Ubuntu (apt)**: از آن به بعد `apt upgrade` آن را به‌روز نگه می‌دارد. نصب فایل `.deb` از صفحهٔ انتشار هم همین مخزن را اضافه می‌کند.
+
+</div>
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
+curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.list.d/oryxis.sources >/dev/null
+sudo apt update && sudo apt install oryxis
+```
+
+<div dir="rtl">
+
 **Arch Linux (AUR)**
 
 </div>

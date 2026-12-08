@@ -7,3 +7,8 @@ packaging/** text eol=lf
 # (and the Flathub lint) reject a desktop file with carriage returns.
 *.desktop text eol=lf
 *.metainfo.xml text eol=lf
+
+# The apt repository files shipped in the .deb: the keyring is binary, the
+# deb822 sources file is read by apt and must be LF.
+resources/apt/*.gpg binary
+resources/apt/*.sources text eol=lf

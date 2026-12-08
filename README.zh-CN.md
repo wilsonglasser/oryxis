@@ -53,6 +53,14 @@ Oryxis 是 [Termius](https://termius.com/) 的开源替代品：一款桌面 SSH
 winget install WilsonGlasser.Oryxis
 ```
 
+**Debian / Ubuntu (apt)**：之后 `apt upgrade` 会保持更新。从发布页安装 `.deb` 也会添加同一个软件源。
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
+curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.list.d/oryxis.sources >/dev/null
+sudo apt update && sudo apt install oryxis
+```
+
 **Arch Linux (AUR)**
 
 ```bash

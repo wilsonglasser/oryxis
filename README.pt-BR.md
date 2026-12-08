@@ -57,6 +57,14 @@ ou, pelo terminal:
 winget install WilsonGlasser.Oryxis
 ```
 
+**Debian / Ubuntu (apt)**: daí em diante o `apt upgrade` mantém atualizado. O `.deb` da página de releases adiciona o mesmo repositório ao ser instalado.
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
+curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.list.d/oryxis.sources >/dev/null
+sudo apt update && sudo apt install oryxis
+```
+
 **Arch Linux (AUR)**
 
 ```bash

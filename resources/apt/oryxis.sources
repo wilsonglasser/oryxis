@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://dl.oryxis.app/apt
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/oryxis-archive-keyring.gpg
