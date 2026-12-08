@@ -663,6 +663,13 @@ pub(crate) struct PaneHead<'a> {
 pub(crate) enum PaneContent {
     /// A terminal: an alacritty grid fed by a PTY or a remote session.
     Terminal(Box<TerminalPane>),
+    /// A pane that shows nothing and is connected to nothing. Only the
+    /// headless harness (`pane blank`) and the unit tests make one: it is
+    /// how the grid, the strip and every terminal-only path are proven to
+    /// treat a pane that is NOT a terminal before the remote desktop
+    /// arrives as the first real one.
+    #[cfg_attr(not(any(test, feature = "harness")), allow(dead_code))]
+    Blank,
 }
 
 /// A terminal pane's own state: the grid and (optionally) the remote
@@ -1004,10 +1011,23 @@ impl Pane {
         }
     }
 
+    /// A [`PaneContent::Blank`] pane.
+    #[cfg(any(test, feature = "harness"))]
+    pub fn blank(label: String) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            label,
+            bounds: crate::widgets::new_bounds_cell(),
+            origin: PaneOrigin::Ephemeral,
+            content: PaneContent::Blank,
+        }
+    }
+
     /// The terminal this pane shows, when it shows one.
     pub fn term(&self) -> Option<&TerminalPane> {
         match &self.content {
             PaneContent::Terminal(t) => Some(t),
+            PaneContent::Blank => None,
         }
     }
 
@@ -1015,6 +1035,7 @@ impl Pane {
     pub fn term_mut(&mut self) -> Option<&mut TerminalPane> {
         match &mut self.content {
             PaneContent::Terminal(t) => Some(t),
+            PaneContent::Blank => None,
         }
     }
 
@@ -1025,7 +1046,14 @@ impl Pane {
         let Pane { id, label, origin, bounds, content } = self;
         match content {
             PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
+            PaneContent::Blank => None,
         }
+    }
+
+    /// Whether this pane is a terminal running an ordinary session (not
+    /// a tab's SFTP console, and not a pane of another kind).
+    pub fn is_shell(&self) -> bool {
+        self.term().is_some_and(|t| t.purpose != PanePurpose::SftpConsole)
     }
 
     /// Whether this pane is a tab's SFTP console ([`PanePurpose`]).
@@ -1038,6 +1066,7 @@ impl Pane {
         let Pane { id, label, origin, bounds, content } = self;
         match content {
             PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
+            PaneContent::Blank => None,
         }
     }
 
@@ -1052,6 +1081,7 @@ impl Pane {
                 t.session.as_ref().is_some_and(|s| s.is_alive())
                     || (t.plugin_backed && !t.ended && !tab_lost)
             }
+            PaneContent::Blank => false,
         }
     }
 
@@ -1060,6 +1090,7 @@ impl Pane {
     pub fn is_dialing(&self) -> bool {
         match &self.content {
             PaneContent::Terminal(t) => t.connecting,
+            PaneContent::Blank => false,
         }
     }
 
@@ -1075,6 +1106,7 @@ impl Pane {
                     session.close();
                 }
             }
+            PaneContent::Blank => {}
         }
     }
 }

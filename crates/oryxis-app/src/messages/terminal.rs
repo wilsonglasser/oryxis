@@ -6,6 +6,11 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub enum TerminalMessage {
     PtyOutput(Uuid, Vec<u8>),  // (pane_id, bytes)
+    /// Headless harness only (`pane blank "Label"`): split the focused
+    /// pane of the tab in front with a pane that is not a terminal, or
+    /// open one as a tab of its own when no terminal tab is in front.
+    #[cfg(feature = "harness")]
+    HarnessBlankPane(String),
     /// A local host's startup command is due: its pane produced output
     /// and then went quiet. Carries the output-batch count the timer was
     /// armed at, so a shell still printing (a MOTD, a slow profile)

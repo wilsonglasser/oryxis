@@ -762,14 +762,14 @@ impl TerminalTab {
         if self
             .pane_grid
             .get(self.focused)
-            .is_some_and(|p| !p.is_sftp_console())
+            .is_some_and(Pane::is_shell)
         {
             return Some(self.focused);
         }
         self.pane_grid
             .panes
             .iter()
-            .find(|(_, p)| !p.is_sftp_console())
+            .find(|(_, p)| p.is_shell())
             .map(|(handle, _)| *handle)
     }
 
@@ -974,10 +974,10 @@ impl TerminalTab {
     /// otherwise offer an arm that reaches exactly one pane, which is
     /// the "armed and doing nothing" state the gate exists to prevent.
     pub fn broadcast_capable(&self) -> bool {
-        self.pane_grid
-            .panes
-            .values()
-            .filter(|p| !p.is_sftp_console())
+        // Only a terminal takes typing, and a console never takes the
+        // fan-out (see `broadcast_target_ids`).
+        self.terms()
+            .filter(|t| t.purpose != PanePurpose::SftpConsole)
             .count()
             > 1
     }
@@ -1764,6 +1764,58 @@ mod terminal_tab_tests {
         tab.session_group_id = None;
         assert_eq!(tab.display_label(true), "vim main.rs");
         assert_eq!(tab.display_label(false), "host-a");
+    }
+
+    /// A pane that is not a terminal (the remote desktop's kind) is never
+    /// written to: focused, it takes no typing at all, and an armed
+    /// broadcast passes it over while its terminal siblings still get the
+    /// line.
+    #[test]
+    fn a_pane_that_is_not_a_terminal_takes_no_typing() {
+        let mut tab = TerminalTab::new_single("shell".into(), dummy_terminal());
+        let shell_id = tab.active().id;
+        let (blank, _) = tab
+            .pane_grid
+            .split(pane_grid::Axis::Vertical, tab.focused, Pane::blank("blank".into()))
+            .expect("split");
+        let shell = tab.focused;
+        tab.focused = blank;
+        let blank_id = tab.active().id;
+        assert!(tab.active_term().is_none());
+        // The tab's shell (Files mounts on it, the surface switch returns
+        // to it) is still the terminal, not the focused pane.
+        assert_eq!(tab.shell_pane(), Some(shell));
+        assert_eq!(tab.sftp_source().id, shell_id);
+        assert!(tab.broadcast_target_ids().is_empty(), "keys reached a pane with no terminal");
+        tab.broadcast = true;
+        assert_eq!(tab.broadcast_target_ids(), vec![shell_id]);
+        assert!(!tab.broadcast_target_ids().contains(&blank_id));
+        // Broadcasting to one terminal is not broadcasting.
+        assert!(!tab.broadcast_capable());
+    }
+
+    /// The questions every pane answers, answered by a pane with nothing
+    /// behind it: no session to lose on close, no dial, no console, idle.
+    #[test]
+    fn a_blank_pane_has_nothing_to_lose_or_dial() {
+        let pane = Pane::blank("blank".into());
+        assert!(pane.term().is_none());
+        assert!(!pane.holds_live_session(false));
+        assert!(!pane.is_dialing());
+        assert!(!pane.is_sftp_console());
+        pane.close_session();
+        assert_eq!(
+            crate::tab_conn_state::derive_pane_conn_state(&pane),
+            crate::tab_conn_state::TabConnState::Idle
+        );
+        // A tab made of it reads idle and has no live session to warn on.
+        let tab = TerminalTab::adopting(pane);
+        assert_eq!(tab.label, "blank");
+        assert_eq!(
+            crate::tab_conn_state::derive_conn_state(&tab, crate::tab_conn_state::DialProgress::None),
+            crate::tab_conn_state::TabConnState::Idle
+        );
+        assert!(!tab.ssm_keepalive());
     }
 
     #[test]

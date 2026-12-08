@@ -67,6 +67,7 @@ struct IceFile {
 pub(super) fn serve<P>(program: P, options: Options, dir: &Path) -> iced::Result
 where
     P: Program + 'static,
+    P::Message: super::OsEventMessages,
 {
     let tests = match collect(dir, options.shard) {
         Ok(tests) => tests,
@@ -252,6 +253,7 @@ fn run_test<P>(
 ) -> Result<(), String>
 where
     P: Program + 'static,
+    P::Message: super::OsEventMessages,
 {
     let oryxis_dir = options.home.join(".oryxis");
     if oryxis_dir.exists() {
@@ -328,6 +330,8 @@ where
             // The emulated desktop: which window is focused, and where
             // each one sits (see `Session::window_command`).
             "window" => session.window_command(program, false, rest).err(),
+            // A pane that is not a terminal (see `Session::pane_command`).
+            "pane" => session.pane_command(program, rest).err(),
             "screenshot" => match session.screenshot(program, rest) {
                 Ok((path, _png)) => {
                     println!("== shot {}", path.display());

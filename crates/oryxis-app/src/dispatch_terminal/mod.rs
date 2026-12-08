@@ -192,6 +192,8 @@ impl Oryxis {
                     .handle_terminal_keyboard(message)
                     .unwrap_or_else(crate::dispatch::unrouted);
             }
+            #[cfg(feature = "harness")]
+            TerminalMessage::HarnessBlankPane(label) => return self.harness_blank_pane(label),
             // -- Split panes --
             TerminalMessage::FocusPane(pane) => {
                 if let Some(tab_idx) = self.cur_active_tab()
@@ -1231,6 +1233,34 @@ impl Oryxis {
         {
             state.set_preedit(String::new());
         }
+    }
+
+    /// [`TerminalMessage::HarnessBlankPane`]: a pane that is not a
+    /// terminal, beside the focused pane of the tab in front, or as a new
+    /// tab when there is none.
+    #[cfg(feature = "harness")]
+    fn harness_blank_pane(&mut self, label: String) -> Task<Message> {
+        let pane = crate::state::Pane::blank(label);
+        if self.cur_view() == crate::state::View::Terminal
+            && let Some(idx) = self.cur_active_tab()
+            && let Some(tab) = self.tabs.get_mut(idx)
+        {
+            if tab.pane_grid.maximized().is_some() {
+                tab.pane_grid.restore();
+            }
+            if let Some((handle, _)) =
+                tab.pane_grid.split(iced::widget::pane_grid::Axis::Vertical, tab.focused, pane)
+            {
+                tab.focused = handle;
+            }
+            return Task::none();
+        }
+        let idx = self.tabs.len();
+        self.tabs.push(crate::state::TerminalTab::adopting(pane));
+        self.active_tab = Some(idx);
+        self.remember_terminal_tab_focus(idx);
+        self.active_view = crate::state::View::Terminal;
+        self.tab_scroll_to_active()
     }
 
     /// Find a pane by its stable id across every tab (shared read).

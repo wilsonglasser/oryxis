@@ -709,6 +709,21 @@ impl Oryxis {
         })
     }
 
+    /// A [`crate::state::PaneContent::Blank`] pane: the surface colour
+    /// and nothing on it, still reporting where it was drawn so the
+    /// hit-testing that reads `Pane::bounds` treats it like any pane.
+    fn render_blank_pane<'a>(&self, pane: &'a crate::state::Pane) -> Element<'a, Message> {
+        let surface = container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_: &iced::Theme| container::Style {
+                background: Some(Background::Color(OryxisColors::t().bg_surface)),
+                ..Default::default()
+            })
+            .boxed();
+        crate::widgets::bounds_reporter(surface, pane.bounds.clone())
+    }
+
     fn render_pane_canvas<'a>(
         &'a self,
         pane: &'a crate::state::Pane,
@@ -721,7 +736,10 @@ impl Oryxis {
     ) -> Element<'a, Message> {
         // What the pane shows decides how it is drawn; a new kind of
         // pane is a new arm here.
-        let crate::state::PaneContent::Terminal(term) = &pane.content;
+        let term: &'a crate::state::TerminalPane = match &pane.content {
+            crate::state::PaneContent::Terminal(t) => t,
+            crate::state::PaneContent::Blank => return self.render_blank_pane(pane),
+        };
         // Resolved once for this pane's tab: the picture (if any) and the
         // translucent-backdrop alpha both decide who paints the base fill.
         let appearance = self.active_terminal_appearance();

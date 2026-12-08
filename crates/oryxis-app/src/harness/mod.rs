@@ -495,10 +495,14 @@ enum RunOutcome {
 /// messages `subscription.rs` maps `window::Event::FileHovered` /
 /// `FilesHoveredLeft` / `FileDropped` to; everything from the dispatch
 /// on (routing, debounce, upload, the drop hint) runs for real.
+///
+/// `pane blank "Label"` is the same kind of hook for a state no gesture
+/// reaches yet: a pane that is not a terminal (`PaneContent::Blank`).
 pub trait OsEventMessages: Sized {
     fn file_hovered() -> Self;
     fn files_hovered_left() -> Self;
     fn file_dropped(path: PathBuf) -> Self;
+    fn blank_pane(label: String) -> Self;
 }
 
 impl OsEventMessages for crate::app::Message {
@@ -510,6 +514,9 @@ impl OsEventMessages for crate::app::Message {
     }
     fn file_dropped(path: PathBuf) -> Self {
         Self::Sftp(crate::app::SftpMessage::SftpFileDropped(path))
+    }
+    fn blank_pane(label: String) -> Self {
+        Self::Terminal(crate::app::TerminalMessage::HarnessBlankPane(label))
     }
 }
 
@@ -904,6 +911,21 @@ where
     /// coordinates, even after another window took the focus. That is
     /// what a real pointer does, and it is what lets a test drag a tab
     /// out of one window and drop it on another.
+    /// `pane blank "Label"`: see [`OsEventMessages::blank_pane`].
+    fn pane_command(&mut self, program: &P, rest: &str) -> Result<(), String>
+    where
+        P::Message: OsEventMessages,
+    {
+        let label = rest
+            .trim()
+            .strip_prefix("blank")
+            .and_then(|r| parse_quoted(r.trim()))
+            .ok_or_else(|| "pane wants blank and a quoted label: pane blank \"Label\"".to_string())?;
+        self.emulator.update(program, P::Message::blank_pane(label));
+        self.drain(program);
+        Ok(())
+    }
+
     fn window_command(&mut self, program: &P, list: bool, rest: &str) -> Result<String, String> {
         let windows = self.emulator.windows();
         if list {

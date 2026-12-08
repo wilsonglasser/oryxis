@@ -24,6 +24,7 @@ harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (asser
               order \"A\" \"B\" ... (assert: each once, in reading order)
               clipboard [primary] [\"text\"] / clipboard [primary] is \"text\" (assert)
               drop hover|leave / drop \"/local/path\" (synthesized OS drag-and-drop)
+              pane blank \"Label\" (a pane that is not a terminal, beside the focused one)
               windows / window <n> (focus it) / window <n> at (x, y) (move it)
               wait <ms> / settle [idle_ms] / timeout <ms> / save <path.ice>
               reset [wipe] / status / help / quit
@@ -175,6 +176,13 @@ where
             Ok(()) => {
                 // Part of a recorded flow like a clipboard seed: a drop
                 // test is meaningless without its gesture.
+                session.record(command);
+                out("ok".into());
+            }
+            Err(reason) => out(format!("error {reason}")),
+        },
+        "pane" => match session.pane_command(program, rest) {
+            Ok(()) => {
                 session.record(command);
                 out("ok".into());
             }
