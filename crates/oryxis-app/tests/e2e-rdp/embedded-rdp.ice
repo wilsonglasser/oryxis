@@ -45,19 +45,23 @@ type й@keyq
 wait 500
 pane pixel (20, 20) is #00ffff
 type escape
-# A key answered by the global subscription rebuilds no view in the
-# emulator: a pointer move draws the frame the menu is gone from.
+# The emulator rebuilds no view after a key the global subscription
+# answered (CLAUDE.md, harness caveats): a pointer move draws the frame
+# every assertion after a key reads.
 move (600, 400)
 absent "Rename Tab"
 # The app keeps its tab chords; Ctrl+Alt+Enter hands the desktop every
 # key, Ctrl+Shift+W included (W's scan code paints its grey), and hands
 # them back.
 type ctrl+alt+enter
+move (600, 400)
 expect "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back."
 type ctrl+shift+ц@keyw
 pane pixel (20, 20) is #111111
+move (600, 400)
 expect "RDP test desktop"
 type ctrl+alt+enter
+move (600, 400)
 absent "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back."
 type ctrl+shift+w
 settle 500

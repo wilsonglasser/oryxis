@@ -122,7 +122,9 @@ impl Oryxis {
     /// Whether a key press is one of the app's own window, tab and pane
     /// chords, which a remote desktop pane leaves to the app unless it
     /// captures everything. Matched through `hotkeys::chord_key` like
-    /// every chord.
+    /// every chord, and by the table's own rule over a session: a bare
+    /// Ctrl+letter chord is the session's (the table would yield it, and
+    /// the key would reach nobody).
     fn is_app_chord(
         &self,
         key: &iced::keyboard::Key,
@@ -158,7 +160,9 @@ impl Oryxis {
         KEPT.iter().any(|action| {
             self.hotkey_bindings
                 .get(action)
-                .is_some_and(|binds| binds.match_event_where(&key, modifiers, |_| true).is_some())
+                .is_some_and(|binds| {
+                    binds.match_event_where(&key, modifiers, |b| !b.is_terminal_control_sequence()).is_some()
+                })
         })
     }
 

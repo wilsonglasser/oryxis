@@ -172,6 +172,35 @@ async fn draws_the_known_picture(security: &str) {
     input.send(RdpInput::ReleaseAll);
     until(&surface, 5, "the shift key's grey square", |s| s.pixel(20, 20) == [0x2A, 0x2A, 0x2A, 255]).await;
 
+    // Input never starves the picture: with the pointer moving all the
+    // time (a fast mouse), the centre square keeps alternating. The session
+    // picks fairly between input and reading; tokio's cooperative budget
+    // would also break a run of ready input, so this guards the property,
+    // not that choice.
+    let mover = {
+        let input = input.clone();
+        std::thread::spawn(move || {
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+            let mut x = 0u16;
+            while std::time::Instant::now() < until {
+                x = (x + 7) % 600;
+                input.send(RdpInput::MouseMove { x, y: 300 });
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        })
+    };
+    let mut seen = Vec::new();
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_millis(1400) {
+        let centre = surface.lock().unwrap().pixel(320, 240);
+        if seen.last() != Some(&centre) {
+            seen.push(centre);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    mover.join().unwrap();
+    assert!(seen.len() >= 3, "the centre square stopped changing under input: {seen:?}");
+
     // Stopping it ends the session, and the end says so.
     let RdpSessionParts { stop, finished, .. } = parts(session);
     stop.stop();

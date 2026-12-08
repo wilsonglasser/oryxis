@@ -98,8 +98,14 @@ async fn run_session(
     wake.changed();
 
     loop {
+        // Not biased: input pending on every turn (a pointer in motion)
+        // must not starve the reading, nor a busy screen the input.
+        // tokio picks among the ready branches at random; a stop already
+        // asked for wins first.
+        if !matches!(stop.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)) {
+            return Ok(SessionEnd::Stopped);
+        }
         let step = tokio::select! {
-            biased;
             _ = &mut stop => return Ok(SessionEnd::Stopped),
             first = input.recv(), if input_open => match first {
                 Some(first) => {
