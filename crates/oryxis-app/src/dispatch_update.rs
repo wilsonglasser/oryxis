@@ -225,7 +225,7 @@ impl Oryxis {
                 };
                 // An apt install takes the release through apt: the offer
                 // shows the command, and there is nothing to download.
-                if info.artifact == crate::update::UpdateArtifact::Apt {
+                if matches!(info.artifact, crate::update::UpdateArtifact::Apt(_)) {
                     return Task::none();
                 }
                 // Already downloaded and waiting (the restart was declined
@@ -402,7 +402,7 @@ impl Oryxis {
             UpdateArtifact::AppImage => crate::update::apply_appimage_update(&path),
             UpdateArtifact::Installer => crate::update::launch_installer(&path),
             // Never downloaded (see `UpdateStartDownload`), so never applied.
-            UpdateArtifact::Apt => Err(crate::update::APT_UPGRADE_COMMAND.to_string()),
+            UpdateArtifact::Apt(step) => Err(step.command()),
         };
         if let Err(e) = apply {
             self.update_error = Some(e);

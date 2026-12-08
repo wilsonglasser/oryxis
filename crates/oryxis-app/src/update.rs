@@ -87,16 +87,66 @@ pub enum UpdateArtifact {
     /// swap target is `$APPIMAGE` (the image on disk), never
     /// `current_exe` (the read-only mounted squashfs).
     AppImage,
-    /// A Debian package install with the Oryxis apt repository enrolled
-    /// (the .deb ships the entry): nothing is downloaded, the system's
-    /// package manager installs the release, so the offer hands over the
-    /// command ([`APT_UPGRADE_COMMAND`]) instead.
-    Apt,
+    /// A Debian package install served by the Oryxis apt repository:
+    /// nothing is downloaded, the system's package manager installs the
+    /// build, so the offer hands over the command ([`AptMove::command`]).
+    Apt(AptMove),
 }
 
-/// What an apt install runs to take the release: the repository is
-/// already enrolled by the package, so `apt` finds it on its own.
-pub const APT_UPGRADE_COMMAND: &str = "sudo apt update && sudo apt install --only-upgrade oryxis";
+/// What a Debian package install runs to reach the offered build. The
+/// repository has two suites carrying the same `oryxis` package
+/// (.github/scripts/build_apt_repo.sh): `stable`, enrolled by the .deb,
+/// and `nightly`, enrolled by its own entry, whose versions sort above the
+/// release they follow. Which command applies depends on the channel
+/// wanted, the channel this build is, and which entries are present
+/// ([`apt_move`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AptMove {
+    /// The enrolled suites already carry the offered build.
+    Upgrade,
+    /// Onto the nightly channel: write the nightly entry, then upgrade
+    /// (the nightly sorts above the stable build installed).
+    JoinNightly,
+    /// Back to the stable channel from a nightly: remove the nightly
+    /// entry when it is there and take the stable suite's build, a
+    /// DOWNGRADE to apt, which `--only-upgrade` would never do.
+    LeaveNightly {
+        /// Whether the nightly entry is on disk to be removed.
+        enrolled: bool,
+    },
+}
+
+/// The deb822 entry of the `nightly` suite, as served at
+/// dl.oryxis.app/apt/oryxis-nightly.sources. Not owned by the package
+/// (the .deb's conffile stays the stable entry, so no dpkg prompt): the
+/// join writes it, the leave removes it.
+pub const APT_NIGHTLY_SOURCES: &str = "/etc/apt/sources.list.d/oryxis-nightly.sources";
+const APT_NIGHTLY_ENTRY: &str = include_str!("../../../resources/apt/oryxis-nightly.sources");
+
+impl AptMove {
+    /// The command line handed to the user (Copy in the update offer).
+    pub fn command(self) -> String {
+        const UPGRADE: &str = "sudo apt update && sudo apt install --only-upgrade oryxis";
+        match self {
+            Self::Upgrade => UPGRADE.to_string(),
+            // Written with printf, not fetched: no curl on a stock Ubuntu
+            // desktop, and the entry is visible in what the user pastes.
+            // The keyring it names is the one the package installed.
+            Self::JoinNightly => format!(
+                "printf '{}' | sudo tee {APT_NIGHTLY_SOURCES} >/dev/null && {UPGRADE}",
+                APT_NIGHTLY_ENTRY.replace('\n', "\\n"),
+            ),
+            Self::LeaveNightly { enrolled } => {
+                let take = "sudo apt update && sudo apt install --allow-downgrades oryxis/stable";
+                if enrolled {
+                    format!("sudo rm {APT_NIGHTLY_SOURCES} && {take}")
+                } else {
+                    take.to_string()
+                }
+            }
+        }
+    }
+}
 
 /// Why an update check failed, kept separate from "no update available"
 /// so the UI can report the truth instead of claiming up-to-date while
@@ -305,46 +355,93 @@ fn stable_artifact() -> UpdateArtifact {
         UpdateArtifact::PortableArchive
     } else if appimage_path().is_some() {
         UpdateArtifact::AppImage
-    } else if is_apt_install() {
-        UpdateArtifact::Apt
+    } else if let Some(step) = apt_move(apt_install(), UpdateChannel::Stable, build_channel()) {
+        UpdateArtifact::Apt(step)
     } else {
         UpdateArtifact::Installer
     }
 }
 
-/// What dpkg lists for the package, and the repository entry the .deb
-/// installs (resources/apt/oryxis.sources).
+/// How a nightly update applies: the bare binary swapped in place, except
+/// on a Debian package install, whose `/usr/bin/oryxis` is dpkg's (and
+/// root's: the swap could not even stage beside it). There apt installs
+/// the `nightly` suite's package.
+fn nightly_artifact() -> UpdateArtifact {
+    match apt_move(apt_install(), UpdateChannel::Nightly, build_channel()) {
+        Some(step) => UpdateArtifact::Apt(step),
+        None => UpdateArtifact::Binary,
+    }
+}
+
+/// A Debian package install: which of the repository's two entries are
+/// on disk (resources/apt/oryxis.sources, owned by the package, and
+/// [`APT_NIGHTLY_SOURCES`], written by the join).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AptInstall {
+    pub stable: bool,
+    pub nightly: bool,
+}
+
+/// What dpkg lists for the package, and the stable entry the .deb
+/// installs.
 #[cfg(target_os = "linux")]
 const DPKG_LIST: &str = "/var/lib/dpkg/info/oryxis.list";
 #[cfg(target_os = "linux")]
 const APT_SOURCES: &str = "/etc/apt/sources.list.d/oryxis.sources";
 
-/// Whether this process is the binary the `oryxis` Debian package
-/// installed AND the package's apt repository entry is still there: only
-/// then does `apt` know where the release is. A .deb whose entry was
-/// removed keeps the installer path.
+/// This process as a Debian package install: `Some` when it is the binary
+/// the `oryxis` package installed, with the repository entries present.
 #[cfg(target_os = "linux")]
-pub(crate) fn is_apt_install() -> bool {
+pub(crate) fn apt_install() -> Option<AptInstall> {
+    use std::path::Path;
     let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
     let listed = std::fs::read_to_string(DPKG_LIST).ok();
-    apt_install_from(exe.as_deref(), listed.as_deref(), std::path::Path::new(APT_SOURCES).is_file())
+    apt_install_from(exe.as_deref(), listed.as_deref()).then(|| AptInstall {
+        stable: Path::new(APT_SOURCES).is_file(),
+        nightly: Path::new(APT_NIGHTLY_SOURCES).is_file(),
+    })
 }
 
 /// Debian packages are a Linux concept.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn is_apt_install() -> bool {
-    false
+pub(crate) fn apt_install() -> Option<AptInstall> {
+    None
 }
 
-/// [`is_apt_install`] over its three readings, so it can be tested: the
-/// running binary is the packaged `/usr/bin/oryxis`, dpkg lists that file
-/// as the package's, and the repository entry is present.
+/// Whether the running binary is the packaged `/usr/bin/oryxis` and dpkg
+/// lists that file as the package's, so it can be tested.
 #[cfg(any(target_os = "linux", test))]
-fn apt_install_from(exe: Option<&std::path::Path>, dpkg_list: Option<&str>, sources: bool) -> bool {
+fn apt_install_from(exe: Option<&std::path::Path>, dpkg_list: Option<&str>) -> bool {
     const EXE: &str = "/usr/bin/oryxis";
     exe.is_some_and(|exe| exe == std::path::Path::new(EXE))
         && dpkg_list.is_some_and(|list| list.lines().any(|line| line == EXE))
-        && sources
+}
+
+/// What a package install runs to reach a build of `want` while running
+/// a build of `running`; `None` when apt cannot get there and the update
+/// takes the platform's own path (no package install; a stable wanted
+/// with the stable entry removed, which keeps the installer as before).
+///
+/// The nightly is reachable from any package install: its entry is
+/// written by the join itself and names the keyring the package ships.
+/// Stable with the nightly entry present, or from a nightly build, has to
+/// LEAVE: with both suites enrolled apt takes the higher version, which
+/// is the nightly.
+pub(crate) fn apt_move(
+    install: Option<AptInstall>,
+    want: UpdateChannel,
+    running: UpdateChannel,
+) -> Option<AptMove> {
+    let install = install?;
+    match want {
+        UpdateChannel::Nightly if install.nightly => Some(AptMove::Upgrade),
+        UpdateChannel::Nightly => Some(AptMove::JoinNightly),
+        UpdateChannel::Stable if !install.stable => None,
+        UpdateChannel::Stable if install.nightly || running == UpdateChannel::Nightly => {
+            Some(AptMove::LeaveNightly { enrolled: install.nightly })
+        }
+        UpdateChannel::Stable => Some(AptMove::Upgrade),
+    }
 }
 
 /// Whether this Windows build runs as the portable zip: unpackaged (the
@@ -411,7 +508,8 @@ async fn check_nightly() -> Result<Option<UpdateInfo>, UpdateError> {
         .ok_or(UpdateError::Parse)?
         .to_string();
     let body = json.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let (installer_url, installer_name) = pick_asset(&json, UpdateArtifact::Binary);
+    let artifact = nightly_artifact();
+    let (installer_url, installer_name) = pick_asset(&json, artifact);
     let short: String = remote_sha.chars().take(8).collect();
     Ok(Some(UpdateInfo {
         version: format!("nightly ({short})"),
@@ -419,7 +517,7 @@ async fn check_nightly() -> Result<Option<UpdateInfo>, UpdateError> {
         body,
         installer_url,
         installer_name,
-        artifact: UpdateArtifact::Binary,
+        artifact,
     }))
 }
 
@@ -492,7 +590,7 @@ fn pick_asset(
     let mut exclude = vec![".sig", ".sha256", "offline"];
     let want = match artifact {
         // apt fetches the package itself.
-        UpdateArtifact::Apt => return (None, None),
+        UpdateArtifact::Apt(_) => return (None, None),
         // The AppImage IS this platform's stable asset, so both stable
         // shapes share the fragment table; what differs is only how the
         // download is applied.
@@ -1223,24 +1321,86 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_apt_install_is_the_packaged_binary_with_its_repository_enrolled() {
+    fn an_apt_install_is_the_binary_dpkg_installed() {
         use std::path::Path;
         let exe = Some(Path::new("/usr/bin/oryxis"));
         let list = Some("/.\n/usr\n/usr/bin\n/usr/bin/oryxis\n/etc/apt/sources.list.d/oryxis.sources\n");
-        assert!(apt_install_from(exe, list, true));
-        // The repository entry was removed: apt would not find a release.
-        assert!(!apt_install_from(exe, list, false));
+        assert!(apt_install_from(exe, list));
         // Not a package install, or a binary run from elsewhere.
-        assert!(!apt_install_from(exe, None, true));
-        assert!(!apt_install_from(Some(Path::new("/opt/oryxis/oryxis")), list, true));
-        assert!(!apt_install_from(None, list, true));
+        assert!(!apt_install_from(exe, None));
+        assert!(!apt_install_from(Some(Path::new("/opt/oryxis/oryxis")), list));
+        assert!(!apt_install_from(None, list));
         // dpkg must list the binary itself, not merely a path containing it.
-        assert!(!apt_install_from(exe, Some("/usr/bin/oryxis-old\n"), true));
+        assert!(!apt_install_from(exe, Some("/usr/bin/oryxis-old\n")));
     }
 
     #[test]
     fn an_apt_update_downloads_nothing() {
-        assert_eq!(pick_asset(&stable_assets(), UpdateArtifact::Apt), (None, None));
+        assert_eq!(pick_asset(&stable_assets(), UpdateArtifact::Apt(AptMove::Upgrade)), (None, None));
+    }
+
+    #[test]
+    fn each_channel_move_is_the_apt_command_that_reaches_it() {
+        use UpdateChannel::{Nightly, Stable};
+        let stable_only = Some(AptInstall { stable: true, nightly: false });
+        let both = Some(AptInstall { stable: true, nightly: true });
+        let nightly_only = Some(AptInstall { stable: false, nightly: true });
+        let neither = Some(AptInstall { stable: false, nightly: false });
+
+        // Not a package install: the platform's own path.
+        assert_eq!(apt_move(None, Stable, Stable), None);
+        assert_eq!(apt_move(None, Nightly, Nightly), None);
+
+        // Staying on a channel.
+        assert_eq!(apt_move(stable_only, Stable, Stable), Some(AptMove::Upgrade));
+        assert_eq!(apt_move(both, Nightly, Nightly), Some(AptMove::Upgrade));
+        assert_eq!(apt_move(nightly_only, Nightly, Nightly), Some(AptMove::Upgrade));
+
+        // Joining, from any package install, the stable entry or not.
+        assert_eq!(apt_move(stable_only, Nightly, Stable), Some(AptMove::JoinNightly));
+        assert_eq!(apt_move(neither, Nightly, Stable), Some(AptMove::JoinNightly));
+        // A nightly .deb installed by hand, its entry never written.
+        assert_eq!(apt_move(stable_only, Nightly, Nightly), Some(AptMove::JoinNightly));
+
+        // Leaving: with the nightly entry apt keeps taking the nightly,
+        // and from a nightly build the stable one is a downgrade.
+        assert_eq!(apt_move(both, Stable, Nightly), Some(AptMove::LeaveNightly { enrolled: true }));
+        assert_eq!(apt_move(both, Stable, Stable), Some(AptMove::LeaveNightly { enrolled: true }));
+        assert_eq!(apt_move(stable_only, Stable, Nightly), Some(AptMove::LeaveNightly { enrolled: false }));
+
+        // Stable without its entry: apt cannot reach it, the installer can.
+        assert_eq!(apt_move(nightly_only, Stable, Nightly), None);
+        assert_eq!(apt_move(neither, Stable, Stable), None);
+    }
+
+    #[test]
+    fn the_apt_commands_are_the_ones_measured_against_apt() {
+        let upgrade = "sudo apt update && sudo apt install --only-upgrade oryxis";
+        assert_eq!(AptMove::Upgrade.command(), upgrade);
+        assert_eq!(
+            AptMove::LeaveNightly { enrolled: true }.command(),
+            "sudo rm /etc/apt/sources.list.d/oryxis-nightly.sources \
+             && sudo apt update && sudo apt install --allow-downgrades oryxis/stable",
+        );
+        assert_eq!(
+            AptMove::LeaveNightly { enrolled: false }.command(),
+            "sudo apt update && sudo apt install --allow-downgrades oryxis/stable",
+        );
+        let join = AptMove::JoinNightly.command();
+        assert!(join.ends_with(&format!(" | sudo tee {APT_NIGHTLY_SOURCES} >/dev/null && {upgrade}")));
+    }
+
+    /// The join writes the very entry the repository serves, through a
+    /// printf format: nothing in it may be a quote, a `%` or a backslash
+    /// that the shell or printf would read as something else.
+    #[test]
+    fn the_join_writes_the_served_nightly_entry() {
+        assert!(APT_NIGHTLY_ENTRY.contains("Suites: nightly\n"));
+        assert!(APT_NIGHTLY_ENTRY.contains("Signed-By: /usr/share/keyrings/oryxis-archive-keyring.gpg\n"));
+        assert!(!APT_NIGHTLY_ENTRY.contains(['\'', '%', '\\', '\r']));
+        let join = AptMove::JoinNightly.command();
+        let format = join.strip_prefix("printf '").and_then(|rest| rest.split_once('\'')).map(|(f, _)| f);
+        assert_eq!(format.map(|f| f.replace("\\n", "\n")).as_deref(), Some(APT_NIGHTLY_ENTRY));
     }
 
     #[test]

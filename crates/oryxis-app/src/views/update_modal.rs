@@ -129,7 +129,7 @@ impl Oryxis {
                 crate::update::UpdateArtifact::Binary
                 | crate::update::UpdateArtifact::PortableArchive
                 | crate::update::UpdateArtifact::AppImage
-                | crate::update::UpdateArtifact::Apt => t("downloading_update"),
+                | crate::update::UpdateArtifact::Apt(_) => t("downloading_update"),
             };
             column![
                 text(format!("{} {}%", label, pct))
@@ -190,12 +190,13 @@ impl Oryxis {
                 ])
                 .align_y(iced::Alignment::Center),
             ].boxed()
-        } else if info.artifact == crate::update::UpdateArtifact::Apt {
-            // Installed from the Debian package: apt takes the release
-            // from the repository the package enrolled, so the offer is
+        } else if let crate::update::UpdateArtifact::Apt(step) = info.artifact {
+            // Installed from the Debian package: apt takes the build from
+            // the repository's suite for the channel (joining or leaving
+            // the nightly one when the channel changed), so the offer is
             // the command to run, and Copy is its action.
-            let command = crate::update::APT_UPGRADE_COMMAND;
-            let copy = Message::CopyToClipboard(command.to_string());
+            let command = step.command();
+            let copy = Message::CopyToClipboard(command.clone());
             column![
                 text(t("update_apt_hint")).size(12).color(OryxisColors::t().text_primary),
                 Space::new().height(6),
