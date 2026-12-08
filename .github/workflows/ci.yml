@@ -63,6 +63,40 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --workspace -- -D warnings
 
+  # The embedded RDP client against a real RDP server: IronRDP's own,
+  # built from crates/oryxis-rdp/test-server (outside the workspace, its
+  # own lockfile: the published server pins an older auth stack than the
+  # client takes). The tests connect over NLA and TLS, read the served
+  # picture back from the surface the pane draws, and check that a wrong
+  # password and a refused certificate fail as themselves. Its own job so
+  # the server's build stays out of the compile gate's cache.
+  rdp:
+    name: RDP client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-rdp-${{ hashFiles('Cargo.lock', 'crates/oryxis-rdp/test-server/Cargo.lock') }}
+
+      - name: Build the test server
+        run: cargo build --locked --manifest-path crates/oryxis-rdp/test-server/Cargo.toml --target-dir target/rdp-test-server
+
+      - name: Test against it
+        env:
+          ORYXIS_RDP_TEST_SERVER: ${{ github.workspace }}/target/rdp-test-server/debug/oryxis-rdp-test-server
+        run: cargo test --locked -p oryxis-rdp -- --include-ignored
+
   # The headless E2E suite (docs/HARNESS.md): the real app, real vault,
   # real subscriptions, no window. Its own job because it is long
   # (~10 s per file on this runner, a few minutes for the files that

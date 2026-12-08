@@ -8,6 +8,7 @@ members = [
     "crates/oryxis-telnet",
     "crates/oryxis-serial",
     "crates/oryxis-mosh",
+    "crates/oryxis-rdp",
     "crates/oryxis-zmodem",
     "crates/oryxis-terminal",
     "crates/oryxis-vault",
@@ -37,7 +38,7 @@ members = [
 # a workspace membership would put that stack right back into every
 # `cargo check --workspace` and the shared Cargo.lock. It has its own
 # lockfile and is built by manifest path in release-gif.yml.
-exclude = ["crates/oryxis-gif"]
+exclude = ["crates/oryxis-gif", "crates/oryxis-rdp/test-server"]
 
 
 [workspace.package]
@@ -218,3 +219,20 @@ wgpu = { git = "https://github.com/wilsonglasser/wgpu", branch = "oryxis" }
 # it grew out of (Eugeny/russh#730), so this stays a patch: rebase the
 # branch onto each release tag before bumping the version above.
 russh = { git = "https://github.com/wilsonglasser/russh", branch = "oryxis" }
+
+# The embedded RDP client's auth stack (picky, sspi, winscard, from
+# IronRDP 0.12) pins the RustCrypto release candidates `rsa =0.10.0-rc.18`
+# / `pkcs1 =0.8.0-rc.4`, which cannot share a build with the finals russh
+# takes (Cargo keeps one 0.10 / one 0.8). Our forks are the exact tags
+# IronRDP resolves (picky 7.0.0-rc.26, sspi 0.23.0, winscard 0.4.0) moved
+# to the finals: branch `oryxis` of wilsonglasser/picky-rs and
+# wilsonglasser/sspi-rs. Every picky-rs crate is patched so the copies
+# from the fork and from crates.io unify. Drop the lot once IronRDP ships
+# on an sspi that has moved (Devolutions/sspi-rs#819).
+picky = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+picky-asn1 = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+picky-asn1-der = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+picky-asn1-x509 = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+picky-krb = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+sspi = { git = "https://github.com/wilsonglasser/sspi-rs", branch = "oryxis" }
+winscard = { git = "https://github.com/wilsonglasser/sspi-rs", branch = "oryxis" }

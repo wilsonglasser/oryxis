@@ -1,0 +1,21 @@
+[package]
+name = "oryxis-rdp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ironrdp-connector = "0.12"
+ironrdp-session = "0.13"
+ironrdp-tokio = "0.12"
+ironrdp-tls = { version = "0.3", features = ["rustls"] }
+ironrdp-graphics = "0.11"
+ironrdp-pdu = "0.11"
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+ironrdp-core = "0.3"
+sha2 = "0.11"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }
+rustls = { workspace = true }

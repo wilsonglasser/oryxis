@@ -1,0 +1,26 @@
+# The RDP server the embedded client's integration tests connect to:
+# IronRDP's own server, serving a known picture, over TLS or NLA, with a
+# certificate made fresh at every start (no key is ever committed).
+#
+# OUTSIDE the workspace on purpose, with its own lockfile: the published
+# ironrdp-server (0.13) pins an older picky than the client crates the app
+# takes, and the two cannot share one resolution. Talking to the client
+# only over TCP, it does not need to. Built and run by the `rdp` CI job and
+# by hand (see the docs of crates/oryxis-rdp/tests/against_server.rs).
+[package]
+name = "oryxis-rdp-test-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ironrdp-server = { version = "0.13", default-features = false, features = ["helper"] }
+tokio = { version = "1", features = ["rt", "net", "macros", "time", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
+rcgen = "0.14"
+x509-cert = "0.2"
+anyhow = "1"
+async-trait = "0.1"
+sha2 = "0.11"
+
+[workspace]
