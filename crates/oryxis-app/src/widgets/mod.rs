@@ -27,6 +27,7 @@ mod layout;
 mod notice;
 mod overlay;
 mod privacy;
+mod remote_desktop;
 mod theme_scope;
 #[cfg(test)]
 mod ime_host_tests;
@@ -42,4 +43,5 @@ pub(crate) use layout::*;
 pub(crate) use notice::*;
 pub(crate) use overlay::*;
 pub(crate) use privacy::*;
+pub(crate) use remote_desktop::{remote_desktop_view, TileCache};
 pub(crate) use toolbar::*;

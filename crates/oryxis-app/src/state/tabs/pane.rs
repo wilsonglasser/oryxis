@@ -670,6 +670,64 @@ pub(crate) enum PaneContent {
     /// arrives as the first real one.
     #[cfg_attr(not(any(test, feature = "harness")), allow(dead_code))]
     Blank,
+    /// A remote desktop (embedded RDP, EMBEDDED_RDP_PLAN.md): the
+    /// session's framebuffer, drawn by `widgets::remote_desktop_view`.
+    /// Reached only through the harness (`pane rdp`) until the host
+    /// editor offers it.
+    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
+    RemoteDesktop(Box<RemoteDesktopPane>),
+}
+
+/// A remote desktop pane's own state.
+pub(crate) struct RemoteDesktopPane {
+    /// The framebuffer the session thread writes and the widget reads.
+    pub surface: Arc<Mutex<oryxis_rdp::RdpSurface>>,
+    /// Set by the session when it has news, cleared by the frame that
+    /// reads the surface: one wake-up per frame, however many updates.
+    pub wake: Arc<std::sync::atomic::AtomicBool>,
+    pub status: RemoteDesktopStatus,
+    /// Stops the session when dropped. In a mutex because teardown asks
+    /// through `&Pane` ([`Pane::close_session`]).
+    pub stop: Mutex<Option<oryxis_rdp::RdpStop>>,
+    /// The tiles' images, kept between frames by the widget.
+    pub tiles: crate::widgets::TileCache,
+}
+
+/// Where a remote desktop session stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RemoteDesktopStatus {
+    Connecting,
+    Connected { width: u16, height: u16 },
+    /// Over, with what to say about it.
+    Ended(String),
+}
+
+impl RemoteDesktopPane {
+    /// A pane for a session just started, which `surface` and `stop`
+    /// belong to.
+    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
+    pub fn new(
+        surface: Arc<Mutex<oryxis_rdp::RdpSurface>>,
+        wake: Arc<std::sync::atomic::AtomicBool>,
+        stop: oryxis_rdp::RdpStop,
+    ) -> Self {
+        Self {
+            surface,
+            wake,
+            status: RemoteDesktopStatus::Connecting,
+            stop: Mutex::new(Some(stop)),
+            tiles: crate::widgets::TileCache::default(),
+        }
+    }
+
+    /// End the session now (the thread stops, the connection closes).
+    pub fn stop(&self) {
+        if let Ok(mut slot) = self.stop.lock()
+            && let Some(stop) = slot.take()
+        {
+            stop.stop();
+        }
+    }
 }
 
 /// A terminal pane's own state: the grid and (optionally) the remote
@@ -1023,11 +1081,23 @@ impl Pane {
         }
     }
 
+    /// A remote desktop pane over a session just started.
+    #[cfg(feature = "harness")]
+    pub fn remote_desktop(label: String, desktop: RemoteDesktopPane) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            label,
+            bounds: crate::widgets::new_bounds_cell(),
+            origin: PaneOrigin::Ephemeral,
+            content: PaneContent::RemoteDesktop(Box::new(desktop)),
+        }
+    }
+
     /// The terminal this pane shows, when it shows one.
     pub fn term(&self) -> Option<&TerminalPane> {
         match &self.content {
             PaneContent::Terminal(t) => Some(t),
-            PaneContent::Blank => None,
+            PaneContent::Blank | PaneContent::RemoteDesktop(_) => None,
         }
     }
 
@@ -1035,7 +1105,23 @@ impl Pane {
     pub fn term_mut(&mut self) -> Option<&mut TerminalPane> {
         match &mut self.content {
             PaneContent::Terminal(t) => Some(t),
-            PaneContent::Blank => None,
+            PaneContent::Blank | PaneContent::RemoteDesktop(_) => None,
+        }
+    }
+
+    /// The remote desktop this pane shows, when it shows one.
+    pub fn desktop(&self) -> Option<&RemoteDesktopPane> {
+        match &self.content {
+            PaneContent::RemoteDesktop(d) => Some(d),
+            PaneContent::Terminal(_) | PaneContent::Blank => None,
+        }
+    }
+
+    /// The remote desktop this pane shows, when it shows one.
+    pub fn desktop_mut(&mut self) -> Option<&mut RemoteDesktopPane> {
+        match &mut self.content {
+            PaneContent::RemoteDesktop(d) => Some(d),
+            PaneContent::Terminal(_) | PaneContent::Blank => None,
         }
     }
 
@@ -1046,7 +1132,7 @@ impl Pane {
         let Pane { id, label, origin, bounds, content } = self;
         match content {
             PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
-            PaneContent::Blank => None,
+            PaneContent::Blank | PaneContent::RemoteDesktop(_) => None,
         }
     }
 
@@ -1066,7 +1152,7 @@ impl Pane {
         let Pane { id, label, origin, bounds, content } = self;
         match content {
             PaneContent::Terminal(t) => Some((PaneHead { id: *id, label, origin, bounds }, t)),
-            PaneContent::Blank => None,
+            PaneContent::Blank | PaneContent::RemoteDesktop(_) => None,
         }
     }
 
@@ -1081,6 +1167,7 @@ impl Pane {
                 t.session.as_ref().is_some_and(|s| s.is_alive())
                     || (t.plugin_backed && !t.ended && !tab_lost)
             }
+            PaneContent::RemoteDesktop(d) => matches!(d.status, RemoteDesktopStatus::Connected { .. }),
             PaneContent::Blank => false,
         }
     }
@@ -1090,6 +1177,7 @@ impl Pane {
     pub fn is_dialing(&self) -> bool {
         match &self.content {
             PaneContent::Terminal(t) => t.connecting,
+            PaneContent::RemoteDesktop(d) => d.status == RemoteDesktopStatus::Connecting,
             PaneContent::Blank => false,
         }
     }
@@ -1106,6 +1194,7 @@ impl Pane {
                     session.close();
                 }
             }
+            PaneContent::RemoteDesktop(d) => d.stop(),
             PaneContent::Blank => {}
         }
     }

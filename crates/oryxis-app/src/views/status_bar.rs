@@ -167,6 +167,18 @@ impl Oryxis {
                 ));
                 items.push(Space::new().width(12).boxed());
             }
+        } else if self.vaults.cur().prefs.status_show_dimensions
+            && let Some(desktop) = self.cur_active_tab().and_then(|i| self.tabs.get(i)).and_then(|t| t.active().desktop())
+            && let crate::state::RemoteDesktopStatus::Connected { width, height } = desktop.status
+        {
+            // A remote desktop's size, in pixels, in the slot a terminal
+            // gives its grid.
+            items.push(vital(
+                crate::i18n::t("status_dimensions"),
+                format!("{width}×{height}"),
+                OryxisColors::t().text_secondary,
+            ));
+            items.push(Space::new().width(12).boxed());
         }
         // Tab surface segments (issue #61, widened for the SFTP
         // console): redundant with the tab's own glyph on purpose, the

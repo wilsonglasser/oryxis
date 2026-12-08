@@ -25,4 +25,17 @@ pub enum RemoteDesktopMessage {
     RemoteDesktopLaunched(u16, Result<crate::remote_desktop::Launched, String>),
     /// Tear down the RDP/VNC tunnel for this host connection id.
     StopRemoteDesktop(Uuid),
+    /// The embedded session of the pane with this id had news. (Only
+    /// the harness opens one until the host editor does.)
+    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
+    EmbeddedDesktopEvent(Uuid, oryxis_rdp::RdpEvent),
+    /// The embedded session of the pane with this id ended: `Ok` says
+    /// how, `Err` why it failed (it may never have come up).
+    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
+    EmbeddedDesktopEnded(Uuid, Result<String, String>),
+    /// Headless harness only (`pane rdp`): open an embedded session to the
+    /// RDP test server (`ORYXIS_RDP_TEST_SERVER`), started by the app
+    /// itself, beside the focused pane.
+    #[cfg(feature = "harness")]
+    HarnessEmbeddedDesktop,
 }

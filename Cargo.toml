@@ -148,6 +148,7 @@ oryxis-fido2 = { path = "crates/oryxis-fido2" }
 oryxis-archive = { path = "crates/oryxis-archive" }
 oryxis-telnet = { path = "crates/oryxis-telnet" }
 oryxis-mosh = { path = "crates/oryxis-mosh" }
+oryxis-rdp = { path = "crates/oryxis-rdp" }
 oryxis-serial = { path = "crates/oryxis-serial" }
 oryxis-zmodem = { path = "crates/oryxis-zmodem" }
 oryxis-terminal = { path = "crates/oryxis-terminal" }

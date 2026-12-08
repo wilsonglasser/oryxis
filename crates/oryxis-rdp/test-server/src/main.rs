@@ -168,6 +168,17 @@ async fn main() -> anyhow::Result<()> {
     let mut server = builder.with_no_input().with_display_handler(Picture).build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
 
+    // The server lives as long as whoever started it: it ends when its
+    // stdin closes (the parent exited or dropped the pipe), so a test that
+    // dies, or an app that started it, never leaves it running.
+    tokio::spawn(async {
+        use tokio::io::AsyncReadExt as _;
+        let mut stdin = tokio::io::stdin();
+        let mut buf = [0u8; 64];
+        while matches!(stdin.read(&mut buf).await, Ok(n) if n > 0) {}
+        std::process::exit(0);
+    });
+
     println!("listening {port} {fingerprint}");
     use std::io::Write as _;
     std::io::stdout().flush()?;

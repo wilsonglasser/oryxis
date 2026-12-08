@@ -5840,6 +5840,7 @@ dependencies = [
  "oryxis-core",
  "oryxis-mosh",
  "oryxis-plugin-protocol",
+ "oryxis-rdp",
  "oryxis-serial",
  "oryxis-ssh",
  "oryxis-sync",

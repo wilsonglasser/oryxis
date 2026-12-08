@@ -503,6 +503,7 @@ pub trait OsEventMessages: Sized {
     fn files_hovered_left() -> Self;
     fn file_dropped(path: PathBuf) -> Self;
     fn blank_pane(label: String) -> Self;
+    fn embedded_desktop() -> Self;
 }
 
 impl OsEventMessages for crate::app::Message {
@@ -518,6 +519,59 @@ impl OsEventMessages for crate::app::Message {
     fn blank_pane(label: String) -> Self {
         Self::Terminal(crate::app::TerminalMessage::HarnessBlankPane(label))
     }
+    fn embedded_desktop() -> Self {
+        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessEmbeddedDesktop)
+    }
+}
+
+/// The login the RDP test server is started with (`pane rdp`).
+pub(crate) const RDP_TEST_USER: &str = "oryxis";
+pub(crate) const RDP_TEST_PASSWORD: &str = "oryxis-harness";
+
+/// A running RDP test server: where it listens and the certificate it
+/// presents.
+pub(crate) struct RdpTestServer {
+    pub port: u16,
+    pub fingerprint: String,
+}
+
+/// The test servers this process started. Each holds its child's stdin:
+/// the server exits when that pipe closes, so it ends with the harness
+/// however the harness ends.
+static RDP_TEST_SERVERS: std::sync::Mutex<Vec<(std::process::Child, std::process::ChildStdin)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Start the RDP test server named by `ORYXIS_RDP_TEST_SERVER` (built
+/// from crates/oryxis-rdp/test-server) and read where it listens.
+pub(crate) fn rdp_test_server() -> Result<RdpTestServer, String> {
+    use std::io::BufRead as _;
+    let path = std::env::var("ORYXIS_RDP_TEST_SERVER")
+        .map_err(|_| "pane rdp needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string())?;
+    let mut child = std::process::Command::new(&path)
+        .args(["--security", "nla", "--user", RDP_TEST_USER, "--password", RDP_TEST_PASSWORD])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("starting the RDP test server {path}: {e}"))?;
+    let mut line = String::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|out| std::io::BufReader::new(out).read_line(&mut line));
+    let mut parts = line.split_whitespace();
+    let (Some(Ok(_)), Some("listening"), Some(port), Some(fingerprint)) =
+        (read, parts.next(), parts.next().and_then(|p| p.parse().ok()), parts.next())
+    else {
+        let _ = child.kill();
+        return Err(format!("the RDP test server did not say where it listens: {line:?}"));
+    };
+    let fingerprint = fingerprint.to_owned();
+    let stdin = child.stdin.take().ok_or("the RDP test server has no stdin")?;
+    if let Ok(mut servers) = RDP_TEST_SERVERS.lock() {
+        servers.push((child, stdin));
+    }
+    Ok(RdpTestServer { port, fingerprint })
 }
 
 /// One interactive session over a booted emulator, shared by the
@@ -916,12 +970,21 @@ where
     where
         P::Message: OsEventMessages,
     {
-        let label = rest
-            .trim()
-            .strip_prefix("blank")
-            .and_then(|r| parse_quoted(r.trim()))
-            .ok_or_else(|| "pane wants blank and a quoted label: pane blank \"Label\"".to_string())?;
-        self.emulator.update(program, P::Message::blank_pane(label));
+        let rest = rest.trim();
+        let message = if rest == "rdp" {
+            // Fail here, as itself, rather than as the next assertion.
+            if std::env::var_os("ORYXIS_RDP_TEST_SERVER").is_none() {
+                return Err("pane rdp needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string());
+            }
+            P::Message::embedded_desktop()
+        } else {
+            let label = rest
+                .strip_prefix("blank")
+                .and_then(|r| parse_quoted(r.trim()))
+                .ok_or_else(|| "pane wants rdp, or blank and a quoted label: pane blank \"Label\"".to_string())?;
+            P::Message::blank_pane(label)
+        };
+        self.emulator.update(program, message);
         self.drain(program);
         Ok(())
     }

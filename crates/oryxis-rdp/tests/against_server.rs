@@ -19,6 +19,8 @@ use oryxis_rdp::{CertificateCheck, Password, RdpConfig, RdpError, RdpEvent, RdpS
 /// A running test server, killed on drop.
 struct Server {
     child: Child,
+    /// Held open: the server exits when its stdin closes.
+    _stdin: std::process::ChildStdin,
     port: u16,
     fingerprint: String,
 }
@@ -36,6 +38,7 @@ fn server(security: &str) -> Server {
     );
     let mut child = Command::new(path)
         .args(["--security", security, "--user", "alice", "--password", "s3cret"])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -48,7 +51,8 @@ fn server(security: &str) -> Server {
     assert_eq!(parts.next(), Some("listening"), "unexpected first line: {line:?}");
     let port = parts.next().and_then(|p| p.parse().ok()).expect("a port");
     let fingerprint = parts.next().expect("a fingerprint").to_owned();
-    Server { child, port, fingerprint }
+    let stdin = child.stdin.take().expect("piped stdin");
+    Server { child, _stdin: stdin, port, fingerprint }
 }
 
 fn config(password: &str) -> RdpConfig {
@@ -100,14 +104,17 @@ const MAGENTA: [u8; 4] = [255, 0, 255, 255];
 async fn draws_the_known_picture(security: &str) {
     let server = server(security);
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let stream = tokio::net::TcpStream::connect(("127.0.0.1", server.port)).await.expect("tcp connect");
-    let local = stream.local_addr().expect("local addr");
+    let port = server.port;
+    let open = move || async move {
+        let stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        let local = stream.local_addr()?;
+        Ok((stream, local))
+    };
     let surface = Arc::new(Mutex::new(RdpSurface::new(1, 1)));
     let (events, mut heard) = tokio::sync::mpsc::unbounded_channel();
     let pending = Arc::new(AtomicBool::new(false));
     let session = oryxis_rdp::start(
-        stream,
-        local,
+        open,
         config("s3cret"),
         pinned(&server.fingerprint),
         Arc::clone(&surface),
@@ -141,26 +148,22 @@ async fn draws_the_known_picture(security: &str) {
     until(&surface, 5, "yellow again", |s| s.pixel(320, 240) == YELLOW).await;
     assert_eq!(surface.lock().unwrap().tile_generation(0, 0), quiet);
 
-    // Dropping the handle's future stops it, and says so.
-    let ended = tokio::time::timeout(Duration::from_secs(5), async {
-        let finished = session.finished();
-        tokio::pin!(finished);
-        // Polled once so it is running, then dropped: the stop.
-        let _ = futures_poll_once(finished.as_mut()).await;
-    })
-    .await;
-    assert!(ended.is_ok());
+    // Stopping it ends the session, and the end says so.
+    let RdpSessionParts { stop, finished } = parts(session);
+    stop.stop();
+    let ended = tokio::time::timeout(Duration::from_secs(5), finished).await.expect("ended in time");
+    assert!(matches!(ended, Ok(oryxis_rdp::SessionEnd::Stopped)), "{ended:?}");
 }
 
-/// Poll a future once and give up on it.
-async fn futures_poll_once<F: std::future::Future + Unpin>(fut: F) -> Option<F::Output> {
-    let mut fut = fut;
-    std::future::poll_fn(|cx| match std::pin::Pin::new(&mut fut).poll(cx) {
-        std::task::Poll::Ready(v) => std::task::Poll::Ready(Some(v)),
-        std::task::Poll::Pending => std::task::Poll::Ready(None),
-    })
-    .await
+struct RdpSessionParts {
+    stop: oryxis_rdp::RdpStop,
+    finished: std::pin::Pin<Box<dyn std::future::Future<Output = Result<oryxis_rdp::SessionEnd, RdpError>> + Send>>,
 }
+
+fn parts(session: oryxis_rdp::RdpSession) -> RdpSessionParts {
+    RdpSessionParts { stop: session.stop, finished: session.finished }
+}
+
 
 #[tokio::test]
 #[ignore = "needs the test server: see the module docs"]

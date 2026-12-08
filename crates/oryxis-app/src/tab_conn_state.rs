@@ -134,6 +134,11 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
     match &pane.content {
         crate::state::PaneContent::Terminal(term) => derive_terminal_conn_state(pane, term),
         crate::state::PaneContent::Blank => TabConnState::Idle,
+        crate::state::PaneContent::RemoteDesktop(desktop) => match desktop.status {
+            crate::state::RemoteDesktopStatus::Connecting => TabConnState::Connecting,
+            crate::state::RemoteDesktopStatus::Connected { .. } => TabConnState::Connected,
+            crate::state::RemoteDesktopStatus::Ended(_) => TabConnState::Lost,
+        },
     }
 }
 

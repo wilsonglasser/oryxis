@@ -73,6 +73,7 @@ mod dispatch_sftp_transfers;
 mod dispatch_direct_import;
 mod dispatch_share;
 mod dispatch_remote_desktop;
+mod dispatch_embedded_desktop;
 mod dispatch_serial;
 mod dispatch_ssh;
 mod dispatch_tabs;

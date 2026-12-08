@@ -724,6 +724,30 @@ impl Oryxis {
         crate::widgets::bounds_reporter(surface, pane.bounds.clone())
     }
 
+    /// A remote desktop pane: the desktop, and over it what the session
+    /// is doing while there is no desktop to show yet, or any more.
+    fn render_remote_desktop_pane<'a>(
+        &self,
+        pane: &'a crate::state::Pane,
+        desktop: &'a crate::state::RemoteDesktopPane,
+    ) -> Element<'a, Message> {
+        let view = crate::widgets::remote_desktop_view(&desktop.surface, &desktop.tiles, &desktop.wake);
+        let note: Option<String> = match &desktop.status {
+            crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
+            crate::state::RemoteDesktopStatus::Connected { .. } => None,
+            crate::state::RemoteDesktopStatus::Ended(reason) => Some(format!("{}: {reason}", t("pane_ended"))),
+        };
+        let note: Element<'a, Message> = match note {
+            Some(note) => container(text(note).size(13).color(OryxisColors::t().text_muted))
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .boxed(),
+            None => Space::new().boxed(),
+        };
+        let stack = iced::widget::Stack::<Element<'_, Message>>::new().push(view).push(note).boxed();
+        crate::widgets::bounds_reporter(stack, pane.bounds.clone())
+    }
+
     fn render_pane_canvas<'a>(
         &'a self,
         pane: &'a crate::state::Pane,
@@ -739,6 +763,9 @@ impl Oryxis {
         let term: &'a crate::state::TerminalPane = match &pane.content {
             crate::state::PaneContent::Terminal(t) => t,
             crate::state::PaneContent::Blank => return self.render_blank_pane(pane),
+            crate::state::PaneContent::RemoteDesktop(desktop) => {
+                return self.render_remote_desktop_pane(pane, desktop);
+            }
         };
         // Resolved once for this pane's tab: the picture (if any) and the
         // translucent-backdrop alpha both decide who paints the base fill.

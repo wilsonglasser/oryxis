@@ -84,6 +84,16 @@ impl Oryxis {
                 }
                 Task::none()
             }
+            RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, event) => {
+                self.embedded_desktop_event(pane_id, event);
+                Task::none()
+            }
+            RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, ended) => {
+                self.embedded_desktop_ended(pane_id, ended);
+                Task::none()
+            }
+            #[cfg(feature = "harness")]
+            RemoteDesktopMessage::HarnessEmbeddedDesktop => self.harness_embedded_desktop(),
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {
                 if let Some((_, session)) = self.vaults.cur_mut().remote_desktop_forwards.remove(&conn_id) {
                     return Task::perform(

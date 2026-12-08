@@ -25,6 +25,7 @@ harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (asser
               clipboard [primary] [\"text\"] / clipboard [primary] is \"text\" (assert)
               drop hover|leave / drop \"/local/path\" (synthesized OS drag-and-drop)
               pane blank \"Label\" (a pane that is not a terminal, beside the focused one)
+              pane rdp (an embedded RDP session to the test server, ORYXIS_RDP_TEST_SERVER)
               windows / window <n> (focus it) / window <n> at (x, y) (move it)
               wait <ms> / settle [idle_ms] / timeout <ms> / save <path.ice>
               reset [wipe] / status / help / quit

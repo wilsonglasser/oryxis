@@ -1240,7 +1240,14 @@ impl Oryxis {
     /// tab when there is none.
     #[cfg(feature = "harness")]
     fn harness_blank_pane(&mut self, label: String) -> Task<Message> {
-        let pane = crate::state::Pane::blank(label);
+        self.harness_place_pane(crate::state::Pane::blank(label))
+    }
+
+    /// Put a pane the harness made beside the focused pane of the
+    /// terminal tab in front, focused, or in a tab of its own when there
+    /// is none.
+    #[cfg(feature = "harness")]
+    pub(crate) fn harness_place_pane(&mut self, pane: crate::state::Pane) -> Task<Message> {
         if self.cur_view() == crate::state::View::Terminal
             && let Some(idx) = self.cur_active_tab()
             && let Some(tab) = self.tabs.get_mut(idx)

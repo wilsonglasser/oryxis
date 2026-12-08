@@ -23,7 +23,7 @@ pub use certificate::{CertificateCheck, ServerCertificate};
 pub use config::{Password, RdpConfig};
 pub use connect::{Connected, RdpStream, connect};
 pub use session::{RdpEvent, SessionEnd, run};
-pub use start::{RdpSession, start};
+pub use start::{RdpSession, RdpStop, start};
 pub use surface::{PointerShape, RdpSurface, RemotePointer, TILE};
 
 /// Why a session could not be opened or stopped running.
