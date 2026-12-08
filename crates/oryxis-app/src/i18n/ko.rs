@@ -1786,6 +1786,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "다운로드 중…",
         "update_skip_version" => "이 버전 건너뛰기",
         "update_later" => "나중에",
+        "update_apt_hint" => "Oryxis\u{b294} apt\u{b85c} \u{c124}\u{ce58}\u{b418}\u{c5c8}\u{c2b5}\u{b2c8}\u{b2e4}. \u{c5c5}\u{b370}\u{c774}\u{d2b8}\u{d558}\u{b824}\u{ba74} \u{d130}\u{bbf8}\u{b110}\u{c5d0}\u{c11c} \u{b2e4}\u{c74c}\u{c744} \u{c2e4}\u{d589}\u{d558}\u{c138}\u{c694}:",
+        "update_copy_command" => "\u{ba85}\u{b839} \u{bcf5}\u{c0ac}",
         "update_now" => "지금 업데이트",
         "update_ready" => "Oryxis {new} 다운로드가 완료되어 설치할 준비가 되었습니다.",
         "update_ready_sessions" => "지금 다시 시작하면 활성 세션 {n}개가 닫힙니다.",

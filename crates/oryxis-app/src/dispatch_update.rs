@@ -223,6 +223,11 @@ impl Oryxis {
                 let Some(info) = self.pending_update.clone() else {
                     return Task::none();
                 };
+                // An apt install takes the release through apt: the offer
+                // shows the command, and there is nothing to download.
+                if info.artifact == crate::update::UpdateArtifact::Apt {
+                    return Task::none();
+                }
                 // Already downloaded and waiting (the restart was declined
                 // earlier): install it rather than fetch it again.
                 if self
@@ -396,6 +401,8 @@ impl Oryxis {
                 .and_then(|exe| crate::update::apply_binary_update(&exe)),
             UpdateArtifact::AppImage => crate::update::apply_appimage_update(&path),
             UpdateArtifact::Installer => crate::update::launch_installer(&path),
+            // Never downloaded (see `UpdateStartDownload`), so never applied.
+            UpdateArtifact::Apt => Err(crate::update::APT_UPGRADE_COMMAND.to_string()),
         };
         if let Err(e) = apply {
             self.update_error = Some(e);

@@ -1786,6 +1786,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "İndiriliyor…",
         "update_skip_version" => "Bu sürümü atla",
         "update_later" => "Sonra",
+        "update_apt_hint" => "Oryxis apt ile kuruldu. G\u{fc}ncellemek i\u{e7}in bunu bir terminalde \u{e7}al\u{131}\u{15f}t\u{131}r\u{131}n:",
+        "update_copy_command" => "Komutu kopyala",
         "update_now" => "Şimdi güncelle",
         "update_ready" => "Oryxis {new} indirildi ve kurulmaya hazır.",
         "update_ready_sessions" => "Şimdi yeniden başlatmak {n} etkin oturumu kapatır.",

@@ -1792,6 +1792,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Λήψη…",
         "update_skip_version" => "Παράλειψη αυτής της έκδοσης",
         "update_later" => "Αργότερα",
+        "update_apt_hint" => "\u{3a4}\u{3bf} Oryxis \u{3b5}\u{3b3}\u{3ba}\u{3b1}\u{3c4}\u{3b1}\u{3c3}\u{3c4}\u{3ac}\u{3b8}\u{3b7}\u{3ba}\u{3b5} \u{3bc}\u{3b5} apt. \u{395}\u{3ba}\u{3c4}\u{3b5}\u{3bb}\u{3ad}\u{3c3}\u{3c4}\u{3b5} \u{3b1}\u{3c5}\u{3c4}\u{3cc} \u{3c3}\u{3b5} \u{3ad}\u{3bd}\u{3b1} \u{3c4}\u{3b5}\u{3c1}\u{3bc}\u{3b1}\u{3c4}\u{3b9}\u{3ba}\u{3cc} \u{3b3}\u{3b9}\u{3b1} \u{3b5}\u{3bd}\u{3b7}\u{3bc}\u{3ad}\u{3c1}\u{3c9}\u{3c3}\u{3b7}:",
+        "update_copy_command" => "\u{391}\u{3bd}\u{3c4}\u{3b9}\u{3b3}\u{3c1}\u{3b1}\u{3c6}\u{3ae} \u{3b5}\u{3bd}\u{3c4}\u{3bf}\u{3bb}\u{3ae}\u{3c2}",
         "update_now" => "Ενημέρωση τώρα",
         "update_ready" => "Το Oryxis {new} κατέβηκε και είναι έτοιμο για εγκατάσταση.",
         "update_ready_sessions" => "Η επανεκκίνηση τώρα κλείνει {n} ενεργές συνεδρίες.",

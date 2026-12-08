@@ -1696,6 +1696,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Téléchargement…",
         "update_skip_version" => "Ignorer cette version",
         "update_later" => "Plus tard",
+        "update_apt_hint" => "Oryxis a \u{e9}t\u{e9} install\u{e9} avec apt. Lancez ceci dans un terminal pour le mettre \u{e0} jour :",
+        "update_copy_command" => "Copier la commande",
         "update_now" => "Mettre à jour maintenant",
         "update_ready" => "Oryxis {new} est téléchargé et prêt à être installé.",
         "update_ready_sessions" => "Redémarrer maintenant ferme {n} sessions actives.",

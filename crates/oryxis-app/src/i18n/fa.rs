@@ -1778,6 +1778,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "در حال دانلود…",
         "update_skip_version" => "این نسخه را رد کنید",
         "update_later" => "بعداً",
+        "update_apt_hint" => "Oryxis \u{628}\u{627} apt \u{646}\u{635}\u{628} \u{634}\u{62f}\u{647} \u{627}\u{633}\u{62a}. \u{628}\u{631}\u{627}\u{6cc} \u{628}\u{647}\u{200c}\u{631}\u{648}\u{632}\u{631}\u{633}\u{627}\u{646}\u{6cc} \u{627}\u{6cc}\u{646} \u{631}\u{627} \u{62f}\u{631} \u{62a}\u{631}\u{645}\u{6cc}\u{646}\u{627}\u{644} \u{627}\u{62c}\u{631}\u{627} \u{6a9}\u{646}\u{6cc}\u{62f}:",
+        "update_copy_command" => "\u{6a9}\u{67e}\u{6cc} \u{641}\u{631}\u{645}\u{627}\u{646}",
         "update_now" => "اکنون به‌روزرسانی کنید",
         "update_ready" => "Oryxis {new} دانلود شده و آماده نصب است.",
         "update_ready_sessions" => "راه‌اندازی مجدد اکنون {n} نشست فعال را می‌بندد.",

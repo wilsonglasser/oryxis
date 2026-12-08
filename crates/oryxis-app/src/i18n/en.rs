@@ -1793,6 +1793,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "downloading_update" => "Downloading…",
         "update_skip_version" => "Skip this version",
         "update_later" => "Later",
+        "update_apt_hint" => "Oryxis was installed with apt. Run this in a terminal to update it:",
+        "update_copy_command" => "Copy command",
         "update_now" => "Update now",
         "update_ready" => "Oryxis {new} is downloaded and ready to install.",
         "update_ready_sessions" => "Restarting now closes {n} live sessions.",

@@ -128,7 +128,8 @@ impl Oryxis {
                 // zip, AppImage) downloads "the update", not an installer.
                 crate::update::UpdateArtifact::Binary
                 | crate::update::UpdateArtifact::PortableArchive
-                | crate::update::UpdateArtifact::AppImage => t("downloading_update"),
+                | crate::update::UpdateArtifact::AppImage
+                | crate::update::UpdateArtifact::Apt => t("downloading_update"),
             };
             column![
                 text(format!("{} {}%", label, pct))
@@ -189,6 +190,62 @@ impl Oryxis {
                 ])
                 .align_y(iced::Alignment::Center),
             ].boxed()
+        } else if info.artifact == crate::update::UpdateArtifact::Apt {
+            // Installed from the Debian package: apt takes the release
+            // from the repository the package enrolled, so the offer is
+            // the command to run, and Copy is its action.
+            let command = crate::update::APT_UPGRADE_COMMAND;
+            let copy = Message::CopyToClipboard(command.to_string());
+            column![
+                text(t("update_apt_hint")).size(12).color(OryxisColors::t().text_primary),
+                Space::new().height(6),
+                container(
+                    text(command)
+                        .size(12)
+                        .font(iced::Font::MONOSPACE)
+                        .color(OryxisColors::t().text_primary),
+                )
+                .padding(Padding { top: 6.0, right: 10.0, bottom: 6.0, left: 10.0 })
+                .width(Length::Fill)
+                .style(|_| container::Style {
+                    background: Some(Background::Color(OryxisColors::t().bg_surface)),
+                    border: Border { radius: Radius::from(6.0), color: OryxisColors::t().border, width: 1.0 },
+                    ..Default::default()
+                }),
+                Space::new().height(12),
+                dir_row(vec![
+                    self.modal_nav_slot(
+                        RowAction::activate(Message::Update(UpdateMessage::UpdateSkipVersion)),
+                        6.0,
+                        false,
+                        styled_button(
+                            t("update_skip_version"),
+                            Message::Update(UpdateMessage::UpdateSkipVersion),
+                            OryxisColors::t().bg_selected,
+                        ),
+                    ),
+                    Space::new().width(Length::Fill).boxed(),
+                    self.modal_nav_slot_default(
+                        RowAction::activate(Message::Update(UpdateMessage::UpdateLater)),
+                        6.0,
+                        false,
+                        styled_button(
+                            t("update_later"),
+                            Message::Update(UpdateMessage::UpdateLater),
+                            OryxisColors::t().bg_hover,
+                        ),
+                    ),
+                    Space::new().width(8).boxed(),
+                    self.modal_nav_slot(
+                        RowAction::activate(copy.clone()),
+                        6.0,
+                        true,
+                        styled_button(t("update_copy_command"), copy, OryxisColors::t().accent),
+                    ),
+                ])
+                .align_y(iced::Alignment::Center),
+            ]
+            .boxed()
         } else {
             dir_row(vec![
                 self.modal_nav_slot(

@@ -1793,6 +1793,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "กำลังดาวน์โหลด…",
         "update_skip_version" => "ข้ามเวอร์ชันนี้",
         "update_later" => "ภายหลัง",
+        "update_apt_hint" => "Oryxis \u{e15}\u{e34}\u{e14}\u{e15}\u{e31}\u{e49}\u{e07}\u{e1c}\u{e48}\u{e32}\u{e19} apt \u{e40}\u{e23}\u{e35}\u{e22}\u{e01}\u{e04}\u{e33}\u{e2a}\u{e31}\u{e48}\u{e07}\u{e19}\u{e35}\u{e49}\u{e43}\u{e19}\u{e40}\u{e17}\u{e2d}\u{e23}\u{e4c}\u{e21}\u{e34}\u{e19}\u{e31}\u{e25}\u{e40}\u{e1e}\u{e37}\u{e48}\u{e2d}\u{e2d}\u{e31}\u{e1b}\u{e40}\u{e14}\u{e15}:",
+        "update_copy_command" => "\u{e04}\u{e31}\u{e14}\u{e25}\u{e2d}\u{e01}\u{e04}\u{e33}\u{e2a}\u{e31}\u{e48}\u{e07}",
         "update_now" => "อัปเดตตอนนี้",
         "update_ready" => "ดาวน์โหลด Oryxis {new} แล้ว พร้อมติดตั้ง",
         "update_ready_sessions" => "การรีสตาร์ทตอนนี้จะปิดเซสชันที่ใช้งานอยู่ {n} รายการ",

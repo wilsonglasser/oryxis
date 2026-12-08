@@ -1792,6 +1792,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "מוריד…",
         "update_skip_version" => "דילוג על הגרסה הזו",
         "update_later" => "אחר כך",
+        "update_apt_hint" => "Oryxis \u{5d4}\u{5d5}\u{5ea}\u{5e7}\u{5df} \u{5d1}\u{5d0}\u{5de}\u{5e6}\u{5e2}\u{5d5}\u{5ea} apt. \u{5d4}\u{5e8}\u{5d9}\u{5e6}\u{5d5} \u{5d0}\u{5ea} \u{5d6}\u{5d4} \u{5d1}\u{5de}\u{5e1}\u{5d5}\u{5e3} \u{5db}\u{5d3}\u{5d9} \u{5dc}\u{5e2}\u{5d3}\u{5db}\u{5df}:",
+        "update_copy_command" => "\u{5d4}\u{5e2}\u{5ea}\u{5e7}\u{5ea} \u{5d4}\u{5e4}\u{5e7}\u{5d5}\u{5d3}\u{5d4}",
         "update_now" => "עדכון עכשיו",
         "update_ready" => "Oryxis {new} הורד ומוכן להתקנה.",
         "update_ready_sessions" => "הפעלה מחדש עכשיו תסגור {n} הפעלות פעילות.",

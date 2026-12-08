@@ -1696,6 +1696,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "ダウンロード中…",
         "update_skip_version" => "このバージョンをスキップ",
         "update_later" => "後で",
+        "update_apt_hint" => "Oryxis \u{306f} apt \u{3067}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{3059}\u{3002}\u{66f4}\u{65b0}\u{3059}\u{308b}\u{306b}\u{306f}\u{30bf}\u{30fc}\u{30df}\u{30ca}\u{30eb}\u{3067}\u{6b21}\u{3092}\u{5b9f}\u{884c}\u{3057}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}:",
+        "update_copy_command" => "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{30b3}\u{30d4}\u{30fc}",
         "update_now" => "今すぐ更新",
         "update_ready" => "Oryxis {new} のダウンロードが完了し、インストールの準備ができました。",
         "update_ready_sessions" => "今すぐ再起動すると {n} 件のアクティブなセッションが閉じられます。",

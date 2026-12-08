@@ -1683,6 +1683,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Загрузка…",
         "update_skip_version" => "Пропустить эту версию",
         "update_later" => "Позже",
+        "update_apt_hint" => "Oryxis \u{443}\u{441}\u{442}\u{430}\u{43d}\u{43e}\u{432}\u{43b}\u{435}\u{43d} \u{447}\u{435}\u{440}\u{435}\u{437} apt. \u{427}\u{442}\u{43e}\u{431}\u{44b} \u{43e}\u{431}\u{43d}\u{43e}\u{432}\u{438}\u{442}\u{44c}, \u{432}\u{44b}\u{43f}\u{43e}\u{43b}\u{43d}\u{438}\u{442}\u{435} \u{432} \u{442}\u{435}\u{440}\u{43c}\u{438}\u{43d}\u{430}\u{43b}\u{435}:",
+        "update_copy_command" => "\u{41a}\u{43e}\u{43f}\u{438}\u{440}\u{43e}\u{432}\u{430}\u{442}\u{44c} \u{43a}\u{43e}\u{43c}\u{430}\u{43d}\u{434}\u{443}",
         "update_now" => "Обновить сейчас",
         "update_ready" => "Oryxis {new} загружен и готов к установке.",
         "update_ready_sessions" => "Перезапуск сейчас закроет активных сеансов: {n}.",

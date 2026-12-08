@@ -1786,6 +1786,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Завантаження…",
         "update_skip_version" => "Пропустити цю версію",
         "update_later" => "Пізніше",
+        "update_apt_hint" => "Oryxis \u{432}\u{441}\u{442}\u{430}\u{43d}\u{43e}\u{432}\u{43b}\u{435}\u{43d}\u{43e} \u{447}\u{435}\u{440}\u{435}\u{437} apt. \u{429}\u{43e}\u{431} \u{43e}\u{43d}\u{43e}\u{432}\u{438}\u{442}\u{438}, \u{432}\u{438}\u{43a}\u{43e}\u{43d}\u{430}\u{439}\u{442}\u{435} \u{432} \u{442}\u{435}\u{440}\u{43c}\u{456}\u{43d}\u{430}\u{43b}\u{456}:",
+        "update_copy_command" => "\u{41a}\u{43e}\u{43f}\u{456}\u{44e}\u{432}\u{430}\u{442}\u{438} \u{43a}\u{43e}\u{43c}\u{430}\u{43d}\u{434}\u{443}",
         "update_now" => "Оновити зараз",
         "update_ready" => "Oryxis {new} завантажено і готово до встановлення.",
         "update_ready_sessions" => "Перезапуск зараз закриє активних сеансів: {n}.",

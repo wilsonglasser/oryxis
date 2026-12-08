@@ -1748,6 +1748,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Baixando…",
         "update_skip_version" => "Pular esta versão",
         "update_later" => "Mais tarde",
+        "update_apt_hint" => "O Oryxis foi instalado pelo apt. Rode isto num terminal para atualizar:",
+        "update_copy_command" => "Copiar comando",
         "update_now" => "Atualizar agora",
         "update_ready" => "O Oryxis {new} foi baixado e está pronto para instalar.",
         "update_ready_sessions" => "Reiniciar agora fecha {n} sessões ativas.",

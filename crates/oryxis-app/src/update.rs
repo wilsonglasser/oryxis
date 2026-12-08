@@ -87,7 +87,16 @@ pub enum UpdateArtifact {
     /// swap target is `$APPIMAGE` (the image on disk), never
     /// `current_exe` (the read-only mounted squashfs).
     AppImage,
+    /// A Debian package install with the Oryxis apt repository enrolled
+    /// (the .deb ships the entry): nothing is downloaded, the system's
+    /// package manager installs the release, so the offer hands over the
+    /// command ([`APT_UPGRADE_COMMAND`]) instead.
+    Apt,
 }
+
+/// What an apt install runs to take the release: the repository is
+/// already enrolled by the package, so `apt` finds it on its own.
+pub const APT_UPGRADE_COMMAND: &str = "sudo apt update && sudo apt install --only-upgrade oryxis";
 
 /// Why an update check failed, kept separate from "no update available"
 /// so the UI can report the truth instead of claiming up-to-date while
@@ -296,9 +305,46 @@ fn stable_artifact() -> UpdateArtifact {
         UpdateArtifact::PortableArchive
     } else if appimage_path().is_some() {
         UpdateArtifact::AppImage
+    } else if is_apt_install() {
+        UpdateArtifact::Apt
     } else {
         UpdateArtifact::Installer
     }
+}
+
+/// What dpkg lists for the package, and the repository entry the .deb
+/// installs (resources/apt/oryxis.sources).
+#[cfg(target_os = "linux")]
+const DPKG_LIST: &str = "/var/lib/dpkg/info/oryxis.list";
+#[cfg(target_os = "linux")]
+const APT_SOURCES: &str = "/etc/apt/sources.list.d/oryxis.sources";
+
+/// Whether this process is the binary the `oryxis` Debian package
+/// installed AND the package's apt repository entry is still there: only
+/// then does `apt` know where the release is. A .deb whose entry was
+/// removed keeps the installer path.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_apt_install() -> bool {
+    let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
+    let listed = std::fs::read_to_string(DPKG_LIST).ok();
+    apt_install_from(exe.as_deref(), listed.as_deref(), std::path::Path::new(APT_SOURCES).is_file())
+}
+
+/// Debian packages are a Linux concept.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn is_apt_install() -> bool {
+    false
+}
+
+/// [`is_apt_install`] over its three readings, so it can be tested: the
+/// running binary is the packaged `/usr/bin/oryxis`, dpkg lists that file
+/// as the package's, and the repository entry is present.
+#[cfg(any(target_os = "linux", test))]
+fn apt_install_from(exe: Option<&std::path::Path>, dpkg_list: Option<&str>, sources: bool) -> bool {
+    const EXE: &str = "/usr/bin/oryxis";
+    exe.is_some_and(|exe| exe == std::path::Path::new(EXE))
+        && dpkg_list.is_some_and(|list| list.lines().any(|line| line == EXE))
+        && sources
 }
 
 /// Whether this Windows build runs as the portable zip: unpackaged (the
@@ -445,6 +491,8 @@ fn pick_asset(
     // is a seed for a machine with no network (`crate::bundle`).
     let mut exclude = vec![".sig", ".sha256", "offline"];
     let want = match artifact {
+        // apt fetches the package itself.
+        UpdateArtifact::Apt => return (None, None),
         // The AppImage IS this platform's stable asset, so both stable
         // shapes share the fragment table; what differs is only how the
         // download is applied.
@@ -1173,6 +1221,27 @@ fn sweep_update_leftovers(dir: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_apt_install_is_the_packaged_binary_with_its_repository_enrolled() {
+        use std::path::Path;
+        let exe = Some(Path::new("/usr/bin/oryxis"));
+        let list = Some("/.\n/usr\n/usr/bin\n/usr/bin/oryxis\n/etc/apt/sources.list.d/oryxis.sources\n");
+        assert!(apt_install_from(exe, list, true));
+        // The repository entry was removed: apt would not find a release.
+        assert!(!apt_install_from(exe, list, false));
+        // Not a package install, or a binary run from elsewhere.
+        assert!(!apt_install_from(exe, None, true));
+        assert!(!apt_install_from(Some(Path::new("/opt/oryxis/oryxis")), list, true));
+        assert!(!apt_install_from(None, list, true));
+        // dpkg must list the binary itself, not merely a path containing it.
+        assert!(!apt_install_from(exe, Some("/usr/bin/oryxis-old\n"), true));
+    }
+
+    #[test]
+    fn an_apt_update_downloads_nothing() {
+        assert_eq!(pick_asset(&stable_assets(), UpdateArtifact::Apt), (None, None));
+    }
 
     #[test]
     fn commit_eq_matches_full_and_short_prefixes() {

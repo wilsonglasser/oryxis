@@ -1808,6 +1808,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "جارٍ التنزيل…",
         "update_skip_version" => "تخطي هذا الإصدار",
         "update_later" => "لاحقًا",
+        "update_apt_hint" => "\u{62a}\u{645} \u{62a}\u{62b}\u{628}\u{64a}\u{62a} Oryxis \u{639}\u{628}\u{631} apt. \u{634}\u{63a}\u{651}\u{644} \u{647}\u{630}\u{627} \u{641}\u{64a} \u{627}\u{644}\u{637}\u{631}\u{641}\u{64a}\u{629} \u{644}\u{62a}\u{62d}\u{62f}\u{64a}\u{62b}\u{647}:",
+        "update_copy_command" => "\u{646}\u{633}\u{62e} \u{627}\u{644}\u{623}\u{645}\u{631}",
         "update_now" => "تحديث الآن",
         "update_ready" => "تم تنزيل Oryxis {new} وهو جاهز للتثبيت.",
         "update_ready_sessions" => "إعادة التشغيل الآن تغلق {n} من الجلسات النشطة.",

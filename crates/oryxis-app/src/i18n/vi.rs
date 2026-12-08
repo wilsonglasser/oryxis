@@ -1786,6 +1786,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Đang tải…",
         "update_skip_version" => "Bỏ qua phiên bản này",
         "update_later" => "Để sau",
+        "update_apt_hint" => "Oryxis \u{111}\u{1b0}\u{1ee3}c c\u{e0}i b\u{1eb1}ng apt. Ch\u{1ea1}y l\u{1ec7}nh n\u{e0}y trong terminal \u{111}\u{1ec3} c\u{1ead}p nh\u{1ead}t:",
+        "update_copy_command" => "Sao ch\u{e9}p l\u{1ec7}nh",
         "update_now" => "Cập nhật ngay",
         "update_ready" => "Oryxis {new} đã tải xong và sẵn sàng cài đặt.",
         "update_ready_sessions" => "Khởi động lại ngay sẽ đóng {n} phiên đang hoạt động.",

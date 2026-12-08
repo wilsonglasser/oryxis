@@ -1696,6 +1696,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "正在下載…",
         "update_skip_version" => "略過此版本",
         "update_later" => "稍後",
+        "update_apt_hint" => "Oryxis \u{662f}\u{900f}\u{904e} apt \u{5b89}\u{88dd}\u{7684}\u{3002}\u{8acb}\u{5728}\u{7d42}\u{7aef}\u{6a5f}\u{4e2d}\u{57f7}\u{884c}\u{4ee5}\u{4e0b}\u{6307}\u{4ee4}\u{9032}\u{884c}\u{66f4}\u{65b0}\u{ff1a}",
+        "update_copy_command" => "\u{8907}\u{88fd}\u{6307}\u{4ee4}",
         "update_now" => "立即更新",
         "update_ready" => "Oryxis {new} 已下載，可以安裝。",
         "update_ready_sessions" => "現在重新啟動將關閉 {n} 個進行中的工作階段。",

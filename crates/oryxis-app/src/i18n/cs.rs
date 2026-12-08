@@ -1792,6 +1792,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "Stahování…",
         "update_skip_version" => "Přeskočit tuto verzi",
         "update_later" => "Později",
+        "update_apt_hint" => "Oryxis byl nainstalov\u{e1}n p\u{159}es apt. Pro aktualizaci spus\u{165}te v termin\u{e1}lu:",
+        "update_copy_command" => "Kop\u{ed}rovat p\u{159}\u{ed}kaz",
         "update_now" => "Aktualizovat nyní",
         "update_ready" => "Oryxis {new} je stažen a připraven k instalaci.",
         "update_ready_sessions" => "Restart nyní zavře aktivní relace: {n}.",

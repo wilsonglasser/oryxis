@@ -1792,6 +1792,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "downloading_update" => "डाउनलोड हो रहा है…",
         "update_skip_version" => "यह वर्ज़न छोड़ें",
         "update_later" => "बाद में",
+        "update_apt_hint" => "Oryxis apt \u{938}\u{947} \u{907}\u{902}\u{938}\u{94d}\u{91f}\u{949}\u{932} \u{939}\u{941}\u{906} \u{939}\u{948}\u{964} \u{905}\u{92a}\u{921}\u{947}\u{91f} \u{915}\u{930}\u{928}\u{947} \u{915}\u{947} \u{932}\u{93f}\u{90f} \u{91f}\u{930}\u{94d}\u{92e}\u{93f}\u{928}\u{932} \u{92e}\u{947}\u{902} \u{92f}\u{939} \u{91a}\u{932}\u{93e}\u{90f}\u{901}:",
+        "update_copy_command" => "\u{915}\u{92e}\u{93e}\u{902}\u{921} \u{915}\u{949}\u{92a}\u{940} \u{915}\u{930}\u{947}\u{902}",
         "update_now" => "अभी अपडेट करें",
         "update_ready" => "Oryxis {new} डाउनलोड हो गया है और इंस्टॉल के लिए तैयार है।",
         "update_ready_sessions" => "अभी रीस्टार्ट करने से {n} सक्रिय सत्र बंद हो जाएंगे।",
