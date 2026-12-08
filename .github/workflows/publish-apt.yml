@@ -98,6 +98,12 @@ jobs:
           want=$(gpg --batch --with-colons --show-keys resources/apt/oryxis-archive-keyring.gpg | awk -F: '/^fpr/{print $10; exit}')
           gpg --batch --with-colons --list-secret-keys "$want" >/dev/null
 
+      # apt-ftparchive lives in apt-utils, which the runner image lacks.
+      - name: Install apt-ftparchive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils
+
       - name: Build the repository
         run: .github/scripts/build_apt_repo.sh repo new/*.deb
 
