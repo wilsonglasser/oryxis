@@ -1771,6 +1771,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "ironrdp-displaycontrol",
  "ironrdp-server",
  "rcgen",
  "sha2",

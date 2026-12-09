@@ -30,6 +30,14 @@ pub enum RdpInput {
     /// Let go of every key and button held: the pane lost the keyboard,
     /// so no release will follow for what is down now.
     ReleaseAll,
+    /// The lock keys' state on this machine, for the desktop to take
+    /// (a Synchronize event): sent when the keyboard comes back to the
+    /// pane, so a Caps Lock toggled elsewhere does not type the wrong case.
+    SyncLocks { caps: bool, num: bool, scroll: bool },
+    /// The pane shows the desktop at this size now: the session asks the
+    /// server for it through Display Control once the channel is up (the
+    /// last size asked wins). Not an input event on the wire.
+    Resize { width: u16, height: u16 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +86,10 @@ pub(crate) fn input_events(db: &mut Database, batch: Vec<RdpInput>, width: u16, 
                 events.extend(db.apply(operations.drain(..)));
                 events.extend(db.release_all());
             }
+            RdpInput::SyncLocks { caps, num, scroll } => {
+                events.extend(db.apply(operations.drain(..)));
+                events.push(ironrdp_input::synchronize_event(scroll, num, caps, false));
+            }
             other => operations.extend(other.operation(width, height)),
         }
     }
@@ -109,7 +121,13 @@ impl RdpInput {
                 };
                 if pressed { Operation::MouseButtonPressed(button) } else { Operation::MouseButtonReleased(button) }
             }
-            RdpInput::Wheel { .. } | RdpInput::KeyRepeated { .. } | RdpInput::ReleaseAll => return None,
+            RdpInput::Wheel { .. }
+            | RdpInput::KeyRepeated { .. }
+            | RdpInput::ReleaseAll
+            | RdpInput::SyncLocks { .. }
+            | RdpInput::Resize { .. } => {
+                return None;
+            }
         })
     }
 }
@@ -181,6 +199,26 @@ mod tests {
             })
             .collect();
         assert_eq!(units, vec![-255, -255, -90]);
+    }
+
+    #[test]
+    fn the_lock_keys_go_as_one_synchronize_event_and_a_resize_as_none() {
+        use ironrdp_pdu::input::fast_path::SynchronizeFlags;
+        let mut db = Database::new();
+        let events = input_events(
+            &mut db,
+            vec![
+                RdpInput::SyncLocks { caps: true, num: true, scroll: false },
+                RdpInput::Resize { width: 800, height: 600 },
+            ],
+            640,
+            480,
+        );
+        assert_eq!(events.len(), 1, "{events:?}");
+        let FastPathInputEvent::SyncEvent(flags) = &events[0] else {
+            panic!("expected a synchronize event, got {events:?}");
+        };
+        assert_eq!(*flags, SynchronizeFlags::CAPS_LOCK | SynchronizeFlags::NUM_LOCK);
     }
 
     #[test]

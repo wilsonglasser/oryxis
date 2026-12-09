@@ -30,14 +30,16 @@ pub(crate) fn split_login(login: &str) -> (String, Option<String>) {
 }
 
 /// The size to ask the server for, from the logical size the pane will
-/// show it at: a width the protocol takes (even), within what a server
-/// accepts.
+/// show it at, within what a server accepts. The width is a multiple of 4:
+/// Display Control only asks for an even one, but some servers encode
+/// bitmaps in 4-pixel steps and drop the connection otherwise (IronRDP's
+/// own server does); at most 3 pixels of the pane go unused.
 pub(crate) fn request_size(width: f32, height: f32) -> (u16, u16) {
     if !(width.is_finite() && height.is_finite()) || width < 1.0 || height < 1.0 {
         return FALLBACK_SIZE;
     }
     let clamp = |v: f32, min: u16| (v.round() as u32).clamp(u32::from(min), u32::from(MAX_SIDE)) as u16;
-    let w = clamp(width, MIN_SIZE.0) & !1;
+    let w = clamp(width, MIN_SIZE.0) & !3;
     (w, clamp(height, MIN_SIZE.1))
 }
 
@@ -162,6 +164,7 @@ impl Oryxis {
             desktop_width: width,
             desktop_height: height,
             client_name: client_name(),
+            keyboard_layout: crate::remote_desktop_keys::local_keyboard_layout(),
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
@@ -362,8 +365,9 @@ mod tests {
     }
 
     #[test]
-    fn the_requested_size_is_even_and_within_what_servers_take() {
-        assert_eq!(request_size(1023.4, 700.0), (1022, 700));
+    fn the_requested_size_is_in_four_pixel_steps_and_within_what_servers_take() {
+        assert_eq!(request_size(1023.4, 700.0), (1020, 700));
+        assert_eq!(request_size(1198.0, 683.0), (1196, 683));
         assert_eq!(request_size(100.0, 100.0), (640, 480));
         assert_eq!(request_size(20000.0, 20000.0), (8192, 8192));
         assert_eq!(request_size(0.0, 0.0), FALLBACK_SIZE);

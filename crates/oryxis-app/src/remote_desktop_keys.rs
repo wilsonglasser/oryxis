@@ -6,6 +6,58 @@
 
 use iced::keyboard::key::Code;
 
+/// The lock keys of this machine, as a desktop is told them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LockKeys {
+    pub caps: bool,
+    pub num: bool,
+    pub scroll: bool,
+}
+
+/// The lock keys' state here, where the OS says it: Windows. Elsewhere
+/// `None` (winit reports no lock state), and the desktop keeps its own.
+#[cfg(windows)]
+pub(crate) fn local_lock_keys() -> Option<LockKeys> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL};
+    // The low bit of `GetKeyState` is the toggle; it never fails.
+    let toggled = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } & 1 != 0;
+    Some(LockKeys { caps: toggled(VK_CAPITAL), num: toggled(VK_NUMLOCK), scroll: toggled(VK_SCROLL) })
+}
+
+#[cfg(not(windows))]
+pub(crate) fn local_lock_keys() -> Option<LockKeys> {
+    None
+}
+
+/// The keyboard layout this machine types with, as the server is told it
+/// (a KLID, `0x00010416` for ABNT2): the server then turns the scan codes
+/// into the characters printed on the user's keys, as `mstsc` does. Where
+/// the OS has no such id, 0 (the server's own default).
+#[cfg(windows)]
+pub(crate) fn local_keyboard_layout() -> u32 {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutNameW;
+    // KL_NAMELENGTH: eight hex digits and the terminator.
+    let mut name = [0u16; 9];
+    if unsafe { GetKeyboardLayoutNameW(name.as_mut_ptr()) } == 0 {
+        return 0;
+    }
+    parse_klid(&String::from_utf16_lossy(&name[..8])).unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn local_keyboard_layout() -> u32 {
+    0
+}
+
+/// A KLID as Windows writes it: eight hex digits.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_klid(text: &str) -> Option<u32> {
+    if text.len() != 8 {
+        return None;
+    }
+    u32::from_str_radix(text, 16).ok()
+}
+
 /// The scan code of a key, or `None` for a key the protocol has no code
 /// for (the caller falls back to the character it typed, if any).
 pub(crate) fn scancode(code: Code) -> Option<(u8, bool)> {
@@ -176,6 +228,14 @@ pub(crate) fn scancode(code: Code) -> Option<(u8, bool)> {
 #[cfg(test)]
 mod tests {
     use super::scancode;
+
+    #[test]
+    fn a_klid_reads_as_the_layout_id() {
+        assert_eq!(super::parse_klid("00010416"), Some(0x0001_0416));
+        assert_eq!(super::parse_klid("00000409"), Some(0x0000_0409));
+        assert_eq!(super::parse_klid("0409"), None);
+        assert_eq!(super::parse_klid("0001041G"), None);
+    }
     use iced::keyboard::key::Code;
 
     #[test]

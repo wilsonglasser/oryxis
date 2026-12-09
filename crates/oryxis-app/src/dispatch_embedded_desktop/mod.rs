@@ -15,6 +15,8 @@ mod certificate;
 mod dial;
 mod gateway;
 
+pub(crate) use dial::request_size;
+
 impl Oryxis {
     /// The messages that report a harness session's news and end, each
     /// about `pane_id` on its generation `seq`, so they run in the window
@@ -248,6 +250,26 @@ impl Oryxis {
                     return None;
                 }
                 let desktop = self.pane_by_id(target).and_then(|p| p.desktop())?;
+                // The keyboard comes back to this desktop: it takes this
+                // machine's lock keys first (a Caps Lock toggled while the
+                // keys were elsewhere). A lock key that brought it back is
+                // in that state already, and is not sent again on top.
+                if self.rdp_keys_to != Some(target)
+                    && let Some(locks) = crate::remote_desktop_keys::local_lock_keys()
+                {
+                    desktop.input.send(RdpInput::SyncLocks { caps: locks.caps, num: locks.num, scroll: locks.scroll });
+                    if matches!(
+                        physical_key,
+                        Physical::Code(
+                            iced::keyboard::key::Code::CapsLock
+                                | iced::keyboard::key::Code::NumLock
+                                | iced::keyboard::key::Code::ScrollLock
+                        )
+                    ) {
+                        self.rdp_keys_to = Some(target);
+                        return Some(Task::none());
+                    }
+                }
                 match physical_key {
                     Physical::Code(code) if let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code) => {
                         desktop.input.send(if *repeat {
@@ -384,6 +406,7 @@ impl Oryxis {
             desktop_width: 640,
             desktop_height: 480,
             client_name: "oryxis".into(),
+            keyboard_layout: crate::remote_desktop_keys::local_keyboard_layout(),
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

@@ -4,10 +4,12 @@
 //!
 //! Listens on 127.0.0.1 on a port the OS picks and prints ONE line,
 //! `listening <port> <certificate sha256>`, before accepting anything.
-//! Each connection is served the same 640x480 picture, four solid
-//! quadrants (red top-left, green top-right, blue bottom-left, white
-//! bottom-right), then a 32x32 square at the centre alternating yellow
-//! and magenta every 250 ms. `nla` checks the login through CredSSP;
+//! Each connection is served the same picture, 640x480 at first, four
+//! solid quadrants (red top-left, green top-right, blue bottom-left,
+//! white bottom-right), then a 32x32 square at the centre alternating
+//! yellow and magenta every 250 ms. A Display Control layout from the
+//! client resizes the desktop to its primary monitor (deactivation and
+//! reactivation, then the picture again at the new size). `nla` checks the login through CredSSP;
 //! `tls` checks it from the client info after the TLS handshake.
 //!
 //! Input is answered on screen, so a client test can see it arrived:
@@ -32,8 +34,12 @@ use ironrdp_server::{
     RdpServerDisplayUpdates, TlsIdentityCtx,
 };
 
+/// The size every connection starts at.
 pub const WIDTH: u16 = 640;
 pub const HEIGHT: u16 = 480;
+/// What a resize may ask for (MS-RDPEDISP's monitor bounds).
+const MIN_SIDE: u32 = 200;
+const MAX_SIDE: u32 = 8192;
 const SQUARE: u16 = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,11 +106,19 @@ fn sha256_hex(bytes: &[u8]) -> String {
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Updates the input handler asks for, drained by the display.
-#[derive(Clone, Default)]
+/// Updates the input handler asks for, drained by the display, and the
+/// desktop's current size.
+#[derive(Clone)]
 struct Pending {
     queue: std::sync::Arc<std::sync::Mutex<Vec<DisplayUpdate>>>,
     wake: std::sync::Arc<tokio::sync::Notify>,
+    size: std::sync::Arc<std::sync::Mutex<(u16, u16)>>,
+}
+
+impl Default for Pending {
+    fn default() -> Self {
+        Self { queue: Default::default(), wake: Default::default(), size: std::sync::Arc::new(std::sync::Mutex::new((WIDTH, HEIGHT))) }
+    }
 }
 
 impl Pending {
@@ -113,6 +127,10 @@ impl Pending {
             queue.push(update);
         }
         self.wake.notify_one();
+    }
+
+    fn size(&self) -> (u16, u16) {
+        self.size.lock().map(|s| *s).unwrap_or((WIDTH, HEIGHT))
     }
 
     fn pop(&self) -> Option<DisplayUpdate> {
@@ -171,10 +189,11 @@ fn pointer() -> DisplayUpdate {
     })
 }
 
-fn square(x: u16, y: u16, size: u16, bgra: [u8; 4]) -> DisplayUpdate {
-    let size_x = size.min(WIDTH.saturating_sub(x)).max(1);
-    let size_y = size.min(HEIGHT.saturating_sub(y)).max(1);
-    DisplayUpdate::Bitmap(bitmap(x.min(WIDTH - 1), y.min(HEIGHT - 1), size_x, size_y, |_, _| bgra))
+fn square(desktop: (u16, u16), x: u16, y: u16, size: u16, bgra: [u8; 4]) -> DisplayUpdate {
+    let (width, height) = desktop;
+    let size_x = size.min(width.saturating_sub(x)).max(1);
+    let size_y = size.min(height.saturating_sub(y)).max(1);
+    DisplayUpdate::Bitmap(bitmap(x.min(width - 1), y.min(height - 1), size_x, size_y, |_, _| bgra))
 }
 
 impl ironrdp_server::RdpServerInputHandler for Input {
@@ -182,12 +201,12 @@ impl ironrdp_server::RdpServerInputHandler for Input {
         match event {
             ironrdp_server::KeyboardEvent::Pressed { code, extended: _ } => {
                 let bgra = if code == 0x1E { [255, 255, 0, 255] } else { [code, code, code, 255] };
-                self.pending.push(square(0, 0, 40, bgra));
+                self.pending.push(square(self.pending.size(), 0, 0, 40, bgra));
                 if code == 0x19 {
                     self.pending.push(pointer());
                 }
             }
-            ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.push(square(40, 0, 40, [0, 128, 255, 255])),
+            ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.push(square(self.pending.size(), 40, 0, 40, [0, 128, 255, 255])),
             ironrdp_server::KeyboardEvent::Released { .. }
             | ironrdp_server::KeyboardEvent::UnicodeReleased(_)
             | ironrdp_server::KeyboardEvent::Synchronize(_) => {}
@@ -198,20 +217,21 @@ impl ironrdp_server::RdpServerInputHandler for Input {
         let (x, y) = self.pointer;
         match event {
             ironrdp_server::MouseEvent::Move { x, y } => self.pointer = (x, y),
-            ironrdp_server::MouseEvent::LeftPressed => self.pending.push(square(x + 20, y + 20, 16, [0, 128, 255, 255])),
-            ironrdp_server::MouseEvent::RightPressed => self.pending.push(square(x + 20, y + 20, 16, [255, 0, 128, 255])),
+            ironrdp_server::MouseEvent::LeftPressed => self.pending.push(square(self.pending.size(), x + 20, y + 20, 16, [0, 128, 255, 255])),
+            ironrdp_server::MouseEvent::RightPressed => self.pending.push(square(self.pending.size(), x + 20, y + 20, 16, [255, 0, 128, 255])),
             ironrdp_server::MouseEvent::VerticalScroll { value } => {
                 let bgra = if value > 0 { [0, 128, 0, 255] } else { [0, 0, 128, 255] };
-                self.pending.push(square(80, 0, 40, bgra));
+                self.pending.push(square(self.pending.size(), 80, 0, 40, bgra));
             }
             _ => {}
         }
     }
 }
 
-/// `(b, g, r, a)` for the pixel at `(x, y)` of the base picture.
-fn base_pixel(x: u16, y: u16) -> [u8; 4] {
-    match (x < WIDTH / 2, y < HEIGHT / 2) {
+/// `(b, g, r, a)` for the pixel at `(x, y)` of the base picture of a
+/// `width` x `height` desktop.
+fn base_pixel(width: u16, height: u16, x: u16, y: u16) -> [u8; 4] {
+    match (x < width / 2, y < height / 2) {
         (true, true) => [0, 0, 255, 255],
         (false, true) => [0, 255, 0, 255],
         (true, false) => [255, 0, 0, 255],
@@ -240,9 +260,10 @@ fn bitmap(x: u16, y: u16, width: u16, height: u16, pixel: impl Fn(u16, u16) -> [
 #[async_trait::async_trait]
 impl RdpServerDisplayUpdates for Updates {
     async fn next_update(&mut self) -> anyhow::Result<Option<DisplayUpdate>> {
+        let (width, height) = self.pending.size();
         if !self.sent_frame {
             self.sent_frame = true;
-            return Ok(Some(DisplayUpdate::Bitmap(bitmap(0, 0, WIDTH, HEIGHT, base_pixel))));
+            return Ok(Some(DisplayUpdate::Bitmap(bitmap(0, 0, width, height, |x, y| base_pixel(width, height, x, y)))));
         }
         if let Some(update) = self.pending.pop() {
             return Ok(Some(update));
@@ -258,7 +279,8 @@ impl RdpServerDisplayUpdates for Updates {
         self.tick += 1;
         // Yellow, then magenta (BGRA).
         let colour = if self.tick % 2 == 1 { [0, 255, 255, 255] } else { [255, 0, 255, 255] };
-        let (x, y) = ((WIDTH - SQUARE) / 2, (HEIGHT - SQUARE) / 2);
+        let (width, height) = self.pending.size();
+        let (x, y) = ((width - SQUARE) / 2, (height - SQUARE) / 2);
         Ok(Some(DisplayUpdate::Bitmap(bitmap(x, y, SQUARE, SQUARE, |_, _| colour))))
     }
 }
@@ -266,11 +288,35 @@ impl RdpServerDisplayUpdates for Updates {
 #[async_trait::async_trait]
 impl RdpServerDisplay for Picture {
     async fn size(&mut self) -> DesktopSize {
-        DesktopSize { width: WIDTH, height: HEIGHT }
+        let (width, height) = self.pending.size();
+        DesktopSize { width, height }
     }
 
+    /// Asked again after every reactivation (as is `size`, and the
+    /// initial size): the picture at the current size comes first.
     async fn updates(&mut self) -> anyhow::Result<Box<dyn RdpServerDisplayUpdates>> {
         Ok(Box::new(Updates { sent_frame: false, tick: 0, pending: self.pending.clone() }))
+    }
+
+    fn request_layout(&mut self, layout: ironrdp_displaycontrol::pdu::DisplayControlMonitorLayout) {
+        let Some(primary) = layout.monitors().iter().find(|m| m.is_primary()).or_else(|| layout.monitors().first())
+        else {
+            return;
+        };
+        let (w, h) = primary.dimensions();
+        let clamp = |v: u32| v.clamp(MIN_SIDE, MAX_SIDE) as u16;
+        // Its bitmap encoder takes widths in 4-pixel steps; a client asking
+        // for an even width that is not one gets the step below.
+        let size = (clamp(w) & !3, clamp(h));
+        if let Ok(mut current) = self.pending.size.lock() {
+            if *current == size {
+                return;
+            }
+            *current = size;
+        }
+        let (width, height) = size;
+        self.pending.push(DisplayUpdate::Resize(DesktopSize { width, height }));
+        self.pending.push(DisplayUpdate::Bitmap(bitmap(0, 0, width, height, |x, y| base_pixel(width, height, x, y))));
     }
 }
 
@@ -291,7 +337,7 @@ async fn main() -> anyhow::Result<()> {
     let pending = Pending::default();
     let mut server = builder
         .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
-        .with_display_handler(Picture { pending })
+        .with_display_handler(Picture { pending: pending.clone() })
         .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
 
@@ -312,6 +358,12 @@ async fn main() -> anyhow::Result<()> {
 
     loop {
         let (stream, _) = listener.accept().await.context("accepting")?;
+        // Every connection starts at the first size: the server asks the
+        // display for its size again on each reactivation, so this is the
+        // one place that knows a connection is new.
+        if let Ok(mut size) = pending.size.lock() {
+            *size = (WIDTH, HEIGHT);
+        }
         // One client at a time, like a desktop: a refused login ends that
         // connection and the next one is served.
         if let Err(error) = server.run_connection(stream).await {

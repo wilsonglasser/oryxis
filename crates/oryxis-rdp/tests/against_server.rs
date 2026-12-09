@@ -64,6 +64,7 @@ fn config(password: &str) -> RdpConfig {
         desktop_width: 640,
         desktop_height: 480,
         client_name: "oryxis-test".into(),
+        keyboard_layout: 0,
     }
 }
 
@@ -278,4 +279,58 @@ async fn a_certificate_the_caller_refuses_ends_the_connect_and_is_reported() {
         RdpError::CertificateRefused(cert) => assert_eq!(cert.sha256, server.fingerprint),
         other => panic!("expected a refused certificate, got {other}"),
     }
+}
+
+/// The pane's size reaches the server through Display Control, which
+/// answers with a deactivation and reactivation at that size: the surface
+/// takes it and the picture comes again, laid out for it.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn a_resize_reaches_the_server_and_the_desktop_follows() {
+    let server = server("nla");
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let port = server.port;
+    let open = move || async move {
+        let stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        let local = stream.local_addr()?;
+        Ok((stream, local))
+    };
+    let surface = Arc::new(Mutex::new(RdpSurface::new(1, 1)));
+    let (events, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let session = oryxis_rdp::start(
+        open,
+        config("s3cret"),
+        pinned(&server.fingerprint),
+        Arc::clone(&surface),
+        events,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("session thread");
+    let first = tokio::time::timeout(Duration::from_secs(20), heard.recv()).await.expect("connected in time");
+    assert_eq!(first, Some(RdpEvent::Connected { width: 640, height: 480 }));
+    until(&surface, 10, "the first picture", |s| s.width() == 640 && s.pixel(480, 360) == WHITE).await;
+
+    // Asked before the channel may be up: the session holds it until the
+    // server's capabilities arrive.
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 1000, height: 700 });
+    until(&surface, 10, "the desktop at the new size", |s| {
+        s.width() == 1000
+            && s.height() == 700
+            && s.pixel(250, 175) == RED
+            && s.pixel(750, 175) == GREEN
+            && s.pixel(250, 525) == BLUE
+            && s.pixel(999, 699) == WHITE
+    })
+    .await;
+    // The updates after it are laid out for the new size too: the square
+    // blinks at the new centre.
+    until(&surface, 5, "the square at the new centre", |s| matches!(s.pixel(500, 350), YELLOW | MAGENTA)).await;
+    // Asked again, and again: the last one wins.
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 900, height: 600 });
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 800, height: 500 });
+    until(&surface, 10, "the last size asked", |s| s.width() == 800 && s.height() == 500 && s.pixel(799, 499) == WHITE)
+        .await;
+    session.stop.stop();
+    let ended = tokio::time::timeout(Duration::from_secs(10), session.finished).await.expect("ended in time");
+    assert!(matches!(ended, Ok(oryxis_rdp::SessionEnd::Stopped)), "{ended:?}");
 }

@@ -43,6 +43,11 @@ pub struct RdpConfig {
     pub desktop_height: u16,
     /// What the server lists as the client's computer name.
     pub client_name: String,
+    /// The keyboard layout the server types with for this session, as a
+    /// Windows keyboard layout id (KLID: `0x00000409` US, `0x00010416`
+    /// Portuguese (Brazil) ABNT2). The keys go as scan codes, so this is
+    /// what makes them the right characters; 0 lets the server choose.
+    pub keyboard_layout: u32,
 }
 
 impl RdpConfig {
@@ -80,7 +85,7 @@ impl RdpConfig {
             keyboard_type: KeyboardType::IBM_ENHANCED,
             keyboard_subtype: 0,
             keyboard_functional_keys_count: 12,
-            keyboard_layout: 0,
+            keyboard_layout: self.keyboard_layout,
             connection_type: ConnectionType::Lan,
             ime_file_name: String::new(),
             // The server's default bitmap codecs; the graphics pipeline
@@ -145,6 +150,7 @@ mod tests {
             desktop_width: 1280,
             desktop_height: 720,
             client_name: "oryxis".into(),
+            keyboard_layout: 0,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

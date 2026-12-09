@@ -110,7 +110,18 @@ struct PointerState {
     /// Whether the last frame drew the server's pointer: leaving the
     /// picture needs one more frame, to take it away.
     pointer_drawn: bool,
+    /// The desktop size last asked of the session for this pane's area.
+    size_asked: Option<(u16, u16)>,
+    /// A new area's size and when it was first seen: asked for once it
+    /// has held still for `RESIZE_SETTLE` (a divider dragged across the
+    /// pane is not one resize per frame).
+    size_seen: Option<((u16, u16), std::time::Instant)>,
 }
+
+/// How long the pane's area holds still before the desktop is asked to
+/// follow it (CHOSEN: a window drag or a divider drag ends well within it,
+/// and the server repaints the whole desktop on every resize).
+const RESIZE_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Pixels of a smooth scroll that make one wheel notch (120 units).
 const PIXELS_PER_NOTCH: f32 = 40.0;
@@ -155,6 +166,31 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
+        // The desktop follows the pane's area (a split, the window, F11):
+        // every event looks, a settled new size is asked for.
+        if let Some(input) = self.input {
+            let state = tree.state.downcast_mut::<PointerState>();
+            let bounds = layout.bounds();
+            let want = crate::dispatch_embedded_desktop::request_size(bounds.width, bounds.height);
+            if state.size_asked != Some(want) {
+                let now = std::time::Instant::now();
+                match state.size_seen {
+                    Some((seen, since)) if seen == want => {
+                        if now.duration_since(since) >= RESIZE_SETTLE {
+                            input.send(RdpInput::Resize { width: want.0, height: want.1 });
+                            state.size_asked = Some(want);
+                            state.size_seen = None;
+                        } else {
+                            shell.request_redraw_at(since + RESIZE_SETTLE);
+                        }
+                    }
+                    _ => {
+                        state.size_seen = Some((want, now));
+                        shell.request_redraw_at(now + RESIZE_SETTLE);
+                    }
+                }
+            }
+        }
         let Event::Mouse(event) = event else {
             return;
         };

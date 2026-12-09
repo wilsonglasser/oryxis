@@ -96,6 +96,9 @@ async fn run_session(
     .build();
     let wake = Waker { events: &events, pending: &wake_pending };
     wake.changed();
+    // The size the pane last asked for and the server has not been sent
+    // yet: it waits for the Display Control channel to be ready.
+    let mut wanted_size: Option<(u16, u16)> = None;
 
     loop {
         // Not biased: input pending on every turn (a pointer in motion)
@@ -139,7 +142,16 @@ async fn run_session(
                 }
                 outputs
             }
-            Step::Input(batch) => {
+            Step::Input(mut batch) => {
+                // A resize is a request to the server, not an input event:
+                // the last one asked wins.
+                batch.retain(|input| match *input {
+                    crate::RdpInput::Resize { width, height } => {
+                        wanted_size = Some((width, height));
+                        false
+                    }
+                    _ => true,
+                });
                 let events = crate::input::input_events(&mut keyboard_and_mouse, batch, image.width(), image.height());
                 stage
                     .process_fastpath_input(&mut image, &events)
@@ -268,6 +280,22 @@ async fn run_session(
                 ActiveStageOutput::AutoReconnectFailed => tracing::debug!("rdp: auto-reconnect failed"),
                 ActiveStageOutput::LogonErrors(errors) => tracing::debug!(?errors, "rdp: logon error notification"),
                 ActiveStageOutput::ServerRedirection(_) => return Err(RdpError::Redirected),
+            }
+        }
+        // Ask for the pane's size once the channel can carry it (its
+        // capabilities arrive after activation). The server answers with a
+        // deactivation and reactivation at the new size, handled above. A
+        // server with no Display Control keeps its size; the pane scales.
+        if let Some((width, height)) = wanted_size
+            && stage.display_control_ready() == Some(true)
+        {
+            wanted_size = None;
+            if (width, height) != (image.width(), image.height()) {
+                match stage.encode_resize(u32::from(width), u32::from(height), None, None) {
+                    Some(Ok(frame)) => write(&mut framed, &frame).await?,
+                    Some(Err(error)) => tracing::warn!(%error, width, height, "rdp: the resize could not be encoded"),
+                    None => tracing::debug!(width, height, "rdp: resize not available"),
+                }
             }
         }
         flush(&wake, drew);

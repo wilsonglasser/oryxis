@@ -22,6 +22,12 @@ expect "RDP test desktop"
 expect "● RDP test desktop, connected"
 absent "Connecting..."
 absent "Session ended"
+# The desktop takes the pane's size first (Display Control): the server
+# repaints its whole picture then, so the input checks below wait for it.
+move (600.00, 400.00)
+wait 400
+move (601.00, 401.00)
+pane pixel (1100, 600) is #ffffff
 screenshot embedded-rdp
 # Input reaches the server, which answers each kind on screen
 # (crates/oryxis-rdp/test-server/src/main.rs). A key goes as its scan
@@ -57,7 +63,7 @@ type з@keyp
 pane pixel (20, 20) is #191919
 move (900, 600)
 screenshot rdp-pointer
-pane pixel (530, 390) is #ffffff
+pane pixel (905, 562) is #ffffff
 # The app keeps its tab chords; Ctrl+Alt+Enter hands the desktop every
 # key, Ctrl+Shift+W included (W's scan code paints its grey), and hands
 # them back.

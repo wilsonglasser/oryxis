@@ -56,7 +56,11 @@ pub async fn connect<S>(
 where
     S: RdpStream,
 {
-    let mut connector = ClientConnector::new(config.connector_config(), client_addr);
+    // The dynamic channels: Display Control, so the desktop follows the
+    // pane's size ([MS-RDPEDISP]); the capabilities need no answer.
+    let drdynvc = ironrdp_dvc::DrdynvcClient::new()
+        .with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));
+    let mut connector = ClientConnector::new(config.connector_config(), client_addr).with_static_channel(drdynvc);
     let mut framed = ironrdp_tokio::TokioFramed::new(stream);
     let should_upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
         .await
