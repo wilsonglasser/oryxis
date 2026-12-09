@@ -99,7 +99,15 @@ use uuid::Uuid;
 /// #266). A v10 peer would drop it on its next save of the snippet and
 /// LWW would carry the snippet off the bar everywhere, so the bump keeps
 /// the two apart; `SNAPSHOT_VERSION` moves 6 -> 7 in lockstep.
-pub const PROTOCOL_VERSION: u32 = 11;
+///
+/// v12 is v8's audit again: `EntityType` gained `RdpCertificate` (the
+/// embedded remote desktop's certificate pins), an ENVELOPE variant that
+/// an older peer cannot decode at all, so the whole message would fail
+/// rather than one entry. The same release adds `Connection.rd_options`,
+/// which needs no bump of its own: unknown keys ride its `extra` map and
+/// are written back, so later fields there cost nothing. `SNAPSHOT_VERSION`
+/// moves 7 -> 8 in lockstep, reads still accept v2 and up.
+pub const PROTOCOL_VERSION: u32 = 12;
 
 /// Entity types that can be synced.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, SchemaWrite, SchemaRead)]
@@ -134,6 +142,11 @@ pub enum EntityType {
     /// encrypted `target_password`), so the bare model travels over the
     /// wire like `Snippet`, with no `sync_passwords` gate of its own.
     LoginScript,
+    /// Remote-desktop server certificates pinned trust-on-first-use, the
+    /// RDP twin of `KnownHost`. Nothing secret (a hash and an endpoint),
+    /// so the bare model travels; a peer may introduce a pin, never
+    /// replace one (see `apply_records`).
+    RdpCertificate,
 }
 
 impl std::fmt::Display for EntityType {
@@ -150,6 +163,7 @@ impl std::fmt::Display for EntityType {
             Self::PortForwardRule => write!(f, "port_forward_rule"),
             Self::SessionGroup => write!(f, "session_group"),
             Self::LoginScript => write!(f, "login_script"),
+            Self::RdpCertificate => write!(f, "rdp_certificate"),
         }
     }
 }
@@ -158,7 +172,7 @@ impl EntityType {
     /// Every variant, for the round-trip test. Kept honest by
     /// `wire_index` below: a new variant forces an arm there, and the
     /// arm's index forces this list to grow.
-    pub const ALL: [EntityType; 11] = [
+    pub const ALL: [EntityType; 12] = [
         Self::Connection,
         Self::SshKey,
         Self::Identity,
@@ -170,6 +184,7 @@ impl EntityType {
         Self::PortForwardRule,
         Self::SessionGroup,
         Self::LoginScript,
+        Self::RdpCertificate,
     ];
 
     /// Position of a variant in [`Self::ALL`]. Exists only so the
@@ -191,6 +206,7 @@ impl EntityType {
             Self::PortForwardRule => 8,
             Self::SessionGroup => 9,
             Self::LoginScript => 10,
+            Self::RdpCertificate => 11,
         }
     }
 
@@ -212,6 +228,7 @@ impl EntityType {
             "port_forward_rule" => Some(Self::PortForwardRule),
             "session_group" => Some(Self::SessionGroup),
             "login_script" => Some(Self::LoginScript),
+            "rdp_certificate" => Some(Self::RdpCertificate),
             _ => None,
         }
     }
@@ -995,8 +1012,8 @@ mod tests {
     /// that peers on the old version would go silently out of sync.
     #[test]
     fn a_new_entity_type_is_a_wire_break_and_needs_a_version_bump() {
-        let bytes = wincode::config::serialize(&EntityType::LoginScript, WIRE).unwrap();
-        assert_eq!(bytes, vec![10, 0, 0, 0], "variant index is the wire form");
+        let bytes = wincode::config::serialize(&EntityType::RdpCertificate, WIRE).unwrap();
+        assert_eq!(bytes, vec![11, 0, 0, 0], "variant index is the wire form");
         let unknown = wincode::config::deserialize::<EntityType, _>(&[
             u8::try_from(EntityType::ALL.len()).unwrap(),
             0,
@@ -1009,7 +1026,7 @@ mod tests {
         );
         assert_eq!(
             (EntityType::ALL.len(), PROTOCOL_VERSION),
-            (11, 11),
+            (12, 12),
             "adding an EntityType variant is a wire break: bump PROTOCOL_VERSION \
              (and SNAPSHOT_VERSION in lockstep) and update this pin"
         );

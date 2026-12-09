@@ -135,9 +135,10 @@ mod tests {
         // than one record. v9 gates `AuthMethod::SecurityKey` (0.20.0),
         // a payload variant again. v10 gates `Snippet.steps`, a field an
         // older peer would drop on its next save, and v11
-        // `Snippet.show_in_bar`, the same way. This pin catches any
-        // accidental version bump or rollback.
-        assert_eq!(PROTOCOL_VERSION, 11);
+        // `Snippet.show_in_bar`, the same way. v12 gates
+        // `EntityType::RdpCertificate`, an envelope variant like v8's.
+        // This pin catches any accidental version bump or rollback.
+        assert_eq!(PROTOCOL_VERSION, 12);
     }
 
     #[test]
@@ -148,6 +149,11 @@ mod tests {
         assert_eq!(EntityType::Group.to_string(), "group");
         assert_eq!(EntityType::Snippet.to_string(), "snippet");
         assert_eq!(EntityType::KnownHost.to_string(), "known_host");
+        assert_eq!(EntityType::RdpCertificate.to_string(), "rdp_certificate");
+        assert_eq!(
+            EntityType::from_wire_str("rdp_certificate"),
+            Some(EntityType::RdpCertificate)
+        );
     }
 
     #[test]
@@ -1044,10 +1050,10 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v2_blob_still_merges_and_v8_is_rejected() {
+    fn snapshot_v2_blob_still_merges_and_v9_is_rejected() {
         use crate::engine::{build_full_snapshot, merge_snapshot};
 
-        // The v3 to v7 bumps (protocol v7 to v11) are schema
+        // The v3 to v8 bumps (protocol v7 to v12) are schema
         // gates with unchanged crypto: the reader must still merge a v2
         // blob (upgrade path for existing SFTP snapshots) and reject
         // anything newer than itself. Build a real snapshot, then
@@ -1059,18 +1065,18 @@ mod tests {
             v.save_connection(&c, None).unwrap();
         }
         let mut blob = build_full_snapshot(&va, &SNAP_SECRET).unwrap();
-        assert_eq!(&blob[6..8], &7u16.to_le_bytes(), "writer must stamp v7");
+        assert_eq!(&blob[6..8], &8u16.to_le_bytes(), "writer must stamp v8");
 
         blob[6..8].copy_from_slice(&2u16.to_le_bytes());
         let vb = Arc::new(Mutex::new(test_vault()));
         let n = merge_snapshot(&vb, &blob, &SNAP_SECRET)
-            .expect("a v2 snapshot must still merge on a v11 reader");
+            .expect("a v2 snapshot must still merge on a v12 reader");
         assert!(n > 0, "the v2 blob's records must be carried");
 
-        blob[6..8].copy_from_slice(&8u16.to_le_bytes());
+        blob[6..8].copy_from_slice(&9u16.to_le_bytes());
         let vc = Arc::new(Mutex::new(test_vault()));
         let err = merge_snapshot(&vc, &blob, &SNAP_SECRET)
-            .expect_err("a future v8 snapshot must be rejected");
+            .expect_err("a future v9 snapshot must be rejected");
         let msg = err.to_string();
         assert!(
             msg.contains("version") && msg.contains("unsupported"),

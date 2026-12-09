@@ -50,7 +50,7 @@ pub(super) fn active_peer_pubkey(
 /// SQLite table behind each syncable entity type, in manifest order.
 /// Drives the lean stamp queries in [`build_manifest`]; the names are
 /// re-validated against a whitelist inside `list_entity_stamps`.
-const STAMP_TABLES: [(EntityType, &str); 11] = [
+const STAMP_TABLES: [(EntityType, &str); 12] = [
     (EntityType::Connection, "connections"),
     (EntityType::SshKey, "keys"),
     (EntityType::Identity, "identities"),
@@ -62,6 +62,7 @@ const STAMP_TABLES: [(EntityType, &str); 11] = [
     (EntityType::CloudProfile, "cloud_profiles"),
     (EntityType::SessionGroup, "session_groups"),
     (EntityType::LoginScript, "login_scripts"),
+    (EntityType::RdpCertificate, "rdp_certificates"),
 ];
 
 /// Build a manifest of all syncable entities in the vault, plus a
@@ -210,6 +211,7 @@ pub(crate) fn collect_records(
     let mut known_host_cache = None;
     let mut cloud_profile_cache = None;
     let mut login_script_cache = None;
+    let mut rdp_certificate_cache = None;
 
     // Fill `$cache` from `v.$list()` on first use, then hand back a
     // `&HashMap<Uuid, T>` for lookup.
@@ -417,6 +419,12 @@ pub(crate) fn collect_records(
                     .get(&delta.entity_id)
                     .and_then(|s| encode!(s, "LoginScript"))
             }
+            EntityType::RdpCertificate => {
+                let items = cached!(rdp_certificate_cache, list_rdp_certificates);
+                items
+                    .get(&delta.entity_id)
+                    .and_then(|c| encode!(c, "RdpCertificate"))
+            }
             EntityType::CloudProfile => {
                 let items = cached!(cloud_profile_cache, list_cloud_profiles);
                 items.get(&delta.entity_id).and_then(|cp| {
@@ -557,6 +565,7 @@ pub(crate) fn apply_records(
                     v.delete_port_forward_rule(&record.entity_id)
                 }
                 EntityType::LoginScript => v.delete_login_script(&record.entity_id),
+                EntityType::RdpCertificate => v.delete_rdp_certificate(&record.entity_id),
             };
             if let Err(e) = result {
                 tracing::warn!(
@@ -903,6 +912,66 @@ pub(crate) fn apply_records(
                     }
                     Err(e) => tracing::warn!(
                         "sync: bad LoginScript payload for {}: {e}",
+                        record.entity_id
+                    ),
+                }
+            }
+            EntityType::RdpCertificate => {
+                match serde_json::from_slice::<oryxis_core::models::RdpCertificate>(&payload) {
+                    Ok(cert) => {
+                        // The KnownHost rule, for the same reason: a pin
+                        // is a decision a person made at a certificate
+                        // prompt ON THIS DEVICE. A peer may introduce one
+                        // for an endpoint this vault never pinned, never
+                        // replace one with a different certificate. The
+                        // check is by the endpoint (hostname, port,
+                        // gateway), not by entity id, because
+                        // `save_rdp_certificate` keeps one row per
+                        // endpoint and deletes the others first, so a
+                        // record with a fresh id is a replacement that
+                        // `overwrites_local` cannot see. Deletions are not
+                        // gated here, so removing a pin still propagates.
+                        let replaces_local_pin = v
+                            .list_rdp_certificates()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .find(|c| c.same_endpoint(&cert))
+                            .is_some_and(|c| c.sha256 != cert.sha256);
+                        let route = if cert.gateway_id.is_some() { " via a gateway" } else { "" };
+                        if replaces_local_pin {
+                            tracing::warn!(
+                                "sync: refusing a peer's certificate change for {} port {}{route}; \
+                                 the next connect re-verifies",
+                                cert.hostname,
+                                cert.port
+                            );
+                            log_route_overwrite(
+                                &v,
+                                &cert.hostname,
+                                &cert.hostname,
+                                format!(
+                                    "remote desktop certificate change from a sync peer REFUSED: \
+                                     {} port {}{route}; the next connect asks",
+                                    cert.hostname, cert.port
+                                ),
+                            );
+                        } else {
+                            if overwrites_local {
+                                log_route_overwrite(
+                                    &v,
+                                    &cert.hostname,
+                                    &cert.hostname,
+                                    format!(
+                                        "remote desktop certificate updated by a sync peer: {} port {}{route}",
+                                        cert.hostname, cert.port
+                                    ),
+                                );
+                            }
+                            log_save!(v.save_rdp_certificate(&cert))
+                        }
+                    }
+                    Err(e) => tracing::warn!(
+                        "sync: bad RdpCertificate payload for {}: {e}",
                         record.entity_id
                     ),
                 }
@@ -1693,6 +1762,187 @@ mod lww_tests {
         apply_records(&vault, &[tombstone], Some(&SECRET)).unwrap();
 
         assert!(vault.lock().unwrap().list_known_hosts().unwrap().is_empty());
+    }
+
+    /// A sealed RDP certificate record, as a peer would push it.
+    fn rdp_certificate_record(
+        cert: &oryxis_core::models::RdpCertificate,
+    ) -> protocol::SyncRecord {
+        let cipher = crypto::PayloadCipher::new(&SECRET).unwrap();
+        let payload = cipher.encrypt(&serde_json::to_vec(cert).unwrap()).unwrap();
+        protocol::SyncRecord {
+            entity_type: EntityType::RdpCertificate,
+            entity_id: cert.id,
+            updated_at: cert.updated_at,
+            is_deleted: false,
+            payload,
+        }
+    }
+
+    fn rdp_pins(vault: &Arc<Mutex<VaultStore>>) -> Vec<oryxis_core::models::RdpCertificate> {
+        vault.lock().unwrap().list_rdp_certificates().unwrap()
+    }
+
+    /// The known-host rule for RDP certificates: a peer's record with a
+    /// fresh id and a future stamp passes the LWW gate, but it must not
+    /// replace the certificate this device accepted for the endpoint.
+    #[test]
+    fn a_peer_cannot_swap_an_rdp_pin_this_device_accepted() {
+        use oryxis_core::models::RdpCertificate;
+
+        let gw = Uuid::new_v4();
+        let vault = vault();
+        let mine = RdpCertificate::new("desk.corp", 3389, Some(gw), "real");
+        vault.lock().unwrap().save_rdp_certificate(&mine).unwrap();
+
+        let mut theirs = RdpCertificate::new("desk.corp", 3389, Some(gw), "attacker");
+        theirs.updated_at = Utc::now() + Duration::seconds(3600);
+        apply_records(&vault, &[rdp_certificate_record(&theirs)], Some(&SECRET)).unwrap();
+
+        let pins = rdp_pins(&vault);
+        assert_eq!(pins.len(), 1, "the peer's row must not land beside the local one");
+        assert_eq!(pins[0].sha256, "real");
+        assert_eq!(pins[0].id, mine.id, "the local row itself must survive");
+
+        // The same holds for the direct route, whose gateway is NULL.
+        let direct = RdpCertificate::new("desk.corp", 3389, None, "real-direct");
+        vault.lock().unwrap().save_rdp_certificate(&direct).unwrap();
+        let mut forged = RdpCertificate::new("desk.corp", 3389, None, "attacker");
+        forged.updated_at = Utc::now() + Duration::seconds(3600);
+        apply_records(&vault, &[rdp_certificate_record(&forged)], Some(&SECRET)).unwrap();
+        let kept = rdp_pins(&vault).into_iter().find(|c| c.gateway_id.is_none()).unwrap();
+        assert_eq!((kept.id, kept.sha256.as_str()), (direct.id, "real-direct"));
+    }
+
+    /// Introducing a pin for an endpoint this vault never pinned is
+    /// ordinary replication, and a different ROUTE to the same address is
+    /// a different endpoint.
+    #[test]
+    fn a_peer_can_introduce_an_rdp_pin_for_an_unpinned_endpoint() {
+        use oryxis_core::models::RdpCertificate;
+
+        let vault = vault();
+        let mine = RdpCertificate::new("10.0.0.5", 3389, Some(Uuid::new_v4()), "mine");
+        vault.lock().unwrap().save_rdp_certificate(&mine).unwrap();
+
+        let theirs = RdpCertificate::new("10.0.0.5", 3389, Some(Uuid::new_v4()), "theirs");
+        apply_records(&vault, &[rdp_certificate_record(&theirs)], Some(&SECRET)).unwrap();
+
+        let pins = rdp_pins(&vault);
+        assert_eq!(pins.len(), 2);
+        assert!(pins.iter().any(|c| c.id == mine.id && c.sha256 == "mine"));
+        assert!(pins.iter().any(|c| c.id == theirs.id && c.sha256 == "theirs"));
+    }
+
+    /// Re-sending the SAME certificate is a refresh, not a swap.
+    #[test]
+    fn a_peer_resending_the_same_rdp_certificate_is_not_refused() {
+        use oryxis_core::models::RdpCertificate;
+
+        let vault = vault();
+        let mine = RdpCertificate::new("desk.corp", 3389, None, "real");
+        vault.lock().unwrap().save_rdp_certificate(&mine).unwrap();
+
+        let mut same = mine.clone();
+        same.updated_at = Utc::now() + Duration::seconds(3600);
+        same.last_seen = same.updated_at;
+        apply_records(&vault, &[rdp_certificate_record(&same)], Some(&SECRET)).unwrap();
+
+        let pins = rdp_pins(&vault);
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0].sha256, "real");
+        assert_eq!(pins[0].last_seen.timestamp(), same.last_seen.timestamp());
+    }
+
+    /// Deletions are not gated, so removing a pin keeps propagating.
+    #[test]
+    fn a_peer_deletion_still_removes_an_rdp_pin() {
+        use oryxis_core::models::RdpCertificate;
+
+        let vault = vault();
+        let mine = RdpCertificate::new("desk.corp", 3389, None, "real");
+        vault.lock().unwrap().save_rdp_certificate(&mine).unwrap();
+
+        let tombstone = protocol::SyncRecord {
+            entity_type: EntityType::RdpCertificate,
+            entity_id: mine.id,
+            updated_at: Utc::now() + Duration::seconds(3600),
+            is_deleted: true,
+            payload: Vec::new(),
+        };
+        apply_records(&vault, &[tombstone], Some(&SECRET)).unwrap();
+
+        assert!(rdp_pins(&vault).is_empty());
+    }
+
+    /// A pin travels end to end: it is in A's manifest, A collects it,
+    /// B applies it, and a local delete reaches the manifest as a
+    /// tombstone of the right type.
+    #[test]
+    fn an_rdp_pin_rides_the_manifest_collect_and_apply() {
+        use oryxis_core::models::RdpCertificate;
+
+        let a = vault();
+        let cert = RdpCertificate::new("10.0.0.5", 3389, Some(Uuid::new_v4()), "abcd");
+        a.lock().unwrap().save_rdp_certificate(&cert).unwrap();
+
+        let manifest = build_manifest(&a).unwrap();
+        assert!(manifest.iter().any(|e| e.entity_type == EntityType::RdpCertificate
+            && e.entity_id == cert.id
+            && !e.is_deleted));
+
+        let needed = vec![protocol::DeltaRef {
+            entity_type: EntityType::RdpCertificate,
+            entity_id: cert.id,
+        }];
+        let records = collect_records(&a, &needed, Some(&SECRET)).unwrap();
+        assert_eq!(records.len(), 1);
+
+        let b = vault();
+        apply_records(&b, &records, Some(&SECRET)).unwrap();
+        let pins = rdp_pins(&b);
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0].id, cert.id);
+        assert_eq!(pins[0].gateway_id, cert.gateway_id);
+        assert_eq!(pins[0].sha256, "abcd");
+
+        a.lock().unwrap().delete_rdp_certificate(&cert.id).unwrap();
+        let manifest = build_manifest(&a).unwrap();
+        assert!(manifest.iter().any(|e| e.entity_type == EntityType::RdpCertificate
+            && e.entity_id == cert.id
+            && e.is_deleted));
+    }
+
+    /// `Connection.rd_options` keeps keys this build has no field for,
+    /// and they must survive a sync hop (the SyncConnection flatten) and
+    /// the receiver's save, or a later build's options would be lost on
+    /// the first round through an older peer.
+    #[test]
+    fn an_unknown_rd_option_survives_a_sync_round_trip() {
+        let id = Uuid::new_v4();
+        let a = vault();
+        let mut c = Connection::new("desk", "10.0.0.5");
+        c.id = id;
+        c.protocol = oryxis_core::models::ConnectionProtocol::RemoteDesktop;
+        c.rd_options
+            .extra
+            .insert("future_option".into(), serde_json::json!({"drive": "C:", "on": true}));
+        a.lock().unwrap().save_connection(&c, None).unwrap();
+
+        let needed = vec![protocol::DeltaRef { entity_type: EntityType::Connection, entity_id: id }];
+        let records = collect_records(&a, &needed, Some(&SECRET)).unwrap();
+        let b = vault();
+        apply_records(&b, &records, Some(&SECRET)).unwrap();
+
+        let got = b
+            .lock()
+            .unwrap()
+            .list_connections()
+            .unwrap()
+            .into_iter()
+            .find(|x| x.id == id)
+            .expect("host replicated");
+        assert_eq!(got.rd_options, c.rd_options);
     }
 
     /// The exact scenario the repair exists for: two peers concurrently
