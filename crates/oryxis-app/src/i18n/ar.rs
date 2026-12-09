@@ -937,6 +937,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "اتصال لمرة واحدة",
         "remote_desktop_cert_trust" => "الوثوق والاتصال",
         "remote_desktop_cert_waiting" => "بانتظار قرار بشأن شهادة الخادم",
+        "remote_desktop_share_clipboard" => "مشاركة الحافظة",
         "remote_desktop_reconnecting" => "انقطع الاتصال. جارٍ إعادة الاتصال ({attempt} من {of})…",
         "remote_desktop_gateway_needs_you" => "تحتاج البوابة إلى تسجيل دخولك مرة أخرى («إعادة التشغيل» تتصل بها من جديد)",
         "remote_desktop_send_ctrl_alt_del" => "إرسال Ctrl+Alt+Del",

@@ -131,6 +131,7 @@ impl Oryxis {
             .collect();
         let (width, height) = self.remote_desktop_request_size(pane_id);
         let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
+        let clipboard = conn.rd_options.clipboard_enabled();
         // What the owner's QA on a scaled display needs to read back.
         tracing::info!(%pane_id, width, height, scale_percent, "rdp: dialling the desktop");
         let route = gateway.map(|gw| self.gateway_route(gw));
@@ -141,6 +142,7 @@ impl Oryxis {
         };
         let seq = desktop.seq;
         desktop.status = RemoteDesktopStatus::Connecting;
+        desktop.clipboard = clipboard;
         let accept_once = desktop.accept_once.take();
         let typed_password = Arc::clone(&desktop.typed_password);
         let surface = Arc::clone(&desktop.surface);
@@ -171,6 +173,7 @@ impl Oryxis {
             scale_percent,
             display_control: true,
             reconnect: oryxis_rdp::ReconnectPolicy::default(),
+            clipboard,
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {

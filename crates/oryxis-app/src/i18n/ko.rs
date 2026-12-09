@@ -2524,6 +2524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "한 번만 연결",
         "remote_desktop_cert_trust" => "신뢰하고 연결",
         "remote_desktop_cert_waiting" => "서버 인증서에 대한 결정을 기다리는 중",
+        "remote_desktop_share_clipboard" => "클립보드 공유",
         "remote_desktop_reconnecting" => "연결이 끊어졌습니다. 다시 연결하는 중 ({attempt}/{of})…",
         "remote_desktop_gateway_needs_you" => "게이트웨이에 다시 로그인해야 합니다 (다시 시작하면 다시 연결합니다)",
         "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del 보내기",

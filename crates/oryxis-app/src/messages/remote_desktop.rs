@@ -33,6 +33,9 @@ pub enum RemoteDesktopMessage {
     /// The embedded session of the pane with this id (on its generation)
     /// had news.
     EmbeddedDesktopEvent(Uuid, u64, oryxis_rdp::RdpEvent),
+    /// This machine's clipboard text, read for the desktop of the pane
+    /// (of that generation) about to get the keyboard.
+    EmbeddedDesktopClipboard(Uuid, u64, Option<String>),
     /// The dial or the session of the pane with this id (on its
     /// generation) ended, and how.
     EmbeddedDesktopEnded(Uuid, u64, crate::state::DesktopEnd),

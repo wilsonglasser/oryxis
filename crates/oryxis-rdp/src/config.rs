@@ -69,6 +69,9 @@ pub struct RdpConfig {
     pub display_control: bool,
     /// How a session that was up dials again when the network drops it.
     pub reconnect: ReconnectPolicy,
+    /// Share text on the clipboard with the desktop, both ways (see the
+    /// `clipboard` module). Off, the channel is not offered at all.
+    pub clipboard: bool,
 }
 
 /// How a session that was up dials again when the network drops it (see
@@ -224,6 +227,7 @@ mod tests {
             scale_percent: 100,
             display_control: true,
             reconnect: ReconnectPolicy::default(),
+            clipboard: true,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

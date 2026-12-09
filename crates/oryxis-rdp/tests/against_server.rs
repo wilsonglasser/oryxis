@@ -72,6 +72,7 @@ fn config(password: &str) -> RdpConfig {
         scale_percent: 100,
         display_control: true,
         reconnect: oryxis_rdp::ReconnectPolicy::default(),
+        clipboard: true,
     }
 }
 
@@ -584,4 +585,28 @@ async fn a_server_that_drops_every_connection_at_once_is_given_up_on() {
     let ended = tokio::time::timeout(Duration::from_secs(20), c.session.finished).await.expect("ended in time");
     assert!(matches!(ended, Err(RdpError::Transport(_))), "{ended:?}");
     assert_eq!(opened.load(Ordering::Acquire), 4, "the first connection and three attempts, no more");
+}
+
+/// Text crosses the clipboard both ways: the local text handed in is
+/// announced and given to the server when it asks; the test server puts
+/// `echo:<it>` on its own clipboard, which the session fetches and hands
+/// out. Line ends travel as CRLF and come back as this machine writes
+/// them.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn clipboard_text_crosses_both_ways() {
+    let _ = tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).try_init();
+    let server = server("nla");
+    let mut c = start_cuttable(&server, config("s3cret"));
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    c.session.input.send(oryxis_rdp::RdpInput::LocalClipboard("olá\nmundo".into()));
+    let expected = if cfg!(windows) { "echo:olá\r\nmundo" } else { "echo:olá\nmundo" };
+    assert_eq!(next_news(&mut c.heard, 10).await, RdpEvent::RemoteClipboard(expected.into()));
+    // The same text handed in again is not announced twice, and the
+    // desktop's own text handed back in is not announced back.
+    c.session.input.send(oryxis_rdp::RdpInput::LocalClipboard(expected.into()));
+    c.session.input.send(oryxis_rdp::RdpInput::LocalClipboard("segunda".into()));
+    assert_eq!(next_news(&mut c.heard, 10).await, RdpEvent::RemoteClipboard("echo:segunda".into()));
+    c.session.stop.stop();
+    let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
 }

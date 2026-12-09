@@ -2357,6 +2357,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "התחבר פעם אחת",
         "remote_desktop_cert_trust" => "סמוך והתחבר",
         "remote_desktop_cert_waiting" => "ממתין להחלטה לגבי התעודה של השרת",
+        "remote_desktop_share_clipboard" => "שיתוף הלוח",
         "remote_desktop_reconnecting" => "החיבור אבד. מתחבר מחדש ({attempt} מתוך {of})…",
         "remote_desktop_gateway_needs_you" => "השער דורש שתתחבר שוב (\"הפעלה מחדש\" מתחברת אליו שוב)",
         "remote_desktop_send_ctrl_alt_del" => "שליחת Ctrl+Alt+Del",

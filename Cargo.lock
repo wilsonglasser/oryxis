@@ -4148,6 +4148,18 @@ version = "0.2.0"
 source = "git+https://github.com/wilsonglasser/IronRDP?branch=oryxis#52fe176157b5d9c697942090c1157f27130de11c"
 
 [[package]]
+name = "ironrdp-cliprdr"
+version = "0.9.0"
+source = "git+https://github.com/wilsonglasser/IronRDP?branch=oryxis#c3198c8a4fbdf21ccb159df8d73f0ec724f5743d"
+dependencies = [
+ "bitflags 2.13.2",
+ "ironrdp-core",
+ "ironrdp-pdu",
+ "ironrdp-svc",
+ "tracing",
+]
+
+[[package]]
 name = "ironrdp-connector"
 version = "0.12.0"
 source = "git+https://github.com/wilsonglasser/IronRDP?branch=oryxis#52fe176157b5d9c697942090c1157f27130de11c"
@@ -6114,6 +6126,7 @@ dependencies = [
 name = "oryxis-rdp"
 version = "0.1.0"
 dependencies = [
+ "ironrdp-cliprdr",
  "ironrdp-connector",
  "ironrdp-core",
  "ironrdp-displaycontrol",
@@ -6129,6 +6142,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "zeroize",
 ]
 

@@ -2513,6 +2513,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "یک بار اتصال",
         "remote_desktop_cert_trust" => "اعتماد و اتصال",
         "remote_desktop_cert_waiting" => "در انتظار تصمیم درباره گواهی سرور",
+        "remote_desktop_share_clipboard" => "اشتراک کلیپ‌بورد",
         "remote_desktop_reconnecting" => "اتصال قطع شد. در حال اتصال دوباره ({attempt} از {of})…",
         "remote_desktop_gateway_needs_you" => "دروازه نیاز دارد دوباره وارد شوید («راه‌اندازی مجدد» دوباره به آن وصل می‌شود)",
         "remote_desktop_send_ctrl_alt_del" => "ارسال Ctrl+Alt+Del",

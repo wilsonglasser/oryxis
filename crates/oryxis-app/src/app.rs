@@ -844,6 +844,10 @@ pub struct Oryxis {
     /// (`dispatch_embedded_desktop.rs`), or a modifier would stay down on
     /// the server.
     pub(crate) rdp_keys_to: Option<uuid::Uuid>,
+    /// The desktop (window, pane, generation) this machine's clipboard was
+    /// last handed to; a new one (or the same one after the keyboard was
+    /// elsewhere) gets it read again (`remote_desktop_clipboard_sync`).
+    pub(crate) rdp_clip_synced: Option<(Option<iced::window::Id>, uuid::Uuid, u64)>,
     /// Debounce stamp for the PrintScreen -> Snipping Tool remap. winit
     /// can deliver both a press and a release for VK_SNAPSHOT; we launch
     /// on either and use this to avoid firing the snip overlay twice.

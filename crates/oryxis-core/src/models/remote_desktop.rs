@@ -39,7 +39,7 @@ impl std::fmt::Display for RemoteDesktopKind {
 
 /// Per-host options of a remote-desktop session (`Connection.rd_options`).
 ///
-/// It has no typed field yet. The remote-desktop phases add them here
+/// The remote-desktop phases add their typed fields here
 /// (clipboard, audio, drive redirection, gateway, KDC, ...), and the point
 /// of the shape is what happens between builds: every key this build does
 /// not know lands in `extra` and is written back verbatim, to the vault,
@@ -57,6 +57,10 @@ impl std::fmt::Display for RemoteDesktopKind {
 /// Telnet over TLS.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RemoteDesktopOptions {
+    /// Text on the clipboard crosses to and from the desktop. `None` is
+    /// the default, on (as `mstsc` has it); only an off is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<bool>,
     /// Every key this build has no typed field for, kept as it arrived.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -68,6 +72,17 @@ impl RemoteDesktopOptions {
     /// an empty column.
     pub fn is_default(&self) -> bool {
         self == &RemoteDesktopOptions::default()
+    }
+
+    /// Whether the clipboard is shared with the desktop.
+    pub fn clipboard_enabled(&self) -> bool {
+        self.clipboard.unwrap_or(true)
+    }
+
+    /// Share the clipboard or not; on is the default and is stored as
+    /// nothing.
+    pub fn set_clipboard(&mut self, on: bool) {
+        self.clipboard = (!on).then_some(false);
     }
 }
 
@@ -83,6 +98,16 @@ mod tests {
         let back: serde_json::Value = serde_json::to_value(&opts).unwrap();
         let original: serde_json::Value = serde_json::from_str(json).unwrap();
         assert_eq!(back, original);
+    }
+
+    #[test]
+    fn the_clipboard_is_on_unless_turned_off() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert!(opts.clipboard_enabled());
+        opts.set_clipboard(false);
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"clipboard":false}"#);
+        opts.set_clipboard(true);
+        assert!(opts.is_default(), "on is stored as nothing");
     }
 
     #[test]

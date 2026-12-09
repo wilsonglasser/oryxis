@@ -2357,6 +2357,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Σύνδεση μία φορά",
         "remote_desktop_cert_trust" => "Εμπιστοσύνη και σύνδεση",
         "remote_desktop_cert_waiting" => "Αναμονή απόφασης για το πιστοποιητικό του διακομιστή",
+        "remote_desktop_share_clipboard" => "Κοινή χρήση προχείρου",
         "remote_desktop_reconnecting" => "Η σύνδεση χάθηκε. Επανασύνδεση ({attempt} από {of})…",
         "remote_desktop_gateway_needs_you" => "Η πύλη χρειάζεται να συνδεθείτε ξανά (η «Επανεκκίνηση» συνδέεται ξανά)",
         "remote_desktop_send_ctrl_alt_del" => "Αποστολή Ctrl+Alt+Del",

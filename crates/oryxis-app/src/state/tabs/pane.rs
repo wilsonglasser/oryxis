@@ -706,6 +706,10 @@ pub(crate) struct RemoteDesktopPane {
     /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
     /// and pane chords.
     pub capture_all: bool,
+    /// The host shares the clipboard with the desktop (its
+    /// `rd_options`, read at the dial): this machine's text is handed in
+    /// when the desktop is about to get the keyboard.
+    pub clipboard: bool,
     /// Stops the session when dropped. In a mutex because teardown asks
     /// through `&Pane` ([`Pane::close_session`]).
     pub stop: Mutex<Option<oryxis_rdp::RdpStop>>,
@@ -801,6 +805,7 @@ impl RemoteDesktopPane {
             typed_password: Arc::new(Mutex::new(None)),
             accept_once: None,
             capture_all: false,
+            clipboard: true,
             stop: Mutex::new(None),
             tiles: crate::widgets::TileCache::default(),
         }

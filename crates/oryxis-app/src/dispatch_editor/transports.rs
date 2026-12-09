@@ -44,6 +44,11 @@ impl Oryxis {
             EditorMessage::EditorRdGatewayChanged(id) => {
                 self.vaults.cur_mut().editor_form.rd_gateway_id = id;
             }
+            EditorMessage::EditorToggleRdClipboard => {
+                let options = &mut self.vaults.cur_mut().editor_form.rd_options;
+                let on = options.clipboard_enabled();
+                options.set_clipboard(!on);
+            }
             // Routed here by the parent; anything else is a
             // grouping mistake, not a runtime case.
             m => return crate::dispatch::unrouted(m),

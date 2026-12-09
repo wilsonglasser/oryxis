@@ -2524,6 +2524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Під'єднатися один раз",
         "remote_desktop_cert_trust" => "Довіряти й під'єднатися",
         "remote_desktop_cert_waiting" => "Очікування рішення щодо сертифіката сервера",
+        "remote_desktop_share_clipboard" => "Спільний буфер обміну",
         "remote_desktop_reconnecting" => "З'єднання втрачено. Повторне підключення ({attempt} з {of})…",
         "remote_desktop_gateway_needs_you" => "Шлюз потребує повторного входу («Перезапустити» підключиться знову)",
         "remote_desktop_send_ctrl_alt_del" => "Надіслати Ctrl+Alt+Del",

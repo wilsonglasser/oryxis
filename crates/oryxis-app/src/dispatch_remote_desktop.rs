@@ -88,7 +88,10 @@ impl Oryxis {
                 Task::none()
             }
             RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, seq, event) => {
-                self.embedded_desktop_event(pane_id, seq, event);
+                self.embedded_desktop_event(pane_id, seq, event)
+            }
+            RemoteDesktopMessage::EmbeddedDesktopClipboard(pane_id, seq, text) => {
+                self.embedded_desktop_clipboard(pane_id, seq, text);
                 Task::none()
             }
             RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, seq, end) => self.embedded_desktop_ended(pane_id, seq, end),

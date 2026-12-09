@@ -13,6 +13,7 @@ ironrdp-pdu = "0.11"
 ironrdp-input = "0.9"
 ironrdp-dvc = "0.10"
 ironrdp-displaycontrol = "0.10"
+ironrdp-cliprdr = "0.9"
 tokio = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
@@ -23,3 +24,4 @@ zeroize = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
 rustls = { workspace = true }
+tracing-subscriber = { workspace = true }

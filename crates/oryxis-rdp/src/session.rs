@@ -15,6 +15,10 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use ironrdp_pdu::rdp::session_info::ServerAutoReconnect;
 
+use ironrdp_cliprdr::CliprdrClient;
+use ironrdp_cliprdr::pdu::{ClipboardFormat, ClipboardFormatId, FormatDataResponse};
+
+use crate::clipboard::ClipNews;
 use crate::connect::{Connected, Framed};
 use crate::surface::{PointerShape, Region, RemotePointer};
 use crate::{RdpError, RdpSurface};
@@ -31,6 +35,8 @@ pub enum RdpEvent {
     Connected { width: u16, height: u16 },
     /// The logon finished on the server.
     LoggedOn,
+    /// Text the desktop put on its clipboard, for this machine's.
+    RemoteClipboard(String),
     /// The connection went away (or a resize needs a new one) and the
     /// session is dialling again, `attempt` of at most `of`; the picture
     /// stays as it was. [`RdpEvent::Connected`] follows when it is back.
@@ -55,6 +61,12 @@ pub(crate) struct Carry {
     pub cookie: Option<ServerAutoReconnect>,
     pub wanted: Option<Wanted>,
     pub current: Option<Wanted>,
+    /// The local text last handed in (announced again on a new
+    /// connection), and the desktop's last text (handed out, so this
+    /// machine's clipboard holding it is not announced back: that would
+    /// replace a richer copy on the server with its plain text).
+    pub clip_local: Option<String>,
+    pub clip_remote: Option<String>,
 }
 
 /// A desktop size, in physical pixels at a scale.
@@ -106,15 +118,22 @@ pub(crate) async fn run(
     scale_percent: u32,
     carry: &mut Carry,
 ) -> Result<Ended, RdpError> {
-    let Connected { result, mut framed } = connected;
+    let Connected { result, mut framed, clipboard } = connected;
     let mut keyboard_and_mouse = ironrdp_input::Database::new();
     let mut input_open = true;
+    // A new connection's server knows nothing of this side's clipboard:
+    // what was announced is announced again once its channel is ready.
+    let mut local_pending = carry.clip_local.take();
     // What queued while the connection was being made is stale (a key
     // pressed during a reconnect lands nowhere sensible); only the last
-    // size asked still counts.
+    // size asked and the last local text still count.
     while let Ok(queued) = input.try_recv() {
-        if let crate::RdpInput::Resize { width, height, scale_percent } = queued {
-            carry.wanted = Some(Wanted { width, height, scale_percent });
+        match queued {
+            crate::RdpInput::Resize { width, height, scale_percent } => {
+                carry.wanted = Some(Wanted { width, height, scale_percent });
+            }
+            crate::RdpInput::LocalClipboard(text) => local_pending = Some(text),
+            _ => {}
         }
     }
     let mut scale_now = scale_percent;
@@ -195,11 +214,16 @@ pub(crate) async fn run(
             }
             Step::Tick => Vec::new(),
             Step::Input(mut batch) => {
-                // A resize is a request to the server, not an input event:
-                // the last one asked wins.
-                batch.retain(|input| match *input {
+                // A resize and the local clipboard are requests to the
+                // server, not input events: the last one asked wins.
+                batch.retain_mut(|input| match input {
                     crate::RdpInput::Resize { width, height, scale_percent } => {
-                        carry.wanted = Some(Wanted { width, height, scale_percent });
+                        carry.wanted =
+                            Some(Wanted { width: *width, height: *height, scale_percent: *scale_percent });
+                        false
+                    }
+                    crate::RdpInput::LocalClipboard(text) => {
+                        local_pending = Some(std::mem::take(text));
                         false
                     }
                     _ => true,
@@ -345,6 +369,18 @@ pub(crate) async fn run(
                 }
                 ActiveStageOutput::LogonErrors(errors) => tracing::debug!(?errors, "rdp: logon error notification"),
                 ActiveStageOutput::ServerRedirection(_) => return Err(RdpError::Redirected),
+            }
+        }
+        // The clipboard: what the channel reported, then the local text
+        // handed in, once the channel is ready for it.
+        if let Some(news) = &clipboard {
+            while let Ok(news) = news.try_recv() {
+                clip_news(news, &mut stage, &mut framed, carry, &mut local_pending, events).await?;
+            }
+            if clip_ready(&mut stage)
+                && let Some(text) = local_pending.take()
+            {
+                clip_offer(text, &mut stage, &mut framed, carry).await?;
             }
         }
         // Ask for the pane's size once the channel can carry it (its
@@ -538,3 +574,119 @@ fn describe(reason: &GracefulDisconnectReason) -> String {
     reason.description()
 }
 
+
+/// Whether the clipboard channel is up and has said what it can do.
+fn clip_ready(stage: &mut ActiveStage) -> bool {
+    stage.get_svc_processor_mut::<CliprdrClient>().is_some_and(|c| c.is_ready())
+}
+
+/// Act on what the clipboard channel reported.
+async fn clip_news(
+    news: ClipNews,
+    stage: &mut ActiveStage,
+    framed: &mut Framed,
+    carry: &mut Carry,
+    local_pending: &mut Option<String>,
+    events: &UnboundedSender<RdpEvent>,
+) -> Result<(), RdpError> {
+    match news {
+        // The channel came up, or the server asks for this side's
+        // formats: the text it should have, else an empty list (the
+        // protocol wants one either way).
+        ClipNews::AnnounceWanted => {
+            let text = local_pending.take().or_else(|| carry.clip_local.clone());
+            match text {
+                Some(text) => {
+                    carry.clip_local = None;
+                    clip_offer(text, stage, framed, carry).await?;
+                }
+                None => clip_send(stage, framed, false, |c| c.initiate_copy(&[])).await?,
+            }
+        }
+        // The server's clipboard is its own now: this side's text is no
+        // longer there (the next hand-in announces it again), and text it
+        // offers is fetched.
+        ClipNews::RemoteCopied(text) => {
+            carry.clip_local = None;
+            if text {
+                clip_send(stage, framed, true, |c| c.initiate_paste(ClipboardFormatId::CF_UNICODETEXT)).await?;
+            }
+        }
+        ClipNews::DataRequested(format) => {
+            let response = match (&carry.clip_local, format == ClipboardFormatId::CF_UNICODETEXT) {
+                (Some(text), true) => FormatDataResponse::new_unicode_string(&to_wire(text)),
+                _ => FormatDataResponse::new_error(),
+            };
+            clip_send(stage, framed, true, move |c| c.submit_format_data(response)).await?;
+        }
+        ClipNews::RemoteText(Some(text)) => {
+            let text = from_wire(&text);
+            if text.len() <= crate::clipboard::MAX_TEXT_BYTES {
+                carry.clip_remote = Some(text.clone());
+                let _ = events.send(RdpEvent::RemoteClipboard(text));
+            }
+        }
+        ClipNews::RemoteText(None) => tracing::debug!("rdp: the desktop had no text to give"),
+    }
+    Ok(())
+}
+
+/// Announce `text` as this side's clipboard, unless the server has it
+/// already (it announced it, or it came from the server).
+async fn clip_offer(text: String, stage: &mut ActiveStage, framed: &mut Framed, carry: &mut Carry) -> Result<(), RdpError> {
+    if text.len() > crate::clipboard::MAX_TEXT_BYTES
+        || carry.clip_remote.as_deref() == Some(text.as_str())
+        || carry.clip_local.as_deref() == Some(text.as_str())
+    {
+        return Ok(());
+    }
+    carry.clip_local = Some(text);
+    carry.clip_remote = None;
+    let formats = [ClipboardFormat::new(ClipboardFormatId::CF_UNICODETEXT)];
+    clip_send(stage, framed, false, |c| c.initiate_copy(&formats)).await
+}
+
+/// Run one clipboard request and send what it encodes. `needs_ready`:
+/// anything but a Format List (an announce) waits for the channel.
+async fn clip_send(
+    stage: &mut ActiveStage,
+    framed: &mut Framed,
+    needs_ready: bool,
+    request: impl FnOnce(
+        &mut CliprdrClient,
+    ) -> ironrdp_pdu::PduResult<ironrdp_cliprdr::CliprdrSvcMessages<ironrdp_cliprdr::Client>>,
+) -> Result<(), RdpError> {
+    let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+        return Ok(());
+    };
+    // The first Format List is what makes the channel ready (it goes
+    // with the capabilities); everything else waits for that.
+    if needs_ready && !cliprdr.is_ready() {
+        return Ok(());
+    }
+    let messages = request(cliprdr).map_err(|e| RdpError::Session(format!("clipboard: {e}")))?;
+    let frame = stage.process_svc_processor_messages(messages).map_err(|e| RdpError::Session(e.to_string()))?;
+    write(framed, &frame).await
+}
+
+/// Text as the desktop's clipboard holds it: CRLF line ends.
+fn to_wire(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+/// Text from the desktop as this machine's clipboard should hold it:
+/// Windows keeps CRLF, the others take LF.
+fn from_wire(text: &str) -> String {
+    if cfg!(windows) { text.to_owned() } else { text.replace("\r\n", "\n") }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    #[test]
+    fn line_ends_cross_as_each_side_writes_them() {
+        assert_eq!(super::to_wire("a\nb\r\nc"), "a\r\nb\r\nc");
+        if !cfg!(windows) {
+            assert_eq!(super::from_wire("a\r\nb"), "a\nb");
+        }
+    }
+}

@@ -2499,6 +2499,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "仅连接一次",
         "remote_desktop_cert_trust" => "信任并连接",
         "remote_desktop_cert_waiting" => "正在等待对服务器证书的决定",
+        "remote_desktop_share_clipboard" => "共享剪贴板",
         "remote_desktop_reconnecting" => "连接已断开。正在重新连接（第 {attempt} 次，共 {of} 次）…",
         "remote_desktop_gateway_needs_you" => "网关需要您重新登录（点“重新启动”重新连接）",
         "remote_desktop_send_ctrl_alt_del" => "发送 Ctrl+Alt+Del",

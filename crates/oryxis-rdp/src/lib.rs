@@ -14,6 +14,7 @@
 //! share it later.
 
 mod certificate;
+mod clipboard;
 mod config;
 mod connect;
 mod input;

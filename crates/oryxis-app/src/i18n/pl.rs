@@ -2510,6 +2510,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Połącz jednorazowo",
         "remote_desktop_cert_trust" => "Zaufaj i połącz",
         "remote_desktop_cert_waiting" => "Oczekiwanie na decyzję w sprawie certyfikatu serwera",
+        "remote_desktop_share_clipboard" => "Udostępniaj schowek",
         "remote_desktop_reconnecting" => "Utracono połączenie. Ponowne łączenie ({attempt} z {of})…",
         "remote_desktop_gateway_needs_you" => "Brama wymaga ponownego zalogowania (Uruchom ponownie łączy od nowa)",
         "remote_desktop_send_ctrl_alt_del" => "Wyślij Ctrl+Alt+Del",

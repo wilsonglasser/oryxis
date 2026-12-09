@@ -2492,6 +2492,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Einmal verbinden",
         "remote_desktop_cert_trust" => "Vertrauen und verbinden",
         "remote_desktop_cert_waiting" => "Warten auf eine Entscheidung über das Zertifikat des Servers",
+        "remote_desktop_share_clipboard" => "Zwischenablage teilen",
         "remote_desktop_reconnecting" => "Verbindung verloren. Neuverbindung ({attempt} von {of})…",
         "remote_desktop_gateway_needs_you" => "Das Gateway braucht eine erneute Anmeldung von Ihnen („Neu starten“ wählt es erneut an)",
         "remote_desktop_send_ctrl_alt_del" => "Strg+Alt+Entf senden",

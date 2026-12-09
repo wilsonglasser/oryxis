@@ -13,6 +13,9 @@
 //! is served at the size its client asks for. `nla` checks the login through CredSSP;
 //! `tls` checks it from the client info after the TLS handshake.
 //!
+//! The clipboard echoes: text the client puts on it comes back on the
+//! server's clipboard as `echo:<text>`, which the client is then offered.
+//!
 //! It runs while its stdin is open; a `drop` line on it closes the
 //! connection being served with no word to the client (a network gone
 //! away), and the next one is served as usual; `drop <ms>` also waits
@@ -368,6 +371,7 @@ async fn main() -> anyhow::Result<()> {
     let mut server = builder
         .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
         .with_display_handler(Picture { pending: pending.clone() })
+        .with_cliprdr_factory(Some(Box::new(EchoClipboardFactory::default())))
         .with_honor_client_desktop_size(true)
         .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
@@ -429,3 +433,95 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 }
+
+/// The clipboard that echoes (see the module docs): a client's text is
+/// fetched as soon as it is offered, and offered back prefixed.
+#[derive(Debug)]
+struct EchoClipboard {
+    sender: Option<tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>>,
+    echo: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+}
+
+ironrdp_core::impl_as_any!(EchoClipboard);
+
+impl EchoClipboard {
+    fn send(&self, message: ironrdp_cliprdr::backend::ClipboardMessage) {
+        if let Some(sender) = &self.sender {
+            let _ = sender.send(ironrdp_server::ServerEvent::Clipboard(message));
+        }
+    }
+}
+
+impl ironrdp_cliprdr::backend::CliprdrBackend for EchoClipboard {
+    fn temporary_directory(&self) -> &str {
+        ""
+    }
+
+    fn client_capabilities(&self) -> ironrdp_cliprdr::pdu::ClipboardGeneralCapabilityFlags {
+        ironrdp_cliprdr::pdu::ClipboardGeneralCapabilityFlags::empty()
+    }
+
+    fn on_ready(&mut self) {}
+
+    fn on_request_format_list(&mut self) {}
+
+    fn on_process_negotiated_capabilities(&mut self, _: ironrdp_cliprdr::pdu::ClipboardGeneralCapabilityFlags) {}
+
+    fn on_remote_copy(&mut self, formats: &[ironrdp_cliprdr::pdu::ClipboardFormat]) {
+        use ironrdp_cliprdr::pdu::ClipboardFormatId;
+        if formats.iter().any(|f| f.id == ClipboardFormatId::CF_UNICODETEXT) {
+            self.send(ironrdp_cliprdr::backend::ClipboardMessage::SendInitiatePaste(ClipboardFormatId::CF_UNICODETEXT));
+        }
+    }
+
+    fn on_format_data_request(&mut self, _: ironrdp_cliprdr::pdu::FormatDataRequest) {
+        use ironrdp_cliprdr::pdu::FormatDataResponse;
+        let echo = self.echo.lock().ok().and_then(|e| e.clone());
+        let response = match echo {
+            Some(text) => FormatDataResponse::new_unicode_string(&text),
+            None => FormatDataResponse::new_error(),
+        };
+        self.send(ironrdp_cliprdr::backend::ClipboardMessage::SendFormatData(response));
+    }
+
+    fn on_format_data_response(&mut self, response: ironrdp_cliprdr::pdu::FormatDataResponse<'_>) {
+        use ironrdp_cliprdr::pdu::{ClipboardFormat, ClipboardFormatId};
+        let Ok(text) = response.to_unicode_string() else {
+            return;
+        };
+        if let Ok(mut echo) = self.echo.lock() {
+            *echo = Some(format!("echo:{text}"));
+        }
+        self.send(ironrdp_cliprdr::backend::ClipboardMessage::SendInitiateCopy(vec![ClipboardFormat::new(
+            ClipboardFormatId::CF_UNICODETEXT,
+        )]));
+    }
+
+    fn on_file_contents_request(&mut self, _: ironrdp_cliprdr::pdu::FileContentsRequest) {}
+
+    fn on_file_contents_response(&mut self, _: ironrdp_cliprdr::pdu::FileContentsResponse<'_>) {}
+
+    fn on_lock(&mut self, _: ironrdp_cliprdr::pdu::LockDataId) {}
+
+    fn on_unlock(&mut self, _: ironrdp_cliprdr::pdu::LockDataId) {}
+}
+
+/// Builds the echoing clipboard for each connection.
+#[derive(Default)]
+struct EchoClipboardFactory {
+    sender: Option<tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>>,
+}
+
+impl ironrdp_cliprdr::backend::CliprdrBackendFactory for EchoClipboardFactory {
+    fn build_cliprdr_backend(&self) -> Box<dyn ironrdp_cliprdr::backend::CliprdrBackend> {
+        Box::new(EchoClipboard { sender: self.sender.clone(), echo: Default::default() })
+    }
+}
+
+impl ironrdp_server::ServerEventSender for EchoClipboardFactory {
+    fn set_sender(&mut self, sender: tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>) {
+        self.sender = Some(sender);
+    }
+}
+
+impl ironrdp_server::CliprdrServerFactory for EchoClipboardFactory {}

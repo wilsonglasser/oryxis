@@ -216,6 +216,12 @@ impl Oryxis {
         // A menu, a modal or a drag that this message raised belongs
         // to the window it was raised from.
         self.claim_floats(floats_before);
+        // This machine's clipboard, handed to a desktop about to get the
+        // keyboard in this window (see `remote_desktop_clipboard_sync`).
+        let task = match self.remote_desktop_clipboard_sync() {
+            clip if clip.units() == 0 => task,
+            clip => Task::batch([task, clip]),
+        };
         // Same for a side panel this message opened.
         if !side_panel_before && self.side_panel_wanted_on(self.active_view) {
             self.panel_window = self.window_ctx.as_ref().map(|c| c.id);

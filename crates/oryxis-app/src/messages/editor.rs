@@ -111,6 +111,8 @@ pub enum EditorMessage {
     EditorSerialLocalEchoToggled,
     EditorRdKindChanged(oryxis_core::models::remote_desktop::RemoteDesktopKind),
     EditorRdGatewayChanged(Option<uuid::Uuid>),
+    /// Share the clipboard with the desktop, or not.
+    EditorToggleRdClipboard,
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also
     /// hides (and, on save, clears) the verification escape below it.
     EditorToggleTelnetTls,

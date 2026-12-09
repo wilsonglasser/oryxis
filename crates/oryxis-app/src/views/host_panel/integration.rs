@@ -444,17 +444,41 @@ impl Oryxis {
             // connect is the classic use, so RD hosts get the row too
             // (built here so it keynav-records inside the RD block).
             let mac_row = self.hp_row_mac_address(true);
+            // What the embedded RDP client shares with the desktop: RDP
+            // only, an empty slot on VNC so the column keeps its shape.
+            let rdp = self.vaults.cur().editor_form.rd_kind == RemoteDesktopKind::Rdp;
+            let options: Element<'_, Message> = if rdp { self.hp_rdp_options() } else { empty() };
             column![
                 kind_row,
                 Space::new().height(ROW_GAP),
                 gw_row,
                 Space::new().height(ROW_GAP),
-                mac_row
+                mac_row,
+                options
             ].boxed()
         } else {
             empty()
         };
         rd_block
+    }
+
+    /// The embedded RDP client's per-host options: one toggle per thing
+    /// shared with the desktop.
+    fn hp_rdp_options(&self) -> Element<'_, Message> {
+        let options = &self.vaults.cur().editor_form.rd_options;
+        let msg = Message::Editor(EditorMessage::EditorToggleRdClipboard);
+        let clipboard = self.panel_nav_slot(
+            crate::keynav::RowAction::activate(msg.clone()),
+            8.0,
+            panel_option_row(
+                iced_fonts::lucide::clipboard(),
+                t("remote_desktop_share_clipboard"),
+                super::basics::hp_toggle_button(options.clipboard_enabled(), msg),
+            ),
+        );
+        container(column![clipboard].width(Length::Fill))
+            .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
+            .boxed()
     }
 
     pub(super) fn hp_env_items(&self, is_ssh: bool) -> Element<'_, Message> {

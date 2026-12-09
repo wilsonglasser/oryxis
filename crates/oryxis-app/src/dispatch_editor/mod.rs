@@ -441,6 +441,13 @@ impl Oryxis {
         } else {
             None
         };
+        // The options ride every host whole (unknown keys included); the
+        // editor changes only what it shows on a RemoteDesktop host.
+        if self.vaults.cur().editor_form.protocol
+            == oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop
+        {
+            conn.rd_options = self.vaults.cur().editor_form.rd_options.clone();
+        }
         // Telnet options: only meaningful on a Telnet host, and written
         // as `None` when they are all default, so a host that never
         // touched TLS stays byte-identical to one saved before the
@@ -821,6 +828,7 @@ impl Oryxis {
             serial: conn.serial,
             rd_kind: conn.rd_kind,
             rd_gateway_id: conn.rd_gateway_id,
+            rd_options: conn.rd_options.clone(),
             telnet_tls: conn.telnet.map(|t| t.tls).unwrap_or(false),
             telnet_tls_insecure: conn.telnet.map(|t| t.tls_insecure).unwrap_or(false),
             mosh_enabled: conn.mosh.as_ref().is_some_and(|m| m.enabled),
@@ -1140,6 +1148,7 @@ impl Oryxis {
                 | EditorMessage::EditorSerialLocalEchoToggled
                 | EditorMessage::EditorRdKindChanged(..)
                 | EditorMessage::EditorRdGatewayChanged(..)
+                | EditorMessage::EditorToggleRdClipboard
             ) => self.handle_editor_transports(m),
             m @ (
                 EditorMessage::HostConfigThemeChanged(..)

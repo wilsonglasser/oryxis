@@ -2501,6 +2501,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "今回のみ接続",
         "remote_desktop_cert_trust" => "信頼して接続",
         "remote_desktop_cert_waiting" => "サーバーの証明書についての判断を待っています",
+        "remote_desktop_share_clipboard" => "クリップボードを共有",
         "remote_desktop_reconnecting" => "接続が切れました。再接続しています（{attempt} / {of}）…",
         "remote_desktop_gateway_needs_you" => "ゲートウェイへの再ログインが必要です（「再起動」で接続し直します）",
         "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del を送信",

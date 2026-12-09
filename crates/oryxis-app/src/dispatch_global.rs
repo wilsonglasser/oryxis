@@ -28,6 +28,9 @@ pub(crate) fn read_clipboard_text(
 /// Write `text` to the system clipboard as a `Task`. Same rule as
 /// [`read_clipboard_text`]: the runtime owns the clipboard, we only ask.
 pub(crate) fn write_clipboard_text(text: String) -> Task<Message> {
+    // A desktop in front holds the clipboard of before: it is handed the
+    // new text on the next update.
+    crate::dispatch_embedded_desktop::note_app_clipboard_write();
     iced::clipboard::write(text).discard()
 }
 

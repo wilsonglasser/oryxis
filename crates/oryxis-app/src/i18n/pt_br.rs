@@ -2543,6 +2543,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Conectar uma vez",
         "remote_desktop_cert_trust" => "Confiar e conectar",
         "remote_desktop_cert_waiting" => "Aguardando uma decisão sobre o certificado do servidor",
+        "remote_desktop_share_clipboard" => "Compartilhar a área de transferência",
         "remote_desktop_reconnecting" => "Conexão perdida. Reconectando ({attempt} de {of})…",
         "remote_desktop_gateway_needs_you" => "O gateway precisa que você entre de novo (Reiniciar disca de novo)",
         "remote_desktop_send_ctrl_alt_del" => "Enviar Ctrl+Alt+Del",

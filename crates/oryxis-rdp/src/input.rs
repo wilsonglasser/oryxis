@@ -6,7 +6,7 @@ use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, W
 use ironrdp_pdu::input::fast_path::{FastPathInputEvent, KeyboardFlags};
 
 /// One input event for the session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RdpInput {
     /// A key went down: its scan code set 1 make code, and whether it is
     /// an extended (E0-prefixed) key.
@@ -40,6 +40,10 @@ pub enum RdpInput {
     /// channel is up, or by reconnecting when the server has none (the
     /// last size asked wins). Not an input event on the wire.
     Resize { width: u16, height: u16, scale_percent: u32 },
+    /// The text on this machine's clipboard, handed in by the app when
+    /// the desktop is about to get the keyboard: announced to the server
+    /// unless it already has it. Not an input event on the wire.
+    LocalClipboard(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +131,8 @@ impl RdpInput {
             | RdpInput::KeyRepeated { .. }
             | RdpInput::ReleaseAll
             | RdpInput::SyncLocks { .. }
-            | RdpInput::Resize { .. } => {
+            | RdpInput::Resize { .. }
+            | RdpInput::LocalClipboard(_) => {
                 return None;
             }
         })

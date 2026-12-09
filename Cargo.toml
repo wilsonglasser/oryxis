@@ -238,6 +238,7 @@ russh = { git = "https://github.com/wilsonglasser/russh", branch = "oryxis" }
 # Drop the sspi patch once a release carries #819.
 ironrdp-async = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-bulk = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-cliprdr = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-connector = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-core = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-displaycontrol = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }

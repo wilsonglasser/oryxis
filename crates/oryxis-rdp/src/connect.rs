@@ -26,6 +26,8 @@ pub(crate) type Framed = ironrdp_tokio::TokioFramed<Box<dyn RdpStream>>;
 pub struct Connected {
     pub(crate) result: ConnectionResult,
     pub(crate) framed: Framed,
+    /// What the clipboard channel reports, when it was offered.
+    pub(crate) clipboard: Option<std::sync::mpsc::Receiver<crate::clipboard::ClipNews>>,
 }
 
 impl Connected {
@@ -82,6 +84,12 @@ where
             drdynvc.with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));
     }
     let mut connector = ClientConnector::new(config.connector_config(), client_addr).with_static_channel(drdynvc);
+    let mut clipboard = None;
+    if config.clipboard {
+        let (backend, news) = crate::clipboard::ClipBackend::new();
+        connector = connector.with_static_channel(ironrdp_cliprdr::CliprdrClient::new(Box::new(backend)));
+        clipboard = Some(news);
+    }
     if let Some(cookie) = cookie {
         connector = connector.with_auto_reconnect_cookie(cookie);
     }
@@ -136,7 +144,7 @@ where
     .map_err(|e| connector_error(Stage::Credentials, e))?;
 
     match outcome {
-        ConnectionOutcome::Connected(result) => Ok(Connected { result, framed }),
+        ConnectionOutcome::Connected(result) => Ok(Connected { result, framed, clipboard }),
         ConnectionOutcome::Redirected(_) => Err(RdpError::Redirected),
     }
 }

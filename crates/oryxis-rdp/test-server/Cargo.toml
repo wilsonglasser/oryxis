@@ -18,6 +18,8 @@ ironrdp-server = { version = "0.13", default-features = false, features = ["help
 # The Display Control layout `request_layout` receives (the version
 # ironrdp-server 0.13 resolves).
 ironrdp-displaycontrol = "0.8"
+ironrdp-cliprdr = "0.7"
+ironrdp-core = "0.2"
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "io-util", "io-std", "sync"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 rcgen = "0.14"

@@ -17,6 +17,16 @@ mod gateway;
 
 pub(crate) use dial::request_size;
 
+/// Set by every clipboard write of the app (`write_clipboard_text`), taken
+/// by `remote_desktop_clipboard_sync`: the desktop in front gets the new
+/// text even though the keyboard never left it.
+static APP_WROTE_CLIPBOARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The app wrote the system clipboard (see [`APP_WROTE_CLIPBOARD`]).
+pub(crate) fn note_app_clipboard_write() {
+    APP_WROTE_CLIPBOARD.store(true, std::sync::atomic::Ordering::Release);
+}
+
 impl Oryxis {
     /// The messages that report a harness session's news and end, each
     /// about `pane_id` on its generation `seq`, so they run in the window
@@ -49,12 +59,12 @@ impl Oryxis {
         Task::batch([news, end])
     }
 
-    pub(crate) fn embedded_desktop_event(&mut self, pane_id: Uuid, seq: u64, event: oryxis_rdp::RdpEvent) {
+    pub(crate) fn embedded_desktop_event(&mut self, pane_id: Uuid, seq: u64, event: oryxis_rdp::RdpEvent) -> Task<Message> {
         let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
-            return;
+            return Task::none();
         };
         if desktop.seq != seq {
-            return;
+            return Task::none();
         }
         match event {
             oryxis_rdp::RdpEvent::Connected { width, height } => {
@@ -77,7 +87,78 @@ impl Oryxis {
                     self.rdp_keys_to = None;
                 }
             }
+            // The desktop copied text: this machine's clipboard takes it,
+            // through the runtime like every clipboard write.
+            oryxis_rdp::RdpEvent::RemoteClipboard(text) => {
+                if desktop.clipboard {
+                    return crate::dispatch_global::write_clipboard_text(text);
+                }
+            }
         }
+        Task::none()
+    }
+
+    /// This machine's clipboard text, read for a desktop about to get the
+    /// keyboard: handed to its session, which announces it unless the
+    /// server has it already.
+    pub(crate) fn embedded_desktop_clipboard(&mut self, pane_id: Uuid, seq: u64, text: Option<String>) {
+        let Some(desktop) = self.pane_by_id(pane_id).and_then(|p| p.desktop()) else {
+            return;
+        };
+        if desktop.seq != seq || !desktop.clipboard || !matches!(desktop.status, RemoteDesktopStatus::Connected { .. }) {
+            return;
+        }
+        if let Some(text) = text.filter(|t| !t.is_empty()) {
+            desktop.input.send(oryxis_rdp::RdpInput::LocalClipboard(text));
+        }
+    }
+
+    /// Hand this machine's clipboard to the desktop in front of the
+    /// focused window before it gets a key: read when that desktop
+    /// changes (a click into it, a tab switch, the window coming back
+    /// from another program) and when the app itself wrote the
+    /// clipboard. There is no clipboard-changed event to listen to, so
+    /// the moments the keyboard can reach the desktop are the ones that
+    /// count; a key typed into it is then already preceded by the text.
+    pub(crate) fn remote_desktop_clipboard_sync(&mut self) -> Task<Message> {
+        if APP_WROTE_CLIPBOARD.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            self.rdp_clip_synced = None;
+        }
+        let window = self.cur_window();
+        if !self.cur_focused() {
+            // The keyboard went to another program (or another window):
+            // the clipboard may change there.
+            if self.rdp_clip_synced.is_some_and(|(w, ..)| w == window) {
+                self.rdp_clip_synced = None;
+            }
+            return Task::none();
+        }
+        let front = (self.cur_view() == crate::state::View::Terminal)
+            .then(|| self.cur_active_tab().and_then(|idx| self.tabs.get(idx)))
+            .flatten()
+            .filter(|tab| !tab.files_mode)
+            .map(|tab| tab.active())
+            .and_then(|pane| {
+                let desktop = pane.desktop()?;
+                (desktop.clipboard && matches!(desktop.status, RemoteDesktopStatus::Connected { .. }))
+                    .then_some((pane.id, desktop.seq))
+            });
+        let Some((pane_id, seq)) = front else {
+            if self.rdp_clip_synced.is_some_and(|(w, ..)| w == window) {
+                self.rdp_clip_synced = None;
+            }
+            return Task::none();
+        };
+        if self.rdp_clip_synced == Some((window, pane_id, seq)) {
+            return Task::none();
+        }
+        self.rdp_clip_synced = Some((window, pane_id, seq));
+        crate::dispatch_global::read_clipboard_text(move |text| {
+            Message::ForPane(
+                pane_id,
+                Box::new(Message::RemoteDesktop(crate::app::RemoteDesktopMessage::EmbeddedDesktopClipboard(pane_id, seq, text))),
+            )
+        })
     }
 
     /// Ctrl+Alt+Del to the desktop of `pane_id`, while it is connected:
@@ -419,6 +500,7 @@ impl Oryxis {
             scale_percent: crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor()),
             display_control: true,
             reconnect: oryxis_rdp::ReconnectPolicy::default(),
+            clipboard: true,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

@@ -2357,6 +2357,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "एक बार कनेक्ट करें",
         "remote_desktop_cert_trust" => "भरोसा करें और कनेक्ट करें",
         "remote_desktop_cert_waiting" => "सर्वर के प्रमाणपत्र पर निर्णय की प्रतीक्षा है",
+        "remote_desktop_share_clipboard" => "क्लिपबोर्ड साझा करें",
         "remote_desktop_reconnecting" => "कनेक्शन टूट गया। फिर से कनेक्ट हो रहा है ({of} में से {attempt})…",
         "remote_desktop_gateway_needs_you" => "गेटवे को आपको फिर से लॉग इन करना होगा (\"पुनः आरंभ करें\" फिर से कनेक्ट करता है)",
         "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del भेजें",

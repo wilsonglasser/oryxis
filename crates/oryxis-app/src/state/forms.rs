@@ -250,6 +250,9 @@ pub(crate) struct ConnectionForm {
     /// SSH host to tunnel the remote-desktop connection through, or
     /// `None` for a direct connection. Saved to `Connection.rd_gateway_id`.
     pub rd_gateway_id: Option<uuid::Uuid>,
+    /// The host's remote-desktop options, edited in place and written
+    /// back whole (keys this build does not know ride along).
+    pub rd_options: oryxis_core::models::remote_desktop::RemoteDesktopOptions,
     /// Telnet over TLS (`telnets`), shown by the reduced Telnet form.
     /// Saved into `Connection.telnet` when `protocol` is Telnet.
     pub telnet_tls: bool,
@@ -1360,6 +1363,7 @@ impl Default for ConnectionForm {
             serial: None,
             rd_kind: oryxis_core::models::remote_desktop::RemoteDesktopKind::default(),
             rd_gateway_id: None,
+            rd_options: Default::default(),
             telnet_tls: false,
             telnet_tls_insecure: false,
             mosh_enabled: false,
