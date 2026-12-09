@@ -931,14 +931,29 @@ pub(crate) fn apply_records(
                         // record with a fresh id is a replacement that
                         // `overwrites_local` cannot see. Deletions are not
                         // gated here, so removing a pin still propagates.
-                        let replaces_local_pin = v
+                        let local_pin = v
                             .list_rdp_certificates()
                             .unwrap_or_default()
                             .into_iter()
-                            .find(|c| c.same_endpoint(&cert))
-                            .is_some_and(|c| c.sha256 != cert.sha256);
+                            .find(|c| c.same_endpoint(&cert));
+                        let replaces_local_pin =
+                            local_pin.as_ref().is_some_and(|c| c.sha256 != cert.sha256);
+                        // Two devices that each accepted the SAME
+                        // certificate hold it under two ids. Taking every
+                        // peer copy would make each side replace (and
+                        // tombstone) its own row with the other's, and the
+                        // two tombstones crossing next round would leave
+                        // no pin anywhere. The lower id wins on both
+                        // sides instead, so they converge on one row and
+                        // the loser's tombstone names a row nobody keeps.
+                        let same_pin_kept_here = local_pin
+                            .as_ref()
+                            .is_some_and(|c| c.sha256 == cert.sha256 && c.id < cert.id);
                         let route = if cert.gateway_id.is_some() { " via a gateway" } else { "" };
-                        if replaces_local_pin {
+                        if same_pin_kept_here {
+                            // Nothing to do: this device's row is the one
+                            // both sides keep.
+                        } else if replaces_local_pin {
                             tracing::warn!(
                                 "sync: refusing a peer's certificate change for {} port {}{route}; \
                                  the next connect re-verifies",
@@ -1852,6 +1867,60 @@ mod lww_tests {
         assert_eq!(pins.len(), 1);
         assert_eq!(pins[0].sha256, "real");
         assert_eq!(pins[0].last_seen.timestamp(), same.last_seen.timestamp());
+    }
+
+    /// Two devices that each accepted the same certificate on their own
+    /// hold it under two ids. Crossing their records (and then the
+    /// tombstones that produces) must leave both with the same one pin,
+    /// never with none.
+    #[test]
+    fn two_devices_pinning_the_same_certificate_converge_on_one_pin() {
+        use oryxis_core::models::RdpCertificate;
+
+        let a = vault();
+        let b = vault();
+        let mut on_a = RdpCertificate::new("desk.corp", 3389, None, "same");
+        let mut on_b = RdpCertificate::new("desk.corp", 3389, None, "same");
+        if on_a.id > on_b.id {
+            std::mem::swap(&mut on_a.id, &mut on_b.id);
+        }
+        a.lock().unwrap().save_rdp_certificate(&on_a).unwrap();
+        b.lock().unwrap().save_rdp_certificate(&on_b).unwrap();
+
+        // Round one: each side receives the other's live pin.
+        apply_records(&a, &[rdp_certificate_record(&on_b)], Some(&SECRET)).unwrap();
+        apply_records(&b, &[rdp_certificate_record(&on_a)], Some(&SECRET)).unwrap();
+
+        // Round two: each side receives whatever the other now holds,
+        // tombstones included, exactly as a manifest exchange would.
+        for (from, to) in [(&a, &b), (&b, &a)] {
+            let needed: Vec<protocol::DeltaRef> = build_manifest(from)
+                .unwrap()
+                .into_iter()
+                .filter(|e| e.entity_type == EntityType::RdpCertificate)
+                .map(|e| protocol::DeltaRef { entity_type: e.entity_type, entity_id: e.entity_id })
+                .collect();
+            let mut records = collect_records(from, &needed, Some(&SECRET)).unwrap();
+            for entry in build_manifest(from).unwrap() {
+                if entry.entity_type == EntityType::RdpCertificate && entry.is_deleted {
+                    records.push(protocol::SyncRecord {
+                        entity_type: entry.entity_type,
+                        entity_id: entry.entity_id,
+                        updated_at: entry.updated_at,
+                        is_deleted: true,
+                        payload: Vec::new(),
+                    });
+                }
+            }
+            apply_records(to, &records, Some(&SECRET)).unwrap();
+        }
+
+        for side in [&a, &b] {
+            let pins = rdp_pins(side);
+            assert_eq!(pins.len(), 1, "both devices keep exactly one pin");
+            assert_eq!(pins[0].id, on_a.id, "the lower id is the one both keep");
+            assert_eq!(pins[0].sha256, "same");
+        }
     }
 
     /// Deletions are not gated, so removing a pin keeps propagating.
