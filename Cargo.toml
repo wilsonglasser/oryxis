@@ -249,6 +249,8 @@ ironrdp-graphics = { git = "https://github.com/wilsonglasser/IronRDP", branch = 
 ironrdp-input = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-pdu = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-rdpei = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-rdpdr = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-rdpdr-native = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-rdpsnd = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-rdpsnd-native = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-session = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }

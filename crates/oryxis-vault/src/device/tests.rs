@@ -476,6 +476,23 @@ fn a_host_keeps_its_chord_on_its_vault_entry() {
 }
 
 #[test]
+fn a_shared_folder_is_the_devices_and_stays_on_its_vault_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_in(dir.path());
+    let work = store.create_entry("Work").unwrap();
+    let host = Uuid::new_v4();
+    let shared = dir.path().join("share");
+    store.set_rdp_folder(work.id, host, Some(&shared)).unwrap();
+    let reread = store_in(dir.path());
+    assert_eq!(reread.rdp_folder(work.id, host).as_deref(), Some(shared.as_path()));
+    assert_eq!(reread.rdp_folder(FIRST_VAULT_ID, host), None, "another vault's entry holds none of it");
+    store.set_rdp_folder(work.id, host, None).unwrap();
+    assert_eq!(store.rdp_folder(work.id, host), None);
+    let raw = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+    assert!(!raw.contains("rdp_folders"), "an empty map is not written");
+}
+
+#[test]
 fn a_vault_keeps_its_chord_and_loses_it_on_request() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_in(dir.path());

@@ -710,6 +710,13 @@ pub(crate) struct RemoteDesktopPane {
     /// `rd_options`, read at the dial): this machine's text is handed in
     /// when the desktop is about to get the keyboard.
     pub clipboard: bool,
+    /// The name of the folder of this device the desktop sees (and may
+    /// change), while one is shared; said when the session comes up and
+    /// on the status bar.
+    pub shared_folder: Option<String>,
+    /// The connect of this dial has said so already (a reconnect does
+    /// not say it again).
+    pub folder_announced: bool,
     /// Stops the session when dropped. In a mutex because teardown asks
     /// through `&Pane` ([`Pane::close_session`]).
     pub stop: Mutex<Option<oryxis_rdp::RdpStop>>,
@@ -806,6 +813,8 @@ impl RemoteDesktopPane {
             accept_once: None,
             capture_all: false,
             clipboard: true,
+            shared_folder: None,
+            folder_announced: false,
             stop: Mutex::new(None),
             tiles: crate::widgets::TileCache::default(),
         }

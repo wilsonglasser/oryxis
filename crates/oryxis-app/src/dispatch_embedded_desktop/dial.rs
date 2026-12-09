@@ -132,6 +132,12 @@ impl Oryxis {
         let (width, height) = self.remote_desktop_request_size(pane_id);
         let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
         let clipboard = conn.rd_options.clipboard_enabled();
+        // The folder THIS device shares with the host (device registry,
+        // never a host field).
+        let shared_folder = self.rdp_folder_of(conn.id).map(|path| oryxis_rdp::SharedFolder {
+            name: crate::rdp_folders::folder_label(&path),
+            path,
+        });
         let audio = match conn.rd_options.audio() {
             oryxis_core::models::remote_desktop::RemoteAudioMode::Here => oryxis_rdp::RemoteAudio::Here,
             oryxis_core::models::remote_desktop::RemoteAudioMode::OnServer => oryxis_rdp::RemoteAudio::OnServer,
@@ -148,6 +154,8 @@ impl Oryxis {
         let seq = desktop.seq;
         desktop.status = RemoteDesktopStatus::Connecting;
         desktop.clipboard = clipboard;
+        desktop.shared_folder = shared_folder.as_ref().map(|f| f.name.clone());
+        desktop.folder_announced = false;
         let accept_once = desktop.accept_once.take();
         let typed_password = Arc::clone(&desktop.typed_password);
         let surface = Arc::clone(&desktop.surface);
@@ -180,6 +188,7 @@ impl Oryxis {
             reconnect: oryxis_rdp::ReconnectPolicy::default(),
             clipboard,
             audio,
+            shared_folder,
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {

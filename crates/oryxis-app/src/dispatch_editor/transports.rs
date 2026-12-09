@@ -44,6 +44,29 @@ impl Oryxis {
             EditorMessage::EditorRdGatewayChanged(id) => {
                 self.vaults.cur_mut().editor_form.rd_gateway_id = id;
             }
+            EditorMessage::EditorRdFolderPick => {
+                return Task::perform(
+                    tokio::task::spawn_blocking(|| {
+                        rfd::FileDialog::new().set_title(crate::i18n::t("remote_desktop_folder_pick_title")).pick_folder()
+                    }),
+                    |res| Message::Editor(EditorMessage::EditorRdFolderPicked(res.ok().flatten())),
+                );
+            }
+            EditorMessage::EditorRdFolderPicked(Some(folder)) => {
+                let form = &mut self.vaults.cur_mut().editor_form;
+                form.rd_folder = Some(folder.clone());
+                if let Some(id) = form.editing_id {
+                    self.set_rdp_folder(id, Some(&folder));
+                }
+            }
+            EditorMessage::EditorRdFolderPicked(None) => {}
+            EditorMessage::EditorRdFolderClear => {
+                let form = &mut self.vaults.cur_mut().editor_form;
+                form.rd_folder = None;
+                if let Some(id) = form.editing_id {
+                    self.set_rdp_folder(id, None);
+                }
+            }
             EditorMessage::EditorRdAudioChanged(mode) => {
                 self.vaults.cur_mut().editor_form.rd_options.set_audio(mode);
             }

@@ -502,9 +502,75 @@ impl Oryxis {
                     .boxed(),
             ),
         );
-        container(column![clipboard, Space::new().height(ROW_GAP), audio].width(Length::Fill))
+        let folder = self.hp_rdp_folder_row();
+        container(column![clipboard, Space::new().height(ROW_GAP), audio, Space::new().height(ROW_GAP), folder].width(Length::Fill))
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
+    }
+
+    /// The folder this device shares with the host (drive redirection):
+    /// its name (or a dash), Choose… and a clear ×, built always (inert
+    /// without a folder) so the row keeps its shape; the hint under it
+    /// says the desktop can change what is in it and that the choice is
+    /// this device's.
+    fn hp_rdp_folder_row(&self) -> Element<'_, Message> {
+        let c = OryxisColors::t();
+        let form = &self.vaults.cur().editor_form;
+        let shared = form.rd_folder.clone();
+        // Always the same wrapper (the tree keeps its shape): the full
+        // path, or what an empty value means, on hover.
+        let (label, tip, color) = match &shared {
+            Some(folder) => (crate::rdp_folders::folder_label(folder), folder.display().to_string(), c.text_primary),
+            None => ("\u{2014}".to_owned(), t("remote_desktop_folder_none").to_string(), c.text_muted),
+        };
+        let current = crate::views::terminal::icon_tooltip_owned(text(label).size(12).color(color).boxed(), tip);
+        let pick_msg = Message::Editor(EditorMessage::EditorRdFolderPick);
+        let pick = button(
+            container(text(t("remote_desktop_folder_choose")).size(11).color(c.text_primary))
+                .padding(Padding { top: 4.0, right: 10.0, bottom: 4.0, left: 10.0 }),
+        )
+        .on_press(pick_msg.clone())
+        .style(|_, status| button::Style {
+            background: Some(Background::Color(match status {
+                BtnStatus::Hovered | BtnStatus::Pressed => OryxisColors::t().bg_hover,
+                _ => OryxisColors::t().bg_selected,
+            })),
+            border: Border { radius: Radius::from(6.0), ..Default::default() },
+            ..Default::default()
+        })
+        .boxed();
+        let pick = self.panel_nav_slot(crate::keynav::RowAction::activate(pick_msg), 6.0, pick);
+        let has_folder = shared.is_some();
+        let clear_msg = Message::Editor(EditorMessage::EditorRdFolderClear);
+        let clear = button(
+            container(iced_fonts::lucide::x().size(11).color(if has_folder { c.text_muted } else { Color::TRANSPARENT }))
+                .padding(Padding { top: 5.0, right: 7.0, bottom: 5.0, left: 7.0 }),
+        )
+        .on_press_maybe(has_folder.then_some(clear_msg.clone()))
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(match status {
+                BtnStatus::Hovered | BtnStatus::Pressed if has_folder => OryxisColors::t().bg_hover,
+                _ => Color::TRANSPARENT,
+            })),
+            border: Border { radius: Radius::from(6.0), ..Default::default() },
+            ..Default::default()
+        })
+        .boxed();
+        let clear = if has_folder {
+            self.panel_nav_slot(crate::keynav::RowAction::activate(clear_msg), 6.0, clear)
+        } else {
+            crate::widgets::select_ring_opt(clear, 6.0, None)
+        };
+        let control: Element<'_, Message> =
+            dir_row(vec![current, Space::new().width(10).boxed(), pick, Space::new().width(4).boxed(), clear])
+                .align_y(iced::Alignment::Center)
+                .boxed();
+        column![
+            panel_option_row(iced_fonts::lucide::folder_open(), t("remote_desktop_folder"), control),
+            text(t("remote_desktop_folder_desc")).size(11).color(c.text_muted),
+        ]
+        .spacing(2)
+        .boxed()
     }
 
     pub(super) fn hp_env_items(&self, is_ssh: bool) -> Element<'_, Message> {

@@ -17,13 +17,14 @@ mod certificate;
 mod clipboard;
 mod config;
 mod connect;
+mod drive;
 mod input;
 mod session;
 mod start;
 mod surface;
 
 pub use certificate::{CertificateCheck, ServerCertificate};
-pub use config::{Password, RdpConfig, ReconnectPolicy, RemoteAudio};
+pub use config::{Password, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
 pub use connect::{Connected, RdpStream, connect, is_network as is_network_error};
 pub use input::{RdpInput, RdpInputSender, RdpMouseButton};
 pub use session::{RdpEvent, SessionEnd};

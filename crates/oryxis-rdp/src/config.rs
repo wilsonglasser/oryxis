@@ -74,6 +74,20 @@ pub struct RdpConfig {
     pub clipboard: bool,
     /// Where the desktop's sound plays.
     pub audio: RemoteAudio,
+    /// A folder of this machine the desktop sees as a drive and may read
+    /// and write (drive redirection). The caller's decision, made on this
+    /// device: nothing that arrived from elsewhere may set it.
+    pub shared_folder: Option<SharedFolder>,
+}
+
+/// A folder of this machine shared with the desktop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedFolder {
+    /// Absolute. The server's paths are resolved beneath it and never
+    /// follow a link out of it.
+    pub path: std::path::PathBuf,
+    /// What the desktop calls it ("<name> on <this computer>").
+    pub name: String,
 }
 
 /// Where a remote desktop's sound plays (`mstsc`'s three choices).
@@ -248,6 +262,7 @@ mod tests {
             reconnect: ReconnectPolicy::default(),
             clipboard: true,
             audio: RemoteAudio::Here,
+            shared_folder: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

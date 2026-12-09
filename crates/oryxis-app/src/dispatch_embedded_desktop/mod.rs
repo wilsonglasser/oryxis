@@ -73,6 +73,19 @@ impl Oryxis {
                 if let Ok(mut typed) = desktop.typed_password.lock() {
                     *typed = None;
                 }
+                // The desktop can read and change a folder of this
+                // machine: said once per dial, whether or not the status
+                // bar is shown.
+                if let Some(name) = desktop.shared_folder.clone().filter(|_| !desktop.folder_announced) {
+                    desktop.folder_announced = true;
+                    let said = crate::i18n::t("remote_desktop_folder_shared").replace("{name}", &name);
+                    return self.show_toast_secs(said, 6);
+                }
+            }
+            oryxis_rdp::RdpEvent::SharedFolderUnavailable(reason) => {
+                desktop.shared_folder = None;
+                let said = format!("{}: {reason}", crate::i18n::t("remote_desktop_folder_unavailable"));
+                return self.show_toast_secs(said, 8);
             }
             // The surface changed: the update this message is ends in a
             // redraw, which is all a change needs.
@@ -503,6 +516,7 @@ impl Oryxis {
             clipboard: true,
             // The harness has no output device to play on.
             audio: oryxis_rdp::RemoteAudio::Off,
+            shared_folder: None,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

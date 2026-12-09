@@ -180,6 +180,19 @@ impl Oryxis {
             ));
             items.push(Space::new().width(12).boxed());
         }
+        // A folder of this machine the desktop in front can change: said
+        // whenever the bar is up, whatever the dimensions setting.
+        if let Some(desktop) = self.cur_active_tab().and_then(|i| self.tabs.get(i)).and_then(|t| t.active().desktop())
+            && matches!(desktop.status, crate::state::RemoteDesktopStatus::Connected { .. })
+            && let Some(name) = &desktop.shared_folder
+        {
+            items.push(vital(
+                crate::i18n::t("remote_desktop_folder_status"),
+                middle_truncate(name, 40),
+                OryxisColors::t().text_secondary,
+            ));
+            items.push(Space::new().width(12).boxed());
+        }
         // Tab surface segments (issue #61, widened for the SFTP
         // console): redundant with the tab's own glyph on purpose, the
         // status bar is optional (`show_status_bar`), so it can carry a

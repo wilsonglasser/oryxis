@@ -829,6 +829,7 @@ impl Oryxis {
             rd_kind: conn.rd_kind,
             rd_gateway_id: conn.rd_gateway_id,
             rd_options: conn.rd_options.clone(),
+            rd_folder: self.rdp_folder_of(conn.id),
             telnet_tls: conn.telnet.map(|t| t.tls).unwrap_or(false),
             telnet_tls_insecure: conn.telnet.map(|t| t.tls_insecure).unwrap_or(false),
             mosh_enabled: conn.mosh.as_ref().is_some_and(|m| m.enabled),
@@ -1150,6 +1151,9 @@ impl Oryxis {
                 | EditorMessage::EditorRdGatewayChanged(..)
                 | EditorMessage::EditorToggleRdClipboard
                 | EditorMessage::EditorRdAudioChanged(..)
+                | EditorMessage::EditorRdFolderPick
+                | EditorMessage::EditorRdFolderPicked(..)
+                | EditorMessage::EditorRdFolderClear
             ) => self.handle_editor_transports(m),
             m @ (
                 EditorMessage::HostConfigThemeChanged(..)

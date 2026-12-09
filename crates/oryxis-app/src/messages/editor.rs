@@ -115,6 +115,12 @@ pub enum EditorMessage {
     EditorToggleRdClipboard,
     /// Where the desktop's sound plays.
     EditorRdAudioChanged(oryxis_core::models::remote_desktop::RemoteAudioMode),
+    /// Choose the folder this device shares with the host (a picker).
+    EditorRdFolderPick,
+    /// What the picker answered (`None`: cancelled).
+    EditorRdFolderPicked(Option<std::path::PathBuf>),
+    /// Stop sharing a folder with the host.
+    EditorRdFolderClear,
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also
     /// hides (and, on save, clears) the verification escape below it.
     EditorToggleTelnetTls,

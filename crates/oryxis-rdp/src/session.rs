@@ -37,6 +37,9 @@ pub enum RdpEvent {
     LoggedOn,
     /// Text the desktop put on its clipboard, for this machine's.
     RemoteClipboard(String),
+    /// The folder asked to be shared could not be (the session is up
+    /// without it), and why.
+    SharedFolderUnavailable(String),
     /// The connection went away (or a resize needs a new one) and the
     /// session is dialling again, `attempt` of at most `of`; the picture
     /// stays as it was. [`RdpEvent::Connected`] follows when it is back.
@@ -91,6 +94,10 @@ pub(crate) enum Ended {
 /// channel before a resize reconnects instead (CHOSEN: the channel opens
 /// within the logon's own exchange on every server measured; the margin
 /// keeps a slow one from paying a reconnect it does not need).
+/// How often a shared folder's late answers are collected (what
+/// IronRDP's own client uses).
+const DRIVE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
 const DISPLAY_CONTROL_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Run one connection of a session until it ends, `stop` fires, or the
@@ -118,7 +125,18 @@ pub(crate) async fn run(
     scale_percent: u32,
     carry: &mut Carry,
 ) -> Result<Ended, RdpError> {
-    let Connected { result, mut framed, clipboard } = connected;
+    let Connected { result, mut framed, clipboard, folder_problem, drive } = connected;
+    // A shared folder's backend finishes some requests later (a change
+    // notification, a Windows operation that waits): its answers are
+    // collected on a tick, as IronRDP's own client does.
+    let mut drive_tick = drive.then(|| {
+        let mut tick = tokio::time::interval(DRIVE_POLL);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        tick
+    });
+    if let Some(problem) = folder_problem {
+        let _ = events.send(RdpEvent::SharedFolderUnavailable(problem));
+    }
     let mut keyboard_and_mouse = ironrdp_input::Database::new();
     let mut input_open = true;
     // A new connection's server knows nothing of this side's clipboard:
@@ -180,6 +198,14 @@ pub(crate) async fn run(
             _ = tokio::time::sleep_until(grace_ends.unwrap_or_else(tokio::time::Instant::now)), if waiting_on_grace => {
                 Step::Tick
             }
+            _ = async {
+                match drive_tick.as_mut() {
+                    Some(tick) => {
+                        tick.tick().await;
+                    }
+                    None => std::future::pending().await,
+                }
+            }, if drive_tick.is_some() => Step::Tick,
             first = input.recv(), if input_open => match first {
                 Some(first) => {
                     // Everything already queued goes in one transaction.
@@ -369,6 +395,19 @@ pub(crate) async fn run(
                 }
                 ActiveStageOutput::LogonErrors(errors) => tracing::debug!(?errors, "rdp: logon error notification"),
                 ActiveStageOutput::ServerRedirection(_) => return Err(RdpError::Redirected),
+            }
+        }
+        // The shared folder's late answers.
+        if drive {
+            let messages = match stage.get_svc_processor_mut::<ironrdp_rdpdr::Rdpdr>() {
+                Some(rdpdr) => rdpdr.poll_deferred_messages().map_err(|e| RdpError::Session(format!("drive: {e}")))?,
+                None => Vec::new(),
+            };
+            if !messages.is_empty() {
+                let frame = stage
+                    .process_svc_messages_by_name(&ironrdp_rdpdr::Rdpdr::NAME, messages)
+                    .map_err(|e| RdpError::Session(e.to_string()))?;
+                write(&mut framed, &frame).await?;
             }
         }
         // The clipboard: what the channel reported, then the local text

@@ -74,6 +74,7 @@ fn config(password: &str) -> RdpConfig {
         reconnect: oryxis_rdp::ReconnectPolicy::default(),
         clipboard: true,
         audio: oryxis_rdp::RemoteAudio::Here,
+        shared_folder: None,
     }
 }
 

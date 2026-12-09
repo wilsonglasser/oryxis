@@ -253,6 +253,10 @@ pub(crate) struct ConnectionForm {
     /// The host's remote-desktop options, edited in place and written
     /// back whole (keys this build does not know ride along).
     pub rd_options: oryxis_core::models::remote_desktop::RemoteDesktopOptions,
+    /// The folder this DEVICE shares with the host (not a host field: it
+    /// lives in the device registry). A saved host's is written as it is
+    /// chosen; a new host's by the save that gives it an id.
+    pub rd_folder: Option<std::path::PathBuf>,
     /// Telnet over TLS (`telnets`), shown by the reduced Telnet form.
     /// Saved into `Connection.telnet` when `protocol` is Telnet.
     pub telnet_tls: bool,
@@ -1364,6 +1368,7 @@ impl Default for ConnectionForm {
             rd_kind: oryxis_core::models::remote_desktop::RemoteDesktopKind::default(),
             rd_gateway_id: None,
             rd_options: Default::default(),
+            rd_folder: None,
             telnet_tls: false,
             telnet_tls_insecure: false,
             mosh_enabled: false,

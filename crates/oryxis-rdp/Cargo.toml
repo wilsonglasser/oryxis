@@ -15,6 +15,8 @@ ironrdp-dvc = "0.10"
 ironrdp-displaycontrol = "0.10"
 ironrdp-cliprdr = "0.9"
 ironrdp-rdpsnd = "0.11"
+ironrdp-rdpdr = "0.9"
+ironrdp-rdpdr-native = "0.9"
 # Playback through cpal. No opus: its bundled build needs cmake on every
 # target (the cross-built macOS Intel leg included); PCM, ADPCM and GSM
 # are decoded in Rust, AAC by Media Foundation on Windows.

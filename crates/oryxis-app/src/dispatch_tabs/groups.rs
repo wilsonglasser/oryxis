@@ -437,6 +437,7 @@ impl Oryxis {
                     self.vaults.cur_mut().connections.retain(|c| !dropped.contains(&c.id));
                     // Their shortcuts go with them (issue #296).
                     self.forget_host_hotkeys(&dropped);
+                    self.forget_rdp_folders(&dropped);
                     // Only tombstone the folder once every child write
                     // landed. On failure, abort with a toast and keep the
                     // folder so nothing is stranded; the user can retry.

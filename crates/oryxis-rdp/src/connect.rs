@@ -28,6 +28,10 @@ pub struct Connected {
     pub(crate) framed: Framed,
     /// What the clipboard channel reports, when it was offered.
     pub(crate) clipboard: Option<std::sync::mpsc::Receiver<crate::clipboard::ClipNews>>,
+    /// Why the shared folder could not be shared, when one was asked for.
+    pub(crate) folder_problem: Option<String>,
+    /// A folder is shared (its channel needs polling).
+    pub(crate) drive: bool,
 }
 
 impl Connected {
@@ -93,6 +97,27 @@ where
             ironrdp_rdpsnd_native::cpal::RdpsndBackend::new(),
         )));
     }
+    // The shared folder. A folder that cannot be shared (gone, not a
+    // folder) does not stop the session: it comes up without it and says
+    // why.
+    let mut folder_problem = None;
+    let mut drive = false;
+    if let Some(folder) = &config.shared_folder {
+        match crate::drive::channel(folder, &config.client_name) {
+            Ok(channel) => {
+                connector = connector.with_static_channel(channel);
+                drive = true;
+                // Windows servers only talk on the drive channel when the
+                // sound channel is there too: a silent one stands in.
+                if config.audio != crate::RemoteAudio::Here {
+                    connector = connector.with_static_channel(ironrdp_rdpsnd::client::Rdpsnd::new(Box::new(
+                        ironrdp_rdpsnd::client::NoopRdpsndBackend,
+                    )));
+                }
+            }
+            Err(problem) => folder_problem = Some(problem),
+        }
+    }
     let mut clipboard = None;
     if config.clipboard {
         let (backend, news) = crate::clipboard::ClipBackend::new();
@@ -153,7 +178,7 @@ where
     .map_err(|e| connector_error(Stage::Credentials, e))?;
 
     match outcome {
-        ConnectionOutcome::Connected(result) => Ok(Connected { result, framed, clipboard }),
+        ConnectionOutcome::Connected(result) => Ok(Connected { result, framed, clipboard, folder_problem, drive }),
         ConnectionOutcome::Redirected(_) => Err(RdpError::Redirected),
     }
 }

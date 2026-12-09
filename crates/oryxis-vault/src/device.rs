@@ -180,6 +180,16 @@ pub struct VaultEntry {
     /// syncs nor travels in an export; it goes with the vault's entry.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub host_hotkeys: BTreeMap<Uuid, String>,
+    /// The folder of this device each of this vault's remote desktop
+    /// hosts may read and WRITE (drive redirection), host id to folder.
+    /// An approval of this device, like a command proxy's: the server
+    /// writes into it, so it never comes from sync, an import or a
+    /// folder default; it goes with the vault's entry and nowhere else.
+    /// Stored as the other device folders are (relative inside a
+    /// portable tree on its own volume); read through
+    /// [`DeviceStore::rdp_folder`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub rdp_folders: BTreeMap<Uuid, PathBuf>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -210,6 +220,7 @@ impl VaultEntry {
             path: PathBuf::from(FIRST_VAULT_FILE),
             hotkey: None,
             host_hotkeys: BTreeMap::new(),
+            rdp_folders: BTreeMap::new(),
             extra: serde_json::Map::new(),
         }
     }
@@ -550,6 +561,7 @@ impl DeviceStore {
                 path: PathBuf::from(VAULTS_DIR).join(format!("{id}.db")),
                 hotkey: None,
                 host_hotkeys: BTreeMap::new(),
+                rdp_folders: BTreeMap::new(),
                 extra: serde_json::Map::new(),
             };
             f.vaults.push(entry.clone());
@@ -581,6 +593,7 @@ impl DeviceStore {
                 path: self.stored_path(path),
                 hotkey: None,
                 host_hotkeys: BTreeMap::new(),
+                rdp_folders: BTreeMap::new(),
                 extra: serde_json::Map::new(),
             };
             f.vaults.push(entry.clone());
@@ -630,6 +643,31 @@ impl DeviceStore {
                 }
             }
         })
+    }
+
+    /// Share (or, with `None`, stop sharing) `folder` with remote desktop
+    /// host `host` of vault `vault`.
+    pub fn set_rdp_folder(&self, vault: Uuid, host: Uuid, folder: Option<&Path>) -> Result<(), DeviceError> {
+        let stored = folder.map(|f| self.stored_path(f));
+        self.update(|f| {
+            if let Some(v) = f.vaults.iter_mut().find(|v| v.id == vault) {
+                match &stored {
+                    Some(path) => {
+                        v.rdp_folders.insert(host, path.clone());
+                    }
+                    None => {
+                        v.rdp_folders.remove(&host);
+                    }
+                }
+            }
+        })
+    }
+
+    /// The folder this device shares with remote desktop host `host` of
+    /// vault `vault`, absolute.
+    pub fn rdp_folder(&self, vault: Uuid, host: Uuid) -> Option<PathBuf> {
+        let stored = self.entry(vault)?.rdp_folders.get(&host)?.clone();
+        Some(if stored.is_absolute() { stored } else { oryxis_core::paths::join_lexically(&self.dir, &stored) })
     }
 
     /// Take vault `id` off the registry; its file is left where it is.

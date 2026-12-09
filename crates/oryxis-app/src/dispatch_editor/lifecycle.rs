@@ -672,6 +672,11 @@ impl Oryxis {
         if self.host_chord_of(conn.id) != chord {
             self.set_host_hotkey(conn.id, chord);
         }
+        // Same for the folder this device shares with it.
+        let folder = self.vaults.cur().editor_form.rd_folder.clone();
+        if self.rdp_folder_of(conn.id) != folder {
+            self.set_rdp_folder(conn.id, folder.as_deref());
+        }
         Ok(conn)
     }
 }
@@ -815,6 +820,7 @@ impl Oryxis {
         }
         // A removed host's shortcut goes with it (issue #296).
         self.forget_host_hotkeys(&ids);
+        self.forget_rdp_folders(&ids);
         if editing_removed {
             self.vaults.cur_mut().panels.host_panel = false;
             self.panel_nav_clear();
