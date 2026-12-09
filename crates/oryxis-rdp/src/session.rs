@@ -94,6 +94,10 @@ pub(crate) enum Ended {
 /// channel before a resize reconnects instead (CHOSEN: the channel opens
 /// within the logon's own exchange on every server measured; the margin
 /// keeps a slow one from paying a reconnect it does not need).
+/// How often a decoder's late pictures are collected while it holds some
+/// (a frame at 60 Hz).
+const GFX_POLL: std::time::Duration = std::time::Duration::from_millis(16);
+
 /// How often a shared folder's late answers are collected (what
 /// IronRDP's own client uses).
 const DRIVE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
@@ -178,6 +182,11 @@ pub(crate) async fn run(
     .build();
     let wake = Waker { events, pending: wake_pending };
     wake.changed();
+    // The graphics pipeline's clock: IronRDP's framed reader stamps each
+    // read on a monotonic clock of its own (private), and the pipeline
+    // compares against it; "now" is the last read's stamp plus the time
+    // since that read.
+    let mut clock: Option<(ironrdp_core::MonotonicInstant, std::time::Instant)> = None;
 
     loop {
         // Not biased: input pending on every turn (a pointer in motion)
@@ -190,6 +199,11 @@ pub(crate) async fn run(
         // A size waiting on a Display Control channel that may still open
         // is looked at again when its grace runs out, screen quiet or not.
         let grace_ends = logged_on_at.map(|at| at + DISPLAY_CONTROL_GRACE);
+        // A decoder that returns pictures later (Media Foundation) is
+        // asked for them on a short tick while it holds some.
+        let gfx_pending = stage
+            .get_dvc::<ironrdp_egfx::client::GraphicsPipelineClient>()
+            .is_some_and(|gfx| gfx.processor().has_pending_decodes());
         let waiting_on_grace = carry.wanted.is_some()
             && stage.display_control_ready() == Some(false)
             && grace_ends.is_some_and(|end| tokio::time::Instant::now() < end);
@@ -206,6 +220,7 @@ pub(crate) async fn run(
                     None => std::future::pending().await,
                 }
             }, if drive_tick.is_some() => Step::Tick,
+            _ = tokio::time::sleep(GFX_POLL), if gfx_pending => Step::Graphics,
             first = input.recv(), if input_open => match first {
                 Some(first) => {
                     // Everything already queued goes in one transaction.
@@ -227,6 +242,9 @@ pub(crate) async fn run(
         };
         let outputs = match step {
             Step::Pdu(action, payload) => {
+                if let Some(at) = framed.last_read_at() {
+                    clock = Some((at, std::time::Instant::now()));
+                }
                 let mut outputs = stage
                     .process(&mut image, action, &payload, framed.last_read_at())
                     .map_err(|e| RdpError::Session(e.to_string()))?;
@@ -239,6 +257,12 @@ pub(crate) async fn run(
                 outputs
             }
             Step::Tick => Vec::new(),
+            Step::Graphics => match clock {
+                Some((at, then)) => stage
+                    .poll_graphics_pipeline(&mut image, at.saturating_add(then.elapsed()))
+                    .map_err(|e| RdpError::Session(e.to_string()))?,
+                None => Vec::new(),
+            },
             Step::Input(mut batch) => {
                 // A resize and the local clipboard are requests to the
                 // server, not input events: the last one asked wins.
@@ -261,6 +285,15 @@ pub(crate) async fn run(
             }
         };
 
+        // The graphics pipeline may have reset the output to another size
+        // (its own resize, after a reactivation): the surface follows the
+        // image before any damage is copied.
+        if let Ok(mut s) = surface.lock()
+            && (s.width(), s.height()) != (image.width(), image.height())
+        {
+            s.resize(image.width(), image.height());
+            carry.current = Some(Wanted { width: image.width(), height: image.height(), scale_percent: scale_now });
+        }
         let damage = stage.take_damage_regions();
         let mut drew = false;
         if !damage.is_empty() {
@@ -465,8 +498,10 @@ pub(crate) async fn run(
 enum Step {
     Pdu(ironrdp_pdu::Action, ironrdp_tokio::bytes::BytesMut),
     Input(Vec<crate::RdpInput>),
-    /// A deadline passed (the Display Control grace).
+    /// A deadline passed (the Display Control grace, the drive's poll).
     Tick,
+    /// Time to collect the graphics pipeline's late pictures.
+    Graphics,
 }
 
 /// What a reactivation settled on.

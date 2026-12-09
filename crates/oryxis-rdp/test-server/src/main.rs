@@ -17,6 +17,15 @@
 //! accepts a format, the 40x40 square at (120, 0) turns teal. No wave is
 //! sent (a test machine has no output device to play it on).
 //!
+//! The graphics pipeline: once a client opens it, the picture comes again
+//! as a surface as large as the desktop (and again after every resize,
+//! which resets the pipeline), a 64x64 surface at (200, 0) shows sky blue
+//! (both sent uncompressed) and, when the client offers
+//! H.264, a 64x64 surface at (300, 0) shows mid grey (`assets/gray64.h264`,
+//! one IDR frame from x264, baseline; grey because every YUV matrix and
+//! range decodes it to R = G = B, so the check does not hang on which
+//! convention the encoder and the client use).
+//!
 //! The clipboard echoes: text the client puts on it comes back on the
 //! server's clipboard as `echo:<text>`, which the client is then offered.
 //!
@@ -131,6 +140,21 @@ struct Pending {
     /// it: a new connection gets the size its client asked for, the
     /// reactivations after it keep what Display Control set.
     fresh: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The connection's graphics pipeline, told every size the desktop
+    /// takes (its reset carries the output size).
+    gfx: std::sync::Arc<std::sync::Mutex<Option<ironrdp_server::GfxServerHandle>>>,
+    /// Wakes the pipeline's painter after a resize.
+    repaint: std::sync::Arc<tokio::sync::Notify>,
+    /// The current activation's first bitmap update (the whole picture)
+    /// has been handed out: the pipeline paints only after it, or that
+    /// big, slow-to-encode bitmap could land on top of the pipeline's
+    /// paint (a Windows server sends no bitmaps once the pipeline is up).
+    first_frame_out: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The solid squares painted since the connection began (input
+    /// answers, the sound check), x, y, width, height, BGRA: the
+    /// pipeline's full-desktop paint draws them again, so a repaint never
+    /// takes back what the server already said on screen.
+    marks: std::sync::Arc<std::sync::Mutex<Vec<(u16, u16, u16, u16, [u8; 4])>>>,
 }
 
 impl Default for Pending {
@@ -140,16 +164,57 @@ impl Default for Pending {
             wake: Default::default(),
             size: std::sync::Arc::new(std::sync::Mutex::new((WIDTH, HEIGHT))),
             fresh: Default::default(),
+            gfx: Default::default(),
+            repaint: Default::default(),
+            first_frame_out: Default::default(),
+            marks: Default::default(),
         }
     }
 }
 
 impl Pending {
+    /// Paint a solid square (clipped to the desktop) and remember it.
+    fn mark(&self, x: u16, y: u16, size: u16, bgra: [u8; 4]) {
+        let (width, height) = self.size();
+        let (x, y) = (x.min(width - 1), y.min(height - 1));
+        let size_x = size.min(width - x).max(1);
+        let size_y = size.min(height - y).max(1);
+        if let Ok(mut marks) = self.marks.lock() {
+            if marks.len() >= 256 {
+                marks.remove(0);
+            }
+            marks.push((x, y, size_x, size_y, bgra));
+        }
+        self.push(DisplayUpdate::Bitmap(bitmap(x, y, size_x, size_y, |_, _| bgra)));
+    }
+
     fn push(&self, update: DisplayUpdate) {
         if let Ok(mut queue) = self.queue.lock() {
             queue.push(update);
         }
         self.wake.notify_one();
+    }
+
+    /// Tell the graphics pipeline the desktop's size: before it is up, as
+    /// the size its first reset carries; once up, as a resize.
+    fn tell_graphics_pipeline(&self, (width, height): (u16, u16)) {
+        let Some(handle) = self.gfx.lock().ok().and_then(|h| h.clone()) else {
+            return;
+        };
+        let resized = match handle.lock() {
+            Ok(mut gfx) if gfx.is_ready() => {
+                gfx.resize(width, height);
+                true
+            }
+            Ok(mut gfx) => {
+                gfx.set_output_dimensions(width, height);
+                false
+            }
+            Err(_) => false,
+        };
+        if resized {
+            self.repaint.notify_one();
+        }
     }
 
     fn size(&self) -> (u16, u16) {
@@ -212,24 +277,17 @@ fn pointer() -> DisplayUpdate {
     })
 }
 
-fn square(desktop: (u16, u16), x: u16, y: u16, size: u16, bgra: [u8; 4]) -> DisplayUpdate {
-    let (width, height) = desktop;
-    let size_x = size.min(width.saturating_sub(x)).max(1);
-    let size_y = size.min(height.saturating_sub(y)).max(1);
-    DisplayUpdate::Bitmap(bitmap(x.min(width - 1), y.min(height - 1), size_x, size_y, |_, _| bgra))
-}
-
 impl ironrdp_server::RdpServerInputHandler for Input {
     fn keyboard(&mut self, event: ironrdp_server::KeyboardEvent) {
         match event {
             ironrdp_server::KeyboardEvent::Pressed { code, extended: _ } => {
                 let bgra = if code == 0x1E { [255, 255, 0, 255] } else { [code, code, code, 255] };
-                self.pending.push(square(self.pending.size(), 0, 0, 40, bgra));
+                self.pending.mark(0, 0, 40, bgra);
                 if code == 0x19 {
                     self.pending.push(pointer());
                 }
             }
-            ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.push(square(self.pending.size(), 40, 0, 40, [0, 128, 255, 255])),
+            ironrdp_server::KeyboardEvent::UnicodePressed(_) => self.pending.mark(40, 0, 40, [0, 128, 255, 255]),
             ironrdp_server::KeyboardEvent::Released { .. }
             | ironrdp_server::KeyboardEvent::UnicodeReleased(_)
             | ironrdp_server::KeyboardEvent::Synchronize(_) => {}
@@ -240,11 +298,11 @@ impl ironrdp_server::RdpServerInputHandler for Input {
         let (x, y) = self.pointer;
         match event {
             ironrdp_server::MouseEvent::Move { x, y } => self.pointer = (x, y),
-            ironrdp_server::MouseEvent::LeftPressed => self.pending.push(square(self.pending.size(), x + 20, y + 20, 16, [0, 128, 255, 255])),
-            ironrdp_server::MouseEvent::RightPressed => self.pending.push(square(self.pending.size(), x + 20, y + 20, 16, [255, 0, 128, 255])),
+            ironrdp_server::MouseEvent::LeftPressed => self.pending.mark(x + 20, y + 20, 16, [0, 128, 255, 255]),
+            ironrdp_server::MouseEvent::RightPressed => self.pending.mark(x + 20, y + 20, 16, [255, 0, 128, 255]),
             ironrdp_server::MouseEvent::VerticalScroll { value } => {
                 let bgra = if value > 0 { [0, 128, 0, 255] } else { [0, 0, 128, 255] };
-                self.pending.push(square(self.pending.size(), 80, 0, 40, bgra));
+                self.pending.mark(80, 0, 40, bgra);
             }
             _ => {}
         }
@@ -286,7 +344,9 @@ impl RdpServerDisplayUpdates for Updates {
         let (width, height) = self.pending.size();
         if !self.sent_frame {
             self.sent_frame = true;
-            return Ok(Some(DisplayUpdate::Bitmap(bitmap(0, 0, width, height, |x, y| base_pixel(width, height, x, y)))));
+            let frame = DisplayUpdate::Bitmap(bitmap(0, 0, width, height, |x, y| base_pixel(width, height, x, y)));
+            self.pending.first_frame_out.store(true, std::sync::atomic::Ordering::Release);
+            return Ok(Some(frame));
         }
         if let Some(update) = self.pending.pop() {
             return Ok(Some(update));
@@ -325,6 +385,7 @@ impl RdpServerDisplay for Picture {
             if let Ok(mut current) = self.pending.size.lock() {
                 *current = size;
             }
+            self.pending.tell_graphics_pipeline(size);
         }
         self.size().await
     }
@@ -332,6 +393,7 @@ impl RdpServerDisplay for Picture {
     /// Asked again after every reactivation (as is `size`, and the
     /// initial size): the picture at the current size comes first.
     async fn updates(&mut self) -> anyhow::Result<Box<dyn RdpServerDisplayUpdates>> {
+        self.pending.first_frame_out.store(false, std::sync::atomic::Ordering::Release);
         Ok(Box::new(Updates { sent_frame: false, tick: 0, pending: self.pending.clone() }))
     }
 
@@ -351,6 +413,7 @@ impl RdpServerDisplay for Picture {
             }
             *current = size;
         }
+        self.pending.tell_graphics_pipeline(size);
         let (width, height) = size;
         self.pending.push(DisplayUpdate::Resize(DesktopSize { width, height }));
         self.pending.push(DisplayUpdate::Bitmap(bitmap(0, 0, width, height, |x, y| base_pixel(width, height, x, y))));
@@ -372,11 +435,21 @@ async fn main() -> anyhow::Result<()> {
         Security::Nla => builder.with_hybrid(acceptor, identity.pub_key.clone()),
     };
     let pending = Pending::default();
+    let gfx = GfxShared {
+        handle: pending.gfx.clone(),
+        size: pending.size.clone(),
+        pending: pending.clone(),
+        sender: Default::default(),
+        ready: Default::default(),
+        repaint: pending.repaint.clone(),
+    };
+    tokio::spawn(paint_graphics_pipeline(gfx.clone()));
     let mut server = builder
         .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
         .with_display_handler(Picture { pending: pending.clone() })
         .with_cliprdr_factory(Some(Box::new(EchoClipboardFactory::default())))
         .with_sound_factory(Some(Box::new(SoundCheckFactory { pending: pending.clone() })))
+        .with_gfx_factory(Some(Box::new(GfxCheckFactory { shared: gfx.clone() })))
         .with_honor_client_desktop_size(true)
         .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
@@ -420,6 +493,9 @@ async fn main() -> anyhow::Result<()> {
         }
         if let Ok(mut queue) = pending.queue.lock() {
             queue.clear();
+        }
+        if let Ok(mut marks) = pending.marks.lock() {
+            marks.clear();
         }
         pending.fresh.store(true, std::sync::atomic::Ordering::Release);
         // One client at a time, like a desktop: a refused login ends that
@@ -554,7 +630,7 @@ impl ironrdp_rdpsnd::server::RdpsndServerHandler for SoundCheck {
         common: &'a [ironrdp_rdpsnd::server::NegotiatedFormat],
     ) -> Option<&'a ironrdp_rdpsnd::server::NegotiatedFormat> {
         // Teal (BGRA).
-        self.pending.push(DisplayUpdate::Bitmap(bitmap(120, 0, 40, 40, |_, _| [128, 128, 0, 255])));
+        self.pending.mark(120, 0, 40, [128, 128, 0, 255]);
         common.first()
     }
 
@@ -591,5 +667,170 @@ impl ironrdp_server::SoundServerFactory for SoundCheckFactory {
                 data: None,
             }],
         })
+    }
+}
+
+/// One H.264 IDR frame, 64x64, mid grey (see the module docs).
+const GRAY_H264: &[u8] = include_bytes!("../assets/gray64.h264");
+
+/// What the graphics pipeline check shares between the server's handler
+/// and the task that paints once the channel is up.
+#[derive(Clone)]
+struct GfxShared {
+    /// The same slot as `Pending::gfx`.
+    handle: std::sync::Arc<std::sync::Mutex<Option<ironrdp_server::GfxServerHandle>>>,
+    size: std::sync::Arc<std::sync::Mutex<(u16, u16)>>,
+    /// The desktop's size (the full surface is that large).
+    pending: Pending,
+    /// The desktop changed size: the pipeline was reset, paint it again.
+    repaint: std::sync::Arc<tokio::sync::Notify>,
+    sender: std::sync::Arc<std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>>>>,
+    ready: std::sync::Arc<tokio::sync::Notify>,
+}
+
+/// Says when the channel is up; painting happens on the task (this runs
+/// under the pipeline's own lock).
+struct GfxReady {
+    ready: std::sync::Arc<tokio::sync::Notify>,
+}
+
+impl ironrdp_egfx::server::GraphicsPipelineHandler for GfxReady {
+    fn capabilities_advertise(&mut self, _pdu: &ironrdp_egfx::pdu::CapabilitiesAdvertisePdu) {}
+
+    fn on_ready(&mut self, _negotiated: &ironrdp_egfx::pdu::CapabilitySet) {
+        self.ready.notify_one();
+    }
+}
+
+struct GfxCheckFactory {
+    shared: GfxShared,
+}
+
+impl ironrdp_server::ServerEventSender for GfxCheckFactory {
+    fn set_sender(&mut self, sender: tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>) {
+        if let Ok(mut slot) = self.shared.sender.lock() {
+            *slot = Some(sender);
+        }
+    }
+}
+
+impl ironrdp_server::GfxServerFactory for GfxCheckFactory {
+    fn build_gfx_handler(&self) -> Box<dyn ironrdp_egfx::server::GraphicsPipelineHandler> {
+        Box::new(GfxReady { ready: self.shared.ready.clone() })
+    }
+
+    fn build_server_with_handle(&self) -> Option<(ironrdp_server::GfxDvcBridge, ironrdp_server::GfxServerHandle)> {
+        let mut server = ironrdp_egfx::server::GraphicsPipelineServer::new(self.build_gfx_handler());
+        // Three frames a paint (the desktop, two test surfaces), before the
+        // client's acknowledgements come back.
+        server.set_max_frames_in_flight(16);
+        if let Ok(size) = self.shared.size.lock() {
+            server.set_output_dimensions(size.0, size.1);
+        }
+        let handle: ironrdp_server::GfxServerHandle = std::sync::Arc::new(std::sync::Mutex::new(server));
+        if let Ok(mut slot) = self.shared.handle.lock() {
+            *slot = Some(handle.clone());
+        }
+        Some((ironrdp_server::GfxDvcBridge::new(handle.clone()), handle))
+    }
+}
+
+/// Paint the pipeline each time a client opens it and each time the
+/// desktop changes size. The paint reaches the wire as a server event, and
+/// `ironrdp-server` 0.13 keeps ONE event queue for the server, not one per
+/// connection: a paint a connection has not sent yet when its client drops
+/// it is sent on the NEXT connection, with the old connection's channel
+/// ids, and garbles that one's pipeline. A test that drops a connection
+/// waits for the paint first (`until_up` in the crate's tests).
+///
+/// desktop changes size (a resize resets it, its surfaces with it): a
+/// surface as large as the desktop carries the picture, as a Windows
+/// server sends its desktop once the pipeline is up, and the two test
+/// surfaces go on top. The small squares the server answers input with
+/// stay bitmap updates; they land on the same output.
+async fn paint_graphics_pipeline(shared: GfxShared) {
+    loop {
+        tokio::select! {
+            _ = shared.ready.notified() => {}
+            _ = shared.repaint.notified() => {}
+        }
+        // After the activation's whole-picture bitmap, and the moment it
+        // takes to be encoded and written (see `Pending::first_frame_out`).
+        for _ in 0..500 {
+            if shared.pending.first_frame_out.load(std::sync::atomic::Ordering::Acquire) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let Some(handle) = shared.handle.lock().ok().and_then(|h| h.clone()) else {
+            continue;
+        };
+        let messages = {
+            let Ok(mut gfx) = handle.lock() else {
+                continue;
+            };
+            if !gfx.is_ready() {
+                continue;
+            }
+            let previous: Vec<u16> = gfx.surface_ids().collect();
+            for id in previous {
+                gfx.delete_surface(id);
+            }
+            let (width, height) = shared.pending.size();
+            if let Some(desktop) = gfx.create_surface(width, height) {
+                gfx.map_surface_to_output(desktop, 0, 0);
+                // XRGB, little-endian: B, G, R, X (the bitmap updates' order).
+                let mut pixels: Vec<u8> = (0..height)
+                    .flat_map(|y| (0..width).flat_map(move |x| base_pixel(width, height, x, y)))
+                    .collect();
+                // What the server already said on screen stays said.
+                for (mx, my, mw, mh, bgra) in shared.pending.marks.lock().map(|m| m.clone()).unwrap_or_default() {
+                    for row in my..(my + mh).min(height) {
+                        for col in mx..(mx + mw).min(width) {
+                            let at = (usize::from(row) * usize::from(width) + usize::from(col)) * 4;
+                            pixels[at..at + 4].copy_from_slice(&bgra);
+                        }
+                    }
+                }
+                gfx.send_uncompressed_frame(desktop, &pixels, width, height, 0);
+            }
+            if let Some(sky) = gfx.create_surface(64, 64) {
+                gfx.map_surface_to_output(sky, 200, 0);
+                let pixels: Vec<u8> = std::iter::repeat_n([255u8, 160, 0, 255], 64 * 64).flatten().collect();
+                gfx.send_uncompressed_frame(sky, &pixels, 64, 64, 0);
+            }
+            if gfx.supports_avc420()
+                && let Some(gray) = gfx.create_surface(64, 64)
+            {
+                gfx.map_surface_to_output(gray, 300, 0);
+                let region = ironrdp_egfx::pdu::Avc420Region {
+                    left: 0,
+                    top: 0,
+                    right: 63,
+                    bottom: 63,
+                    quantization_parameter: 10,
+                    quality: 100,
+                };
+                gfx.send_avc420_frame(gray, GRAY_H264, &[region], 0);
+            }
+            let Some(channel_id) = gfx.channel_id() else {
+                continue;
+            };
+            let output = gfx.drain_output();
+            match ironrdp_dvc::encode_dvc_messages(channel_id, output, ironrdp_svc::ChannelFlags::empty()) {
+                Ok(messages) => messages,
+                Err(error) => {
+                    eprintln!("encoding the graphics pipeline's output: {error}");
+                    continue;
+                }
+            }
+        };
+        if let Some(sender) = shared.sender.lock().ok().and_then(|s| s.clone()) {
+            let _ = sender.send(ironrdp_server::ServerEvent::Egfx(ironrdp_server::EgfxServerMessage::SendMessages {
+                messages,
+            }));
+            eprintln!("graphics pipeline painted at {:?}", shared.pending.size());
+        }
     }
 }

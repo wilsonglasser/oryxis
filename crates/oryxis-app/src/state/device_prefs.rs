@@ -32,6 +32,9 @@ pub(crate) struct DevicePrefs {
     /// field is what the toggles render. Hydrated pre-unlock like the
     /// update settings. `"offline_mode"` setting.
     pub(crate) offline_mode: bool,
+    /// The user turned Cisco's OpenH264 on (H.264 in the embedded remote
+    /// desktop on Linux / macOS; `crate::openh264`). `"openh264_enabled"`.
+    pub(crate) openh264_enabled: bool,
     /// Settings > Advanced debug logging: mirror of the `debug_logging`
     /// setting, true while tracing events are also written to the
     /// exportable `~/.oryxis/oryxis-debug.log` file (see `logging.rs`).
@@ -86,6 +89,7 @@ impl Default for DevicePrefs {
             zmodem_download_dir: String::new(),
             perf_overlay: false,
             offline_mode: false,
+            openh264_enabled: false,
             debug_logging: false,
             close_to_tray: false,
             minimize_to_tray: false,
@@ -155,3 +159,15 @@ mod vault_switcher_place_tests {
     }
 }
 
+
+/// What the OpenH264 download is doing (Settings > Advanced), for this
+/// process only.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum OpenH264Status {
+    #[default]
+    Idle,
+    Downloading,
+    /// Offline mode kept it from downloading.
+    Offline,
+    Failed(String),
+}

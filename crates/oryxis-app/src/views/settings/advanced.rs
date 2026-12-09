@@ -10,6 +10,8 @@ impl Oryxis {
         self.keynav_settings_reset();
         // ── Network: offline mode, then the download mirror ──
         let network_section = self.network_section();
+        // ── H.264 for remote desktops (Linux / macOS) ──
+        let h264_section = self.openh264_section();
         // ── Debug logging ──
         let log_path = crate::logging::log_path()
             .map(|p| p.display().to_string())
@@ -114,12 +116,15 @@ impl Oryxis {
 
         scrollable(
             container(
-                column![
-                    network_section,
-                    Space::new().height(12),
-                    diagnostics_section,
-                    Space::new().height(24),
-                ]
+                {
+                    let mut sections = column![network_section, Space::new().height(12)];
+                    // Present or not by PLATFORM only, so the column keeps
+                    // its shape for the life of the process.
+                    if let Some(h264) = h264_section {
+                        sections = sections.push(h264).push(Space::new().height(12).boxed());
+                    }
+                    sections.push(diagnostics_section).push(Space::new().height(24).boxed())
+                }
                 .width(Length::Fill)
                 .align_x(dir_align_x()),
             )
@@ -131,6 +136,52 @@ impl Oryxis {
         .on_scroll(|s| Message::Settings(SettingsMessage::SectionScrolled(s.viewport.relative_offset().y)))
         .height(Length::Fill)
         .boxed()
+    }
+
+    /// Cisco's OpenH264 (H.264 in the embedded remote desktop): the
+    /// switch, the notice Cisco's terms ask for, its license, and where
+    /// the download stands. Not built on Windows, which decodes H.264
+    /// with Media Foundation.
+    fn openh264_section(&self) -> Option<Element<'_, Message>> {
+        if !crate::openh264::supported() {
+            return None;
+        }
+        let c = OryxisColors::t();
+        let status: Element<'_, Message> = match &self.openh264_status {
+            crate::state::OpenH264Status::Downloading => text(t("openh264_downloading")).size(11).color(c.text_secondary).boxed(),
+            crate::state::OpenH264Status::Offline => text(t("openh264_offline")).size(11).color(c.text_secondary).boxed(),
+            crate::state::OpenH264Status::Failed(error) => {
+                text(format!("{}: {error}", t("openh264_failed"))).size(11).color(c.error).boxed()
+            }
+            crate::state::OpenH264Status::Idle if self.device_prefs.openh264_enabled && crate::openh264::is_downloaded() => {
+                text(t("openh264_ready")).size(11).color(c.text_secondary).boxed()
+            }
+            crate::state::OpenH264Status::Idle => Space::new().height(0).boxed(),
+        };
+        let license = Message::OpenUrl(crate::openh264::LICENSE_URL.to_string());
+        Some(panel_section(column![
+            self.nav_toggle_row(
+                t("openh264"),
+                self.device_prefs.openh264_enabled,
+                Message::Settings(SettingsMessage::SettingToggleOpenH264),
+            ),
+            Space::new().height(4),
+            text(t("openh264_desc")).size(11).color(c.text_muted),
+            Space::new().height(4),
+            text("OpenH264 Video Codec provided by Cisco Systems, Inc.").size(11).color(c.text_muted),
+            Space::new().height(8),
+            self.settings_nav_slot(
+                crate::keynav::RowAction::activate(license.clone()),
+                8.0,
+                crate::widgets::settings_row_link(
+                    t("openh264_license"),
+                    "openh264.org".into(),
+                    crate::openh264::LICENSE_URL.into(),
+                ),
+            ),
+            Space::new().height(6),
+            status,
+        ]))
     }
 
     /// One card for what the app fetches on its own: the offline switch

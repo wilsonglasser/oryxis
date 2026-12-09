@@ -1495,6 +1495,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Falha no teste do espelho",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Modo offline",
+        "openh264" => "Vídeo H.264 nos desktops remotos",
+        "openh264_desc" => "Decodifica o vídeo H.264 que um servidor Windows manda, para desktops remotos mais fluidos e leves. Baixa uma vez a biblioteca OpenH264 da Cisco (cerca de 1 MB) do site da Cisco; desligar apaga o arquivo. O modo offline impede o download.",
+        "openh264_license" => "Licença do binário da Cisco",
+        "openh264_downloading" => "Baixando o decodificador da Cisco…",
+        "openh264_offline" => "O modo offline está ligado: o decodificador não foi baixado",
+        "openh264_failed" => "Não foi possível baixar o decodificador",
+        "openh264_ready" => "O decodificador está pronto",
         "offline_mode_desc" => "O Oryxis não faz nenhuma requisição por conta própria: sem verificação de atualizações, sem download de fontes ou plugins, nem mesmo os manuais. O que você mesmo configurou continua funcionando: os hosts em que se conecta, seu endpoint de IA, seu backend de sync, suas contas cloud. Desligue para ter tudo de volta; nada é removido.",
         "offline_mode_mirror_superseded" => "O espelho de download não se aplica enquanto o modo offline está ligado.",
         "update_check_offline" => "Verificação de atualizações desligada: o modo offline está ligado. Desligue em Configurações > Avançado para verificar de novo.",

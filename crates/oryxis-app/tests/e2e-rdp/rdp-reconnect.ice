@@ -21,6 +21,9 @@ wait "Unknown remote desktop certificate"
 click "Trust and connect"
 wait "● Test desktop, connected"
 pane pixel (600, 400) is #ffffff
+# The graphics pipeline's paint is out before the connection is dropped
+# (the test server's event queue outlives a connection).
+pane pixel (220, 20) is #00a0ff
 pane rdp drop
 wait "Connection lost. Reconnecting (1 of 20)…"
 screenshot rdp-reconnecting

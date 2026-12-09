@@ -49,6 +49,19 @@ impl Oryxis {
             Space::new().height(6),
             settings_row(t("license"), "AGPL-3.0".into()),
             Space::new().height(6),
+            // Cisco's terms for its OpenH264 binary ask for this notice in
+            // the About box while the app uses it (`crate::openh264`).
+            if self.device_prefs.openh264_enabled {
+                column![
+                    text("OpenH264 Video Codec provided by Cisco Systems, Inc.")
+                        .size(12)
+                        .color(OryxisColors::t().text_secondary),
+                    Space::new().height(6),
+                ]
+                .boxed()
+            } else {
+                Space::new().height(0).boxed()
+            },
             self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::OpenUrl(
                     "https://oryxis.app/".to_string(),

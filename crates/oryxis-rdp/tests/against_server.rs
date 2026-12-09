@@ -44,7 +44,9 @@ fn server_with(security: &str, password: &str) -> Server {
         .args(["--security", security, "--user", "alice", "--password", password])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        // `ORYXIS_RDP_TEST_SERVER_STDERR` set: the server's own messages
+        // come through (what it refused, what it could not send).
+        .stderr(if std::env::var_os("ORYXIS_RDP_TEST_SERVER_STDERR").is_some() { Stdio::inherit() } else { Stdio::null() })
         .spawn()
         .expect("starting the test server");
     let mut line = String::new();
@@ -75,6 +77,8 @@ fn config(password: &str) -> RdpConfig {
         clipboard: true,
         audio: oryxis_rdp::RemoteAudio::Here,
         shared_folder: None,
+        graphics_pipeline: true,
+        openh264_library: None,
     }
 }
 
@@ -100,6 +104,7 @@ async fn until(surface: &Arc<Mutex<RdpSurface>>, secs: u64, what: &str, ok: impl
         if ok(&surface.lock().unwrap()) {
             return;
         }
+
         assert!(tokio::time::Instant::now() < deadline, "timed out waiting for {what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -462,6 +467,17 @@ fn start_cuttable_checked(server: &Server, config: RdpConfig, check: Certificate
     Cuttables { session, surface, heard, current, opened, port }
 }
 
+/// The sky blue the test server's graphics pipeline paints at (200, 0).
+const SKY: [u8; 4] = [0, 160, 255, 255];
+
+/// Wait until the desktop is all up: the picture, and the graphics
+/// pipeline's own paint. A test that drops the connection waits for this
+/// first (the test server's event queue outlives a connection; see its
+/// `paint_graphics_pipeline`).
+async fn until_up(surface: &Arc<Mutex<RdpSurface>>) {
+    until(surface, 15, "the desktop all up", |s| s.pixel(480, 360) == WHITE && s.pixel(220, 20) == SKY).await;
+}
+
 /// The next event that is not a picture change, or fail after `secs`.
 async fn next_news(heard: &mut tokio::sync::mpsc::UnboundedReceiver<RdpEvent>, secs: u64) -> RdpEvent {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(secs);
@@ -484,7 +500,7 @@ async fn a_lost_connection_is_dialled_again_and_the_desktop_comes_back() {
     let server = server("nla");
     let mut c = start_cuttable(&server, config("s3cret"));
     assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
-    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+    until_up(&c.surface).await;
 
     c.cut();
     assert_eq!(
@@ -519,7 +535,7 @@ async fn a_refused_login_on_a_reconnect_ends_the_session_at_once() {
     let check: CertificateCheck = Arc::new(move |cert| both.contains(&cert.sha256));
     let mut c = start_cuttable_checked(&server, config("s3cret"), check);
     assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
-    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+    until_up(&c.surface).await;
 
     c.port.store(changed.port, Ordering::Release);
     c.cut();
@@ -538,7 +554,7 @@ async fn without_display_control_a_resize_reconnects_at_the_new_size() {
     let config = RdpConfig { display_control: false, ..config("s3cret") };
     let mut c = start_cuttable(&server, config);
     assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
-    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+    until_up(&c.surface).await;
 
     c.session.input.send(oryxis_rdp::RdpInput::Resize { width: 1000, height: 700, scale_percent: 100 });
     assert_eq!(
@@ -569,7 +585,9 @@ async fn a_server_that_drops_every_connection_at_once_is_given_up_on() {
         stable_after: Duration::from_secs(30),
         attempt_timeout: Duration::from_secs(10),
     };
-    let mut c = start_cuttable(&server, RdpConfig { reconnect: policy, ..config("s3cret") });
+    // No graphics pipeline: its paint would be cut half-sent (see
+    // `until_up`), and this is about the row of attempts, not the picture.
+    let mut c = start_cuttable(&server, RdpConfig { reconnect: policy, graphics_pipeline: false, ..config("s3cret") });
     let mut seen = Vec::new();
     loop {
         match next_news(&mut c.heard, 20).await {
@@ -637,4 +655,43 @@ async fn the_sound_channel_is_offered_only_when_the_sound_plays_here() {
         c.session.stop.stop();
         let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
     }
+}
+
+/// The graphics pipeline: a surface the server sends uncompressed lands
+/// where the server mapped it; with Cisco's OpenH264 named by
+/// `ORYXIS_OPENH264_LIBRARY` (CI's `rdp` job downloads it), an H.264 frame
+/// is decoded too. Without the library H.264 is not offered, and the
+/// server sends none.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn the_graphics_pipeline_paints_its_surfaces() {
+    let library = std::env::var_os("ORYXIS_OPENH264_LIBRARY").map(std::path::PathBuf::from);
+    let server = server("nla");
+    let mut c = start_cuttable(&server, RdpConfig { openh264_library: library.clone(), ..config("s3cret") });
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 15, "the uncompressed surface", |s| s.pixel(220, 20) == SKY).await;
+    if library.is_some() && !cfg!(windows) {
+        // Mid grey through a lossy codec and whichever YUV range: grey,
+        // near the middle.
+        until(&c.surface, 15, "the H.264 surface", |s| {
+            let [r, g, b, a] = s.pixel(310, 20);
+            r.abs_diff(g) <= 4 && g.abs_diff(b) <= 4 && (110..=150).contains(&r) && a == 255
+        })
+        .await;
+    } else {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // (310, 20): inside where the grey surface would be, in the red
+        // quadrant.
+        assert_eq!(c.surface.lock().unwrap().pixel(310, 20), RED, "no H.264 without a decoder");
+    }
+    // Off, the server sends bitmaps only.
+    c.session.stop.stop();
+    let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+    let mut c = start_cuttable(&server, RdpConfig { graphics_pipeline: false, ..config("s3cret") });
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(c.surface.lock().unwrap().pixel(220, 20), RED, "no pipeline, no surface");
+    c.session.stop.stop();
+    let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
 }

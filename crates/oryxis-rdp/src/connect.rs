@@ -83,6 +83,9 @@ where
     // The dynamic channels: Display Control, so the desktop follows the
     // pane's size ([MS-RDPEDISP]); the capabilities need no answer.
     let mut drdynvc = ironrdp_dvc::DrdynvcClient::new();
+    if config.graphics_pipeline {
+        drdynvc = drdynvc.with_dynamic_channel(crate::graphics::pipeline(config));
+    }
     if config.display_control {
         drdynvc =
             drdynvc.with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));

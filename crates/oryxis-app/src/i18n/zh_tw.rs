@@ -1290,6 +1290,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "鏡像測試失敗",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "離線模式",
+        "openh264" => "遠端桌面中的 H.264 視訊",
+        "openh264_desc" => "解碼 Windows 伺服器傳來的 H.264 視訊，讓遠端桌面更流暢、更省資源。會從 Cisco 下載一次 Cisco 的 OpenH264 程式庫（約 1 MB）；關閉後會刪除。離線模式下不會下載。",
+        "openh264_license" => "Cisco 二進位檔授權",
+        "openh264_downloading" => "正在從 Cisco 下載解碼器…",
+        "openh264_offline" => "離線模式已開啟：未下載解碼器",
+        "openh264_failed" => "無法下載解碼器",
+        "openh264_ready" => "解碼器已就緒",
         "offline_mode_desc" => "Oryxis 不會自行發出任何請求：不檢查更新，不下載字型或外掛，手動觸發的也不例外。你自己設定的內容照常運作：你連線的主機、你的 AI 端點、你的同步後端、你的雲端帳戶。關閉後一切恢復；不會刪除任何內容。",
         "offline_mode_mirror_superseded" => "離線模式開啟期間，下載鏡像不生效。",
         "update_check_offline" => "更新檢查已關閉：離線模式已開啟。在 設定 > 進階 中關閉後可再次檢查。",

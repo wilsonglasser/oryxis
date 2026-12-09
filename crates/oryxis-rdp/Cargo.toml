@@ -17,6 +17,7 @@ ironrdp-cliprdr = "0.9"
 ironrdp-rdpsnd = "0.11"
 ironrdp-rdpdr = "0.9"
 ironrdp-rdpdr-native = "0.9"
+ironrdp-egfx = "0.5"
 # Playback through cpal. No opus: its bundled build needs cmake on every
 # target (the cross-built macOS Intel leg included); PCM, ADPCM and GSM
 # are decoded in Rust, AAC by Media Foundation on Windows.
@@ -27,6 +28,15 @@ thiserror = { workspace = true }
 ironrdp-core = "0.3"
 sha2 = "0.11"
 zeroize = { workspace = true }
+
+# H.264: Cisco's OpenH264 loaded at run time from the file the app
+# downloaded (Cisco's patent license covers its own binaries only);
+# Media Foundation on Windows.
+[target.'cfg(not(windows))'.dependencies]
+ironrdp-egfx = { version = "0.5", features = ["openh264-libloading"] }
+
+[target.'cfg(windows)'.dependencies]
+ironrdp-egfx-native = "0.2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

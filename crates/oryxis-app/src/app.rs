@@ -848,6 +848,8 @@ pub struct Oryxis {
     /// last handed to; a new one (or the same one after the keyboard was
     /// elsewhere) gets it read again (`remote_desktop_clipboard_sync`).
     pub(crate) rdp_clip_synced: Option<(Option<iced::window::Id>, uuid::Uuid, u64)>,
+    /// The OpenH264 download's state (Settings > Advanced).
+    pub(crate) openh264_status: crate::state::OpenH264Status,
     /// Debounce stamp for the PrintScreen -> Snipping Tool remap. winit
     /// can deliver both a press and a release for VK_SNAPSHOT; we launch
     /// on either and use this to avoid firing the snip overlay twice.

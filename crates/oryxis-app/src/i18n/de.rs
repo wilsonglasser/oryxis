@@ -1277,6 +1277,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Spiegeltest fehlgeschlagen",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Offline-Modus",
+        "openh264" => "H.264-Video in Remotedesktops",
+        "openh264_desc" => "Dekodiert das H.264-Video, das ein Windows-Server sendet, für flüssigere und sparsamere Remotedesktops. Lädt einmalig Ciscos OpenH264-Bibliothek (etwa 1 MB) von Cisco herunter; Ausschalten löscht sie. Der Offlinemodus verhindert den Download.",
+        "openh264_license" => "Binärlizenz von Cisco",
+        "openh264_downloading" => "Decoder wird von Cisco heruntergeladen…",
+        "openh264_offline" => "Der Offlinemodus ist an: Der Decoder wurde nicht heruntergeladen",
+        "openh264_failed" => "Der Decoder konnte nicht heruntergeladen werden",
+        "openh264_ready" => "Der Decoder ist bereit",
         "offline_mode_desc" => "Oryxis stellt keine eigenen Anfragen: keine Update-Prüfung, keine Schriftart- oder Plugin-Downloads, auch keine manuellen. Was Sie selbst eingerichtet haben, funktioniert weiter: die Hosts, mit denen Sie sich verbinden, Ihr KI-Endpunkt, Ihr Sync-Backend, Ihre Cloud-Konten. Ausschalten bringt alles zurück; nichts wird entfernt.",
         "offline_mode_mirror_superseded" => "Der Download-Spiegel gilt nicht, solange der Offline-Modus eingeschaltet ist.",
         "update_check_offline" => "Update-Prüfung aus: der Offline-Modus ist eingeschaltet. Schalten Sie ihn unter Einstellungen > Erweitert aus, um erneut zu prüfen.",

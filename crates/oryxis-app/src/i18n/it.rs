@@ -1277,6 +1277,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Prova del mirror non riuscita",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Modalità offline",
+        "openh264" => "Video H.264 nei desktop remoti",
+        "openh264_desc" => "Decodifica il video H.264 inviato da un server Windows, per desktop remoti più fluidi e leggeri. Scarica una volta la libreria OpenH264 di Cisco (circa 1 MB) da Cisco; disattivarlo la elimina. La modalità offline impedisce il download.",
+        "openh264_license" => "Licenza del binario di Cisco",
+        "openh264_downloading" => "Download del decodificatore da Cisco…",
+        "openh264_offline" => "La modalità offline è attiva: il decodificatore non è stato scaricato",
+        "openh264_failed" => "Impossibile scaricare il decodificatore",
+        "openh264_ready" => "Il decodificatore è pronto",
         "offline_mode_desc" => "Oryxis non effettua richieste per conto proprio: nessun controllo aggiornamenti, nessun download di font o plugin, nemmeno quelli manuali. Ciò che hai configurato tu continua a funzionare: gli host a cui ti colleghi, il tuo endpoint IA, il tuo backend di sincronizzazione, i tuoi account cloud. Disattivala per riavere tutto; nulla viene rimosso.",
         "offline_mode_mirror_superseded" => "Il mirror di download non si applica mentre la modalità offline è attiva.",
         "update_check_offline" => "Controllo aggiornamenti disattivato: la modalità offline è attiva. Disattivala in Impostazioni > Avanzate per controllare di nuovo.",

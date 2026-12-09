@@ -20,6 +20,34 @@ impl Oryxis {
                     if self.vaults.cur().prefs.performance_mode { "true" } else { "false" },
                 );
             }
+            SettingsMessage::SettingToggleOpenH264 => {
+                let on = !self.device_prefs.openh264_enabled && crate::openh264::supported();
+                self.device_prefs.openh264_enabled = on;
+                crate::openh264::set_enabled(on);
+                self.persist_setting(crate::openh264::SETTING_KEY, if on { "true" } else { "false" });
+                if on {
+                    if !crate::openh264::is_downloaded() {
+                        return Ok(self.openh264_fetch_task());
+                    }
+                } else {
+                    // Off is gone from this machine, as Cisco's terms let a
+                    // user decide: the file is deleted.
+                    self.openh264_status = crate::state::OpenH264Status::Idle;
+                    crate::openh264::remove();
+                }
+            }
+            SettingsMessage::OpenH264Fetched(result) => {
+                self.openh264_status = match result {
+                    Ok(()) => crate::state::OpenH264Status::Idle,
+                    Err(crate::openh264::FetchError::Offline) => crate::state::OpenH264Status::Offline,
+                    Err(crate::openh264::FetchError::Unsupported) => crate::state::OpenH264Status::Idle,
+                    Err(crate::openh264::FetchError::Other(e)) => crate::state::OpenH264Status::Failed(e),
+                };
+                // Turned off while it downloaded: what landed goes.
+                if !self.device_prefs.openh264_enabled {
+                    crate::openh264::remove();
+                }
+            }
             SettingsMessage::SettingTogglePerfOverlay => {
                 self.device_prefs.perf_overlay = !self.device_prefs.perf_overlay;
                 self.persist_setting(

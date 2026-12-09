@@ -5,8 +5,9 @@
 //! lookup and the installer download (`update`), the on-demand CJK
 //! faces and the terminal font pack including the boot heal of the
 //! configured font (`fonts`), the plugin catalog and binaries
-//! (`plugins::download`, so the MCP install too), and the mirror probe
-//! (`net_mirror`), since a mirror only ever routes those. What the user
+//! (`plugins::download`, so the MCP install too), the mirror probe
+//! (`net_mirror`), since a mirror only ever routes those, and Cisco's
+//! OpenH264 decoder (`openh264`). What the user
 //! asked for still travels: the hosts they dial, the AI endpoint and
 //! key they typed, the sync transport and relay they configured, the
 //! cloud accounts they signed into, the network tools target they

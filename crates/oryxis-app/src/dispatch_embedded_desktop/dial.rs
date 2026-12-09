@@ -189,6 +189,8 @@ impl Oryxis {
             clipboard,
             audio,
             shared_folder,
+            graphics_pipeline: true,
+            openh264_library: crate::openh264::library_if_ready(),
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {

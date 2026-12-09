@@ -1290,6 +1290,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "ミラーのテストに失敗しました",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "オフラインモード",
+        "openh264" => "リモート デスクトップの H.264 ビデオ",
+        "openh264_desc" => "Windows サーバーが送る H.264 ビデオをデコードし、リモート デスクトップをより滑らかで軽くします。Cisco の OpenH264 ライブラリ（約 1 MB）を Cisco から一度だけダウンロードします。オフにすると削除されます。オフライン モードではダウンロードしません。",
+        "openh264_license" => "Cisco のバイナリ ライセンス",
+        "openh264_downloading" => "Cisco からデコーダーをダウンロードしています…",
+        "openh264_offline" => "オフライン モードが有効です: デコーダーはダウンロードされていません",
+        "openh264_failed" => "デコーダーをダウンロードできませんでした",
+        "openh264_ready" => "デコーダーの準備ができました",
         "offline_mode_desc" => "Oryxis は自らリクエストを送りません。更新の確認も、フォントやプラグインのダウンロードも、手動のものも含めて行いません。自分で設定したものはそのまま動きます。接続先のホスト、AI のエンドポイント、同期バックエンド、クラウドアカウントなど。オフにすればすべて元に戻り、何も削除されません。",
         "offline_mode_mirror_superseded" => "オフラインモードがオンの間、ダウンロードミラーは適用されません。",
         "update_check_offline" => "更新の確認はオフです。オフラインモードがオンになっています。設定 > 詳細でオフにすると再確認できます。",

@@ -244,6 +244,7 @@ ironrdp-core = { git = "https://github.com/wilsonglasser/IronRDP", branch = "ory
 ironrdp-displaycontrol = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-dvc = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-egfx = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-egfx-native = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-error = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-graphics = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 ironrdp-input = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }

@@ -1523,6 +1523,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "미러 테스트 실패",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "오프라인 모드",
+        "openh264" => "원격 데스크톱의 H.264 비디오",
+        "openh264_desc" => "Windows 서버가 보내는 H.264 비디오를 디코딩해 원격 데스크톱을 더 부드럽고 가볍게 합니다. Cisco의 OpenH264 라이브러리(약 1MB)를 Cisco에서 한 번 내려받으며, 끄면 삭제됩니다. 오프라인 모드에서는 내려받지 않습니다.",
+        "openh264_license" => "Cisco 바이너리 라이선스",
+        "openh264_downloading" => "Cisco에서 디코더를 내려받는 중…",
+        "openh264_offline" => "오프라인 모드가 켜져 있어 디코더를 내려받지 않았습니다",
+        "openh264_failed" => "디코더를 내려받지 못했습니다",
+        "openh264_ready" => "디코더가 준비되었습니다",
         "offline_mode_desc" => "Oryxis가 스스로 요청을 보내지 않습니다. 업데이트 확인도, 글꼴이나 플러그인 다운로드도, 수동으로 실행하는 것까지 하지 않습니다. 직접 설정한 것은 그대로 동작합니다. 접속하는 호스트, AI 엔드포인트, 동기화 백엔드, 클라우드 계정 등입니다. 끄면 모두 되돌아오며 아무것도 삭제되지 않습니다.",
         "offline_mode_mirror_superseded" => "오프라인 모드가 켜져 있는 동안 다운로드 미러는 적용되지 않습니다.",
         "update_check_offline" => "업데이트 확인 꺼짐: 오프라인 모드가 켜져 있습니다. 설정 > 고급에서 끄면 다시 확인할 수 있습니다.",

@@ -463,6 +463,7 @@ impl Oryxis {
                 alt_sides: crate::key_encode::OptionSides::default(),
                 rdp_keys_to: None,
                 rdp_clip_synced: None,
+                openh264_status: Default::default(),
                 #[cfg(target_os = "windows")]
                 last_printscreen: None,
                 login_script_generation: 0,
@@ -965,6 +966,11 @@ impl Oryxis {
         {
             self.loaded_cjk_fonts.insert(code.to_string());
             tasks.push(crate::fonts::ensure_task(lang));
+        }
+        // The H.264 decoder the user turned on and that is not on disk
+        // (deleted, a new install path): fetched again, quietly.
+        if self.device_prefs.openh264_enabled && !crate::openh264::is_downloaded() && !crate::app::harness_active() {
+            tasks.push(self.openh264_fetch_task());
         }
         tasks
     }

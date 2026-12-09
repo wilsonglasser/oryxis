@@ -175,6 +175,7 @@ mod tray_ipc;
 mod update;
 mod host_chords;
 mod rdp_folders;
+mod openh264;
 // The Windows self-replace helper; on other platforms only its tests.
 #[cfg(any(windows, test))]
 mod update_helper;

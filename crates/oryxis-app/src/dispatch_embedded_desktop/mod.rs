@@ -517,6 +517,8 @@ impl Oryxis {
             // The harness has no output device to play on.
             audio: oryxis_rdp::RemoteAudio::Off,
             shared_folder: None,
+            graphics_pipeline: true,
+            openh264_library: None,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

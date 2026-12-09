@@ -371,6 +371,7 @@ pub(crate) static DEVICE_ROWS: &[(&str, &str)] = &[
     ("download_mirror", "download_mirror"),
     ("debug_logging", "debug_logging"),
     ("perf_overlay", "perf_overlay"),
+    ("openh264", "openh264_enabled"),
     ("plugins_auto_update_global", "plugins_auto_update_global"),
     ("auto_check_updates", "auto_check_updates"),
     ("update_channel", "update_channel"),
@@ -421,6 +422,7 @@ fn platform_entries() -> &'static [SettingsIndexEntry] {
             e(S::Security, "biometric_setting_macos", "biometric fingerprint touch id unlock"),
             e(S::Agent, "agent_server_snippet_env", "ssh agent auth sock env snippet shell"),
             e(S::Terminal, "terminal_option_word_arrows", "option alt arrow left right word jump move meta escape"),
+            e(S::Advanced, "openh264", "h264 h.264 video codec decoder openh264 cisco remote desktop rdp"),
         ];
         MAC
     }
@@ -429,6 +431,8 @@ fn platform_entries() -> &'static [SettingsIndexEntry] {
         static LINUX: &[SettingsIndexEntry] = &[
             e(S::Security, "biometric_setting_linux", "biometric keyring login unlock secret service"),
             e(S::Agent, "agent_server_snippet_env", "ssh agent auth sock env snippet shell"),
+            // Only where Cisco builds the library (`openh264::supported`).
+            e(S::Advanced, "openh264", "h264 h.264 video codec decoder openh264 cisco remote desktop rdp"),
         ];
         LINUX
     }

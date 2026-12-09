@@ -414,6 +414,10 @@ pub enum SettingsMessage {
     SettingToggleTabAccentText,
     SettingTogglePerformanceMode,
     SettingTogglePerfOverlay,
+    /// Turn Cisco's OpenH264 on (download) or off (delete).
+    SettingToggleOpenH264,
+    /// The OpenH264 download finished.
+    OpenH264Fetched(Result<(), crate::openh264::FetchError>),
     /// Toggle the opt-in network tools panel (`network_tools_enabled`).
     /// Switching it off also closes the panel's tab, so no chip
     /// survives pointing at a surface that can no longer be opened.

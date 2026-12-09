@@ -1290,6 +1290,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Échec du test du miroir",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Mode hors ligne",
+        "openh264" => "Vidéo H.264 dans les bureaux distants",
+        "openh264_desc" => "Décode la vidéo H.264 envoyée par un serveur Windows, pour des bureaux distants plus fluides et plus légers. Télécharge une fois la bibliothèque OpenH264 de Cisco (environ 1 Mo) depuis Cisco ; désactiver la supprime. Le mode hors ligne empêche le téléchargement.",
+        "openh264_license" => "Licence du binaire de Cisco",
+        "openh264_downloading" => "Téléchargement du décodeur depuis Cisco…",
+        "openh264_offline" => "Le mode hors ligne est actif : le décodeur n'a pas été téléchargé",
+        "openh264_failed" => "Impossible de télécharger le décodeur",
+        "openh264_ready" => "Le décodeur est prêt",
         "offline_mode_desc" => "Oryxis ne fait aucune requête de lui-même : pas de vérification des mises à jour, pas de téléchargement de polices ni de plugins, même manuels. Ce que vous avez configuré vous-même continue de fonctionner : les hôtes auxquels vous vous connectez, votre point d'accès IA, votre backend de synchronisation, vos comptes cloud. Désactivez-le pour tout retrouver ; rien n'est supprimé.",
         "offline_mode_mirror_superseded" => "Le miroir de téléchargement ne s'applique pas tant que le mode hors ligne est activé.",
         "update_check_offline" => "Vérification des mises à jour désactivée : le mode hors ligne est activé. Désactivez-le dans Paramètres > Avancé pour vérifier à nouveau.",

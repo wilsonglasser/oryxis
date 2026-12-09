@@ -18,6 +18,7 @@ mod clipboard;
 mod config;
 mod connect;
 mod drive;
+mod graphics;
 mod input;
 mod session;
 mod start;

@@ -1523,6 +1523,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Kiểm tra gương thất bại",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Chế độ ngoại tuyến",
+        "openh264" => "Video H.264 trong màn hình từ xa",
+        "openh264_desc" => "Giải mã video H.264 do máy chủ Windows gửi để màn hình từ xa mượt và nhẹ hơn. Tải thư viện OpenH264 của Cisco (khoảng 1 MB) từ Cisco một lần; tắt sẽ xóa nó. Chế độ ngoại tuyến chặn việc tải.",
+        "openh264_license" => "Giấy phép tệp nhị phân của Cisco",
+        "openh264_downloading" => "Đang tải bộ giải mã từ Cisco…",
+        "openh264_offline" => "Chế độ ngoại tuyến đang bật: chưa tải bộ giải mã",
+        "openh264_failed" => "Không tải được bộ giải mã",
+        "openh264_ready" => "Bộ giải mã đã sẵn sàng",
         "offline_mode_desc" => "Oryxis không tự gửi bất kỳ yêu cầu nào: không kiểm tra cập nhật, không tải phông chữ hay plugin, kể cả khi làm thủ công. Những gì bạn tự cấu hình vẫn hoạt động: các máy chủ bạn kết nối, điểm cuối AI, backend đồng bộ, tài khoản đám mây của bạn. Tắt đi để lấy lại mọi thứ; không có gì bị xóa.",
         "offline_mode_mirror_superseded" => "Máy chủ gương tải xuống không áp dụng khi chế độ ngoại tuyến đang bật.",
         "update_check_offline" => "Kiểm tra cập nhật đã tắt: chế độ ngoại tuyến đang bật. Tắt nó trong Cài đặt > Nâng cao để kiểm tra lại.",

@@ -701,7 +701,13 @@ pub(crate) fn rdp_test_server() -> Result<RdpTestServer, String> {
         .args(["--security", "nla", "--user", RDP_TEST_USER, "--password", RDP_TEST_PASSWORD])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        // `ORYXIS_RDP_TEST_SERVER_STDERR` set: the server's own messages
+        // come through (what it refused, what it painted).
+        .stderr(if std::env::var_os("ORYXIS_RDP_TEST_SERVER_STDERR").is_some() {
+            std::process::Stdio::inherit()
+        } else {
+            std::process::Stdio::null()
+        })
         .spawn()
         .map_err(|e| format!("starting the RDP test server {path}: {e}"))?;
     let mut line = String::new();

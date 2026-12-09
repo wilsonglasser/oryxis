@@ -1523,6 +1523,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Uji cermin gagal",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Mode offline",
+        "openh264" => "Video H.264 di desktop jarak jauh",
+        "openh264_desc" => "Mendekode video H.264 yang dikirim server Windows agar desktop jarak jauh lebih mulus dan ringan. Mengunduh pustaka OpenH264 milik Cisco (sekitar 1 MB) sekali dari Cisco; mematikannya menghapusnya. Mode offline mencegah unduhan.",
+        "openh264_license" => "Lisensi biner Cisco",
+        "openh264_downloading" => "Mengunduh dekoder dari Cisco…",
+        "openh264_offline" => "Mode offline aktif: dekoder tidak diunduh",
+        "openh264_failed" => "Dekoder tidak bisa diunduh",
+        "openh264_ready" => "Dekoder siap",
         "offline_mode_desc" => "Oryxis tidak membuat permintaan apa pun atas inisiatifnya sendiri: tidak ada pemeriksaan pembaruan, tidak ada unduhan font atau plugin, bahkan yang manual. Yang Anda konfigurasi sendiri tetap berjalan: host yang Anda hubungi, endpoint AI Anda, backend sinkronisasi Anda, akun cloud Anda. Matikan untuk mengembalikan semuanya; tidak ada yang dihapus.",
         "offline_mode_mirror_superseded" => "Cermin unduhan tidak berlaku selama mode offline aktif.",
         "update_check_offline" => "Pemeriksaan pembaruan nonaktif: mode offline aktif. Matikan di Pengaturan > Lanjutan untuk memeriksa lagi.",

@@ -164,6 +164,8 @@ reqwest = { version = "0.13", features = ["json", "rustls", "stream"], default-f
 # Async stream combinators, used by the AI streaming path to fold the
 # reqwest byte stream into provider-specific SSE chunks.
 futures-util = "0.3"
+# Cisco's OpenH264 comes bzip2-compressed (pure Rust decoder).
+bzip2 = "0.6"
 # No `arboard` here on purpose: the iced runtime owns the system clipboard
 # and serves one access at a time (`iced::clipboard::read_text` / `write`).
 # A direct arboard call from the UI thread races the runtime's own paste

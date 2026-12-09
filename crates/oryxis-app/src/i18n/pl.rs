@@ -1533,6 +1533,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Test lustra nie powiódł się",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Tryb offline",
+        "openh264" => "Wideo H.264 na pulpitach zdalnych",
+        "openh264_desc" => "Dekoduje wideo H.264 wysyłane przez serwer Windows, by pulpit zdalny działał płynniej i lżej. Jednorazowo pobiera bibliotekę OpenH264 firmy Cisco (około 1 MB) z serwera Cisco; wyłączenie ją usuwa. Tryb offline blokuje pobieranie.",
+        "openh264_license" => "Licencja pliku binarnego Cisco",
+        "openh264_downloading" => "Pobieranie dekodera z Cisco…",
+        "openh264_offline" => "Tryb offline jest włączony: dekoder nie został pobrany",
+        "openh264_failed" => "Nie udało się pobrać dekodera",
+        "openh264_ready" => "Dekoder jest gotowy",
         "offline_mode_desc" => "Oryxis nie wysyła żadnych własnych żądań: bez sprawdzania aktualizacji, bez pobierania czcionek ani wtyczek, nawet ręcznego. To, co skonfigurowałeś sam, działa dalej: hosty, z którymi się łączysz, Twój endpoint AI, Twój backend synchronizacji, Twoje konta chmurowe. Wyłącz, aby odzyskać wszystko; nic nie jest usuwane.",
         "offline_mode_mirror_superseded" => "Lustro pobierania nie ma zastosowania, gdy tryb offline jest włączony.",
         "update_check_offline" => "Sprawdzanie aktualizacji wyłączone: tryb offline jest włączony. Wyłącz go w Ustawienia > Zaawansowane, aby sprawdzić ponownie.",

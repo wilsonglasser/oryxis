@@ -1530,6 +1530,13 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "download_mirror_test_fail" => "Mirror test failed",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Offline mode",
+        "openh264" => "H.264 video in remote desktops",
+        "openh264_desc" => "Decodes the H.264 video a Windows server sends, for smoother and lighter remote desktops. Downloads Cisco's OpenH264 library (about 1 MB) from Cisco once; turning this off deletes it. Offline mode keeps it from downloading.",
+        "openh264_license" => "Cisco's binary license",
+        "openh264_downloading" => "Downloading the decoder from Cisco…",
+        "openh264_offline" => "Offline mode is on: the decoder was not downloaded",
+        "openh264_failed" => "Could not download the decoder",
+        "openh264_ready" => "The decoder is ready",
         "offline_mode_desc" => "Oryxis makes no request of its own: no update checks, no font or plugin downloads, not even the manual ones. What you configured yourself still travels: the hosts you connect to, your AI endpoint, your sync backend, your cloud accounts. Turn it off to get everything back; nothing is removed.",
         "offline_mode_mirror_superseded" => "The download mirror does not apply while offline mode is on.",
         "update_check_offline" => "Update checks are off: offline mode is on. Turn it off in Settings > Advanced to check again.",

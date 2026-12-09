@@ -78,6 +78,12 @@ pub struct RdpConfig {
     /// and write (drive redirection). The caller's decision, made on this
     /// device: nothing that arrived from elsewhere may set it.
     pub shared_folder: Option<SharedFolder>,
+    /// Offer the graphics pipeline (modern codecs, H.264 when a decoder
+    /// is at hand). Off, the server sends bitmap updates.
+    pub graphics_pipeline: bool,
+    /// Cisco's OpenH264 library, downloaded by the app, for H.264 on
+    /// Linux and macOS (Windows uses Media Foundation and ignores it).
+    pub openh264_library: Option<std::path::PathBuf>,
 }
 
 /// A folder of this machine shared with the desktop.
@@ -225,7 +231,7 @@ impl RdpConfig {
             enable_server_pointer: true,
             pointer_software_rendering: false,
             multitransport_flags: None,
-            support_dyn_vc_gfx_protocol: false,
+            support_dyn_vc_gfx_protocol: self.graphics_pipeline,
             // What IronRDP announced before the field existed.
             rdp_version: RdpVersion::V5_PLUS,
         }
@@ -263,6 +269,8 @@ mod tests {
             clipboard: true,
             audio: RemoteAudio::Here,
             shared_folder: None,
+            graphics_pipeline: true,
+            openh264_library: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

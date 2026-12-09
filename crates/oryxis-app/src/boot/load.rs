@@ -744,6 +744,10 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("perf_overlay") {
                 self.device_prefs.perf_overlay = v == "true";
             }
+            if let Ok(Some(v)) = vault.get_setting(crate::openh264::SETTING_KEY) {
+                self.device_prefs.openh264_enabled = v == "true" && crate::openh264::supported();
+                crate::openh264::set_enabled(self.device_prefs.openh264_enabled);
+            }
             if let Ok(Some(v)) = vault.get_setting("network_tools_enabled") {
                 ov.prefs.network_tools = v == "true";
             }

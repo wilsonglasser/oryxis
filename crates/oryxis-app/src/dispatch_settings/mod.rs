@@ -430,6 +430,8 @@ impl Oryxis {
             m @ (
             SettingsMessage::SettingTogglePerformanceMode
             | SettingsMessage::SettingTogglePerfOverlay
+            | SettingsMessage::SettingToggleOpenH264
+            | SettingsMessage::OpenH264Fetched(_)
             | SettingsMessage::SettingToggleNetworkTools
             | SettingsMessage::SettingToggleRemoteDesktop
             | SettingsMessage::SettingToggleOfflineMode

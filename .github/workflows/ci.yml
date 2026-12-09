@@ -89,17 +89,8 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-rdp-${{ hashFiles('Cargo.lock', 'crates/oryxis-rdp/test-server/Cargo.lock') }}
 
-      - name: Build the test server
-        run: cargo build --locked --manifest-path crates/oryxis-rdp/test-server/Cargo.toml --target-dir target/rdp-test-server
-
-      - name: Test against it
-        env:
-          ORYXIS_RDP_TEST_SERVER: ${{ github.workspace }}/target/rdp-test-server/debug/oryxis-rdp-test-server
-        run: cargo test --locked -p oryxis-rdp -- --include-ignored
-
-      # The same server, through the real app: `pane rdp` opens a session
-      # in a pane (crates/oryxis-app/tests/e2e-rdp, apart from the E2E
-      # shards, which do not build the server).
+      # The client links ALSA (the desktop's sound, through cpal), so the
+      # system packages come before its tests.
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -107,6 +98,28 @@ jobs:
             build-essential pkg-config libssl-dev \
             libgtk-3-dev libwayland-dev libxkbcommon-dev libasound2-dev
 
+      - name: Build the test server
+        run: cargo build --locked --manifest-path crates/oryxis-rdp/test-server/Cargo.toml --target-dir target/rdp-test-server
+
+      # Cisco's OpenH264, as the app downloads it (crates/oryxis-app/src/
+      # openh264.rs: the same file, the same pinned SHA-256), so the H.264
+      # half of the graphics pipeline test runs too.
+      - name: Download Cisco's OpenH264
+        run: |
+          curl -sSfL --max-time 120 -o "$RUNNER_TEMP/openh264.so.bz2" \
+            https://ciscobinary.openh264.org/libopenh264-2.7.0-linux64.8.so.bz2
+          bunzip2 -c "$RUNNER_TEMP/openh264.so.bz2" > "$RUNNER_TEMP/libopenh264-2.7.0-linux64.8.so"
+          echo "1522f873a482923c5ec018a4415e1866898197528828c50f90fd300c94620df3  $RUNNER_TEMP/libopenh264-2.7.0-linux64.8.so" | sha256sum -c -
+
+      - name: Test against it
+        env:
+          ORYXIS_RDP_TEST_SERVER: ${{ github.workspace }}/target/rdp-test-server/debug/oryxis-rdp-test-server
+          ORYXIS_OPENH264_LIBRARY: ${{ runner.temp }}/libopenh264-2.7.0-linux64.8.so
+        run: cargo test --locked -p oryxis-rdp -- --include-ignored
+
+      # The same server, through the real app: `pane rdp` opens a session
+      # in a pane (crates/oryxis-app/tests/e2e-rdp, apart from the E2E
+      # shards, which do not build the server).
       - name: Build with the harness feature
         run: cargo build --locked -p oryxis-app --features harness
 

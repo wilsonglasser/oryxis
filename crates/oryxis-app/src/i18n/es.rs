@@ -1283,6 +1283,13 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "download_mirror_test_fail" => "Fallo en la prueba del espejo",
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Modo sin conexión",
+        "openh264" => "Vídeo H.264 en escritorios remotos",
+        "openh264_desc" => "Decodifica el vídeo H.264 que envía un servidor Windows, para escritorios remotos más fluidos y ligeros. Descarga una vez la biblioteca OpenH264 de Cisco (alrededor de 1 MB) desde Cisco; desactivarlo la borra. El modo sin conexión impide la descarga.",
+        "openh264_license" => "Licencia del binario de Cisco",
+        "openh264_downloading" => "Descargando el decodificador de Cisco…",
+        "openh264_offline" => "El modo sin conexión está activado: no se descargó el decodificador",
+        "openh264_failed" => "No se pudo descargar el decodificador",
+        "openh264_ready" => "El decodificador está listo",
         "offline_mode_desc" => "Oryxis no hace ninguna petición por su cuenta: sin comprobación de actualizaciones, sin descargas de fuentes ni de plugins, ni siquiera las manuales. Lo que configuraste tú sigue funcionando: los hosts a los que te conectas, tu endpoint de IA, tu backend de sincronización, tus cuentas cloud. Desactívalo para recuperarlo todo; no se elimina nada.",
         "offline_mode_mirror_superseded" => "El espejo de descargas no se aplica mientras el modo sin conexión está activado.",
         "update_check_offline" => "Comprobación de actualizaciones desactivada: el modo sin conexión está activado. Desactívalo en Ajustes > Avanzado para volver a comprobar.",
