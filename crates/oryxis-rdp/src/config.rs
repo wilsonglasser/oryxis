@@ -8,9 +8,17 @@ use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
 
 /// A login password. Never printed: `Debug` says only whether one is
 /// set, so a config logged by accident (or a `Debug` derive on a type
-/// holding it) cannot carry it.
+/// holding it) cannot carry it. Wiped when dropped: a session keeps its
+/// config (the password a reconnect logs in with again) for as long as it
+/// runs, and the memory goes back cleared when it ends.
 #[derive(Clone, Default)]
 pub struct Password(String);
+
+impl Drop for Password {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
 
 impl Password {
     pub fn new(password: impl Into<String>) -> Self {
@@ -48,6 +56,68 @@ pub struct RdpConfig {
     /// Portuguese (Brazil) ABNT2). The keys go as scan codes, so this is
     /// what makes them the right characters; 0 lets the server choose.
     pub keyboard_layout: u32,
+    /// The scale this machine draws the desktop at, in percent (the
+    /// window's scale factor: 100 none, 150 for 150 %). The desktop is
+    /// asked for in PHYSICAL pixels, so the server is told to scale its
+    /// own text and icons by this much (`desktop_scale_factor`), as it
+    /// would on a monitor of that density. Clamped to what the protocol
+    /// takes, 100 to 500.
+    pub scale_percent: u32,
+    /// Offer Display Control, the channel a desktop is resized through
+    /// without reconnecting. On in the app; off, every resize reconnects,
+    /// as it does with a server that never opens the channel.
+    pub display_control: bool,
+    /// How a session that was up dials again when the network drops it.
+    pub reconnect: ReconnectPolicy,
+}
+
+/// How a session that was up dials again when the network drops it (see
+/// [`crate::start`]). The defaults are what the app uses; tests shorten
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReconnectPolicy {
+    /// Attempts in a row before the session ends (0: never reconnect).
+    pub attempts: u32,
+    /// The wait before each attempt of a row but the first, which goes at
+    /// once.
+    pub every: std::time::Duration,
+    /// How long a connection has to stay up for the next drop to start a
+    /// new row. A server that takes the login and drops the connection at
+    /// once is not dialled forever: the row only grows.
+    pub stable_after: std::time::Duration,
+    /// How long one attempt (the stream opened, the connection sequence
+    /// run) may take before it counts as the network's failure.
+    pub attempt_timeout: std::time::Duration,
+}
+
+impl Default for ReconnectPolicy {
+    /// CHOSEN: 20 attempts 5 s apart is about a minute and a half, enough
+    /// for a Wi-Fi roam or a server reboot's network; a minute up makes a
+    /// connection stable; 30 s per attempt (NLA and the capability
+    /// exchange take well under a second on a LAN, a few on a slow link)
+    /// keeps a server that took the TCP connection and never answers from
+    /// holding the pane for good.
+    fn default() -> Self {
+        Self {
+            attempts: 20,
+            every: std::time::Duration::from_secs(5),
+            stable_after: std::time::Duration::from_secs(60),
+            attempt_timeout: std::time::Duration::from_secs(30),
+        }
+    }
+}
+
+/// What the protocol takes as a desktop scale factor ([MS-RDPBCGR]
+/// 2.2.1.3.2: 100 to 500 percent).
+pub(crate) fn desktop_scale(scale_percent: u32) -> u32 {
+    scale_percent.clamp(100, 500)
+}
+
+/// The device scale factor that goes with a desktop scale factor (100,
+/// 140 or 180: the plateau it reaches, as IronRDP's Display Control
+/// derives it).
+pub(crate) fn device_scale(scale_percent: u32) -> u32 {
+    ironrdp_displaycontrol::pdu::DeviceScaleFactor::from_desktop_scale_factor(desktop_scale(scale_percent)).value()
 }
 
 impl RdpConfig {
@@ -64,10 +134,10 @@ impl RdpConfig {
         ironrdp_connector::Config {
             desktop_size: DesktopSize { width: self.desktop_width, height: self.desktop_height },
             monitor_layout: None,
-            desktop_scale_factor: 0,
+            desktop_scale_factor: desktop_scale(self.scale_percent),
             desktop_physical_size: None,
             desktop_orientation: None,
-            device_scale_factor: None,
+            device_scale_factor: Some(device_scale(self.scale_percent)),
             monitor_extended_layout: None,
             relative_mouse_input: false,
             // TLS and NLA (CredSSP); RDP's own legacy encryption is never
@@ -151,10 +221,24 @@ mod tests {
             desktop_height: 720,
             client_name: "oryxis".into(),
             keyboard_layout: 0,
+            scale_percent: 100,
+            display_control: true,
+            reconnect: ReconnectPolicy::default(),
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");
         assert!(shown.contains("Password(<redacted>)"));
         assert_eq!(format!("{:?}", Password::default()), "Password(empty)");
+    }
+
+    #[test]
+    fn the_scale_goes_as_the_protocol_takes_it() {
+        assert_eq!((desktop_scale(100), device_scale(100)), (100, 100));
+        assert_eq!((desktop_scale(125), device_scale(125)), (125, 100));
+        assert_eq!((desktop_scale(150), device_scale(150)), (150, 140));
+        assert_eq!((desktop_scale(200), device_scale(200)), (200, 180));
+        // Below none and past the top are clamped, never sent as given.
+        assert_eq!((desktop_scale(50), device_scale(50)), (100, 100));
+        assert_eq!((desktop_scale(900), device_scale(900)), (500, 180));
     }
 }

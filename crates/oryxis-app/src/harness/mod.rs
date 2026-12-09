@@ -577,6 +577,10 @@ fn parse_rdp_host(args: &str) -> Option<RdpHostSpec> {
 pub(crate) const RDP_TEST_USER: &str = "oryxis";
 pub(crate) const RDP_TEST_PASSWORD: &str = "oryxis-harness";
 
+/// How long a test server waits after `pane rdp drop` before it serves
+/// the reconnect.
+const RDP_DROP_PAUSE_MS: u64 = 1500;
+
 /// A running RDP test server: where it listens and the certificate it
 /// presents.
 pub(crate) struct RdpTestServer {
@@ -666,6 +670,26 @@ fn rdp_test_pixel(at: PixelAt, rgba: [u8; 4]) -> Result<(), String> {
 /// however the harness ends.
 static RDP_TEST_SERVERS: std::sync::Mutex<Vec<(std::process::Child, std::process::ChildStdin)>> =
     std::sync::Mutex::new(Vec::new());
+
+/// Close the connection every running test server is serving, with no
+/// word to the client: the network going away, as a session sees it
+/// (`pane rdp drop`). Each serves the next connection after
+/// `RDP_DROP_PAUSE_MS`, so the client's reconnecting state is drawn long
+/// enough to be seen.
+pub(crate) fn drop_rdp_test_connections() -> Result<(), String> {
+    use std::io::Write as _;
+    let mut servers = RDP_TEST_SERVERS.lock().map_err(|_| "the RDP test servers' list is poisoned".to_string())?;
+    if servers.is_empty() {
+        return Err("pane rdp drop: no RDP test server is running (pane rdp or pane rdp host first)".to_string());
+    }
+    for (_, stdin) in servers.iter_mut() {
+        stdin
+            .write_all(format!("drop {RDP_DROP_PAUSE_MS}\n").as_bytes())
+            .and_then(|()| stdin.flush())
+            .map_err(|e| format!("telling the RDP test server to drop: {e}"))?;
+    }
+    Ok(())
+}
 
 /// Start the RDP test server named by `ORYXIS_RDP_TEST_SERVER` (built
 /// from crates/oryxis-rdp/test-server) and read where it listens.
@@ -1139,6 +1163,10 @@ where
                 return Err("pane rdp host needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string());
             }
             P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
+        } else if rest == "rdp drop" {
+            drop_rdp_test_connections()?;
+            self.drain(program);
+            return Ok(());
         } else if rest == "rdp" {
             // Fail here, as itself, rather than as the next assertion.
             if std::env::var_os("ORYXIS_RDP_TEST_SERVER").is_none() {

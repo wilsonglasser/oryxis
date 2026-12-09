@@ -786,6 +786,11 @@ pub struct Oryxis {
     pub(crate) last_download_dir: Option<std::path::PathBuf>,
     pub(crate) mouse_position: Point,
     pub(crate) window_size: iced::Size,
+    /// Each open window's scale factor (physical pixels per logical one),
+    /// keyed by the window's own id: told when it opens and whenever it
+    /// changes (a move to another monitor, a display setting). Read
+    /// through `cur_scale_factor`; a window not heard from yet is 1.
+    pub(crate) window_scales: std::collections::HashMap<iced::window::Id, f32>,
     /// The last size the window had while plain-windowed (not maximized,
     /// not fullscreen). This is what `persist_window_geometry` writes to
     /// the settings table so the next launch restores the floating size

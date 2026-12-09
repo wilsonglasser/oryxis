@@ -2524,6 +2524,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Kết nối một lần",
         "remote_desktop_cert_trust" => "Tin cậy và kết nối",
         "remote_desktop_cert_waiting" => "Đang chờ quyết định về chứng chỉ của máy chủ",
+        "remote_desktop_reconnecting" => "Mất kết nối. Đang kết nối lại ({attempt}/{of})…",
+        "remote_desktop_gateway_needs_you" => "Cổng cần bạn đăng nhập lại (Khởi động lại sẽ kết nối lại)",
         "remote_desktop_send_ctrl_alt_del" => "Gửi Ctrl+Alt+Del",
         "remote_desktop_open_system_client" => "Mở bằng ứng dụng khách của hệ thống",
         "pane_ended_restart" => "Khởi động lại",

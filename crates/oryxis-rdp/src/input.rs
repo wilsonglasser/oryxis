@@ -34,10 +34,12 @@ pub enum RdpInput {
     /// (a Synchronize event): sent when the keyboard comes back to the
     /// pane, so a Caps Lock toggled elsewhere does not type the wrong case.
     SyncLocks { caps: bool, num: bool, scroll: bool },
-    /// The pane shows the desktop at this size now: the session asks the
-    /// server for it through Display Control once the channel is up (the
+    /// The pane shows the desktop at this size now, in physical pixels at
+    /// `scale_percent` (see [`crate::RdpConfig::scale_percent`]): the
+    /// session asks the server for it through Display Control once the
+    /// channel is up, or by reconnecting when the server has none (the
     /// last size asked wins). Not an input event on the wire.
-    Resize { width: u16, height: u16 },
+    Resize { width: u16, height: u16, scale_percent: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,7 +211,7 @@ mod tests {
             &mut db,
             vec![
                 RdpInput::SyncLocks { caps: true, num: true, scroll: false },
-                RdpInput::Resize { width: 800, height: 600 },
+                RdpInput::Resize { width: 800, height: 600, scale_percent: 100 },
             ],
             640,
             480,

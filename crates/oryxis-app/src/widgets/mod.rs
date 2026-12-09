@@ -43,5 +43,5 @@ pub(crate) use layout::*;
 pub(crate) use notice::*;
 pub(crate) use overlay::*;
 pub(crate) use privacy::*;
-pub(crate) use remote_desktop::{remote_desktop_view, TileCache};
+pub(crate) use remote_desktop::{remote_desktop_view, scale_percent as remote_desktop_scale_percent, TileCache};
 pub(crate) use toolbar::*;

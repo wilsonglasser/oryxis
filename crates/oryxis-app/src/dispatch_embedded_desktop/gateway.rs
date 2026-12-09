@@ -23,6 +23,9 @@ pub(crate) struct GatewayRoute {
     totp_secret: Option<String>,
     host_key_check: oryxis_ssh::HostKeyCheckCallback,
     keepalive: Option<std::time::Duration>,
+    /// The command proxies this device has approved, for a dial nobody
+    /// watches (a reconnect): it may run only those.
+    trusted_proxy_commands: std::collections::HashSet<String>,
 }
 
 /// The prompts of one dial, before they are served: the engine's ask
@@ -93,6 +96,7 @@ impl Oryxis {
         let resolver = self.make_jump_resolver(&mut gw);
         let host_key_check = self.make_host_key_check();
         let keepalive = self.effective_keepalive(&gw);
+        let trusted_proxy_commands = self.trusted_proxy_commands();
         GatewayRoute {
             gw,
             password,
@@ -103,6 +107,7 @@ impl Oryxis {
             totp_secret,
             host_key_check,
             keepalive,
+            trusted_proxy_commands,
         }
     }
 
@@ -155,11 +160,95 @@ impl GatewayRoute {
             )
     }
 
+    /// The engine for dialling this gateway again with nobody asked: a
+    /// remote desktop's reconnect. No prompt reaches the person (the
+    /// app's answer slots may be another dial's by then), so the host key
+    /// must already be trusted, a command proxy already approved, a
+    /// second factor answerable from the stored TOTP secret, and no
+    /// security key is touched; anything else refuses, and the session
+    /// ends asking for a Restart.
+    fn unattended_engine(&self) -> SshEngine {
+        SshEngine::new()
+            .with_host_key_check(self.host_key_check.clone())
+            .with_proxy_command_ask(oryxis_ssh::trusted_only_proxy_command_ask(self.trusted_proxy_commands.clone()))
+            .with_totp_secret(self.totp_secret.as_deref())
+            .with_keepalive(self.keepalive)
+            .with_address_family(self.gw.address_family)
+            .with_rekey_limit_mb(self.gw.rekey_limit_mb)
+            .with_pinned_agent_key(self.pinned_agent.as_deref())
+            .with_strict_host_key(true)
+            .with_algorithm_overrides(
+                self.gw.ciphers.clone(),
+                self.gw.kex.clone(),
+                self.gw.macs.clone(),
+                self.gw.host_key_algorithms.clone(),
+            )
+    }
+
     /// The key material for the gateway's login.
     pub(crate) fn key_material(&self) -> Option<oryxis_ssh::KeyMaterial<'_>> {
         self.private_key
             .as_deref()
             .map(|pem| oryxis_ssh::KeyMaterial::new(pem, self.certificate.as_deref()))
+    }
+}
+
+/// A remote desktop's way to the server through its gateway, for the
+/// life of the session: the first channel comes from the user's dial,
+/// every later one (a reconnect) from the same SSH connection while it
+/// lives, else from a new one dialled with nobody asked
+/// ([`GatewayRoute::unattended_engine`]). The dials run on the app's
+/// runtime: the session's thread only waits for the stream.
+#[derive(Clone)]
+pub(crate) struct GatewayReopen {
+    route: std::sync::Arc<GatewayRoute>,
+    connection: std::sync::Arc<tokio::sync::Mutex<oryxis_ssh::ForwardConn>>,
+    host: String,
+    port: u16,
+    runtime: tokio::runtime::Handle,
+}
+
+impl GatewayReopen {
+    pub(crate) fn new(route: GatewayRoute, connection: oryxis_ssh::ForwardConn, host: String, port: u16) -> Self {
+        Self {
+            route: std::sync::Arc::new(route),
+            connection: std::sync::Arc::new(tokio::sync::Mutex::new(connection)),
+            host,
+            port,
+            runtime: tokio::runtime::Handle::current(),
+        }
+    }
+
+    /// A new channel to the desktop. The error's kind says whether trying
+    /// again may help (the network: a dial that did not get through, a
+    /// desktop the gateway cannot reach yet) or not (a gateway that wants
+    /// the person: its text says so).
+    pub(crate) async fn open(&self) -> std::io::Result<oryxis_ssh::TunnelStream> {
+        let this = self.clone();
+        let opened = self.runtime.spawn(async move {
+            let mut connection = this.connection.lock().await;
+            if !connection.is_alive() {
+                let route = &this.route;
+                let fresh = route
+                    .unattended_engine()
+                    .connect_forward_conn(&route.gw, route.password.as_deref(), route.key_material(), route.resolver.as_ref())
+                    .await;
+                *connection = fresh.map_err(|error| {
+                    let detail = format!("{}: {error}", crate::i18n::t("remote_desktop_gateway_needs_you"));
+                    match error.is_network() {
+                        true => std::io::Error::new(std::io::ErrorKind::ConnectionAborted, detail),
+                        false => std::io::Error::other(detail),
+                    }
+                })?;
+            }
+            // The desktop not answering the gateway (rebooting) is worth
+            // another try; it says so as a refusal.
+            connection
+                .open_tunnel(&this.host, this.port)
+                .await
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::ConnectionRefused, error.to_string()))
+        });
+        opened.await.map_err(|error| std::io::Error::other(error.to_string()))?
     }
 }
 

@@ -9,8 +9,15 @@
 //! white bottom-right), then a 32x32 square at the centre alternating
 //! yellow and magenta every 250 ms. A Display Control layout from the
 //! client resizes the desktop to its primary monitor (deactivation and
-//! reactivation, then the picture again at the new size). `nla` checks the login through CredSSP;
+//! reactivation, then the picture again at the new size). A new connection
+//! is served at the size its client asks for. `nla` checks the login through CredSSP;
 //! `tls` checks it from the client info after the TLS handshake.
+//!
+//! It runs while its stdin is open; a `drop` line on it closes the
+//! connection being served with no word to the client (a network gone
+//! away), and the next one is served as usual; `drop <ms>` also waits
+//! that long before serving it (a network that takes a while to come
+//! back, so a client's reconnecting state can be seen).
 //!
 //! Input is answered on screen, so a client test can see it arrived:
 //! - a key press paints the 40x40 square at (0, 0): cyan for the A key
@@ -113,11 +120,20 @@ struct Pending {
     queue: std::sync::Arc<std::sync::Mutex<Vec<DisplayUpdate>>>,
     wake: std::sync::Arc<tokio::sync::Notify>,
     size: std::sync::Arc<std::sync::Mutex<(u16, u16)>>,
+    /// Set for each new connection, taken by the first size request of
+    /// it: a new connection gets the size its client asked for, the
+    /// reactivations after it keep what Display Control set.
+    fresh: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Default for Pending {
     fn default() -> Self {
-        Self { queue: Default::default(), wake: Default::default(), size: std::sync::Arc::new(std::sync::Mutex::new((WIDTH, HEIGHT))) }
+        Self {
+            queue: Default::default(),
+            wake: Default::default(),
+            size: std::sync::Arc::new(std::sync::Mutex::new((WIDTH, HEIGHT))),
+            fresh: Default::default(),
+        }
     }
 }
 
@@ -292,6 +308,20 @@ impl RdpServerDisplay for Picture {
         DesktopSize { width, height }
     }
 
+    /// A new connection is served at the size its client asked for (a
+    /// client reconnecting at a new size gets it, as from Windows); every
+    /// later call keeps the current one.
+    async fn request_initial_size(&mut self, client_size: DesktopSize) -> DesktopSize {
+        if self.pending.fresh.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            let clamp = |v: u16| u32::from(v).clamp(MIN_SIDE, MAX_SIDE) as u16;
+            let size = (clamp(client_size.width) & !3, clamp(client_size.height));
+            if let Ok(mut current) = self.pending.size.lock() {
+                *current = size;
+            }
+        }
+        self.size().await
+    }
+
     /// Asked again after every reactivation (as is `size`, and the
     /// initial size): the picture at the current size comes first.
     async fn updates(&mut self) -> anyhow::Result<Box<dyn RdpServerDisplayUpdates>> {
@@ -338,18 +368,32 @@ async fn main() -> anyhow::Result<()> {
     let mut server = builder
         .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
         .with_display_handler(Picture { pending: pending.clone() })
+        .with_honor_client_desktop_size(true)
         .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
 
     // The server lives as long as whoever started it: it ends when its
     // stdin closes (the parent exited or dropped the pipe), so a test that
     // dies, or an app that started it, never leaves it running.
-    tokio::spawn(async {
-        use tokio::io::AsyncReadExt as _;
-        let mut stdin = tokio::io::stdin();
-        let mut buf = [0u8; 64];
-        while matches!(stdin.read(&mut buf).await, Ok(n) if n > 0) {}
-        std::process::exit(0);
+    let dropped = std::sync::Arc::new(tokio::sync::Notify::new());
+    let pause_ms = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    tokio::spawn({
+        let dropped = std::sync::Arc::clone(&dropped);
+        let pause_ms = std::sync::Arc::clone(&pause_ms);
+        async move {
+            use tokio::io::AsyncBufReadExt as _;
+            let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let mut words = line.split_whitespace();
+                if words.next() == Some("drop") {
+                    let ms = words.next().and_then(|ms| ms.parse().ok()).unwrap_or(0);
+                    pause_ms.store(ms, std::sync::atomic::Ordering::Release);
+                    // Only the connection served now: none waits = none dropped.
+                    dropped.notify_waiters();
+                }
+            }
+            std::process::exit(0);
+        }
     });
 
     println!("listening {port} {fingerprint}");
@@ -358,16 +402,30 @@ async fn main() -> anyhow::Result<()> {
 
     loop {
         let (stream, _) = listener.accept().await.context("accepting")?;
-        // Every connection starts at the first size: the server asks the
-        // display for its size again on each reactivation, so this is the
-        // one place that knows a connection is new.
+        // The server asks the display for its size again on each
+        // reactivation, so this is the one place that knows a connection is
+        // new: it starts at the first size until its client says otherwise,
+        // with nothing left over from the one before.
         if let Ok(mut size) = pending.size.lock() {
             *size = (WIDTH, HEIGHT);
         }
+        if let Ok(mut queue) = pending.queue.lock() {
+            queue.clear();
+        }
+        pending.fresh.store(true, std::sync::atomic::Ordering::Release);
         // One client at a time, like a desktop: a refused login ends that
         // connection and the next one is served.
-        if let Err(error) = server.run_connection(stream).await {
-            eprintln!("connection ended: {error:#}");
+        tokio::select! {
+            ended = server.run_connection(stream) => {
+                if let Err(error) = ended {
+                    eprintln!("connection ended: {error:#}");
+                }
+            }
+            _ = dropped.notified() => {
+                eprintln!("connection dropped");
+                let ms = pause_ms.swap(0, std::sync::atomic::Ordering::AcqRel);
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
         }
     }
 }

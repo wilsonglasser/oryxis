@@ -152,6 +152,47 @@ pub struct NegotiationFailure {
 }
 
 impl SshError {
+    /// Whether the dial failed because the network or the server went
+    /// away (a refused or timed-out connect, a dropped link), as opposed
+    /// to an answer the server gave (a refused login, an unknown key):
+    /// the first is worth another try, the second would only repeat.
+    pub fn is_network(&self) -> bool {
+        fn io_is_network(error: &std::io::Error) -> bool {
+            use std::io::ErrorKind::*;
+            matches!(
+                error.kind(),
+                ConnectionRefused
+                    | ConnectionReset
+                    | ConnectionAborted
+                    | NotConnected
+                    | BrokenPipe
+                    | UnexpectedEof
+                    | TimedOut
+                    | HostUnreachable
+                    | NetworkUnreachable
+                    | NetworkDown
+                    | AddrNotAvailable
+            )
+        }
+        match self {
+            SshError::ConnectionFailed(_) => true,
+            SshError::Io(io) => io_is_network(io),
+            SshError::Russh(russh::Error::IO(io)) => io_is_network(io),
+            SshError::Russh(error) => matches!(
+                error,
+                russh::Error::Disconnect
+                    | russh::Error::HUP
+                    | russh::Error::ConnectionTimeout
+                    | russh::Error::KeepaliveTimeout
+                    | russh::Error::InactivityTimeout
+                    | russh::Error::SendError
+                    | russh::Error::RecvError
+                    | russh::Error::Elapsed(_)
+            ),
+            _ => false,
+        }
+    }
+
     /// If this is a russh "no common algorithm" failure, return the
     /// failed category and what the server offered. Compression failures
     /// are not user-actionable here, so they map to `None`.

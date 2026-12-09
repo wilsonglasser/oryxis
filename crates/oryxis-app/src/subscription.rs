@@ -264,6 +264,12 @@ impl Oryxis {
                 iced::event::Event::Window(iced::window::Event::Resized(size)) => {
                     Some(Message::Tabs(TabsMessage::WindowResized(size)))
                 }
+                // The window's density: what a remote desktop is asked for
+                // in physical pixels at (a window on a 150 % monitor).
+                iced::event::Event::Window(
+                    iced::window::Event::Opened { scale_factor, .. }
+                    | iced::window::Event::Rescaled(scale_factor),
+                ) => Some(Message::Tabs(TabsMessage::WindowRescaled(window, scale_factor))),
                 // Outer position in logical desktop coordinates; feeds
                 // the persisted geometry so the next launch reopens on
                 // the same monitor. Wayland never emits this (positions

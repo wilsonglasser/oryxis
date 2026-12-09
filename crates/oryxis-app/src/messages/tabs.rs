@@ -225,6 +225,9 @@ pub enum TabsMessage {
     /// geometry test, not anything either browser owns.
     DragOutReady(Result<crate::drag_out::Prepared, String>),
     WindowResized(iced::Size),
+    /// A window's scale factor, when it opens and whenever it changes.
+    /// Carries the window's id: the value is keyed by it, not swapped.
+    WindowRescaled(iced::window::Id, f32),
     /// OS window moved; carries the new outer position in logical
     /// desktop coordinates (negative on monitors left of / above the
     /// primary). Feeds the persisted window geometry so the next launch

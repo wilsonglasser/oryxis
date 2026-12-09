@@ -2492,6 +2492,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Connetti una volta",
         "remote_desktop_cert_trust" => "Fidati e connetti",
         "remote_desktop_cert_waiting" => "In attesa di una decisione sul certificato del server",
+        "remote_desktop_reconnecting" => "Connessione persa. Riconnessione ({attempt} di {of})…",
+        "remote_desktop_gateway_needs_you" => "Il gateway richiede di accedere di nuovo (Riavvia lo ricollega)",
         "remote_desktop_send_ctrl_alt_del" => "Invia Ctrl+Alt+Canc",
         "remote_desktop_open_system_client" => "Apri nel client di sistema",
         "pane_ended_restart" => "Riavvia",

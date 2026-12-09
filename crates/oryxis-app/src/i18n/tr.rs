@@ -2524,6 +2524,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Bir kez bağlan",
         "remote_desktop_cert_trust" => "Güven ve bağlan",
         "remote_desktop_cert_waiting" => "Sunucunun sertifikası hakkında karar bekleniyor",
+        "remote_desktop_reconnecting" => "Bağlantı koptu. Yeniden bağlanılıyor ({attempt}/{of})…",
+        "remote_desktop_gateway_needs_you" => "Ağ geçidi yeniden oturum açmanızı istiyor (Yeniden başlat tekrar bağlanır)",
         "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del gönder",
         "remote_desktop_open_system_client" => "Sistemin istemcisinde aç",
         "pane_ended_restart" => "Yeniden başlat",

@@ -423,6 +423,7 @@ impl Message {
             self,
             Message::Tabs(
                 TabsMessage::WindowResized(_)
+                    | TabsMessage::WindowRescaled(..)
                     | TabsMessage::WindowMoved(_)
                     | TabsMessage::WindowEnsureOnScreen
                     | TabsMessage::WindowFocusChanged(_)

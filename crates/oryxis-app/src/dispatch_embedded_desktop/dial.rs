@@ -130,6 +130,9 @@ impl Oryxis {
             .map(|pin| pin.sha256.clone())
             .collect();
         let (width, height) = self.remote_desktop_request_size(pane_id);
+        let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
+        // What the owner's QA on a scaled display needs to read back.
+        tracing::info!(%pane_id, width, height, scale_percent, "rdp: dialling the desktop");
         let route = gateway.map(|gw| self.gateway_route(gw));
         let bridges = self.prompt_bridges();
 
@@ -165,6 +168,9 @@ impl Oryxis {
             desktop_height: height,
             client_name: client_name(),
             keyboard_layout: crate::remote_desktop_keys::local_keyboard_layout(),
+            scale_percent,
+            display_control: true,
+            reconnect: oryxis_rdp::ReconnectPolicy::default(),
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
@@ -209,29 +215,47 @@ impl Oryxis {
 
             let started = match route {
                 Some(route) => {
+                    // The user's dial of the gateway, with its prompts; the
+                    // connection it makes carries the session's channel,
+                    // and its reconnects' while it lives.
                     let engine = route.engine(&asks);
-                    let tunnel = engine
-                        .connect_tunnel(
-                            &route.gw,
-                            route.password.as_deref(),
-                            route.key_material(),
-                            &host,
-                            port,
-                            route.resolver.as_ref(),
-                        )
-                        .await;
-                    let tunnel = match tunnel {
-                        Ok(tunnel) => tunnel,
+                    let opened = async {
+                        let connection = engine
+                            .connect_forward_conn(
+                                &route.gw,
+                                route.password.as_deref(),
+                                route.key_material(),
+                                route.resolver.as_ref(),
+                            )
+                            .await?;
+                        let tunnel = connection.open_tunnel(&host, port).await?;
+                        Ok::<_, oryxis_ssh::SshError>((connection, tunnel))
+                    }
+                    .await;
+                    let (connection, tunnel) = match opened {
+                        Ok(opened) => opened,
                         Err(error) => {
                             let text = format!("{}: {error}", crate::i18n::t("remote_desktop_tunnel_failed"));
                             let _ = sender.send(ended(DesktopEnd::Failed(text))).await;
                             return;
                         }
                     };
+                    let reopen = super::gateway::GatewayReopen::new(route, connection, host.clone(), port);
+                    let mut first = Some(tunnel);
                     // Through a tunnel the server sees no address of ours.
                     let unspecified = std::net::SocketAddr::from(([0, 0, 0, 0], 0));
                     oryxis_rdp::start(
-                        move || async move { Ok((tunnel, unspecified)) },
+                        move || {
+                            let first = first.take();
+                            let reopen = reopen.clone();
+                            async move {
+                                let tunnel = match first {
+                                    Some(tunnel) => tunnel,
+                                    None => reopen.open().await?,
+                                };
+                                Ok((tunnel, unspecified))
+                            }
+                        },
                         config,
                         check,
                         surface,
@@ -242,10 +266,13 @@ impl Oryxis {
                 // The socket is made on the session's own runtime: a tokio
                 // socket belongs to the reactor that made it.
                 None => oryxis_rdp::start(
-                    move || async move {
-                        let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
-                        let local = stream.local_addr()?;
-                        Ok((stream, local))
+                    move || {
+                        let host = host.clone();
+                        async move {
+                            let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
+                            let local = stream.local_addr()?;
+                            Ok((stream, local))
+                        }
                     },
                     config,
                     check,
@@ -300,9 +327,9 @@ impl Oryxis {
         dial
     }
 
-    /// The size to ask for: the pane's own last drawn size, else the
-    /// focused pane's of the tab in front (where the new tab will be),
-    /// else a fixed one.
+    /// The size to ask for, in physical pixels at the window's scale: the
+    /// pane's own last drawn size, else the focused pane's of the tab in
+    /// front (where the new tab will be), else a fixed one.
     fn remote_desktop_request_size(&self, pane_id: Uuid) -> (u16, u16) {
         let drawn = |pane: &Pane| {
             let bounds = pane.bounds.get();
@@ -316,8 +343,9 @@ impl Oryxis {
                     .and_then(|idx| self.tabs.get(idx))
                     .and_then(|tab| drawn(tab.active()))
             });
+        let density = self.cur_scale_factor();
         match size {
-            Some((w, h)) => request_size(w, h),
+            Some((w, h)) => request_size(w * density, h * density),
             None => FALLBACK_SIZE,
         }
     }
@@ -347,6 +375,8 @@ pub(crate) fn describe(error: &oryxis_rdp::RdpError) -> String {
         E::Session(detail) => format!("{}: {detail}", t("remote_desktop_error_session")),
         E::CertificateRefused(_) => t("remote_desktop_certificate_refused").to_string(),
         E::Stopped => t("remote_desktop_stopped").to_string(),
+        // Already said in the user's language by whoever opened it.
+        E::Open(detail) => detail.clone(),
     }
 }
 

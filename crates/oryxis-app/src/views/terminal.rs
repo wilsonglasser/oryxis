@@ -740,12 +740,37 @@ impl Oryxis {
             &desktop.tiles,
             &desktop.wake,
             live.then_some(&desktop.input),
+            self.cur_scale_factor(),
         );
         let note: Option<String> = match &desktop.status {
             crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
             crate::state::RemoteDesktopStatus::Asking => Some(t("remote_desktop_cert_waiting").to_string()),
             crate::state::RemoteDesktopStatus::Connected { .. } => None,
+            crate::state::RemoteDesktopStatus::Reconnecting { .. } => None,
             crate::state::RemoteDesktopStatus::Ended(_) => None,
+        };
+        // Reconnecting: said over the last picture, on a plate so it reads
+        // on any desktop. Always a slot, so the stack keeps its shape.
+        let reconnecting: Element<'a, Message> = match desktop.status {
+            crate::state::RemoteDesktopStatus::Reconnecting { attempt, of } => {
+                let colors = OryxisColors::t();
+                let said = t("remote_desktop_reconnecting")
+                    .replace("{attempt}", &attempt.to_string())
+                    .replace("{of}", &of.to_string());
+                container(
+                    container(text(said).size(13).color(colors.text_primary))
+                        .padding([8, 14])
+                        .style(move |_: &iced::Theme| container::Style {
+                            background: Some(iced::Background::Color(colors.bg_surface)),
+                            border: iced::Border { radius: 6.0.into(), width: 1.0, color: colors.border },
+                            ..Default::default()
+                        }),
+                )
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .boxed()
+            }
+            _ => Space::new().boxed(),
         };
         // Over: the same card a terminal pane gets (Restart / Close),
         // saying why.
@@ -786,6 +811,7 @@ impl Oryxis {
         let stack = iced::widget::Stack::<Element<'_, Message>>::new()
             .push(view)
             .push(note)
+            .push(reconnecting)
             .push(ended)
             .push(capture)
             .boxed();

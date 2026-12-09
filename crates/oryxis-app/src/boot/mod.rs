@@ -444,6 +444,7 @@ impl Oryxis {
                 last_download_dir: None,
                 mouse_position: Point::ORIGIN,
                 window_size: restored_window_size,
+                window_scales: std::collections::HashMap::new(),
                 window_windowed_size: restored_window_size,
                 window_windowed_pos: restored_window_pos,
                 window_windowed_pos_prev: restored_window_pos,
@@ -626,7 +627,7 @@ impl Oryxis {
         if let Some(settings) = crate::app::WINDOW_SETTINGS.get() {
             let (id, open) = iced::window::open(settings.clone());
             crate::app::set_resident_window(id);
-            tasks.insert(0, open.discard());
+            tasks.insert(0, open.then(crate::app::Oryxis::ask_scale_factor));
         }
         // The app's own fetches (release lookup, the CJK face the
         // language needs). NOT on a first run: the onboarding offers

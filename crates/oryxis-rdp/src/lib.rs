@@ -5,9 +5,10 @@
 //! - [`connect`] runs the connection sequence over any byte stream (a TCP
 //!   socket, or an SSH channel to a desktop behind a gateway), with the
 //!   certificate decision left to the caller ([`CertificateCheck`]).
-//! - [`run`] drives the established session into an [`RdpSurface`].
-//! - [`start`] does both on a thread of its own (IronRDP's futures are
-//!   not `Send`), and is what the app calls.
+//! - [`start`] connects (with `connect`'s sequence) and drives the
+//!   session into an [`RdpSurface`] on a thread of its own (IronRDP's
+//!   futures are not `Send`), dialling again when the network drops it;
+//!   it is what the app calls.
 //!
 //! No iced here: the pane widget lives in the app, so a VNC session can
 //! share it later.
@@ -21,10 +22,10 @@ mod start;
 mod surface;
 
 pub use certificate::{CertificateCheck, ServerCertificate};
-pub use config::{Password, RdpConfig};
-pub use connect::{Connected, RdpStream, connect};
+pub use config::{Password, RdpConfig, ReconnectPolicy};
+pub use connect::{Connected, RdpStream, connect, is_network as is_network_error};
 pub use input::{RdpInput, RdpInputSender, RdpMouseButton};
-pub use session::{RdpEvent, SessionEnd, run};
+pub use session::{RdpEvent, SessionEnd};
 pub use start::{RdpSession, RdpStop, start};
 pub use surface::{PointerShape, RdpSurface, RemotePointer, TILE};
 
@@ -45,8 +46,13 @@ pub enum RdpError {
     /// is not supported.
     #[error("the server redirected the connection to another host, which is not supported")]
     Redirected,
+    /// The network went away (before or after the session was up).
     #[error("connection lost: {0}")]
     Transport(String),
+    /// The caller's `open` failed for a reason that is not the network's
+    /// (a gateway that needs the person to log in to it again).
+    #[error("{0}")]
+    Open(String),
     #[error("session: {0}")]
     Session(String),
     /// Its owner stopped it before it was up.

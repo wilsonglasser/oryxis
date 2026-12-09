@@ -779,6 +779,10 @@ pub(crate) enum RemoteDesktopStatus {
     /// asked about it: not dialling, so a launch queue moves on.
     Asking,
     Connected { width: u16, height: u16 },
+    /// The connection went away and the session is dialling again by
+    /// itself (`attempt` of at most `of`), the last picture still shown.
+    /// Not a dial the launch queues wait on: it asks nobody anything.
+    Reconnecting { attempt: u32, of: u32 },
     /// Over, with what to say about it.
     Ended(String),
 }
@@ -1280,7 +1284,9 @@ impl Pane {
                 t.session.as_ref().is_some_and(|s| s.is_alive())
                     || (t.plugin_backed && !t.ended && !tab_lost)
             }
-            PaneContent::RemoteDesktop(d) => matches!(d.status, RemoteDesktopStatus::Connected { .. }),
+            PaneContent::RemoteDesktop(d) => {
+                matches!(d.status, RemoteDesktopStatus::Connected { .. } | RemoteDesktopStatus::Reconnecting { .. })
+            }
             PaneContent::Blank => false,
         }
     }

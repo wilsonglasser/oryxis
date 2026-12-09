@@ -67,6 +67,7 @@ impl Oryxis {
                 TabsMessage::MouseMoved(..)
                 | TabsMessage::DragOutReady(..)
                 | TabsMessage::WindowResized(..)
+                | TabsMessage::WindowRescaled(..)
                 | TabsMessage::WindowMoved(..)
                 | TabsMessage::WindowEnsureOnScreen
                 | TabsMessage::WindowFocusChanged(..)

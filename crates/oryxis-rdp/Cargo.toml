@@ -18,6 +18,7 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 ironrdp-core = "0.3"
 sha2 = "0.11"
+zeroize = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

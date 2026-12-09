@@ -68,6 +68,15 @@ impl Oryxis {
             // redraw, which is all a change needs.
             oryxis_rdp::RdpEvent::Changed => {}
             oryxis_rdp::RdpEvent::LoggedOn => tracing::debug!(%pane_id, "rdp: logged on"),
+            oryxis_rdp::RdpEvent::Reconnecting { attempt, of } => {
+                desktop.status = RemoteDesktopStatus::Reconnecting { attempt, of };
+                // The session that comes back is a new connection: the
+                // next key it gets brings the lock keys along first, as
+                // when the keyboard comes back to it.
+                if self.rdp_keys_to == Some(pane_id) {
+                    self.rdp_keys_to = None;
+                }
+            }
         }
     }
 
@@ -407,6 +416,9 @@ impl Oryxis {
             desktop_height: 480,
             client_name: "oryxis".into(),
             keyboard_layout: crate::remote_desktop_keys::local_keyboard_layout(),
+            scale_percent: crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor()),
+            display_control: true,
+            reconnect: oryxis_rdp::ReconnectPolicy::default(),
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

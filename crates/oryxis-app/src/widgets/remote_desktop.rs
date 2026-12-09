@@ -58,15 +58,24 @@ struct Tile {
 }
 
 /// Where a tile at `(x, y)`, `w` x `h` desktop pixels, lands on screen.
-/// Both edges are rounded to whole pixels from the tile's own desktop
+/// Both edges are rounded to whole PHYSICAL pixels (`density` per logical
+/// one, the window's scale factor) from the tile's own desktop
 /// coordinates, so neighbouring tiles share an edge exactly: left
-/// fractional, each tile's filtered edge leaves a visible seam.
-pub(crate) fn tile_on_screen(area: Rectangle, scale: f32, x: u16, y: u16, w: u16, h: u16) -> Rectangle {
-    let left = (area.x + f32::from(x) * scale).round();
-    let top = (area.y + f32::from(y) * scale).round();
-    let right = (area.x + f32::from(x + w) * scale).round();
-    let bottom = (area.y + f32::from(y + h) * scale).round();
+/// fractional, each tile's filtered edge leaves a visible seam, and a
+/// desktop asked for at the window's density lands one desktop pixel on
+/// one screen pixel.
+pub(crate) fn tile_on_screen(area: Rectangle, scale: f32, density: f32, x: u16, y: u16, w: u16, h: u16) -> Rectangle {
+    let snap = |v: f32| (v * density).round() / density;
+    let left = snap(area.x + f32::from(x) * scale);
+    let top = snap(area.y + f32::from(y) * scale);
+    let right = snap(area.x + f32::from(x + w) * scale);
+    let bottom = snap(area.y + f32::from(y + h) * scale);
     Rectangle { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/// The window's scale factor as the protocol says a scale: percent.
+pub(crate) fn scale_percent(density: f32) -> u32 {
+    if density.is_finite() && density > 0.0 { (density * 100.0).round() as u32 } else { 100 }
 }
 
 /// Where a `width` x `height` desktop lands inside `bounds`: as large as
@@ -110,12 +119,13 @@ struct PointerState {
     /// Whether the last frame drew the server's pointer: leaving the
     /// picture needs one more frame, to take it away.
     pointer_drawn: bool,
-    /// The desktop size last asked of the session for this pane's area.
-    size_asked: Option<(u16, u16)>,
+    /// The desktop size (and scale, percent) last asked of the session
+    /// for this pane's area.
+    size_asked: Option<(u16, u16, u32)>,
     /// A new area's size and when it was first seen: asked for once it
     /// has held still for `RESIZE_SETTLE` (a divider dragged across the
     /// pane is not one resize per frame).
-    size_seen: Option<((u16, u16), std::time::Instant)>,
+    size_seen: Option<((u16, u16, u32), std::time::Instant)>,
 }
 
 /// How long the pane's area holds still before the desktop is asked to
@@ -143,6 +153,9 @@ struct RemoteDesktopView<'a> {
     wake: &'a AtomicBool,
     /// Where the mouse goes; `None` until the session is up.
     input: Option<&'a RdpInputSender>,
+    /// The window's scale factor: the desktop is asked for in physical
+    /// pixels, and drawn one of its pixels on one of the screen's.
+    density: f32,
 }
 
 impl iced::advanced::widget::Meta for RemoteDesktopView<'_> {}
@@ -171,13 +184,15 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         if let Some(input) = self.input {
             let state = tree.state.downcast_mut::<PointerState>();
             let bounds = layout.bounds();
-            let want = crate::dispatch_embedded_desktop::request_size(bounds.width, bounds.height);
+            let (width, height) =
+                crate::dispatch_embedded_desktop::request_size(bounds.width * self.density, bounds.height * self.density);
+            let want = (width, height, scale_percent(self.density));
             if state.size_asked != Some(want) {
                 let now = std::time::Instant::now();
                 match state.size_seen {
                     Some((seen, since)) if seen == want => {
                         if now.duration_since(since) >= RESIZE_SETTLE {
-                            input.send(RdpInput::Resize { width: want.0, height: want.1 });
+                            input.send(RdpInput::Resize { width: want.0, height: want.1, scale_percent: want.2 });
                             state.size_asked = Some(want);
                             state.size_seen = None;
                         } else {
@@ -355,7 +370,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
                 let Some(tile) = &cache.tiles[slot] else {
                     continue;
                 };
-                let tile_bounds = tile_on_screen(area, scale, x, y, w, h);
+                let tile_bounds = tile_on_screen(area, scale, self.density, x, y, w, h);
                 renderer.draw_image(
                     iced::advanced::image::Image::new(tile.handle.clone()),
                     tile_bounds,
@@ -396,15 +411,16 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
 }
 
 /// The remote desktop of a pane; its mouse goes to `input` (`None` until
-/// the session is up).
+/// the session is up). `density` is the window's scale factor.
 pub(crate) fn remote_desktop_view<'a, Message: 'a>(
     surface: &'a Arc<Mutex<RdpSurface>>,
     tiles: &'a TileCache,
     wake: &'a AtomicBool,
     input: Option<&'a RdpInputSender>,
+    density: f32,
 ) -> Element<'a, Message> {
     use iced::Widget as _;
-    RemoteDesktopView { surface, tiles, wake, input }.boxed()
+    RemoteDesktopView { surface, tiles, wake, input, density }.boxed()
 }
 
 #[cfg(test)]
@@ -435,12 +451,32 @@ mod tests {
     fn neighbouring_tiles_share_their_edges_exactly() {
         let area = Rectangle { x: 144.3, y: 42.0, width: 911.0, height: 683.0 };
         let scale = 911.0 / 640.0;
-        let left = super::tile_on_screen(area, scale, 0, 0, 256, 256);
-        let right = super::tile_on_screen(area, scale, 256, 0, 256, 256);
-        let below = super::tile_on_screen(area, scale, 0, 256, 256, 224);
+        let left = super::tile_on_screen(area, scale, 1.0, 0, 0, 256, 256);
+        let right = super::tile_on_screen(area, scale, 1.0, 256, 0, 256, 256);
+        let below = super::tile_on_screen(area, scale, 1.0, 0, 256, 256, 224);
         assert_eq!(left.x + left.width, right.x);
         assert_eq!(left.y + left.height, below.y);
         assert_eq!(left.x.fract(), 0.0);
+    }
+
+    /// At 150 %, a desktop asked for at the window's density lands one of
+    /// its pixels on one screen pixel: every edge on a physical pixel.
+    #[test]
+    fn at_a_density_the_edges_land_on_physical_pixels() {
+        let density = 1.5;
+        // A 600x400 logical pane asks for 900x600 desktop pixels.
+        let (w, h) = crate::dispatch_embedded_desktop::request_size(600.0 * density, 400.0 * density);
+        assert_eq!((w, h), (900, 600));
+        assert_eq!(super::scale_percent(density), 150);
+        let bounds = Rectangle { x: 33.0, y: 41.0, width: 600.0, height: 400.0 };
+        let (area, scale) = fit(bounds, w, h);
+        let tile = super::tile_on_screen(area, scale, density, 256, 256, 256, 256);
+        for edge in [tile.x, tile.y, tile.x + tile.width, tile.y + tile.height] {
+            assert!(((edge * density) - (edge * density).round()).abs() < 1e-3, "{edge} is not on a physical pixel");
+        }
+        // A tile of 256 desktop pixels covers 256 physical ones.
+        assert!((tile.width * density - 256.0).abs() < 1e-3, "{}", tile.width * density);
+        assert_eq!(super::scale_percent(f32::NAN), 100);
     }
 
     #[test]

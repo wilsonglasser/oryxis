@@ -33,11 +33,15 @@ impl Drop for Server {
 }
 
 fn server(security: &str) -> Server {
+    server_with(security, "s3cret")
+}
+
+fn server_with(security: &str, password: &str) -> Server {
     let path = std::env::var("ORYXIS_RDP_TEST_SERVER").expect(
         "ORYXIS_RDP_TEST_SERVER must name the built test server (crates/oryxis-rdp/test-server)",
     );
     let mut child = Command::new(path)
-        .args(["--security", security, "--user", "alice", "--password", "s3cret"])
+        .args(["--security", security, "--user", "alice", "--password", password])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -65,6 +69,9 @@ fn config(password: &str) -> RdpConfig {
         desktop_height: 480,
         client_name: "oryxis-test".into(),
         keyboard_layout: 0,
+        scale_percent: 100,
+        display_control: true,
+        reconnect: oryxis_rdp::ReconnectPolicy::default(),
     }
 }
 
@@ -312,7 +319,7 @@ async fn a_resize_reaches_the_server_and_the_desktop_follows() {
 
     // Asked before the channel may be up: the session holds it until the
     // server's capabilities arrive.
-    session.input.send(oryxis_rdp::RdpInput::Resize { width: 1000, height: 700 });
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 1000, height: 700, scale_percent: 100 });
     until(&surface, 10, "the desktop at the new size", |s| {
         s.width() == 1000
             && s.height() == 700
@@ -326,11 +333,255 @@ async fn a_resize_reaches_the_server_and_the_desktop_follows() {
     // blinks at the new centre.
     until(&surface, 5, "the square at the new centre", |s| matches!(s.pixel(500, 350), YELLOW | MAGENTA)).await;
     // Asked again, and again: the last one wins.
-    session.input.send(oryxis_rdp::RdpInput::Resize { width: 900, height: 600 });
-    session.input.send(oryxis_rdp::RdpInput::Resize { width: 800, height: 500 });
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 900, height: 600, scale_percent: 100 });
+    session.input.send(oryxis_rdp::RdpInput::Resize { width: 800, height: 500, scale_percent: 150 });
     until(&surface, 10, "the last size asked", |s| s.width() == 800 && s.height() == 500 && s.pixel(799, 499) == WHITE)
         .await;
     session.stop.stop();
     let ended = tokio::time::timeout(Duration::from_secs(10), session.finished).await.expect("ended in time");
     assert!(matches!(ended, Ok(oryxis_rdp::SessionEnd::Stopped)), "{ended:?}");
+}
+
+/// A stream the test can cut, as a network that goes away would: once
+/// cut, every read and write fails with a reset.
+struct Cuttable {
+    inner: tokio::net::TcpStream,
+    cut: Arc<AtomicBool>,
+}
+
+impl Cuttable {
+    fn check(&self) -> std::io::Result<()> {
+        if self.cut.load(Ordering::Acquire) {
+            Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl tokio::io::AsyncRead for Cuttable {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.check()?;
+        // A cut while a read waits is seen at the next wake; the test
+        // wakes it by having the server send (the blinking square).
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for Cuttable {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        self.check()?;
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+/// Start a session whose every connection is a [`Cuttable`] stream; the
+/// flag cuts the current one, the counter says how many were opened.
+struct Cuttables {
+    session: oryxis_rdp::RdpSession,
+    surface: Arc<Mutex<RdpSurface>>,
+    heard: tokio::sync::mpsc::UnboundedReceiver<RdpEvent>,
+    /// The connection open now.
+    current: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    /// How many were opened.
+    opened: Arc<std::sync::atomic::AtomicU32>,
+    /// Where the next one goes.
+    port: Arc<std::sync::atomic::AtomicU16>,
+}
+
+impl Cuttables {
+    fn cut(&self) {
+        self.current.lock().unwrap().as_ref().expect("a connection").store(true, Ordering::Release);
+    }
+
+    fn opened(&self) -> u32 {
+        self.opened.load(Ordering::Acquire)
+    }
+}
+
+fn start_cuttable(server: &Server, config: RdpConfig) -> Cuttables {
+    start_cuttable_checked(server, config, pinned(&server.fingerprint))
+}
+
+fn start_cuttable_checked(server: &Server, config: RdpConfig, check: CertificateCheck) -> Cuttables {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let port = Arc::new(std::sync::atomic::AtomicU16::new(server.port));
+    let current: Arc<Mutex<Option<Arc<AtomicBool>>>> = Arc::default();
+    let opened = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let open = {
+        let current = Arc::clone(&current);
+        let opened = Arc::clone(&opened);
+        let port = Arc::clone(&port);
+        move || {
+            let current = Arc::clone(&current);
+            let opened = Arc::clone(&opened);
+            let port = port.load(Ordering::Acquire);
+            async move {
+                let inner = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+                let local = inner.local_addr()?;
+                let cut = Arc::new(AtomicBool::new(false));
+                *current.lock().unwrap() = Some(Arc::clone(&cut));
+                opened.fetch_add(1, Ordering::AcqRel);
+                Ok((Cuttable { inner, cut }, local))
+            }
+        }
+    };
+    let surface = Arc::new(Mutex::new(RdpSurface::new(1, 1)));
+    let (events, heard) = tokio::sync::mpsc::unbounded_channel();
+    let session = oryxis_rdp::start(
+        open,
+        config,
+        check,
+        Arc::clone(&surface),
+        events,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("session thread");
+    Cuttables { session, surface, heard, current, opened, port }
+}
+
+/// The next event that is not a picture change, or fail after `secs`.
+async fn next_news(heard: &mut tokio::sync::mpsc::UnboundedReceiver<RdpEvent>, secs: u64) -> RdpEvent {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(secs);
+    loop {
+        let event = tokio::time::timeout_at(deadline, heard.recv())
+            .await
+            .expect("an event in time")
+            .expect("the session still talking");
+        if event != RdpEvent::Changed && event != RdpEvent::LoggedOn {
+            return event;
+        }
+    }
+}
+
+/// A connection the network takes away is dialled again by itself, with
+/// the login that worked, and the desktop comes back in the same pane.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn a_lost_connection_is_dialled_again_and_the_desktop_comes_back() {
+    let server = server("nla");
+    let mut c = start_cuttable(&server, config("s3cret"));
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+
+    c.cut();
+    assert_eq!(
+        next_news(&mut c.heard, 10).await,
+        RdpEvent::Reconnecting { attempt: 1, of: oryxis_rdp::ReconnectPolicy::default().attempts }
+    );
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    assert_eq!(c.opened(), 2, "one connection, then one more");
+    // The new connection draws: its blinking square comes through, and
+    // input reaches it.
+    until(&c.surface, 10, "the picture again", |s| matches!(s.pixel(320, 240), YELLOW | MAGENTA)).await;
+    c.session.input.send(oryxis_rdp::RdpInput::KeyPressed { code: 0x2A, extended: false });
+    c.session.input.send(oryxis_rdp::RdpInput::KeyReleased { code: 0x2A, extended: false });
+    until(&c.surface, 5, "the shift key's grey square", |s| s.pixel(20, 20) == [0x2A, 0x2A, 0x2A, 255]).await;
+
+    c.session.stop.stop();
+    let ended = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+    assert!(matches!(ended, Ok(oryxis_rdp::SessionEnd::Stopped)), "{ended:?}");
+}
+
+/// A login the server refuses on a reconnect (the password was changed
+/// there meanwhile) ends the session at once: the refused password goes
+/// out once, never again by itself.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn a_refused_login_on_a_reconnect_ends_the_session_at_once() {
+    // The same desktop with its password changed is another server on
+    // another port, whose certificate the check takes too.
+    let server = server("nla");
+    let changed = server_with("nla", "changed");
+    let both = [server.fingerprint.clone(), changed.fingerprint.clone()];
+    let check: CertificateCheck = Arc::new(move |cert| both.contains(&cert.sha256));
+    let mut c = start_cuttable_checked(&server, config("s3cret"), check);
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+
+    c.port.store(changed.port, Ordering::Release);
+    c.cut();
+    let opened = Arc::clone(&c.opened);
+    let ended = tokio::time::timeout(Duration::from_secs(30), c.session.finished).await.expect("ended in time");
+    assert!(matches!(ended, Err(RdpError::Connect(_))), "{ended:?}");
+    assert_eq!(opened.load(Ordering::Acquire), 2, "one reconnect, then nothing more");
+}
+
+/// With no Display Control, a resize is a reconnect at the new size (as
+/// from a server that never opens the channel).
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn without_display_control_a_resize_reconnects_at_the_new_size() {
+    let server = server("nla");
+    let config = RdpConfig { display_control: false, ..config("s3cret") };
+    let mut c = start_cuttable(&server, config);
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+
+    c.session.input.send(oryxis_rdp::RdpInput::Resize { width: 1000, height: 700, scale_percent: 100 });
+    assert_eq!(
+        next_news(&mut c.heard, 10).await,
+        RdpEvent::Reconnecting { attempt: 1, of: oryxis_rdp::ReconnectPolicy::default().attempts }
+    );
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 1000, height: 700 });
+    assert_eq!(c.opened(), 2);
+    until(&c.surface, 10, "the desktop at the new size", |s| {
+        s.width() == 1000 && s.pixel(250, 175) == RED && s.pixel(750, 525) == WHITE
+    })
+    .await;
+    c.session.stop.stop();
+    let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+}
+
+/// A server that takes the login and drops the connection at once, every
+/// time, is not dialled forever: a connection that did not stay up does
+/// not start a new row of attempts, so the row runs out and the session
+/// ends saying the connection was lost.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn a_server_that_drops_every_connection_at_once_is_given_up_on() {
+    let server = server("nla");
+    let policy = oryxis_rdp::ReconnectPolicy {
+        attempts: 3,
+        every: Duration::from_millis(50),
+        stable_after: Duration::from_secs(30),
+        attempt_timeout: Duration::from_secs(10),
+    };
+    let mut c = start_cuttable(&server, RdpConfig { reconnect: policy, ..config("s3cret") });
+    let mut seen = Vec::new();
+    loop {
+        match next_news(&mut c.heard, 20).await {
+            RdpEvent::Connected { .. } => c.cut(),
+            RdpEvent::Reconnecting { attempt, of } => seen.push((attempt, of)),
+            other => panic!("unexpected {other:?}"),
+        }
+        if seen.len() == 3 && c.opened() == 4 {
+            break;
+        }
+    }
+    // The fourth connection was cut as it came up, and the row has run out.
+    assert_eq!(seen, vec![(1, 3), (2, 3), (3, 3)]);
+    let opened = Arc::clone(&c.opened);
+    let ended = tokio::time::timeout(Duration::from_secs(20), c.session.finished).await.expect("ended in time");
+    assert!(matches!(ended, Err(RdpError::Transport(_))), "{ended:?}");
+    assert_eq!(opened.load(Ordering::Acquire), 4, "the first connection and three attempts, no more");
 }

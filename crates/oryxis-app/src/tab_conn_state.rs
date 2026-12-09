@@ -140,6 +140,7 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
                 TabConnState::Connecting
             }
             crate::state::RemoteDesktopStatus::Connected { .. } => TabConnState::Connected,
+            crate::state::RemoteDesktopStatus::Reconnecting { .. } => TabConnState::Reconnecting,
             crate::state::RemoteDesktopStatus::Ended(_) => TabConnState::Lost,
         },
     }

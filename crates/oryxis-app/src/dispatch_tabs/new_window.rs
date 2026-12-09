@@ -82,7 +82,7 @@ impl Oryxis {
         let (id, open) = window::open(settings);
         self.extra_windows
             .insert(id, ExtraWindow::new(order, view, self.window_size, vault));
-        (id, open.discard())
+        (id, open.then(Self::ask_scale_factor))
     }
 
     /// The strip ref of the tab with strip id `id`, terminal or SFTP,

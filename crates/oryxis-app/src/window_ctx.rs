@@ -415,6 +415,23 @@ impl Oryxis {
         self.viewed_extra().map_or(self.window_size, |w| w.size)
     }
 
+    /// Ask a window that just opened for its scale factor. Its `Opened`
+    /// event says it too; asking does not depend on that event being
+    /// heard by a subscription in time.
+    pub(crate) fn ask_scale_factor(id: window::Id) -> Task<Message> {
+        window::scale_factor(id).map(move |scale| Message::Tabs(crate::app::TabsMessage::WindowRescaled(id, scale)))
+    }
+
+    /// The scale factor of the current window (physical pixels per
+    /// logical one); 1 until the window has said.
+    pub(crate) fn cur_scale_factor(&self) -> f32 {
+        self.cur_window()
+            .or_else(crate::app::resident_window_id)
+            .and_then(|id| self.window_scales.get(&id).copied())
+            .filter(|scale| scale.is_finite() && *scale > 0.0)
+            .unwrap_or(1.0)
+    }
+
     pub(crate) fn cur_mouse(&self) -> Point {
         self.viewed_extra().map_or(self.mouse_position, |w| w.cursor)
     }
@@ -1546,6 +1563,10 @@ impl Oryxis {
                 tasks.push(window::close(id));
             }
         }
+        // Scale factors of windows that are gone.
+        let resident = crate::app::resident_window_id();
+        let extra = &self.extra_windows;
+        self.window_scales.retain(|id, _| Some(*id) == resident || extra.contains_key(id));
         // Chip rectangles of windows and tabs that are gone.
         let open: Vec<Option<window::Id>> = self.all_windows().into_iter().map(|(w, _)| w).collect();
         let tabs = &self.tabs;

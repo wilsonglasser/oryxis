@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 
 use ironrdp_connector::sspi::generator::NetworkRequest;
 use ironrdp_connector::{ClientConnector, ConnectionOutcome, ConnectionResult, ConnectorResult, ServerName};
+use ironrdp_pdu::rdp::session_info::ServerAutoReconnect;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::certificate::{CertificateCheck, SeenCertificate, ServerCertificate};
@@ -56,15 +57,38 @@ pub async fn connect<S>(
 where
     S: RdpStream,
 {
+    connect_resuming(stream, client_addr, config, check, None).await
+}
+
+/// [`connect`], presenting the auto-reconnect cookie of the session this
+/// one resumes ([MS-RDPBCGR] 1.3.1.5): the server reattaches it (its
+/// programs still open) instead of starting another. A stale cookie is
+/// not an error; the server logs on as usual.
+pub(crate) async fn connect_resuming<S>(
+    stream: S,
+    client_addr: SocketAddr,
+    config: &RdpConfig,
+    check: CertificateCheck,
+    cookie: Option<ServerAutoReconnect>,
+) -> Result<Connected, RdpError>
+where
+    S: RdpStream,
+{
     // The dynamic channels: Display Control, so the desktop follows the
     // pane's size ([MS-RDPEDISP]); the capabilities need no answer.
-    let drdynvc = ironrdp_dvc::DrdynvcClient::new()
-        .with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));
+    let mut drdynvc = ironrdp_dvc::DrdynvcClient::new();
+    if config.display_control {
+        drdynvc =
+            drdynvc.with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));
+    }
     let mut connector = ClientConnector::new(config.connector_config(), client_addr).with_static_channel(drdynvc);
+    if let Some(cookie) = cookie {
+        connector = connector.with_auto_reconnect_cookie(cookie);
+    }
     let mut framed = ironrdp_tokio::TokioFramed::new(stream);
     let should_upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
         .await
-        .map_err(|e| RdpError::Connect(e.to_string()))?;
+        .map_err(|e| connector_error(Stage::BeforeCredentials, e))?;
 
     let (initial, leftover) = framed.into_inner();
     let seen = SeenCertificate::default();
@@ -87,6 +111,7 @@ where
             Err(error) => {
                 return Err(match seen.take() {
                     Some(cert) => RdpError::CertificateRefused(Box::new(cert)),
+                    None if is_network(&error) => RdpError::Transport(error.to_string()),
                     None => RdpError::Tls(error.to_string()),
                 });
             }
@@ -108,12 +133,72 @@ where
         None,
     )
     .await
-    .map_err(|e| RdpError::Connect(e.to_string()))?;
+    .map_err(|e| connector_error(Stage::Credentials, e))?;
 
     match outcome {
         ConnectionOutcome::Connected(result) => Ok(Connected { result, framed }),
         ConnectionOutcome::Redirected(_) => Err(RdpError::Redirected),
     }
+}
+
+/// Where in the connection sequence a failure happened, which is what
+/// decides whether trying again is safe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// The X.224 negotiation (and the TLS upgrade): nothing of the login
+    /// has left yet.
+    BeforeCredentials,
+    /// NLA, or the client info under plain TLS, and what follows: the
+    /// login may have reached the server.
+    Credentials,
+}
+
+/// A connector failure as the caller has to tell it apart. The network
+/// going away (an I/O error anywhere in the chain) BEFORE the login left
+/// is [`RdpError::Transport`], which a reconnect may cure. From the
+/// credentials on, every failure is [`RdpError::Connect`], network or
+/// not: some servers refuse a login (a locked or expired account, an old
+/// CredSSP) by dropping the connection rather than answering, and a
+/// reconnect that treated that as the network would send the refused
+/// password again, which is how a domain account gets locked.
+fn connector_error(stage: Stage, error: ironrdp_connector::ConnectorError) -> RdpError {
+    if stage == Stage::BeforeCredentials && chain_is_network(&error) {
+        RdpError::Transport(error.to_string())
+    } else {
+        RdpError::Connect(error.to_string())
+    }
+}
+
+/// Whether the first I/O error in `error`'s chain is the network's.
+fn chain_is_network(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cause = Some(error);
+    while let Some(current) = cause {
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            return is_network(io);
+        }
+        cause = current.source();
+    }
+    false
+}
+
+/// An I/O error that says the network or the peer went away, as opposed
+/// to one about what the bytes said (a TLS alert, a bad certificate).
+pub fn is_network(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(
+        error.kind(),
+        ConnectionRefused
+            | ConnectionReset
+            | ConnectionAborted
+            | NotConnected
+            | BrokenPipe
+            | UnexpectedEof
+            | TimedOut
+            | HostUnreachable
+            | NetworkUnreachable
+            | NetworkDown
+            | AddrNotAvailable
+    )
 }
 
 /// NLA here is NTLM, which never leaves the connection. Kerberos would
@@ -124,5 +209,41 @@ struct NoKerberos;
 impl ironrdp_tokio::NetworkClient for NoKerberos {
     async fn send(&mut self, _request: &NetworkRequest) -> ConnectorResult<Vec<u8>> {
         Err(ironrdp_connector::general_err!("Kerberos is not supported; the session authenticates with NTLM"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ironrdp_connector::ConnectorErrorExt as _;
+
+    fn reset() -> ironrdp_connector::ConnectorError {
+        ironrdp_connector::ConnectorError::custom(
+            "read frame by hint",
+            std::io::Error::from(std::io::ErrorKind::ConnectionReset),
+        )
+    }
+
+    #[test]
+    fn a_connection_lost_before_the_login_left_may_be_tried_again() {
+        assert!(matches!(connector_error(Stage::BeforeCredentials, reset()), RdpError::Transport(_)));
+    }
+
+    #[test]
+    fn a_connection_lost_once_the_login_may_have_left_is_never_tried_again() {
+        // A server that refuses NLA by dropping the socket looks exactly
+        // like this: retrying it would send the refused password again.
+        assert!(matches!(connector_error(Stage::Credentials, reset()), RdpError::Connect(_)));
+    }
+
+    #[test]
+    fn a_failure_that_is_not_the_networks_is_never_tried_again() {
+        let refused = ironrdp_connector::ConnectorError::general("access denied");
+        assert!(matches!(connector_error(Stage::BeforeCredentials, refused), RdpError::Connect(_)));
+        let garbled = ironrdp_connector::ConnectorError::custom(
+            "read frame by hint",
+            std::io::Error::from(std::io::ErrorKind::InvalidData),
+        );
+        assert!(matches!(connector_error(Stage::BeforeCredentials, garbled), RdpError::Connect(_)));
     }
 }

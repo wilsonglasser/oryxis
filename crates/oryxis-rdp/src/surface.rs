@@ -120,8 +120,12 @@ impl RdpSurface {
         out
     }
 
-    /// One pixel, RGBA.
+    /// One pixel, RGBA; outside the desktop (a size not taken yet), all
+    /// zero.
     pub fn pixel(&self, x: u16, y: u16) -> [u8; 4] {
+        if x >= self.width || y >= self.height {
+            return [0; 4];
+        }
         let at = (usize::from(y) * usize::from(self.width) + usize::from(x)) * 4;
         [self.rgba[at], self.rgba[at + 1], self.rgba[at + 2], self.rgba[at + 3]]
     }

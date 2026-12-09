@@ -2541,6 +2541,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Se connecter une fois",
         "remote_desktop_cert_trust" => "Faire confiance et se connecter",
         "remote_desktop_cert_waiting" => "En attente d'une décision sur le certificat du serveur",
+        "remote_desktop_reconnecting" => "Connexion perdue. Reconnexion ({attempt} sur {of})…",
+        "remote_desktop_gateway_needs_you" => "La passerelle demande une nouvelle connexion de votre part (Redémarrer la relance)",
         "remote_desktop_send_ctrl_alt_del" => "Envoyer Ctrl+Alt+Suppr",
         "remote_desktop_open_system_client" => "Ouvrir dans le client du système",
         "pane_ended_restart" => "Redémarrer",

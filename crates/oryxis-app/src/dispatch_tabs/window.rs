@@ -729,6 +729,9 @@ impl Oryxis {
             TabsMessage::MouseMoved(pos) => return self.handle_mouse_moved(pos),
             TabsMessage::DragOutReady(result) => return self.handle_drag_out_ready(result),
             TabsMessage::WindowResized(size) => return self.handle_window_resized(size),
+            TabsMessage::WindowRescaled(window, scale) => {
+                self.window_scales.insert(window, scale);
+            }
             TabsMessage::WindowMoved(pos) => {
                 // Same skip rule as the windowed-size tracking above:
                 // maximize / fullscreen park the window at the monitor
