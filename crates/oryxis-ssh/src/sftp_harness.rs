@@ -1547,3 +1547,60 @@ async fn harness_socks_stream_nobody_reads_does_not_hold_up_the_others() {
     assert_eq!(total, FLOOD_BYTES);
     let _ = cancel_tx.send(true);
 }
+
+/// A tunnel (`ForwardConn::open_tunnel`) is a plain byte stream over one
+/// `direct-tcpip` channel: what is written comes back from the echo
+/// target, in both directions, for as long as both are open.
+#[tokio::test]
+async fn harness_tunnel_carries_bytes_both_ways() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (shared, _fs, _) = connect_handle_in_memory().await;
+    let conn = crate::engine::ForwardConn { handle: shared, remote_routes: Arc::default() };
+    let mut tunnel = conn.open_tunnel(ECHO_TARGET, 3389).await.expect("open tunnel");
+    for round in 0..3u8 {
+        let sent = [round; 4096];
+        tunnel.write_all(&sent).await.expect("send");
+        let mut back = [0u8; 4096];
+        tokio::time::timeout(std::time::Duration::from_secs(5), tunnel.read_exact(&mut back))
+            .await
+            .expect("echo arrives")
+            .expect("read echo");
+        assert_eq!(back, sent);
+    }
+}
+
+/// A target the server cannot reach is the open's error, never a stream
+/// that reads nothing.
+#[tokio::test]
+async fn harness_tunnel_to_an_unreachable_target_fails_to_open() {
+    let (shared, _fs, _) = connect_handle_in_memory().await;
+    let conn = crate::engine::ForwardConn { handle: shared, remote_routes: Arc::default() };
+    assert!(conn.open_tunnel(REFUSED_TARGET, 3389).await.is_err());
+}
+
+/// The embedded remote desktop runs its session on a thread of its own
+/// with a runtime of its own (IronRDP's futures are not `Send`): a tunnel
+/// opened on the app's runtime has to carry bytes when polled from there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn harness_tunnel_works_from_another_runtime() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (shared, _fs, _) = connect_handle_in_memory().await;
+    let conn = crate::engine::ForwardConn { handle: shared, remote_routes: Arc::default() };
+    let mut tunnel = conn.open_tunnel(ECHO_TARGET, 3389).await.expect("open tunnel");
+    let echoed = tokio::task::spawn_blocking(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+        rt.block_on(async move {
+            let sent = [7u8; 64 * 1024];
+            tunnel.write_all(&sent).await.expect("send");
+            let mut back = vec![0u8; sent.len()];
+            tokio::time::timeout(std::time::Duration::from_secs(10), tunnel.read_exact(&mut back))
+                .await
+                .expect("echo arrives")
+                .expect("read echo");
+            back == sent
+        })
+    })
+    .await
+    .expect("join");
+    assert!(echoed);
+}

@@ -30,6 +30,7 @@ mod proxy_output;
 mod proxy_spawn;
 mod session;
 mod transport;
+mod tunnel;
 mod terminfo;
 
 pub use errors::*;
@@ -40,6 +41,7 @@ pub use proxy_consent::trusted_only_proxy_command_ask;
 pub use proxy_output::{sanitize_proxy_line, ProxyOutputLine, ProxyOutputSource};
 pub use session::*;
 pub use transport::SshTransport;
+pub use tunnel::TunnelStream;
 pub use terminfo::TermFallback;
 pub(crate) use terminfo::*;
 pub(crate) use handler::*;
