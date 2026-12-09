@@ -2492,6 +2492,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Einmal verbinden",
         "remote_desktop_cert_trust" => "Vertrauen und verbinden",
         "remote_desktop_cert_waiting" => "Warten auf eine Entscheidung über das Zertifikat des Servers",
+        "remote_desktop_send_ctrl_alt_del" => "Strg+Alt+Entf senden",
+        "remote_desktop_open_system_client" => "Im Client des Systems öffnen",
         "pane_ended_restart" => "Neu starten",
         "pane_ended_close" => "Bereich schließen",
         "pane_exited" => "beendet",

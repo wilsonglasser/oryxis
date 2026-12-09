@@ -69,6 +69,31 @@ impl Oryxis {
         }
     }
 
+    /// Ctrl+Alt+Del to the desktop of `pane_id`, while it is connected:
+    /// the chord pressed and let go in order, as a keyboard would.
+    pub(crate) fn send_ctrl_alt_del(&self, pane_id: Uuid) {
+        use oryxis_rdp::RdpInput::{KeyPressed, KeyReleased};
+        const CTRL: u8 = 0x1D;
+        const ALT: u8 = 0x38;
+        const DELETE: u8 = 0x53;
+        let Some(desktop) = self.pane_by_id(pane_id).and_then(|p| p.desktop()) else {
+            return;
+        };
+        if !matches!(desktop.status, RemoteDesktopStatus::Connected { .. }) {
+            return;
+        }
+        for input in [
+            KeyPressed { code: CTRL, extended: false },
+            KeyPressed { code: ALT, extended: false },
+            KeyPressed { code: DELETE, extended: true },
+            KeyReleased { code: DELETE, extended: true },
+            KeyReleased { code: ALT, extended: false },
+            KeyReleased { code: CTRL, extended: false },
+        ] {
+            desktop.input.send(input);
+        }
+    }
+
     /// The remote desktop pane the keyboard reaches now: the focused pane
     /// of the tab in front, connected, with nothing else owning the keys
     /// (a focused field, a modal, the sidebar ring).
@@ -151,6 +176,10 @@ impl Oryxis {
             A::ToggleMaximizePane,
             A::MovePaneToNewTab,
             A::ToggleSidebar,
+            // Bound by the user (they ship unbound): a chord for the
+            // desktop's own verbs is meant for the app, never the server.
+            A::RemoteDesktopCtrlAltDel,
+            A::RemoteDesktopSystemClient,
         ];
         // Ctrl+Tab cycles tabs outside the table (`tab_cycle.rs`).
         if modifiers.control() && matches!(key, iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab)) {

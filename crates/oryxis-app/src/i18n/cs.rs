@@ -2357,6 +2357,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Připojit jednou",
         "remote_desktop_cert_trust" => "Důvěřovat a připojit",
         "remote_desktop_cert_waiting" => "Čeká se na rozhodnutí o certifikátu serveru",
+        "remote_desktop_send_ctrl_alt_del" => "Odeslat Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "Otevřít v systémovém klientovi",
         "pane_ended_restart" => "Restartovat",
         "pane_ended_close" => "Zavřít panel",
         "pane_exited" => "ukončeno",

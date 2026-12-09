@@ -2510,6 +2510,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Połącz jednorazowo",
         "remote_desktop_cert_trust" => "Zaufaj i połącz",
         "remote_desktop_cert_waiting" => "Oczekiwanie na decyzję w sprawie certyfikatu serwera",
+        "remote_desktop_send_ctrl_alt_del" => "Wyślij Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "Otwórz w kliencie systemowym",
         "pane_ended_restart" => "Uruchom ponownie",
         "pane_ended_close" => "Zamknij panel",
         "pane_exited" => "zakończono",

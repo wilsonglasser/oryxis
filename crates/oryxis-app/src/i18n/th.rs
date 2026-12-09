@@ -2358,6 +2358,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "เชื่อมต่อครั้งเดียว",
         "remote_desktop_cert_trust" => "เชื่อถือและเชื่อมต่อ",
         "remote_desktop_cert_waiting" => "กำลังรอการตัดสินใจเกี่ยวกับใบรับรองของเซิร์ฟเวอร์",
+        "remote_desktop_send_ctrl_alt_del" => "ส่ง Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "เปิดในไคลเอนต์ของระบบ",
         "pane_ended_restart" => "เริ่มใหม่",
         "pane_ended_close" => "ปิดบานหน้าต่าง",
         "pane_exited" => "ออกแล้ว",

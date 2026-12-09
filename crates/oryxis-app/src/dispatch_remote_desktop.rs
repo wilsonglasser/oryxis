@@ -95,6 +95,21 @@ impl Oryxis {
             RemoteDesktopMessage::RdpCertificateReject => self.answer_rdp_certificate(false, false),
             RemoteDesktopMessage::RdpCertificateOnce => self.answer_rdp_certificate(true, false),
             RemoteDesktopMessage::RdpCertificateTrust => self.answer_rdp_certificate(false, true),
+            RemoteDesktopMessage::SendCtrlAltDel(pane_id) => {
+                self.overlay = None;
+                self.send_ctrl_alt_del(pane_id);
+                Task::none()
+            }
+            RemoteDesktopMessage::OpenInSystemClient(pane_id) => {
+                self.overlay = None;
+                let conn = self
+                    .pane_by_id(pane_id)
+                    .and_then(|p| self.remote_desktop_conn_for(&p.origin));
+                match conn {
+                    Some(conn) => self.launch_remote_desktop(conn),
+                    None => Task::none(),
+                }
+            }
             #[cfg(feature = "harness")]
             RemoteDesktopMessage::HarnessEmbeddedDesktop => self.harness_embedded_desktop(),
             #[cfg(feature = "harness")]

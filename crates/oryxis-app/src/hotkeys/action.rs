@@ -198,6 +198,12 @@ pub enum HotkeyAction {
     /// Shift+F10, the other system gesture, stays with the PTY: it is
     /// `ESC[21;2~` there, and programs read it.
     TerminalContextMenu,
+    /// Send Ctrl+Alt+Del to the remote desktop pane in front (the local
+    /// OS keeps the real chord); its menu rows' message.
+    RemoteDesktopCtrlAltDel,
+    /// Open the host of the remote desktop pane in front in the system's
+    /// own client; its menu rows' message.
+    RemoteDesktopSystemClient,
     /// Lock the vault, through its confirm (the burger menu's row). The
     /// palette used to carry this as a hand-written extra; it is an
     /// ordinary action now so a chord can reach it.
@@ -282,6 +288,8 @@ impl HotkeyAction {
             TerminalCopyLastCommand,
             TerminalClearScrollback,
             TerminalContextMenu,
+            RemoteDesktopCtrlAltDel,
+            RemoteDesktopSystemClient,
             VaultSectionSlot,
             VaultSectionPrev,
             VaultSectionNext,
@@ -358,6 +366,8 @@ impl HotkeyAction {
             TerminalCopyLastCommand => "terminal_copy_last_command",
             TerminalClearScrollback => "terminal_clear_scrollback",
             TerminalContextMenu => "terminal_context_menu",
+            RemoteDesktopCtrlAltDel => "remote_desktop_ctrl_alt_del",
+            RemoteDesktopSystemClient => "remote_desktop_system_client",
             LockVault => "lock_vault",
             ShowVaultSwitcher => "show_vault_switcher",
             NextVault => "next_vault",
@@ -446,6 +456,8 @@ impl HotkeyAction {
             TerminalCopyLastCommand => "terminal_copy_last_command",
             TerminalClearScrollback => "terminal_clear_scrollback",
             TerminalContextMenu => "hotkey_terminal_context_menu",
+            RemoteDesktopCtrlAltDel => "remote_desktop_send_ctrl_alt_del",
+            RemoteDesktopSystemClient => "remote_desktop_open_system_client",
             LockVault => "lock_vault",
             ShowVaultSwitcher => "hotkey_show_vault_switcher",
             NextVault => "hotkey_next_vault",
@@ -476,6 +488,8 @@ impl HotkeyAction {
                 | TerminalCopyScreen
                 | TerminalCopyLastCommand
                 | TerminalClearScrollback
+                | RemoteDesktopCtrlAltDel
+                | RemoteDesktopSystemClient
                 | LockVault
                 | ShowVaultSwitcher
                 | NextVault
@@ -518,6 +532,8 @@ impl HotkeyAction {
                 | TerminalCopyLastCommand
                 | TerminalClearScrollback
                 | TerminalContextMenu
+                | RemoteDesktopCtrlAltDel
+                | RemoteDesktopSystemClient
         )
     }
 

@@ -2357,6 +2357,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "התחבר פעם אחת",
         "remote_desktop_cert_trust" => "סמוך והתחבר",
         "remote_desktop_cert_waiting" => "ממתין להחלטה לגבי התעודה של השרת",
+        "remote_desktop_send_ctrl_alt_del" => "שליחת Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "פתיחה בלקוח של המערכת",
         "pane_ended_restart" => "הפעלה מחדש",
         "pane_ended_close" => "סגירת חלונית",
         "pane_exited" => "הסתיים",

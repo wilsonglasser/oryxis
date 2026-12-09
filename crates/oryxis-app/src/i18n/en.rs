@@ -2358,6 +2358,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "remote_desktop_cert_once" => "Connect once",
         "remote_desktop_cert_trust" => "Trust and connect",
         "remote_desktop_cert_waiting" => "Waiting for a decision about the server's certificate",
+        "remote_desktop_send_ctrl_alt_del" => "Send Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "Open in the system's client",
         "pane_ended_restart" => "Restart",
         "pane_ended_close" => "Close pane",
         "pane_exited" => "exited",

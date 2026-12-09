@@ -2499,6 +2499,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "僅連線一次",
         "remote_desktop_cert_trust" => "信任並連線",
         "remote_desktop_cert_waiting" => "正在等待對伺服器憑證的決定",
+        "remote_desktop_send_ctrl_alt_del" => "傳送 Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "在系統用戶端中開啟",
         "pane_ended_restart" => "重新啟動",
         "pane_ended_close" => "關閉窗格",
         "pane_exited" => "已結束",

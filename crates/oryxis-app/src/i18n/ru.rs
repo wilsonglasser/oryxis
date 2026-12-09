@@ -2492,6 +2492,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Подключиться один раз",
         "remote_desktop_cert_trust" => "Доверять и подключиться",
         "remote_desktop_cert_waiting" => "Ожидание решения о сертификате сервера",
+        "remote_desktop_send_ctrl_alt_del" => "Отправить Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "Открыть в системном клиенте",
         "pane_ended_restart" => "Перезапустить",
         "pane_ended_close" => "Закрыть панель",
         "pane_exited" => "завершено",

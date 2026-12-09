@@ -2357,6 +2357,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "एक बार कनेक्ट करें",
         "remote_desktop_cert_trust" => "भरोसा करें और कनेक्ट करें",
         "remote_desktop_cert_waiting" => "सर्वर के प्रमाणपत्र पर निर्णय की प्रतीक्षा है",
+        "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del भेजें",
+        "remote_desktop_open_system_client" => "सिस्टम के क्लाइंट में खोलें",
         "pane_ended_restart" => "पुनः आरंभ करें",
         "pane_ended_close" => "फलक बंद करें",
         "pane_exited" => "बंद हो गया",

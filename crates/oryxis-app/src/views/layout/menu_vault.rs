@@ -429,7 +429,9 @@ impl Oryxis {
         // viewport it copies is the one the widget last drew, and a
         // background pane keeps taking output without redrawing, so its
         // stored position would no longer be what anyone is looking at.
+        let terminal_in_front = self.tabs.get(idx).is_some_and(|t| t.active().term().is_some());
         if self.vaults.cur().prefs.terminal_right_click != crate::util::RightClickMode::Menu
+            && terminal_in_front
             && Some(idx) == self.cur_active_tab()
             && self.terminal_surface_visible()
             && let Some(pane_id) =
@@ -448,6 +450,7 @@ impl Oryxis {
         // whole buffer, which a background pane keeps exactly as current
         // as a drawn one.
         if self.vaults.cur().prefs.terminal_right_click != crate::util::RightClickMode::Menu
+            && terminal_in_front
             && let Some(pane_id) = self.tabs.get(idx).map(|t| t.active().id)
         {
             items.push(self.menu_item(
@@ -456,6 +459,12 @@ impl Oryxis {
                 Message::Terminal(TerminalMessage::TerminalSaveOutput(pane_id)),
                 OryxisColors::t().text_secondary,
             ));
+        }
+        // A remote desktop in front: its own verbs, here because a
+        // connected desktop takes the right click and the Menu key, so
+        // the tab menu is where they are always reachable.
+        if let Some(pane_id) = self.tabs.get(idx).map(|t| t.active().id) {
+            items.extend(self.remote_desktop_menu_rows(pane_id));
         }
         items.push(self.menu_item(iced_fonts::lucide::rotate_cw(), crate::i18n::t("reconnect"), Message::Tabs(TabsMessage::ReconnectTab(idx)), OryxisColors::t().accent));
         items.push(self.menu_item(iced_fonts::lucide::x(), crate::i18n::t("close_tab"), Message::Tabs(TabsMessage::CloseTab(idx)), OryxisColors::t().text_secondary));
@@ -1308,6 +1317,14 @@ impl Oryxis {
         selection: &Option<String>,
     ) -> Vec<Element<'_, Message>> {
         let mut items: Vec<Element<'_, Message>> = Vec::new();
+        // A remote desktop's menu is its own: what the pane can send the
+        // desktop and the other door to the same host. The terminal rows
+        // below would act on nothing.
+        if self.pane_by_id(pane_id).is_some_and(|p| p.desktop().is_some()) {
+            items.extend(self.remote_desktop_menu_rows(pane_id));
+            self.pane_layout_menu_rows(pane_id, &mut items);
+            return items;
+        }
         // "Copy" acts on the selection captured at right-click
         // (the app can't read the widget's live selection); shown
         // only when something was selected.
@@ -1391,6 +1408,14 @@ impl Oryxis {
                 OryxisColors::t().error,
             ));
         }
+        self.pane_layout_menu_rows(pane_id, &mut items);
+        items
+    }
+
+    /// The rows about where a pane sits, any kind of pane: zoom,
+    /// rearrange, out to a tab of its own, close. On split tabs only (on
+    /// a single pane they would be the tab menu's).
+    fn pane_layout_menu_rows<'a>(&'a self, pane_id: uuid::Uuid, items: &mut Vec<Element<'a, Message>>) {
         // Close this pane: only offered on split tabs (on a single
         // pane it would just be "close tab", which the tab menu owns).
         // The message carries the right-clicked pane's id: focus and
@@ -1463,7 +1488,38 @@ impl Oryxis {
                 OryxisColors::t().text_secondary,
             ));
         }
-        items
+    }
+
+    /// A remote desktop pane's own verbs, for its menu and the tab menu:
+    /// Ctrl+Alt+Del while connected (the local OS keeps that chord), and
+    /// the same host in the system's client (what the embedded client
+    /// cannot do yet: an RD Gateway, a smart card, a second monitor).
+    /// Empty for any other pane.
+    pub(crate) fn remote_desktop_menu_rows(&self, pane_id: uuid::Uuid) -> Vec<Element<'_, Message>> {
+        let Some(pane) = self.pane_by_id(pane_id) else {
+            return Vec::new();
+        };
+        let Some(desktop) = pane.desktop() else {
+            return Vec::new();
+        };
+        let mut rows = Vec::new();
+        if matches!(desktop.status, crate::state::RemoteDesktopStatus::Connected { .. }) {
+            rows.push(self.menu_item(
+                iced_fonts::lucide::keyboard(),
+                crate::i18n::t("remote_desktop_send_ctrl_alt_del"),
+                Message::RemoteDesktop(crate::app::RemoteDesktopMessage::SendCtrlAltDel(pane_id)),
+                OryxisColors::t().text_secondary,
+            ));
+        }
+        if self.remote_desktop_conn_for(&pane.origin).is_some() {
+            rows.push(self.menu_item(
+                iced_fonts::lucide::external_link(),
+                crate::i18n::t("remote_desktop_open_system_client"),
+                Message::RemoteDesktop(crate::app::RemoteDesktopMessage::OpenInSystemClient(pane_id)),
+                OryxisColors::t().text_secondary,
+            ));
+        }
+        rows
     }
 
     /// Read-only context menu for the session-log transcript viewer

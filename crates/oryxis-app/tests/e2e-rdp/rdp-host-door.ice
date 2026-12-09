@@ -37,6 +37,18 @@ wait "● Test desktop, connected"
 absent "Unknown remote desktop certificate"
 pane pixel (20, 20) is #ff0000
 screenshot rdp-host-connected
+# The desktop's own verbs ride the tab menu (a connected desktop takes the
+# right click and the Menu key); the terminal's rows are not offered.
+click right (250.00, 20.00)
+expect "Send Ctrl+Alt+Del"
+expect "Open in the system's client"
+absent "Copy Screen"
+absent "Save Output As…"
+click "Send Ctrl+Alt+Del"
+absent "Send Ctrl+Alt+Del"
+# The chord's last press is Delete (scan code 0x53), which the server
+# paints grey in its key square.
+pane pixel (20, 20) is #535353
 # A bare Ctrl+W is the desktop's (it closes a window there); the app's
 # Close Tab chord (Ctrl+Shift+W) closes the tab.
 type ctrl+w

@@ -2524,6 +2524,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "Hubungkan sekali",
         "remote_desktop_cert_trust" => "Percayai dan hubungkan",
         "remote_desktop_cert_waiting" => "Menunggu keputusan tentang sertifikat server",
+        "remote_desktop_send_ctrl_alt_del" => "Kirim Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "Buka di klien sistem",
         "pane_ended_restart" => "Mulai ulang",
         "pane_ended_close" => "Tutup panel",
         "pane_exited" => "keluar",

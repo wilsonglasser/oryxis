@@ -109,7 +109,9 @@ fn hotkey_category(action: HotkeyAction) -> PaletteCategory {
         | TerminalPaste | TerminalPasteSelection | TerminalSelectAll | ScrollbackPageUp
         | ScrollbackPageDown | TerminalSaveOutput | TerminalCopyScreen | TerminalCopyLastCommand
         | TerminalClearScrollback
-        | TerminalContextMenu => {
+        | TerminalContextMenu
+        | RemoteDesktopCtrlAltDel
+        | RemoteDesktopSystemClient => {
             PaletteCategory::Terminal
         }
         OpenSettings => PaletteCategory::Settings,

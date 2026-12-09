@@ -2501,6 +2501,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "今回のみ接続",
         "remote_desktop_cert_trust" => "信頼して接続",
         "remote_desktop_cert_waiting" => "サーバーの証明書についての判断を待っています",
+        "remote_desktop_send_ctrl_alt_del" => "Ctrl+Alt+Del を送信",
+        "remote_desktop_open_system_client" => "システムのクライアントで開く",
         "pane_ended_restart" => "再起動",
         "pane_ended_close" => "ペインを閉じる",
         "pane_exited" => "終了",

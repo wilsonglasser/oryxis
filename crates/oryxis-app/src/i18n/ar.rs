@@ -937,6 +937,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_cert_once" => "اتصال لمرة واحدة",
         "remote_desktop_cert_trust" => "الوثوق والاتصال",
         "remote_desktop_cert_waiting" => "بانتظار قرار بشأن شهادة الخادم",
+        "remote_desktop_send_ctrl_alt_del" => "إرسال Ctrl+Alt+Del",
+        "remote_desktop_open_system_client" => "فتح في عميل النظام",
         "pane_ended_restart" => "إعادة التشغيل",
         "pane_ended_close" => "إغلاق الجزء",
         "pane_exited" => "انتهى",

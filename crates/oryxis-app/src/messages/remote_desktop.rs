@@ -42,6 +42,12 @@ pub enum RemoteDesktopMessage {
     RdpCertificateReject,
     RdpCertificateOnce,
     RdpCertificateTrust,
+    /// Send Ctrl+Alt+Del to the desktop of this pane (the local OS keeps
+    /// the real chord for itself).
+    SendCtrlAltDel(Uuid),
+    /// Open the host of this desktop pane in the system's own client (the
+    /// launcher), for what the embedded client cannot do yet.
+    OpenInSystemClient(Uuid),
     /// Headless harness only (`pane rdp`): open an embedded session to the
     /// RDP test server (`ORYXIS_RDP_TEST_SERVER`), started by the app
     /// itself, beside the focused pane.

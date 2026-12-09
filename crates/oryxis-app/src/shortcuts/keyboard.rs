@@ -900,6 +900,20 @@ impl Oryxis {
                 }
                 None => Task::none(),
             },
+            // The remote desktop pane in front, the message its menu rows
+            // send (each handler declines a pane that is not a desktop).
+            RemoteDesktopCtrlAltDel | RemoteDesktopSystemClient => match self
+                .cur_active_tab()
+                .and_then(|i| self.tabs.get(i))
+                .map(|t| t.active().id)
+            {
+                Some(pane_id) => Task::done(Message::RemoteDesktop(if action == RemoteDesktopCtrlAltDel {
+                    crate::app::RemoteDesktopMessage::SendCtrlAltDel(pane_id)
+                } else {
+                    crate::app::RemoteDesktopMessage::OpenInSystemClient(pane_id)
+                })),
+                None => Task::none(),
+            },
             // Through the confirm, never the teardown: the handler also
             // declines a vault with no master password, like the burger
             // menu's row.
