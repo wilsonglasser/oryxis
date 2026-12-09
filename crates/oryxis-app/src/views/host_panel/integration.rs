@@ -476,7 +476,33 @@ impl Oryxis {
                 super::basics::hp_toggle_button(options.clipboard_enabled(), msg),
             ),
         );
-        container(column![clipboard].width(Length::Fill))
+        use oryxis_core::models::remote_desktop::RemoteAudioMode;
+        let audio_label = |mode: &RemoteAudioMode| {
+            t(match mode {
+                RemoteAudioMode::Here => "remote_desktop_audio_here",
+                RemoteAudioMode::OnServer => "remote_desktop_audio_server",
+                RemoteAudioMode::Off => "remote_desktop_audio_off",
+            })
+            .to_string()
+        };
+        let audio = panel_option_row(
+            iced_fonts::lucide::volume_two(),
+            t("remote_desktop_audio"),
+            self.panel_nav_slot(
+                crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-rd-audio")),
+                crate::widgets::INPUT_RADIUS,
+                pick_list(Some(options.audio()), RemoteAudioMode::ALL.to_vec(), audio_label)
+                    .on_select(|v| Message::Editor(EditorMessage::EditorRdAudioChanged(v)))
+                    .id(iced::widget::Id::new("editor-pick-rd-audio"))
+                    .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                    .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                    .width(200)
+                    .padding(10)
+                    .style(crate::widgets::rounded_pick_list_style)
+                    .boxed(),
+            ),
+        );
+        container(column![clipboard, Space::new().height(ROW_GAP), audio].width(Length::Fill))
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
     }

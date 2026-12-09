@@ -37,6 +37,22 @@ impl std::fmt::Display for RemoteDesktopKind {
     }
 }
 
+/// Where a remote desktop's sound plays (`mstsc`'s three choices).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteAudioMode {
+    /// On this machine.
+    #[default]
+    Here,
+    /// On the remote computer.
+    OnServer,
+    /// Nowhere.
+    Off,
+}
+
+impl RemoteAudioMode {
+    pub const ALL: [Self; 3] = [Self::Here, Self::OnServer, Self::Off];
+}
+
 /// Per-host options of a remote-desktop session (`Connection.rd_options`).
 ///
 /// The remote-desktop phases add their typed fields here
@@ -61,6 +77,11 @@ pub struct RemoteDesktopOptions {
     /// the default, on (as `mstsc` has it); only an off is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clipboard: Option<bool>,
+    /// Where the desktop's sound plays, as a word (`here`, `server`,
+    /// `off`) rather than an enum, so a value a later build adds reads
+    /// here as the default and is written back untouched. `None` = here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
     /// Every key this build has no typed field for, kept as it arrived.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -72,6 +93,26 @@ impl RemoteDesktopOptions {
     /// an empty column.
     pub fn is_default(&self) -> bool {
         self == &RemoteDesktopOptions::default()
+    }
+
+    /// Where the desktop's sound plays; a word this build does not know
+    /// reads as the default.
+    pub fn audio(&self) -> RemoteAudioMode {
+        match self.audio.as_deref() {
+            Some("server") => RemoteAudioMode::OnServer,
+            Some("off") => RemoteAudioMode::Off,
+            _ => RemoteAudioMode::Here,
+        }
+    }
+
+    /// Choose where the sound plays; here (the default) is stored as
+    /// nothing.
+    pub fn set_audio(&mut self, mode: RemoteAudioMode) {
+        self.audio = match mode {
+            RemoteAudioMode::Here => None,
+            RemoteAudioMode::OnServer => Some("server".to_owned()),
+            RemoteAudioMode::Off => Some("off".to_owned()),
+        };
     }
 
     /// Whether the clipboard is shared with the desktop.
@@ -111,6 +152,21 @@ mod tests {
     }
 
     #[test]
+    fn the_sound_plays_here_unless_said_otherwise() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert_eq!(opts.audio(), RemoteAudioMode::Here);
+        opts.set_audio(RemoteAudioMode::Off);
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"audio":"off"}"#);
+        // A word a later build knows reads as the default here, and is
+        // kept as it was.
+        let later: RemoteDesktopOptions = serde_json::from_str(r#"{"audio":"bluetooth"}"#).unwrap();
+        assert_eq!(later.audio(), RemoteAudioMode::Here);
+        assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"audio":"bluetooth"}"#);
+        opts.set_audio(RemoteAudioMode::Here);
+        assert!(opts.is_default());
+    }
+
+    #[test]
     fn an_empty_object_is_the_default() {
         let opts: RemoteDesktopOptions = serde_json::from_str("{}").unwrap();
         assert!(opts.is_default());
@@ -125,17 +181,17 @@ mod tests {
         #[derive(Debug, PartialEq, Serialize, Deserialize)]
         struct Later {
             #[serde(default)]
-            audio: Option<String>,
+            printers: Option<String>,
             #[serde(flatten)]
             extra: serde_json::Map<String, serde_json::Value>,
         }
         let mut later_extra = serde_json::Map::new();
         later_extra.insert("kdc".into(), serde_json::json!("kdc.corp:88"));
-        let written = Later { audio: Some("local".into()), extra: later_extra };
+        let written = Later { printers: Some("all".into()), extra: later_extra };
 
         let json = serde_json::to_string(&written).unwrap();
         let today: RemoteDesktopOptions = serde_json::from_str(&json).unwrap();
-        assert_eq!(today.extra.get("audio"), Some(&serde_json::json!("local")));
+        assert_eq!(today.extra.get("printers"), Some(&serde_json::json!("all")));
         let rewritten = serde_json::to_string(&today).unwrap();
         let read_back: Later = serde_json::from_str(&rewritten).unwrap();
         assert_eq!(read_back, written);

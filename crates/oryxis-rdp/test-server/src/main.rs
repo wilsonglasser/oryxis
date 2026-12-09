@@ -13,6 +13,10 @@
 //! is served at the size its client asks for. `nla` checks the login through CredSSP;
 //! `tls` checks it from the client info after the TLS handshake.
 //!
+//! Sound: the server offers 16-bit stereo PCM at 44.1 kHz; once a client
+//! accepts a format, the 40x40 square at (120, 0) turns teal. No wave is
+//! sent (a test machine has no output device to play it on).
+//!
 //! The clipboard echoes: text the client puts on it comes back on the
 //! server's clipboard as `echo:<text>`, which the client is then offered.
 //!
@@ -372,6 +376,7 @@ async fn main() -> anyhow::Result<()> {
         .with_input_handler(Input { pending: pending.clone(), pointer: (0, 0) })
         .with_display_handler(Picture { pending: pending.clone() })
         .with_cliprdr_factory(Some(Box::new(EchoClipboardFactory::default())))
+        .with_sound_factory(Some(Box::new(SoundCheckFactory { pending: pending.clone() })))
         .with_honor_client_desktop_size(true)
         .build();
     server.set_credentials(Some(Credentials { username: args.user, password: args.password, domain: None }));
@@ -525,3 +530,66 @@ impl ironrdp_server::ServerEventSender for EchoClipboardFactory {
 }
 
 impl ironrdp_server::CliprdrServerFactory for EchoClipboardFactory {}
+
+/// The sound channel's server side: offers PCM and says on screen that a
+/// client took a format (see the module docs).
+struct SoundCheck {
+    pending: Pending,
+    formats: Vec<ironrdp_rdpsnd::pdu::AudioFormat>,
+}
+
+impl std::fmt::Debug for SoundCheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SoundCheck").finish_non_exhaustive()
+    }
+}
+
+impl ironrdp_rdpsnd::server::RdpsndServerHandler for SoundCheck {
+    fn get_formats(&self) -> &[ironrdp_rdpsnd::pdu::AudioFormat] {
+        &self.formats
+    }
+
+    fn choose_format<'a>(
+        &mut self,
+        common: &'a [ironrdp_rdpsnd::server::NegotiatedFormat],
+    ) -> Option<&'a ironrdp_rdpsnd::server::NegotiatedFormat> {
+        // Teal (BGRA).
+        self.pending.push(DisplayUpdate::Bitmap(bitmap(120, 0, 40, 40, |_, _| [128, 128, 0, 255])));
+        common.first()
+    }
+
+    fn start(
+        &mut self,
+        _format: &ironrdp_rdpsnd::server::NegotiatedFormat,
+    ) -> Result<(), Box<dyn ironrdp_rdpsnd::server::RdpsndError>> {
+        Ok(())
+    }
+
+    fn stop(&mut self) {}
+}
+
+struct SoundCheckFactory {
+    pending: Pending,
+}
+
+impl ironrdp_server::ServerEventSender for SoundCheckFactory {
+    fn set_sender(&mut self, _sender: tokio::sync::mpsc::UnboundedSender<ironrdp_server::ServerEvent>) {}
+}
+
+impl ironrdp_server::SoundServerFactory for SoundCheckFactory {
+    fn build_backend(&self) -> Box<dyn ironrdp_rdpsnd::server::RdpsndServerHandler> {
+        use ironrdp_rdpsnd::pdu::{AudioFormat, WaveFormat};
+        Box::new(SoundCheck {
+            pending: self.pending.clone(),
+            formats: vec![AudioFormat {
+                format: WaveFormat::PCM,
+                n_channels: 2,
+                n_samples_per_sec: 44_100,
+                n_avg_bytes_per_sec: 176_400,
+                n_block_align: 4,
+                bits_per_sample: 16,
+                data: None,
+            }],
+        })
+    }
+}

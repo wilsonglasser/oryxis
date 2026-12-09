@@ -319,7 +319,7 @@ tracks it interactively.
 
 Rust stable (via [rustup](https://rustup.rs/)), plus:
 
-- **Linux:** `sudo apt install -y build-essential pkg-config libssl-dev libgtk-3-dev libwayland-dev libxkbcommon-dev`
+- **Linux:** `sudo apt install -y build-essential pkg-config libssl-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libasound2-dev`
 - **macOS:** Xcode Command Line Tools (`xcode-select --install`)
 - **Windows:** Visual Studio Build Tools with the C++ workload
 

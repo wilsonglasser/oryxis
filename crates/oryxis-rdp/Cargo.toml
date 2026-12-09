@@ -14,6 +14,11 @@ ironrdp-input = "0.9"
 ironrdp-dvc = "0.10"
 ironrdp-displaycontrol = "0.10"
 ironrdp-cliprdr = "0.9"
+ironrdp-rdpsnd = "0.11"
+# Playback through cpal. No opus: its bundled build needs cmake on every
+# target (the cross-built macOS Intel leg included); PCM, ADPCM and GSM
+# are decoded in Rust, AAC by Media Foundation on Windows.
+ironrdp-rdpsnd-native = { version = "0.8", default-features = false, features = ["aac"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }

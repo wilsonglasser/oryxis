@@ -22,10 +22,10 @@
 //! no `windows` dependency at all. Both spellings mean the same thing
 //! and both have to resolve.
 //!
-//! The second invariant is the `windows-sys` line. The lock carries two
-//! of them and only the newest is compiled into a release build: the
-//! older one is held by a package that asks for it exactly and is
-//! never compiled (see `PINNED_TO_OLD_WINDOWS_SYS`).
+//! The second invariant is the `windows-sys` line. The lock carries
+//! several and only the newest is compiled into a release build: each
+//! older one is held by a package that asks for it exactly and is never
+//! compiled for Windows (see `PINNED_TO_OLD_WINDOWS_SYS`).
 //! Many other packages accept a range that spans both (`errno` and
 //! `rustix` take `>=0.52, <0.62`), so for them the lock's edge is a
 //! preference and nothing more, and any pass of the resolver, a
@@ -132,10 +132,14 @@ fn package_versions(lock: &str, package: &str) -> Vec<String> {
 ///   it: the workspace is on aws-lc-rs, tests included. It stays in the
 ///   lock through quinn-proto's wasm-only dependency.
 ///
+/// - `jni` 0.21 wants `0.45` (its own Windows target), and only cpal's
+///   ANDROID build depends on it (the embedded remote desktop's audio):
+///   no Windows build of the app has it in the graph.
+///
 /// Before adding a name here, check that it is the same case:
 /// `cargo tree --target x86_64-pc-windows-msvc -i windows-sys@<old>`
 /// has to stay empty, and the same for aarch64.
-const PINNED_TO_OLD_WINDOWS_SYS: &[&str] = &["ring"];
+const PINNED_TO_OLD_WINDOWS_SYS: &[&str] = &["ring", "jni"];
 
 #[test]
 fn windows_sys_edges_stay_on_the_newest_line() {

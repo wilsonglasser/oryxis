@@ -1774,6 +1774,7 @@ dependencies = [
  "ironrdp-cliprdr",
  "ironrdp-core",
  "ironrdp-displaycontrol",
+ "ironrdp-rdpsnd",
  "ironrdp-server",
  "rcgen",
  "sha2",

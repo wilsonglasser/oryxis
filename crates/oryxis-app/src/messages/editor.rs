@@ -113,6 +113,8 @@ pub enum EditorMessage {
     EditorRdGatewayChanged(Option<uuid::Uuid>),
     /// Share the clipboard with the desktop, or not.
     EditorToggleRdClipboard,
+    /// Where the desktop's sound plays.
+    EditorRdAudioChanged(oryxis_core::models::remote_desktop::RemoteAudioMode),
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also
     /// hides (and, on save, clears) the verification escape below it.
     EditorToggleTelnetTls,

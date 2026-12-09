@@ -1149,6 +1149,7 @@ impl Oryxis {
                 | EditorMessage::EditorRdKindChanged(..)
                 | EditorMessage::EditorRdGatewayChanged(..)
                 | EditorMessage::EditorToggleRdClipboard
+                | EditorMessage::EditorRdAudioChanged(..)
             ) => self.handle_editor_transports(m),
             m @ (
                 EditorMessage::HostConfigThemeChanged(..)

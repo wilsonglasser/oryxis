@@ -73,6 +73,7 @@ fn config(password: &str) -> RdpConfig {
         display_control: true,
         reconnect: oryxis_rdp::ReconnectPolicy::default(),
         clipboard: true,
+        audio: oryxis_rdp::RemoteAudio::Here,
     }
 }
 
@@ -609,4 +610,30 @@ async fn clipboard_text_crosses_both_ways() {
     assert_eq!(next_news(&mut c.heard, 10).await, RdpEvent::RemoteClipboard("echo:segunda".into()));
     c.session.stop.stop();
     let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+}
+
+/// The sound channel is offered when the sound plays here, and a format
+/// is agreed (the test server paints its square teal when a client takes
+/// one); off, the channel is not offered and the square stays the
+/// desktop's.
+#[tokio::test]
+#[ignore = "needs the test server: see the module docs"]
+async fn the_sound_channel_is_offered_only_when_the_sound_plays_here() {
+    const TEAL: [u8; 4] = [0, 128, 128, 255];
+    let server = server("nla");
+    let mut c = start_cuttable(&server, config("s3cret"));
+    assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+    until(&c.surface, 10, "the sound channel's square", |s| s.pixel(130, 10) == TEAL).await;
+    c.session.stop.stop();
+    let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+
+    for audio in [oryxis_rdp::RemoteAudio::Off, oryxis_rdp::RemoteAudio::OnServer] {
+        let mut c = start_cuttable(&server, RdpConfig { audio, ..config("s3cret") });
+        assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
+        until(&c.surface, 10, "the first picture", |s| s.pixel(480, 360) == WHITE).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(c.surface.lock().unwrap().pixel(130, 10), RED, "{audio:?}: no sound channel");
+        c.session.stop.stop();
+        let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
+    }
 }

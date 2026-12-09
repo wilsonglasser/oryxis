@@ -84,6 +84,15 @@ where
             drdynvc.with_dynamic_channel(ironrdp_displaycontrol::client::DisplayControlClient::new(|_| Ok(Vec::new())));
     }
     let mut connector = ClientConnector::new(config.connector_config(), client_addr).with_static_channel(drdynvc);
+    // The desktop's sound, played on this machine's default output
+    // through cpal (decoded in Rust; AAC by Media Foundation on Windows).
+    // A device that cannot be opened is logged per attempt and the
+    // session goes on silent.
+    if config.audio == crate::RemoteAudio::Here {
+        connector = connector.with_static_channel(ironrdp_rdpsnd::client::Rdpsnd::new(Box::new(
+            ironrdp_rdpsnd_native::cpal::RdpsndBackend::new(),
+        )));
+    }
     let mut clipboard = None;
     if config.clipboard {
         let (backend, news) = crate::clipboard::ClipBackend::new();

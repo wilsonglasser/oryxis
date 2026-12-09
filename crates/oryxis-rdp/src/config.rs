@@ -72,6 +72,20 @@ pub struct RdpConfig {
     /// Share text on the clipboard with the desktop, both ways (see the
     /// `clipboard` module). Off, the channel is not offered at all.
     pub clipboard: bool,
+    /// Where the desktop's sound plays.
+    pub audio: RemoteAudio,
+}
+
+/// Where a remote desktop's sound plays (`mstsc`'s three choices).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RemoteAudio {
+    /// On this machine's default output device.
+    #[default]
+    Here,
+    /// On the remote computer itself.
+    OnServer,
+    /// Nowhere.
+    Off,
 }
 
 /// How a session that was up dials again when the network drops it (see
@@ -174,10 +188,15 @@ impl RdpConfig {
             hardware_id: None,
             request_data: None,
             autologon: false,
-            enable_audio_playback: false,
-            // No audio channel is registered yet: the server is told to
-            // play nothing rather than to send sound nobody plays.
-            audio_playback_mode: Some(AudioPlaybackMode::Disabled),
+            enable_audio_playback: self.audio == RemoteAudio::Here,
+            // Here: the audio channel is registered (`connect`) and the
+            // server sends the sound; on the server it stays there; off,
+            // the server is told to play nothing.
+            audio_playback_mode: Some(match self.audio {
+                RemoteAudio::Here => AudioPlaybackMode::Client,
+                RemoteAudio::OnServer => AudioPlaybackMode::Server,
+                RemoteAudio::Off => AudioPlaybackMode::Disabled,
+            }),
             enable_audio_capture: false,
             performance_flags: PerformanceFlags::default(),
             license_cache: None,
@@ -228,6 +247,7 @@ mod tests {
             display_control: true,
             reconnect: ReconnectPolicy::default(),
             clipboard: true,
+            audio: RemoteAudio::Here,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

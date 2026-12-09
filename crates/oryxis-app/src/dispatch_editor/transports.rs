@@ -44,6 +44,9 @@ impl Oryxis {
             EditorMessage::EditorRdGatewayChanged(id) => {
                 self.vaults.cur_mut().editor_form.rd_gateway_id = id;
             }
+            EditorMessage::EditorRdAudioChanged(mode) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_audio(mode);
+            }
             EditorMessage::EditorToggleRdClipboard => {
                 let options = &mut self.vaults.cur_mut().editor_form.rd_options;
                 let on = options.clipboard_enabled();

@@ -132,6 +132,11 @@ impl Oryxis {
         let (width, height) = self.remote_desktop_request_size(pane_id);
         let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
         let clipboard = conn.rd_options.clipboard_enabled();
+        let audio = match conn.rd_options.audio() {
+            oryxis_core::models::remote_desktop::RemoteAudioMode::Here => oryxis_rdp::RemoteAudio::Here,
+            oryxis_core::models::remote_desktop::RemoteAudioMode::OnServer => oryxis_rdp::RemoteAudio::OnServer,
+            oryxis_core::models::remote_desktop::RemoteAudioMode::Off => oryxis_rdp::RemoteAudio::Off,
+        };
         // What the owner's QA on a scaled display needs to read back.
         tracing::info!(%pane_id, width, height, scale_percent, "rdp: dialling the desktop");
         let route = gateway.map(|gw| self.gateway_route(gw));
@@ -174,6 +179,7 @@ impl Oryxis {
             display_control: true,
             reconnect: oryxis_rdp::ReconnectPolicy::default(),
             clipboard,
+            audio,
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {

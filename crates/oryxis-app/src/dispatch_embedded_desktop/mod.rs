@@ -501,6 +501,8 @@ impl Oryxis {
             display_control: true,
             reconnect: oryxis_rdp::ReconnectPolicy::default(),
             clipboard: true,
+            // The harness has no output device to play on.
+            audio: oryxis_rdp::RemoteAudio::Off,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,
