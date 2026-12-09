@@ -614,6 +614,22 @@ fn settings_denylist_blocks_device_local_keys() {
         );
     }
 
+    // Every MCP setting is the vault's own consent: the server switch,
+    // its token, each gate an MCP client needs to write hosts, read this
+    // disk or write to it, and the vault-password embed. The family is
+    // withheld by its prefix, so a switch added later is covered too.
+    for denied in [
+        "mcp_server_enabled",
+        "mcp_server_token",
+        "mcp_server_allow_writes",
+        "mcp_server_allow_transfers",
+        "mcp_server_allow_downloads",
+        "mcp_config_vault_pw",
+        "mcp_server_allow_a_switch_added_later",
+    ] {
+        assert!(!is_portable_setting(denied), "{denied} is an MCP consent and must not be portable");
+    }
+
     // Genuine preferences ride along.
     for ok in [
         "language",
@@ -649,6 +665,8 @@ fn settings_export_import_roundtrip() {
     vault.set_setting("has_user_password", "true").unwrap();
     vault.set_setting("sync_device_name", "source-laptop").unwrap();
     vault.set_setting("mcp_server_token", "tok-abc").unwrap();
+    vault.set_setting("mcp_server_allow_downloads", "true").unwrap();
+    vault.set_setting("mcp_config_vault_pw", "true").unwrap();
     vault.set_setting("hint_link_click_used", "true").unwrap();
 
     let data = export_vault(
@@ -669,7 +687,7 @@ fn settings_export_import_roundtrip() {
     let result = import_vault(&vault2, &data, "pass", &ExportSelection::all(), None).unwrap();
 
     // language, app_theme, terminal_font_size, ai_api_key = 4 portable
-    // keys written; the 4 device-local ones were filtered on the way out.
+    // keys written; the 6 device-local ones were filtered on the way out.
     assert_eq!(result.settings_imported, 4);
 
     assert_eq!(vault2.get_setting("language").unwrap().as_deref(), Some("pt-BR"));
@@ -686,6 +704,8 @@ fn settings_export_import_roundtrip() {
     assert_eq!(vault2.get_setting("has_user_password").unwrap(), lock_flag_before);
     assert_eq!(vault2.get_setting("sync_device_name").unwrap(), None);
     assert_eq!(vault2.get_setting("mcp_server_token").unwrap(), None);
+    assert_eq!(vault2.get_setting("mcp_server_allow_downloads").unwrap(), None);
+    assert_eq!(vault2.get_setting("mcp_config_vault_pw").unwrap(), None);
     assert_eq!(vault2.get_setting("hint_link_click_used").unwrap(), None);
 }
 

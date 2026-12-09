@@ -290,7 +290,9 @@ impl ExportSelection {
 /// - **Service-activation toggles** that would silently flip on a
 ///   network listener on the importing machine (sync engine, MCP
 ///   server), surprising for an "import my preferences" action and
-///   inconsistent with the device identity being withheld.
+///   inconsistent with the device identity being withheld. Every
+///   `mcp_*` key is withheld by its prefix (the server switch, its
+///   token, each `mcp_server_allow_*` gate, the vault-password embed).
 /// - **Per-install / transient state**: skipped update version, pinned
 ///   tab ids (reference local sessions), one-time hint flags and any
 ///   one-shot migration / `*_applied` marker.
@@ -386,12 +388,8 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         "sync_webdav_url",
         "sync_webdav_user",
         "sync_folder_path",
-        "mcp_server_token",
-        "mcp_server_allow_writes",
-        "mcp_server_allow_transfers",
         "sync_enabled",
         "sync_mode",
-        "mcp_server_enabled",
         "skipped_update_version",
         "pinned_tabs",
         // The last session's tabs and the one in front: this install's
@@ -406,6 +404,17 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         "files_recent_folders",
     ];
     if DENY_EXACT.contains(&key) || DENY_SECURITY.contains(&key) {
+        return false;
+    }
+    // Every MCP setting is this vault's own consent, never a preference:
+    // `mcp_server_enabled` exposes the vault to AI clients, its token
+    // admits them, each `mcp_server_allow_*` switch lets a client write
+    // hosts, read this disk or write to it, and `mcp_config_vault_pw`
+    // embeds the master password in every client config the app
+    // refreshes. A file must not turn one on, so the whole family stays
+    // behind by its prefix: a switch added later cannot be forgotten
+    // here the way one listed key by key can.
+    if key.starts_with("mcp_") {
         return false;
     }
     // One-time UI hints and one-shot migration / boot markers are
