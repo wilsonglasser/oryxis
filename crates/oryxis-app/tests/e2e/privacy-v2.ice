@@ -54,6 +54,9 @@ type ctrl+shift+t
 settle 500
 expect "Local Shell"
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 # Since #131 the segment claims nothing for a local shell (no SSH
 # connection to report): the tab name alone, no ", connected".
 expect "● bash (default)"

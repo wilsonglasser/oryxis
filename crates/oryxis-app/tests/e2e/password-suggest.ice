@@ -58,6 +58,9 @@ expect "Local Shell"
 # here would otherwise burn the full timeout, the spawning click first.
 timeout 500
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 500
 wait 1500
 # The popup anchors at the caret, which needs the pane's DRAWN rect.

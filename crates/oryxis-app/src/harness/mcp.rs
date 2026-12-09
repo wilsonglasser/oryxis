@@ -215,13 +215,13 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "wait",
-            "description": "Pump emulator events for a fixed duration in milliseconds.",
+            "description": "Pump emulator events for a fixed duration in milliseconds, or, given `text`, until a drawn text reads exactly that (fails past 20 s or the per-instruction timeout, whichever is longer). The text form is the sync point for work that sends no event while it runs, which `settle` takes as done: the first local shell of a sandbox scans PATH on a thread before it opens.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "ms": { "type": "number", "description": "milliseconds to pump" }
-                },
-                "required": ["ms"]
+                    "ms": { "type": "number", "description": "milliseconds to pump" },
+                    "text": { "type": "string", "description": "wait until this text is drawn (exact match, like expect)" }
+                }
             }
         },
         {
@@ -380,8 +380,21 @@ where
             text_result("settled")
         }
         "wait" => {
+            if let Some(needle) = arguments.get("text").and_then(Value::as_str) {
+                // Recorded as `wait "text"`, which has no escape for a quote.
+                if needle.is_empty() || needle.contains('"') {
+                    return error_result("wait `text` must be non-empty and hold no double quote");
+                }
+                return match session.wait_for_text(program, needle) {
+                    Ok(took) => {
+                        session.record(format!("wait \"{needle}\""));
+                        text_result(&format!("drawn after {} ms", took.as_millis()))
+                    }
+                    Err(reason) => error_result(&format!("wait: {reason}")),
+                };
+            }
             let Some(ms) = arguments.get("ms").and_then(Value::as_u64) else {
-                return error_result("wait wants `ms`");
+                return error_result("wait wants `ms` or `text`");
             };
             session.wait(program, Duration::from_millis(ms.min(600_000)));
             session.record(format!("wait {}", ms.min(600_000)));

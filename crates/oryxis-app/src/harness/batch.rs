@@ -22,6 +22,11 @@
 //!
 //! - `settle [idle_ms]`: pump until the event stream stays quiet
 //! - `wait <ms>`: pump for a fixed duration
+//! - `wait "Text"`: pump until a drawn text reads exactly that, and
+//!   FAIL past 20 s (or the `timeout`, when longer): the sync point
+//!   for work that sends no event while it runs, which `settle` takes
+//!   as done (the first local shell of a sandbox scans `PATH` on a
+//!   thread before it opens)
 //! - `timeout <ms>`: set the per-instruction timeout (use `timeout
 //!   500` once a terminal session is open)
 //! - `screenshot [name]`: render a PNG into the shots directory (a CI
@@ -289,12 +294,19 @@ where
                 session.settle(program, Duration::from_millis(idle), Duration::from_secs(30));
                 None
             }
-            "wait" => match rest.parse::<u64>() {
-                Ok(ms) => {
+            "wait" => match (rest.parse::<u64>(), super::parse_quoted(rest)) {
+                (Ok(ms), _) => {
                     session.wait(program, Duration::from_millis(ms.min(600_000)));
                     None
                 }
-                Err(_) => Some("wait wants milliseconds".to_owned()),
+                (Err(_), Some(needle)) => match session.wait_for_text(program, &needle) {
+                    Ok(_) => {
+                        println!("== ok");
+                        None
+                    }
+                    Err(reason) => Some(format!("{head}: {reason}")),
+                },
+                (Err(_), None) => Some("wait wants milliseconds or a quoted text".to_owned()),
             },
             "timeout" => match rest.parse::<u64>() {
                 Ok(ms) => {

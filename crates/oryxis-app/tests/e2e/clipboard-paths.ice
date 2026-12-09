@@ -61,6 +61,9 @@ expect "Local Shell"
 # never-ending PTY task pending and would burn the default 20 s itself.
 timeout 500
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 wait 4000
 type "clear; yes HELLO_CLIP | head -20"
 type enter

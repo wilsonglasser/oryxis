@@ -16,8 +16,10 @@ click (160, 20)
 expect "Local Shell"
 timeout 500
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 400
-expect "bash (default)"
 # Beside the focused shell, focused itself: the chip and the status bar
 # name the focused pane, and the chip counts two panes.
 pane blank "Blank pane"

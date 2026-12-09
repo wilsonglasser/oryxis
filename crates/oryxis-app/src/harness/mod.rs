@@ -82,6 +82,11 @@ const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The least a boot waits after its last event before it is taken as
 /// up with a session still streaming (`Session::pump_boot`).
 const BOOT_QUIET_FLOOR: Duration = Duration::from_secs(2);
+/// The least `wait "Text"` waits for its text before failing
+/// (`Session::wait_for_text`): the default per-instruction timeout.
+const WAIT_TEXT_FLOOR: Duration = Duration::from_secs(20);
+/// How often `wait "Text"` walks the tree again while it waits.
+const WAIT_TEXT_POLL: Duration = Duration::from_millis(25);
 
 /// Which harness front-end was requested on the CLI.
 enum Frontend {
@@ -984,20 +989,49 @@ where
         }
     }
 
-    /// Pumps for a fixed wall-clock duration.
-    fn wait(&mut self, program: &P, duration: Duration) {
+    /// Pumps for a fixed wall-clock duration. `false` when the
+    /// emulator channel closed on the way.
+    fn wait(&mut self, program: &P, duration: Duration) -> bool {
         let deadline = Instant::now() + duration;
         loop {
             match self.receiver.try_recv() {
                 Ok(Event::Action(action)) => self.emulator.perform(program, action),
                 Ok(_) => {}
-                Err(TryRecvError::Closed) => return,
+                Err(TryRecvError::Closed) => return false,
                 Err(TryRecvError::Empty) => {
                     if Instant::now() >= deadline {
-                        return;
+                        return true;
                     }
                     std::thread::sleep(Duration::from_millis(1));
                 }
+            }
+        }
+    }
+
+    /// `wait "Text"`: pumps until a drawn text reads exactly `needle`
+    /// (what `expect` matches), failing once [`WAIT_TEXT_FLOOR`] or
+    /// the per-instruction timeout, whichever is longer, has passed.
+    /// Returns how long it took.
+    ///
+    /// The sync point for work that runs OFF the event stream. A task
+    /// blocked on a thread (the first local shell's one-time scan of
+    /// `PATH`) sends nothing until it ends, so `settle` takes its
+    /// silence for the end of the work, and in Zen mode with a lowered
+    /// `timeout` (any test about to open a shell) nothing else waits
+    /// for it either. Its own deadline, not `timeout`: that is 500 ms
+    /// exactly where this is needed.
+    fn wait_for_text(&mut self, program: &P, needle: &str) -> Result<Duration, String> {
+        let start = Instant::now();
+        let limit = self.timeout.max(WAIT_TEXT_FLOOR);
+        loop {
+            if self.texts(program)?.iter().any(|(text, _)| text == needle) {
+                return Ok(start.elapsed());
+            }
+            if start.elapsed() >= limit {
+                return Err(format!("{needle:?} was not drawn within {} ms", limit.as_millis()));
+            }
+            if !self.wait(program, WAIT_TEXT_POLL) {
+                return Err("emulator channel closed".to_owned());
             }
         }
     }

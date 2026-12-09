@@ -69,6 +69,7 @@ pacing lines, which makes terminal-session tests batchable:
 timeout 500        # per-instruction timeout (use once a PTY is open)
 settle 800         # pump until the event stream stays quiet
 wait 250           # pump for a fixed duration
+wait "bash (default)"  # pump until that text is drawn (fails past 20 s)
 screenshot name    # PNG into the shots dir, printed as `== shot ...`
 ```
 
@@ -130,6 +131,7 @@ Plus harness meta-commands:
 | `pane pixel (x, y) is #rrggbb` / `pane pixel any is #rrggbb` | asserts the picture of the last `pane rdp` session, in DESKTOP pixels: that point, or any point, shows the colour, waiting up to 5 s (the session draws on its own thread). The test server answers input on screen (`crates/oryxis-rdp/test-server/src/main.rs`), so this is how a test proves a key or a click reached it. A key reaches the server as its scan code only with a position (`type ф@keya`): plain typing has none and goes as Unicode |
 | `windows` / `window <n>` / `window <n> at (x, y)` | the emulated desktop: list the open windows, give the focus to the n-th (1-based, in opening order), or move it on the emulated screen. The emulator draws and instructs the FOCUSED window; a window the app opens takes the focus, and closing it hands the focus back to the previous one. A held mouse button stays with the window it was pressed in: its `move` and `release` are delivered there, in that window's coordinates, whichever window is focused |
 | `wait <ms>` | pump emulator events for a fixed duration |
+| `wait "Text"` | pump until a drawn text reads exactly `Text` (what `expect` matches), failing past 20 s or the per-instruction timeout, whichever is longer. The sync point for work that sends NO event while it runs: `settle` takes that silence for the end of the work, and with `timeout 500` nothing else waits for it. The first local shell of a sandbox is the case every shell test meets: it scans `PATH` for shells on a thread before it opens (measured at up to 1.4 s over a WSL `PATH` that holds the Windows folders), so the line after the one that opens it is `wait "bash (default)"` |
 | `settle [idle_ms]` | pump until the event stream stays quiet (default 250 ms, 30 s cap) |
 | `timeout <ms>` | set the per-instruction completion timeout (default 20 s) |
 | `help` / `quit` | self-explanatory |
@@ -198,6 +200,7 @@ daemon + ctl pair above (the agent controls the lifecycle itself).
 | `screenshot { name? }` | render the UI and return the PNG **inline** as MCP image content (also saved under shots) |
 | `texts { filter? }` | visible text widgets + bounds (the inspector) |
 | `settle { idle_ms? }` / `wait { ms }` | let async work land |
+| `wait { text }` | pump until that text is drawn (the `wait "Text"` line) |
 | `set_timeout { ms }` | per-instruction timeout (500 once a terminal is open) |
 | `clipboard_get` / `clipboard_set { text }` | emulated clipboard |
 | `history { clear? }` | instructions recorded so far |
@@ -222,6 +225,7 @@ and the PTY is real). Verified recipe, local shell:
 timeout 500
 type ctrl+k
 click "Local Shell"
+wait "bash (default)"
 settle 800
 screenshot shell-open
 click (600, 400)
@@ -234,7 +238,10 @@ expect "● bash (default), connected"
 
 (`timeout 500` goes first: the connect click itself already leaves
 the never-ending PTY task pending, so it would otherwise burn the
-full default timeout before responding.)
+full default timeout before responding. `wait "bash (default)"`
+comes right after it: the sandbox's first shell is opened only once
+a scan of `PATH` for shells ends, on a thread that sends no event,
+so neither the 500 ms click nor a `settle` waits for it.)
 
 Two things to know:
 

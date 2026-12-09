@@ -20,6 +20,9 @@ click (161, 20)
 expect "Local Shell"
 timeout 800
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 900
 click right "bash (default)"
 settle 250

@@ -60,6 +60,9 @@ settle 250
 # shell tests do.
 timeout 800
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 900
 expect "bash (default)"
 type ctrl+alt+m

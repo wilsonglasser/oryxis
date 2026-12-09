@@ -30,6 +30,9 @@ expect "Terminal Settings"
 # per-instruction wait before the chord that spawns the first shell.
 timeout 800
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 1500
 absent "Terminal Settings"
 type ctrl+shift+l

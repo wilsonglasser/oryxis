@@ -26,6 +26,9 @@ settle 300
 expect "Local Shell"
 timeout 800
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 900
 pinch 0.12 (600, 400)
 pinch 0.12 (600, 400)

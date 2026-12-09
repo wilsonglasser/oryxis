@@ -16,6 +16,9 @@ click "Continue without password"
 expect "Create host"
 timeout 800
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 300
 
 # Split the tab: one chip, two live sessions.

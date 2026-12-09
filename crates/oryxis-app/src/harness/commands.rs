@@ -28,7 +28,8 @@ harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (asser
               pane rdp (an embedded RDP session to the test server, ORYXIS_RDP_TEST_SERVER)
               pane pixel (x, y) is #rrggbb / pane pixel any is #rrggbb (assert on that desktop)
               windows / window <n> (focus it) / window <n> at (x, y) (move it)
-              wait <ms> / settle [idle_ms] / timeout <ms> / save <path.ice>
+              wait <ms> / wait \"Text\" (until drawn, fails past 20 s)
+              settle [idle_ms] / timeout <ms> / save <path.ice>
               reset [wipe] / status / help / quit
 responses:    == ok | == fail <instr> | == timeout | == shot <path> | == error <..>";
 
@@ -152,13 +153,22 @@ where
             },
             None => out("error order wants quoted strings: order \"alpha\" \"beta\"".into()),
         },
-        "wait" => match rest.parse::<u64>() {
-            Ok(ms) => {
+        "wait" => match (rest.parse::<u64>(), parse_quoted(rest)) {
+            (Ok(ms), _) => {
                 session.wait(program, Duration::from_millis(ms.min(600_000)));
                 session.record(command);
                 out("ok".into());
             }
-            Err(_) => out("error wait wants milliseconds: wait 500".into()),
+            (Err(_), Some(needle)) => match session.wait_for_text(program, &needle) {
+                Ok(took) => {
+                    session.record(command);
+                    out(format!("ok after {} ms", took.as_millis()));
+                }
+                Err(reason) => out(format!("fail wait: {reason}")),
+            },
+            (Err(_), None) => {
+                out("error wait wants milliseconds or a quoted text: wait 500 / wait \"Text\"".into())
+            }
         },
         "settle" => {
             let idle = rest.parse::<u64>().unwrap_or(250).clamp(10, 5_000);

@@ -18,6 +18,9 @@ click "Continue without password"
 settle 250
 timeout 500
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 250
 expect "bash (default)"
 # A mouse resting where the palette's rows pass while the query narrows

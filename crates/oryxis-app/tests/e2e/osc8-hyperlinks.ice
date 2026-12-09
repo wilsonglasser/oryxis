@@ -18,6 +18,9 @@ click (160, 20)
 expect "Local Shell"
 timeout 500
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 600
 # Emit an OSC 8 link: ESC]8;;URI ST  LABEL  ESC]8;; ST.
 #

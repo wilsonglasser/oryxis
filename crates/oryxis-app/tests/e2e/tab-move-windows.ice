@@ -22,6 +22,9 @@ click (161, 20)
 expect "Local Shell"
 timeout 800
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 900
 # Name the first tab so the two can be told apart. The rename field
 # opens on the current label, so it is selected before typing over it.

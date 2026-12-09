@@ -30,6 +30,9 @@ settle 300
 # Off: a double click is two clicks on a tab that is already selected.
 timeout 800
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "1. bash (default)"
 settle 500
 click double "1. bash (default)"
 settle 400

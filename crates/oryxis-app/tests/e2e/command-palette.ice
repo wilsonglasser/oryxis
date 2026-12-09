@@ -37,5 +37,8 @@ expect "Open local shell"
 # task pending, so the cap goes before it.
 timeout 500
 type enter
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 500
 screenshot command-palette-activated

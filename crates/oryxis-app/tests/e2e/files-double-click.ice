@@ -69,6 +69,9 @@ settle
 # shell tests do.
 timeout 800
 click "Local Shell"
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 800
 click (1036, 20)
 settle

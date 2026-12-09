@@ -47,6 +47,9 @@ expect "work-db"
 # shell tests do.
 timeout 800
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 250
 wait 1000
 settle 250

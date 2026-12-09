@@ -75,6 +75,9 @@ expect "5 actions"
 # A live shell keeps tasks pending: pace by time from here on.
 timeout 500
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 400
 expect "bash (default)"
 type "PS1='\\[\\e]133;D;0\\a\\e]133;A\\a\\]$ \\[\\e]133;B\\a\\]'"

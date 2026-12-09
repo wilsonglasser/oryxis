@@ -16,6 +16,9 @@ settle 250
 # wait instead of burning the full timeout on every line.
 timeout 500
 type ctrl+shift+l
+# The sandbox's first shell scans PATH on a thread before it opens,
+# silent to `settle`: wait for its tab.
+wait "bash (default)"
 settle 250
 expect "bash (default)"
 # Default scheme is Paste, so the chip's menu is the only door there is.
