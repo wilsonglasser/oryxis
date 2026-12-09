@@ -102,6 +102,11 @@ fn export_import_protocol_and_serial_round_trip() {
     desktop.port = 5901;
     desktop.rd_kind = oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc;
     desktop.rd_gateway_id = Some(gateway_id);
+    // A remote-desktop option this build has no field for still travels.
+    desktop
+        .rd_options
+        .extra
+        .insert("future_option".into(), serde_json::json!({"level": 3}));
     vault.save_connection(&desktop, None).unwrap();
 
     let data = export_vault(
@@ -128,6 +133,7 @@ fn export_import_protocol_and_serial_round_trip() {
     assert_eq!(d.protocol, ConnectionProtocol::RemoteDesktop);
     assert_eq!(d.rd_kind, oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc);
     assert_eq!(d.rd_gateway_id, Some(gateway_id));
+    assert_eq!(d.rd_options, desktop.rd_options);
 }
 
 /// mosh options must survive export → import, and a host that never

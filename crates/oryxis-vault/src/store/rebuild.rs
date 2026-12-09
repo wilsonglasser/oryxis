@@ -133,7 +133,9 @@ impl DataKind {
             "snippets" => (Snippets, true),
             "install_runs" => (Snippets, false),
             "port_forward_rules" => (PortForwards, true),
-            "known_hosts" => (KnownHosts, true),
+            // A pinned RDP certificate is a known host to the person
+            // reading the report: a server whose identity was accepted.
+            "known_hosts" | "rdp_certificates" => (KnownHosts, true),
             "trusted_proxy_commands" => (ApprovedProxyCommands, true),
             "login_scripts" => (LoginScripts, true),
             "cloud_profiles" => (CloudAccounts, true),

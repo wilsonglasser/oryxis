@@ -5,6 +5,8 @@
 //! `username`/`password` its login, and `rd_gateway_id` optionally
 //! routes it through an SSH host (an ephemeral `-L` tunnel). This enum
 //! only picks which client family to launch and the conventional port.
+//! `RemoteDesktopOptions` holds everything else a desktop session may be
+//! told, and is built to grow without a sync protocol bump.
 
 use serde::{Deserialize, Serialize};
 
@@ -32,5 +34,85 @@ impl std::fmt::Display for RemoteDesktopKind {
             RemoteDesktopKind::Rdp => "RDP",
             RemoteDesktopKind::Vnc => "VNC",
         })
+    }
+}
+
+/// Per-host options of a remote-desktop session (`Connection.rd_options`).
+///
+/// It has no typed field yet. The remote-desktop phases add them here
+/// (clipboard, audio, drive redirection, gateway, KDC, ...), and the point
+/// of the shape is what happens between builds: every key this build does
+/// not know lands in `extra` and is written back verbatim, to the vault,
+/// to a sync peer and to an export. So a newer build's field survives a
+/// round trip through an older one instead of being dropped on its next
+/// save (which LWW would then carry to every peer), and a new field here
+/// costs no `PROTOCOL_VERSION` bump. A new field must be `#[serde(default)]`
+/// so a payload without it still reads.
+///
+/// Because an older build carries an unknown key without understanding
+/// it, it cannot strip it either: nothing that is a LOCAL trust decision
+/// (accept a certificate, skip a verification) may ever live here. Those
+/// belong to this device (`RdpCertificate`, or a column that never
+/// travels), the same rule `Connection::strip_local_trust` enforces for
+/// Telnet over TLS.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RemoteDesktopOptions {
+    /// Every key this build has no typed field for, kept as it arrived.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl RemoteDesktopOptions {
+    /// Whether this carries anything worth storing. The vault writes an
+    /// all-default value as NULL, so a host that never set an option keeps
+    /// an empty column.
+    pub fn is_default(&self) -> bool {
+        self == &RemoteDesktopOptions::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_key_survives_a_round_trip() {
+        let json = r#"{"clipboard":true,"drive":{"path":"C:\\share","name":"s"}}"#;
+        let opts: RemoteDesktopOptions = serde_json::from_str(json).unwrap();
+        assert!(!opts.is_default());
+        let back: serde_json::Value = serde_json::to_value(&opts).unwrap();
+        let original: serde_json::Value = serde_json::from_str(json).unwrap();
+        assert_eq!(back, original);
+    }
+
+    #[test]
+    fn an_empty_object_is_the_default() {
+        let opts: RemoteDesktopOptions = serde_json::from_str("{}").unwrap();
+        assert!(opts.is_default());
+        assert_eq!(serde_json::to_string(&opts).unwrap(), "{}");
+    }
+
+    /// What a later build will look like: a typed field beside the same
+    /// `extra`. Its value goes through today's shape and comes back
+    /// whole, which is the promise that lets later fields skip a bump.
+    #[test]
+    fn a_later_typed_field_survives_this_build() {
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Later {
+            #[serde(default)]
+            audio: Option<String>,
+            #[serde(flatten)]
+            extra: serde_json::Map<String, serde_json::Value>,
+        }
+        let mut later_extra = serde_json::Map::new();
+        later_extra.insert("kdc".into(), serde_json::json!("kdc.corp:88"));
+        let written = Later { audio: Some("local".into()), extra: later_extra };
+
+        let json = serde_json::to_string(&written).unwrap();
+        let today: RemoteDesktopOptions = serde_json::from_str(&json).unwrap();
+        assert_eq!(today.extra.get("audio"), Some(&serde_json::json!("local")));
+        let rewritten = serde_json::to_string(&today).unwrap();
+        let read_back: Later = serde_json::from_str(&rewritten).unwrap();
+        assert_eq!(read_back, written);
     }
 }

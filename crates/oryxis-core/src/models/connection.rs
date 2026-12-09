@@ -56,6 +56,13 @@ pub struct Connection {
     /// `proxy_identity_id`). Meaningful only for `RemoteDesktop`.
     #[serde(default)]
     pub rd_gateway_id: Option<Uuid>,
+    /// Remote-desktop session options, meaningful only when `protocol`
+    /// is `RemoteDesktop`. Keys this build does not know are kept and
+    /// written back (see `RemoteDesktopOptions`), so a later field rides
+    /// sync and export through an older build. `#[serde(default)]` ->
+    /// empty on legacy payloads.
+    #[serde(default)]
+    pub rd_options: super::remote_desktop::RemoteDesktopOptions,
     /// Outbound address-family preference for this host's dials
     /// (PuTTY's Auto / IPv4 / IPv6). Applies to the direct dial, the
     /// proxy dial and the first jump hop, everything that opens a real
@@ -420,6 +427,7 @@ impl Connection {
             local: None,
             rd_kind: super::remote_desktop::RemoteDesktopKind::default(),
             rd_gateway_id: None,
+            rd_options: super::remote_desktop::RemoteDesktopOptions::default(),
             address_family: AddressFamily::default(),
             username: None,
             auth_method: AuthMethod::Auto,
@@ -1399,6 +1407,26 @@ mod tests {
         value.as_object_mut().unwrap().remove("zmodem_drops");
         let de: Connection = serde_json::from_value(value).unwrap();
         assert!(!de.zmodem_drops);
+    }
+
+    #[test]
+    fn rd_options_legacy_payload_defaults_to_empty() {
+        let conn = Connection::new("legacy", "10.0.0.1");
+        let mut value = serde_json::to_value(&conn).unwrap();
+        value.as_object_mut().unwrap().remove("rd_options");
+        let de: Connection = serde_json::from_value(value).unwrap();
+        assert!(de.rd_options.is_default());
+    }
+
+    #[test]
+    fn rd_options_keep_a_key_this_build_does_not_know() {
+        let mut conn = Connection::new("desk", "10.0.0.5");
+        conn.rd_options
+            .extra
+            .insert("future_field".into(), serde_json::json!({"on": true}));
+        let json = serde_json::to_string(&conn).unwrap();
+        let de: Connection = serde_json::from_str(&json).unwrap();
+        assert_eq!(de.rd_options, conn.rd_options);
     }
 
     #[test]

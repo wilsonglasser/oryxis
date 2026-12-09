@@ -41,6 +41,7 @@ mod logs;
 mod mcp_consent;
 mod portable;
 mod portable_hardening;
+mod rdp_certificates;
 mod settings;
 mod snippets;
 mod sync;

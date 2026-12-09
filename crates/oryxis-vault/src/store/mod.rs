@@ -511,6 +511,7 @@ mod login_scripts;
 mod logs;
 mod mcp_consent;
 mod proxy_trust;
+mod rdp_certificates;
 pub mod rebuild;
 mod schema;
 mod settings;
@@ -1015,6 +1016,7 @@ impl VaultStore {
              DROP TABLE IF EXISTS identities;
              DROP TABLE IF EXISTS proxy_identities;
              DROP TABLE IF EXISTS known_hosts;
+             DROP TABLE IF EXISTS rdp_certificates;
              DROP TABLE IF EXISTS logs;
              DROP TABLE IF EXISTS session_logs;
              DROP TABLE IF EXISTS session_log_chunks;

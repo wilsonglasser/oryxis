@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use oryxis_core::models::{
     CloudProfile, Connection, CustomTerminalTheme, Group, Identity, KnownHost, LoginScript,
-    PortForwardRule, ProxyIdentity, SessionGroup, Snippet, SshKey,
+    PortForwardRule, ProxyIdentity, RdpCertificate, SessionGroup, Snippet, SshKey,
 };
 
 use crate::store::{encrypt, decrypt, VaultError, VaultStore};
@@ -46,6 +46,12 @@ struct ExportPayload {
     #[serde(default)]
     port_forward_rules: Vec<PortForwardRule>,
     known_hosts: Vec<KnownHost>,
+    /// Remote-desktop certificates pinned trust-on-first-use. They ride
+    /// the Known Hosts category (a pin is a pin, whichever protocol
+    /// presented it). Defaults to empty for backwards compat with export
+    /// files written before this field existed.
+    #[serde(default)]
+    rdp_certificates: Vec<RdpCertificate>,
     /// Saved split-panel arrangements. No credentials (they reference hosts
     /// by id or are local shells). Defaults to empty for backwards compat
     /// with export files written before this field existed.
@@ -462,6 +468,9 @@ pub struct ImportResult {
     pub port_forward_rules_disarmed: usize,
     pub known_hosts_added: usize,
     pub known_hosts_skipped: usize,
+    /// RDP certificate pins, imported under the Known Hosts selection.
+    pub rdp_certificates_added: usize,
+    pub rdp_certificates_skipped: usize,
     pub session_groups_added: usize,
     pub session_groups_skipped: usize,
     pub login_scripts_added: usize,
@@ -588,6 +597,7 @@ pub fn export_vault(
     let all_snippets = store.list_snippets()?;
     let all_port_forward_rules = store.list_port_forward_rules()?;
     let all_known_hosts = store.list_known_hosts()?;
+    let all_rdp_certificates = store.list_rdp_certificates()?;
     let all_session_groups = store.list_session_groups()?;
     let all_login_scripts = store.list_login_scripts()?;
 
@@ -811,6 +821,7 @@ pub fn export_vault(
     let snippets = if full_export && options.selection.snippets { all_snippets } else { Vec::new() };
     let port_forward_rules = if full_export && options.selection.port_forward_rules { all_port_forward_rules } else { Vec::new() };
     let known_hosts = if full_export && options.selection.known_hosts { all_known_hosts } else { Vec::new() };
+    let rdp_certificates = if full_export && options.selection.known_hosts { all_rdp_certificates } else { Vec::new() };
     let session_groups = if full_export && options.selection.session_groups { all_session_groups } else { Vec::new() };
 
     // Portable preferences. `ai_api_key` is stored as base64 of
@@ -864,6 +875,7 @@ pub fn export_vault(
         snippets,
         port_forward_rules,
         known_hosts,
+        rdp_certificates,
         session_groups,
         login_scripts,
         settings,
@@ -912,7 +924,10 @@ pub fn inspect_export(data: &[u8], password: &str) -> Result<ExportSummary, Vaul
         proxy_identities: payload.proxy_identities.len(),
         cloud_profiles: payload.cloud_profiles.len(),
         snippets: payload.snippets.len(),
-        known_hosts: payload.known_hosts.len(),
+        // RDP certificate pins ride the Known Hosts category, so they
+        // count toward its presence: a file carrying only those must
+        // still light the Known Hosts checkbox.
+        known_hosts: payload.known_hosts.len() + payload.rdp_certificates.len(),
         port_forward_rules: payload.port_forward_rules.len(),
         session_groups: payload.session_groups.len(),
         // Custom themes ride the Settings category, so they count
@@ -972,7 +987,10 @@ pub fn import_vault(
     if !selection.proxy_identities { payload.proxy_identities.clear(); }
     if !selection.cloud_profiles { payload.cloud_profiles.clear(); }
     if !selection.snippets { payload.snippets.clear(); }
-    if !selection.known_hosts { payload.known_hosts.clear(); }
+    if !selection.known_hosts {
+        payload.known_hosts.clear();
+        payload.rdp_certificates.clear();
+    }
     if !selection.port_forward_rules { payload.port_forward_rules.clear(); }
     if !selection.session_groups { payload.session_groups.clear(); }
     if !selection.settings { payload.settings.clear(); }
@@ -1001,6 +1019,8 @@ pub fn import_vault(
         port_forward_rules_disarmed: 0,
         known_hosts_added: 0,
         known_hosts_skipped: 0,
+        rdp_certificates_added: 0,
+        rdp_certificates_skipped: 0,
         session_groups_added: 0,
         session_groups_skipped: 0,
         login_scripts_added: 0,
@@ -1022,6 +1042,7 @@ pub fn import_vault(
     let existing_port_forward_rules = store.list_port_forward_rules()?;
     let existing_snippets = store.list_snippets()?;
     let existing_known_hosts = store.list_known_hosts()?;
+    let mut existing_rdp_certificates = store.list_rdp_certificates()?;
 
     // Reconcile dangling references before writing anything. A partial
     // selection (or a hand-crafted file) can leave a connection pointing
@@ -1350,6 +1371,26 @@ pub fn import_vault(
         } else {
             store.save_known_host(kh)?;
             result.known_hosts_added += 1;
+        }
+    }
+
+    // RDP certificate pins, on the same terms as known hosts: a file may
+    // introduce a pin for an endpoint this vault has never pinned, never
+    // replace one. Dedup by id OR by the endpoint (hostname, port,
+    // gateway): `save_rdp_certificate` keeps one row per endpoint and
+    // deletes the others first, so a fresh id is a replacement, not an
+    // addition.
+    for cert in &payload.rdp_certificates {
+        let already_pinned = existing_rdp_certificates
+            .iter()
+            .any(|c| c.id == cert.id || c.same_endpoint(cert));
+        if already_pinned {
+            result.rdp_certificates_skipped += 1;
+        } else {
+            store.save_rdp_certificate(cert)?;
+            result.rdp_certificates_added += 1;
+            // A file naming one endpoint twice keeps its first pin.
+            existing_rdp_certificates.push(cert.clone());
         }
     }
 

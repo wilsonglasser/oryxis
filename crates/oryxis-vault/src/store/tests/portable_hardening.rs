@@ -713,6 +713,105 @@ fn an_imported_pin_for_an_unpinned_endpoint_still_lands() {
     assert_eq!(pins[0].fingerprint, "SHA256:FRESH");
 }
 
+/// An RDP certificate pin is the same kind of decision as a host key:
+/// a file may not replace the one this vault accepted for an endpoint
+/// (hostname, port, gateway), whatever id it carries.
+#[test]
+fn an_imported_rdp_pin_never_replaces_one_this_vault_already_made() {
+    use oryxis_core::models::rdp_certificate::RdpCertificate;
+
+    let gw = Uuid::new_v4();
+    let vault = unlocked_vault_with("alpha");
+    let hostile = RdpCertificate::new("10.0.0.5", 3389, Some(gw), "attacker");
+    vault.save_rdp_certificate(&hostile).unwrap();
+    let blob = export_vault(&vault, "pack", all_options()).unwrap();
+
+    let target = unlocked_vault_with("beta");
+    let mine = RdpCertificate::new("10.0.0.5", 3389, Some(gw), "real");
+    target.save_rdp_certificate(&mine).unwrap();
+
+    let result = import_vault(&target, &blob, "pack", &ExportSelection::all(), None).unwrap();
+
+    let pins = target.list_rdp_certificates().unwrap();
+    assert_eq!(pins.len(), 1, "the file's row must not land beside the local one");
+    assert_eq!(pins[0].sha256, "real");
+    assert_eq!(pins[0].id, mine.id);
+    assert_eq!(result.rdp_certificates_skipped, 1);
+    assert_eq!(result.rdp_certificates_added, 0);
+    assert!(
+        !target.list_tombstones().unwrap().iter().any(|t| t.entity_id == mine.id),
+        "the local pin must not be tombstoned on the way"
+    );
+}
+
+/// The route is part of the endpoint: a pin for the same address behind
+/// ANOTHER gateway (or dialled directly) is a different server, so it
+/// imports beside the local one instead of being taken for it.
+#[test]
+fn an_imported_rdp_pin_for_another_route_still_lands() {
+    use oryxis_core::models::rdp_certificate::RdpCertificate;
+
+    let vault = unlocked_vault_with("alpha");
+    let direct = RdpCertificate::new("10.0.0.5", 3389, None, "direct");
+    let other_gw = RdpCertificate::new("10.0.0.5", 3389, Some(Uuid::new_v4()), "other");
+    vault.save_rdp_certificate(&direct).unwrap();
+    vault.save_rdp_certificate(&other_gw).unwrap();
+    let blob = export_vault(&vault, "pack", all_options()).unwrap();
+
+    let target = unlocked_vault_with("beta");
+    let mine = RdpCertificate::new("10.0.0.5", 3389, Some(Uuid::new_v4()), "mine");
+    target.save_rdp_certificate(&mine).unwrap();
+
+    let result = import_vault(&target, &blob, "pack", &ExportSelection::all(), None).unwrap();
+
+    assert_eq!(result.rdp_certificates_added, 2);
+    let pins = target.list_rdp_certificates().unwrap();
+    assert_eq!(pins.len(), 3);
+    for c in [&direct, &other_gw, &mine] {
+        let got = pins.iter().find(|p| p.id == c.id).expect("every route keeps its pin");
+        assert_eq!(got.sha256, c.sha256);
+        assert_eq!(got.gateway_id, c.gateway_id);
+    }
+}
+
+/// RDP pins ride the Known Hosts category: they count toward its
+/// presence in the import dialog, travel only when it is ticked, and are
+/// dropped on the way in when it is not.
+#[test]
+fn rdp_pins_ride_the_known_hosts_category() {
+    use crate::portable::ExportCategory;
+    use oryxis_core::models::rdp_certificate::RdpCertificate;
+
+    let vault = unlocked_vault_with("alpha");
+    vault
+        .save_rdp_certificate(&RdpCertificate::new("desk.corp", 3389, None, "aa11"))
+        .unwrap();
+    let blob = export_vault(&vault, "pack", all_options()).unwrap();
+
+    let summary = inspect_export(&blob, "pack").unwrap();
+    assert_eq!(summary.count(ExportCategory::KnownHosts), 1);
+    assert!(summary.present(ExportCategory::KnownHosts));
+
+    let mut without = ExportSelection::all();
+    without.known_hosts = false;
+    let target = unlocked_vault_with("beta");
+    let result = import_vault(&target, &blob, "pack", &without, None).unwrap();
+    assert_eq!(result.rdp_certificates_added, 0);
+    assert!(target.list_rdp_certificates().unwrap().is_empty());
+
+    let unticked = export_vault(&vault, "pack", ExportOptions {
+        include_private_keys: false,
+        filter: ExportFilter::All,
+        selection: without,
+    })
+    .unwrap();
+    assert!(!inspect_export(&unticked, "pack").unwrap().present(ExportCategory::KnownHosts));
+
+    let result = import_vault(&target, &blob, "pack", &ExportSelection::all(), None).unwrap();
+    assert_eq!(result.rdp_certificates_added, 1);
+    assert_eq!(target.list_rdp_certificates().unwrap().len(), 1);
+}
+
 /// `auto_start` turns a stored rule into a DIAL at the next launch with
 /// nobody present, and that dial resolves the rule's host (proxy
 /// included). A file the user merely picked must not schedule that, so

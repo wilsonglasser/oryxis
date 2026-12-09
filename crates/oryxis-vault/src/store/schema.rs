@@ -168,6 +168,23 @@ impl VaultStore {
                 UNIQUE(hostname, port)
             );
 
+            -- Remote-desktop server certificates pinned trust-on-first-use,
+            -- the RDP twin of `known_hosts`. The endpoint is (hostname,
+            -- port, gateway_id): the same address behind two SSH gateways
+            -- is two servers. No UNIQUE over it, because SQLite treats
+            -- NULLs as distinct and a direct dial has a NULL gateway;
+            -- `save_rdp_certificate` keeps the one row per endpoint.
+            CREATE TABLE IF NOT EXISTS rdp_certificates (
+                id         TEXT PRIMARY KEY,
+                hostname   TEXT NOT NULL,
+                port       INTEGER NOT NULL DEFAULT 3389,
+                gateway_id TEXT,
+                sha256     TEXT NOT NULL,
+                first_seen TEXT NOT NULL,
+                last_seen  TEXT NOT NULL,
+                updated_at TEXT
+            );
+
             -- Command proxies this DEVICE accepts spawning. Deliberately
             -- outside sync and portable export (no EntityType, no export
             -- category): the approval answers whether the local human
@@ -513,6 +530,11 @@ impl VaultStore {
         // on older rows reads as 'auto', which resolves narrow unless the
         // host carries a legacy CJK encoding.
         let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN ambiguous_width TEXT;");
+
+        // Remote-desktop session options as JSON (RemoteDesktopOptions).
+        // NULL when the host sets none, which is every host written
+        // before this existed; malformed reads as none too.
+        let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN rd_options TEXT;");
 
         // Populate new timestamp columns with sensible defaults
         let _ = self.db.execute_batch("UPDATE keys SET updated_at = created_at WHERE updated_at IS NULL;");

@@ -1179,3 +1179,62 @@ fn marking_a_missing_connection_used_is_not_an_error() {
         .mark_connection_used(&Uuid::new_v4(), chrono::Utc::now())
         .unwrap();
 }
+
+/// Remote-desktop options round trip through the column, a key this
+/// build has no field for included, and an untouched host stores NULL.
+#[test]
+fn rd_options_round_trip_and_default_is_null() {
+    let vault = unlocked_vault();
+    let plain = Connection::new("plain", "10.0.0.4");
+    vault.save_connection(&plain, None).unwrap();
+    let mut desk = Connection::new("desk", "10.0.0.5");
+    desk.protocol = oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop;
+    desk.port = 3389;
+    desk.rd_options
+        .extra
+        .insert("future_option".into(), serde_json::json!(["a", 1, true]));
+    vault.save_connection(&desk, None).unwrap();
+
+    let listed = vault.list_connections().unwrap();
+    let stored = listed.iter().find(|c| c.id == desk.id).expect("desktop host");
+    assert_eq!(stored.rd_options, desk.rd_options);
+    let raw: Option<String> = vault
+        .db
+        .query_row(
+            "SELECT rd_options FROM connections WHERE id = ?1",
+            params![plain.id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(raw.is_none(), "a host with no options must keep a NULL column");
+}
+
+/// A row from before the column (NULL) and a column that does not parse
+/// both read as no options, never as a failed listing.
+#[test]
+fn rd_options_legacy_and_malformed_rows_read_as_default() {
+    let vault = unlocked_vault();
+    let legacy = Connection::new("legacy", "10.0.0.6");
+    vault.save_connection(&legacy, None).unwrap();
+    let broken = Connection::new("broken", "10.0.0.7");
+    vault.save_connection(&broken, None).unwrap();
+    vault
+        .db
+        .execute(
+            "UPDATE connections SET rd_options = NULL WHERE id = ?1",
+            params![legacy.id.to_string()],
+        )
+        .unwrap();
+    vault
+        .db
+        .execute(
+            "UPDATE connections SET rd_options = '[not json' WHERE id = ?1",
+            params![broken.id.to_string()],
+        )
+        .unwrap();
+    let listed = vault.list_connections().unwrap();
+    for id in [legacy.id, broken.id] {
+        let c = listed.iter().find(|c| c.id == id).expect("row still listed");
+        assert!(c.rd_options.is_default());
+    }
+}
