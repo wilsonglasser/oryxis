@@ -1,0 +1,372 @@
+//! Opening a saved Remote Desktop host (RDP) in a pane: the login, the
+//! transport (a socket, or a channel through the host's SSH gateway), the
+//! certificate this device trusts for it, and the session's news and end,
+//! each about the pane, on the pane's dial generation.
+
+use std::sync::Arc;
+
+use iced::Task;
+use oryxis_core::models::Connection;
+use uuid::Uuid;
+
+use crate::app::{Message, Oryxis, RemoteDesktopMessage};
+use crate::state::{DesktopEnd, DesktopSessionSlot, Pane, PaneContent, PaneOrigin, RemoteDesktopPane, RemoteDesktopStatus};
+
+/// The desktop size asked for when nothing on screen says better.
+const FALLBACK_SIZE: (u16, u16) = (1280, 800);
+/// Bounds of what a server is asked for (RDP allows up to 8192; below
+/// 640x480 a Windows desktop is unusable).
+const MIN_SIZE: (u16, u16) = (640, 480);
+const MAX_SIDE: u16 = 8192;
+
+/// A login as the user wrote it, split for CredSSP: `DOMAIN\user` gives
+/// the domain apart; `user@domain` (a UPN) and a bare name go whole.
+pub(crate) fn split_login(login: &str) -> (String, Option<String>) {
+    let login = login.trim();
+    match login.split_once('\\') {
+        Some((domain, user)) if !domain.is_empty() && !user.is_empty() => (user.to_owned(), Some(domain.to_owned())),
+        _ => (login.to_owned(), None),
+    }
+}
+
+/// The size to ask the server for, from the logical size the pane will
+/// show it at: a width the protocol takes (even), within what a server
+/// accepts.
+pub(crate) fn request_size(width: f32, height: f32) -> (u16, u16) {
+    if !(width.is_finite() && height.is_finite()) || width < 1.0 || height < 1.0 {
+        return FALLBACK_SIZE;
+    }
+    let clamp = |v: f32, min: u16| (v.round() as u32).clamp(u32::from(min), u32::from(MAX_SIDE)) as u16;
+    let w = clamp(width, MIN_SIZE.0) & !1;
+    (w, clamp(height, MIN_SIZE.1))
+}
+
+/// What the server records as this machine's name: the OS host name when
+/// it reads as one, else the app's.
+fn client_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty() && n.len() <= 15 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .unwrap_or_else(|| "oryxis".to_owned())
+}
+
+impl Oryxis {
+    /// The saved (or quick-connect) host a remote desktop pane opens.
+    pub(crate) fn remote_desktop_conn_for(&self, origin: &PaneOrigin) -> Option<Connection> {
+        match origin {
+            PaneOrigin::Host(id) => self.vaults.cur().connections.iter().find(|c| c.id == *id).cloned(),
+            PaneOrigin::QuickHost(id) => self.vaults.cur().quick_connects.get(id).map(|q| q.conn.clone()),
+            PaneOrigin::Local(_) | PaneOrigin::Ephemeral => None,
+        }
+    }
+
+    /// Open a Remote Desktop host in a tab of its own.
+    pub(crate) fn start_remote_desktop_tab(
+        &mut self,
+        conn: Connection,
+        origin: crate::state::ProgressOrigin,
+    ) -> Task<Message> {
+        self.card_context_menu = None;
+        self.overlay = None;
+        // No connect-progress card: the pane says what the dial is doing,
+        // and the prompts it raises render standalone, which they only do
+        // while `connecting` is clear.
+        self.connecting = None;
+        let pane_origin = match origin {
+            crate::state::ProgressOrigin::Saved(_) => PaneOrigin::Host(conn.id),
+            crate::state::ProgressOrigin::Quick(id) => PaneOrigin::QuickHost(id),
+        };
+        let pane = Pane::remote_desktop(conn.label.clone(), pane_origin, RemoteDesktopPane::dialing());
+        let pane_id = pane.id;
+        let idx = self.tabs.len();
+        self.tabs.push(crate::state::TerminalTab::adopting(pane));
+        self.active_tab = Some(idx);
+        self.remember_terminal_tab_focus(idx);
+        self.active_view = crate::state::View::Terminal;
+        Task::batch([self.dial_remote_desktop(pane_id, conn), self.tab_scroll_to_active()])
+    }
+
+    /// Open a Remote Desktop host in an existing pane (a split, a
+    /// restart, a reconnect): whatever the pane held ends, and it becomes
+    /// that host's desktop.
+    pub(crate) fn remote_desktop_in_pane(&mut self, conn: Connection, origin: PaneOrigin, pane_id: Uuid) -> Task<Message> {
+        let Some(pane) = self.pane_by_id_mut(pane_id) else {
+            return Task::none();
+        };
+        match &mut pane.content {
+            PaneContent::RemoteDesktop(desktop) => {
+                desktop.redial();
+            }
+            _ => {
+                pane.close_session();
+                pane.content = PaneContent::RemoteDesktop(Box::new(RemoteDesktopPane::dialing()));
+            }
+        }
+        pane.origin = origin;
+        pane.label = conn.label.clone();
+        self.dial_remote_desktop(pane_id, conn)
+    }
+
+    /// Dial the desktop of `conn` for the pane `pane_id` (already in
+    /// `Connecting`, on the generation it holds).
+    pub(crate) fn dial_remote_desktop(&mut self, pane_id: Uuid, mut conn: Connection) -> Task<Message> {
+        // The login the desktop gets: the same resolution every dial site
+        // and the card use (D4).
+        self.apply_group_inheritance(&mut conn);
+        let stored_password = self.resolve_credentials(&conn).0.filter(|p| !p.is_empty());
+        let (username, domain) = split_login(conn.username.as_deref().unwrap_or_default());
+        let gateway = self.remote_desktop_gateway(&conn);
+        let gateway_id = gateway.as_ref().map(|g| g.id);
+        let pins: Vec<String> = self
+            .vaults
+            .cur()
+            .rdp_certificates
+            .iter()
+            .filter(|pin| pin.hostname == conn.hostname && pin.port == conn.port && pin.gateway_id == gateway_id)
+            .map(|pin| pin.sha256.clone())
+            .collect();
+        let (width, height) = self.remote_desktop_request_size(pane_id);
+        let route = gateway.map(|gw| self.gateway_route(gw));
+        let bridges = self.prompt_bridges();
+
+        let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
+            return Task::none();
+        };
+        let seq = desktop.seq;
+        desktop.status = RemoteDesktopStatus::Connecting;
+        let accept_once = desktop.accept_once.take();
+        let typed_password = Arc::clone(&desktop.typed_password);
+        let surface = Arc::clone(&desktop.surface);
+        let wake = Arc::clone(&desktop.wake);
+
+        // The handshake asks synchronously, so it answers from what is
+        // known now: the pins for this endpoint by this route, and a
+        // certificate the user let through for this dial only.
+        let check: oryxis_rdp::CertificateCheck =
+            Arc::new(move |cert| pins.contains(&cert.sha256) || accept_once.as_deref() == Some(cert.sha256.as_str()));
+        let host = conn.hostname.clone();
+        let port = conn.port;
+        let prompt = format!(
+            "{} {}@{}",
+            crate::i18n::t("remote_desktop_password_for"),
+            if username.is_empty() { "?" } else { username.as_str() },
+            host
+        );
+        let base = oryxis_rdp::RdpConfig {
+            server_name: host.clone(),
+            username,
+            password: oryxis_rdp::Password::default(),
+            domain,
+            desktop_width: width,
+            desktop_height: height,
+            client_name: client_name(),
+        };
+
+        let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
+            use iced::futures::SinkExt;
+            let ended = |end| Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, seq, end));
+            let (asks, _serving) = bridges.serve(sender.clone(), |m| m);
+
+            // The password: stored, or typed earlier for this pane, or
+            // asked now through the same modal the gateway's 2FA uses.
+            let typed = typed_password.lock().ok().and_then(|p| p.clone());
+            let password = match (stored_password, typed) {
+                (Some(stored), _) => oryxis_rdp::Password::new(stored),
+                (None, Some(typed)) => typed,
+                (None, None) => {
+                    let (answer_tx, answer_rx) = tokio::sync::oneshot::channel();
+                    let query = oryxis_ssh::KbiQuery {
+                        name: crate::i18n::t("remote_desktop_login_title").to_string(),
+                        instructions: String::new(),
+                        prompts: vec![oryxis_ssh::KbiPromptField { prompt, echo: false }],
+                    };
+                    let answer = match asks.kbi_ask.send((query, answer_tx)).await {
+                        Ok(()) => answer_rx.await.ok().flatten(),
+                        Err(_) => None,
+                    };
+                    match answer.and_then(|a| a.into_iter().next()).filter(|p| !p.is_empty()) {
+                        Some(typed) => {
+                            let typed = oryxis_rdp::Password::new(typed);
+                            if let Ok(mut slot) = typed_password.lock() {
+                                *slot = Some(typed.clone());
+                            }
+                            typed
+                        }
+                        None => {
+                            let _ = sender.send(ended(DesktopEnd::PasswordDeclined)).await;
+                            return;
+                        }
+                    }
+                }
+            };
+            let config = oryxis_rdp::RdpConfig { password, ..base };
+            let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
+
+            let started = match route {
+                Some(route) => {
+                    let engine = route.engine(&asks);
+                    let tunnel = engine
+                        .connect_tunnel(
+                            &route.gw,
+                            route.password.as_deref(),
+                            route.key_material(),
+                            &host,
+                            port,
+                            route.resolver.as_ref(),
+                        )
+                        .await;
+                    let tunnel = match tunnel {
+                        Ok(tunnel) => tunnel,
+                        Err(error) => {
+                            let text = format!("{}: {error}", crate::i18n::t("remote_desktop_tunnel_failed"));
+                            let _ = sender.send(ended(DesktopEnd::Failed(text))).await;
+                            return;
+                        }
+                    };
+                    // Through a tunnel the server sees no address of ours.
+                    let unspecified = std::net::SocketAddr::from(([0, 0, 0, 0], 0));
+                    oryxis_rdp::start(
+                        move || async move { Ok((tunnel, unspecified)) },
+                        config,
+                        check,
+                        surface,
+                        events_tx,
+                        wake,
+                    )
+                }
+                // The socket is made on the session's own runtime: a tokio
+                // socket belongs to the reactor that made it.
+                None => oryxis_rdp::start(
+                    move || async move {
+                        let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
+                        let local = stream.local_addr()?;
+                        Ok((stream, local))
+                    },
+                    config,
+                    check,
+                    surface,
+                    events_tx,
+                    wake,
+                ),
+            };
+            // The dial asks nothing more: the prompt bridges end.
+            drop(asks);
+            let session = match started {
+                Ok(session) => session,
+                Err(error) => {
+                    let _ = sender.send(ended(DesktopEnd::Failed(describe(&error)))).await;
+                    return;
+                }
+            };
+            let oryxis_rdp::RdpSession { stop, input, mut finished } = session;
+            let _ = sender
+                .send(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopStarted(
+                    pane_id,
+                    seq,
+                    DesktopSessionSlot::new(stop, input),
+                )))
+                .await;
+            loop {
+                tokio::select! {
+                    event = events_rx.recv() => match event {
+                        Some(event) => {
+                            let _ = sender
+                                .send(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, seq, event)))
+                                .await;
+                        }
+                        None => break,
+                    },
+                    end = &mut finished => {
+                        let _ = sender.send(ended(end_of(end))).await;
+                        return;
+                    }
+                }
+            }
+            let end = finished.await;
+            let _ = sender.send(ended(end_of(end))).await;
+        });
+
+        // Every message of this dial is about the pane: it runs in the
+        // window that shows the pane's tab, prompts included.
+        let (dial, handle) = Task::stream(stream).map(move |m| Message::ForPane(pane_id, Box::new(m))).abortable();
+        if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
+            desktop.dial_task = Some(handle);
+        }
+        dial
+    }
+
+    /// The size to ask for: the pane's own last drawn size, else the
+    /// focused pane's of the tab in front (where the new tab will be),
+    /// else a fixed one.
+    fn remote_desktop_request_size(&self, pane_id: Uuid) -> (u16, u16) {
+        let drawn = |pane: &Pane| {
+            let bounds = pane.bounds.get();
+            (bounds.width >= 1.0 && bounds.height >= 1.0).then_some((bounds.width, bounds.height))
+        };
+        let size = self
+            .pane_by_id(pane_id)
+            .and_then(drawn)
+            .or_else(|| {
+                self.cur_active_tab()
+                    .and_then(|idx| self.tabs.get(idx))
+                    .and_then(|tab| drawn(tab.active()))
+            });
+        match size {
+            Some((w, h)) => request_size(w, h),
+            None => FALLBACK_SIZE,
+        }
+    }
+}
+
+/// How a session ended, as the pane tells it.
+pub(crate) fn end_of(end: Result<oryxis_rdp::SessionEnd, oryxis_rdp::RdpError>) -> DesktopEnd {
+    match end {
+        Ok(oryxis_rdp::SessionEnd::Closed(reason)) => DesktopEnd::Closed(reason),
+        Ok(oryxis_rdp::SessionEnd::Stopped) | Err(oryxis_rdp::RdpError::Stopped) => DesktopEnd::Stopped,
+        Err(oryxis_rdp::RdpError::CertificateRefused(cert)) => DesktopEnd::CertificateRefused(cert),
+        Err(error) => DesktopEnd::Failed(describe(&error)),
+    }
+}
+
+/// What to say about a failed dial or session: what kind of failure, in
+/// the user's language, then the detail as the library gave it.
+pub(crate) fn describe(error: &oryxis_rdp::RdpError) -> String {
+    use oryxis_rdp::RdpError as E;
+    let t = crate::i18n::t;
+    match error {
+        E::Tls(detail) => format!("{}: {detail}", t("remote_desktop_error_tls")),
+        // NLA refusing the login lands here too, so the line names it.
+        E::Connect(detail) => format!("{}: {detail}", t("remote_desktop_error_connect")),
+        E::Redirected => t("remote_desktop_error_redirected").to_string(),
+        E::Transport(detail) => format!("{}: {detail}", t("remote_desktop_error_transport")),
+        E::Session(detail) => format!("{}: {detail}", t("remote_desktop_error_session")),
+        E::CertificateRefused(_) => t("remote_desktop_certificate_refused").to_string(),
+        E::Stopped => t("remote_desktop_stopped").to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_domain_login_is_split_and_a_upn_goes_whole() {
+        assert_eq!(split_login("CORP\\ana"), ("ana".into(), Some("CORP".into())));
+        assert_eq!(split_login("ana@corp.example"), ("ana@corp.example".into(), None));
+        assert_eq!(split_login("  ana "), ("ana".into(), None));
+        // A stray separator is not a domain.
+        assert_eq!(split_login("\\ana"), ("\\ana".into(), None));
+        assert_eq!(split_login("CORP\\"), ("CORP\\".into(), None));
+    }
+
+    #[test]
+    fn the_requested_size_is_even_and_within_what_servers_take() {
+        assert_eq!(request_size(1023.4, 700.0), (1022, 700));
+        assert_eq!(request_size(100.0, 100.0), (640, 480));
+        assert_eq!(request_size(20000.0, 20000.0), (8192, 8192));
+        assert_eq!(request_size(0.0, 0.0), FALLBACK_SIZE);
+        assert_eq!(request_size(f32::NAN, 600.0), FALLBACK_SIZE);
+    }
+}

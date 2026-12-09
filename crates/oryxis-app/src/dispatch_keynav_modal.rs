@@ -124,6 +124,7 @@ impl Oryxis {
                     // the inline connect-progress prompts navigate
                     // identically to the standalone cards.
                     | Modal::HostKey
+                    | Modal::RdpCertificate
                     | Modal::ProxyCommand
                     // Security prompt: Deny is the default-ringed action.
                     | Modal::AgentConfirm

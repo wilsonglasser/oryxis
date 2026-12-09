@@ -1,4 +1,6 @@
-//! RDP/VNC-over-SSH launcher lifecycle, wrapped by [`crate::messages::Message::RemoteDesktop`]. Handled by `Oryxis::handle_remote_desktop`.
+//! Remote desktops: the embedded RDP pane's dial and session, its
+//! certificate question, and the external launcher (VNC, and the system
+//! client) with its tunnel lifecycle, wrapped by [`crate::messages::Message::RemoteDesktop`]. Handled by `Oryxis::handle_remote_desktop`.
 
 use uuid::Uuid;
 
@@ -25,17 +27,31 @@ pub enum RemoteDesktopMessage {
     RemoteDesktopLaunched(u16, Result<crate::remote_desktop::Launched, String>),
     /// Tear down the RDP/VNC tunnel for this host connection id.
     StopRemoteDesktop(Uuid),
-    /// The embedded session of the pane with this id had news. (Only
-    /// the harness opens one until the host editor does.)
-    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
-    EmbeddedDesktopEvent(Uuid, oryxis_rdp::RdpEvent),
-    /// The embedded session of the pane with this id ended: `Ok` says
-    /// how, `Err` why it failed (it may never have come up).
-    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
-    EmbeddedDesktopEnded(Uuid, Result<String, String>),
+    /// The dial of the pane with this id (on its generation) started its
+    /// session: the handles go into the pane.
+    EmbeddedDesktopStarted(Uuid, u64, crate::state::DesktopSessionSlot),
+    /// The embedded session of the pane with this id (on its generation)
+    /// had news.
+    EmbeddedDesktopEvent(Uuid, u64, oryxis_rdp::RdpEvent),
+    /// The dial or the session of the pane with this id (on its
+    /// generation) ended, and how.
+    EmbeddedDesktopEnded(Uuid, u64, crate::state::DesktopEnd),
+    /// The answers to the certificate question (`pending_rdp_certificate`):
+    /// refuse it (the default, and Esc), let it through for this dial
+    /// only, or pin it for the host and dial.
+    RdpCertificateReject,
+    RdpCertificateOnce,
+    RdpCertificateTrust,
     /// Headless harness only (`pane rdp`): open an embedded session to the
     /// RDP test server (`ORYXIS_RDP_TEST_SERVER`), started by the app
     /// itself, beside the focused pane.
     #[cfg(feature = "harness")]
     HarnessEmbeddedDesktop,
+    /// Headless harness only (`pane rdp host "Label"`): start the RDP test
+    /// server and save a Remote Desktop host pointing at it, with its
+    /// login and the password given (`None`: none stored), reached through
+    /// an SSH host saved from `user@host:port` when one is given, for a
+    /// test to open the way a user does.
+    #[cfg(feature = "harness")]
+    HarnessRdpHost(String, Option<String>, Option<String>),
 }

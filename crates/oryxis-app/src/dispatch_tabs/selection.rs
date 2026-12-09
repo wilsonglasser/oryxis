@@ -235,8 +235,10 @@ impl Oryxis {
             || self
                 .tabs
                 .iter()
-                .flat_map(|t| t.terms())
-                .any(|p| p.connecting)
+                .flat_map(|t| t.pane_grid.panes.values())
+                // Any kind of pane: a remote desktop dialling holds the
+                // queue too (its prompts ride the same answer slots).
+                .any(|p| p.is_dialing())
     }
 
     /// What the dashboard is showing right now, as far as the selection

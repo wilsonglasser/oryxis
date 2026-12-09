@@ -581,6 +581,14 @@ impl Oryxis {
             let pane_id = tab.active().id;
             return self.restart_pane(pane_id);
         }
+        // A remote desktop tab redials its own pane in place, like a
+        // split's pane: the rebuild below would open a second tab.
+        if let Some(tab) = self.tabs.get(idx)
+            && tab.active().desktop().is_some()
+        {
+            let pane_id = tab.active().id;
+            return self.restart_pane(pane_id);
+        }
         // Prefer an in-place reconnect that REUSES the pane's existing
         // terminal, so the scrollback the user was looking at survives
         // the round-trip instead of being wiped by a fresh tab. Only a

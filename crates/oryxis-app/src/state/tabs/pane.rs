@@ -672,9 +672,6 @@ pub(crate) enum PaneContent {
     Blank,
     /// A remote desktop (embedded RDP, EMBEDDED_RDP_PLAN.md): the
     /// session's framebuffer, drawn by `widgets::remote_desktop_view`.
-    /// Reached only through the harness (`pane rdp`) until the host
-    /// editor offers it.
-    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
     RemoteDesktop(Box<RemoteDesktopPane>),
 }
 
@@ -686,8 +683,25 @@ pub(crate) struct RemoteDesktopPane {
     /// reads the surface: one wake-up per frame, however many updates.
     pub wake: Arc<std::sync::atomic::AtomicBool>,
     pub status: RemoteDesktopStatus,
-    /// Sends keys and the mouse to the session.
+    /// Sends keys and the mouse to the session; a detached sender while
+    /// the session is not up.
     pub input: oryxis_rdp::RdpInputSender,
+    /// The dial generation this pane is on: a restart or a redial after
+    /// the certificate question bumps it, and news, ends and openings
+    /// carrying an older one are dropped (the stopped session's own end
+    /// lands after the new dial began).
+    pub seq: u64,
+    /// The dial through an SSH gateway while it runs (the tunnel and the
+    /// prompts it raises): closing the pane aborts it.
+    pub dial_task: Option<iced::task::Handle>,
+    /// The password the user typed for this desktop (none was stored),
+    /// written by the dial that asked, kept for the redial after the
+    /// certificate question and dropped once the session is up or over.
+    /// Shared with the dial task so it never rides a `Message`.
+    pub typed_password: Arc<Mutex<Option<oryxis_rdp::Password>>>,
+    /// A certificate fingerprint the user let through for the next dial
+    /// only ("Connect once").
+    pub accept_once: Option<String>,
     /// Every key goes to the desktop, the app's own chords included
     /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
     /// and pane chords.
@@ -699,38 +713,128 @@ pub(crate) struct RemoteDesktopPane {
     pub tiles: crate::widgets::TileCache,
 }
 
+/// The certificate question a remote desktop dial stopped on: an
+/// endpoint whose certificate this device has not pinned (or pinned as
+/// another one), asked in `Modal::RdpCertificate`.
+#[derive(Debug, Clone)]
+pub(crate) struct RdpCertificateQuestion {
+    pub pane_id: Uuid,
+    /// The pane's dial generation when it was asked: an answer for a pane
+    /// that moved on since (restarted, closed) is dropped.
+    pub seq: u64,
+    pub hostname: String,
+    pub port: u16,
+    /// The SSH gateway the desktop is reached through: part of the pin.
+    pub gateway_id: Option<Uuid>,
+    pub sha256: String,
+    /// The fingerprint pinned for this endpoint before, when it is a
+    /// different one: the certificate CHANGED.
+    pub pinned: Option<String>,
+}
+
+/// How a remote desktop dial or session ended.
+#[derive(Debug, Clone)]
+pub(crate) enum DesktopEnd {
+    /// The server closed it, with the reason.
+    Closed(String),
+    /// Its owner stopped it.
+    Stopped,
+    /// It failed, with what to say.
+    Failed(String),
+    /// The server's certificate is not one this device trusts for it:
+    /// the user is asked, and the pane dials again on an answer.
+    CertificateRefused(Box<oryxis_rdp::ServerCertificate>),
+    /// No password was stored and the user dismissed the question.
+    PasswordDeclined,
+}
+
+/// A started session's handles, from the dial task to `update`. A slot
+/// because `Message` is `Clone` and the stop is not; taken once. Dropped
+/// untaken (the pane went first), the stop drops with it, which ends the
+/// session.
+#[derive(Clone, Default)]
+pub(crate) struct DesktopSessionSlot(Arc<Mutex<Option<(oryxis_rdp::RdpStop, oryxis_rdp::RdpInputSender)>>>);
+
+impl DesktopSessionSlot {
+    pub fn new(stop: oryxis_rdp::RdpStop, input: oryxis_rdp::RdpInputSender) -> Self {
+        Self(Arc::new(Mutex::new(Some((stop, input)))))
+    }
+
+    pub fn take(&self) -> Option<(oryxis_rdp::RdpStop, oryxis_rdp::RdpInputSender)> {
+        self.0.lock().ok().and_then(|mut slot| slot.take())
+    }
+}
+
+impl std::fmt::Debug for DesktopSessionSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DesktopSessionSlot")
+    }
+}
+
 /// Where a remote desktop session stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RemoteDesktopStatus {
     Connecting,
+    /// The dial stopped on the server's certificate and the user is being
+    /// asked about it: not dialling, so a launch queue moves on.
+    Asking,
     Connected { width: u16, height: u16 },
     /// Over, with what to say about it.
     Ended(String),
 }
 
 impl RemoteDesktopPane {
-    /// A pane for a session just started, which `surface` and `stop`
-    /// belong to.
-    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
-    pub fn new(
-        surface: Arc<Mutex<oryxis_rdp::RdpSurface>>,
-        wake: Arc<std::sync::atomic::AtomicBool>,
-        stop: oryxis_rdp::RdpStop,
-        input: oryxis_rdp::RdpInputSender,
-    ) -> Self {
+    /// A pane whose session is not up yet: it dials, then takes the
+    /// session's handles with [`Self::attach`].
+    pub fn dialing() -> Self {
         Self {
-            surface,
-            wake,
+            surface: Arc::new(Mutex::new(oryxis_rdp::RdpSurface::new(1, 1))),
+            wake: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             status: RemoteDesktopStatus::Connecting,
-            input,
+            input: oryxis_rdp::RdpInputSender::detached(),
+            seq: 0,
+            dial_task: None,
+            typed_password: Arc::new(Mutex::new(None)),
+            accept_once: None,
             capture_all: false,
-            stop: Mutex::new(Some(stop)),
+            stop: Mutex::new(None),
             tiles: crate::widgets::TileCache::default(),
         }
     }
 
-    /// End the session now (the thread stops, the connection closes).
+    /// The session started for this pane: its stop and its input.
+    pub fn attach(&mut self, stop: oryxis_rdp::RdpStop, input: oryxis_rdp::RdpInputSender) {
+        if let Ok(mut slot) = self.stop.lock()
+            && let Some(old) = slot.replace(stop)
+        {
+            old.stop();
+        }
+        self.input = input;
+        self.dial_task = None;
+    }
+
+    /// Start over on the same pane (a restart, the redial after the
+    /// certificate question): whatever runs stops, the picture is
+    /// cleared, and the next dial gets a new generation, returned.
+    pub fn redial(&mut self) -> u64 {
+        self.stop();
+        self.seq = self.seq.wrapping_add(1);
+        self.status = RemoteDesktopStatus::Connecting;
+        self.input = oryxis_rdp::RdpInputSender::detached();
+        self.capture_all = false;
+        if let Ok(mut surface) = self.surface.lock() {
+            *surface = oryxis_rdp::RdpSurface::new(1, 1);
+        }
+        self.tiles = crate::widgets::TileCache::default();
+        self.seq
+    }
+
+    /// End the session now (the thread stops, the connection closes), or
+    /// the dial still in flight.
     pub fn stop(&self) {
+        if let Some(dial) = &self.dial_task {
+            dial.abort();
+        }
         if let Ok(mut slot) = self.stop.lock()
             && let Some(stop) = slot.take()
         {
@@ -1090,14 +1194,14 @@ impl Pane {
         }
     }
 
-    /// A remote desktop pane over a session just started.
-    #[cfg(feature = "harness")]
-    pub fn remote_desktop(label: String, desktop: RemoteDesktopPane) -> Self {
+    /// A remote desktop pane: a saved host's (`origin`), or the
+    /// harness's.
+    pub fn remote_desktop(label: String, origin: PaneOrigin, desktop: RemoteDesktopPane) -> Self {
         Self {
             id: Uuid::new_v4(),
             label,
             bounds: crate::widgets::new_bounds_cell(),
-            origin: PaneOrigin::Ephemeral,
+            origin,
             content: PaneContent::RemoteDesktop(Box::new(desktop)),
         }
     }

@@ -86,6 +86,11 @@ impl Oryxis {
                 // says which one the dial reaches first. No
                 // outside-click dismiss: the parked dial needs an answer.
                 Some((self.view_proxy_command_modal(), None, 40.0))
+            } else if self.pending_rdp_certificate.is_some() {
+                // A remote desktop dial stopped on the server's
+                // certificate; the pane waits for the answer. No
+                // outside-click dismiss: the answer redials or ends it.
+                Some((self.view_rdp_certificate_modal(), None, 40.0))
             } else if self.pending_host_key.is_some() && self.connecting.is_none() {
                 // Host-key prompt for a backgrounded action (a manually toggled
                 // port forward). No outside-click dismiss for the same reason.

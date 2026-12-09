@@ -153,6 +153,12 @@ impl Oryxis {
             if tab.pane_grid.panes.len() > 1 {
                 return false;
             }
+            // Never a remote desktop: a login it sent is sent again only
+            // when the user asks (a refused one, repeated, locks a domain
+            // account).
+            if tab.active().desktop().is_some() {
+                return false;
+            }
             let base = tab.label.trim_end_matches(" (disconnected)");
             // Quick-connect hosts resolve via the same label lookup; their
             // counters key on the ephemeral id, which is stable for the

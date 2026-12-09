@@ -743,8 +743,18 @@ impl Oryxis {
         );
         let note: Option<String> = match &desktop.status {
             crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
+            crate::state::RemoteDesktopStatus::Asking => Some(t("remote_desktop_cert_waiting").to_string()),
             crate::state::RemoteDesktopStatus::Connected { .. } => None,
-            crate::state::RemoteDesktopStatus::Ended(reason) => Some(format!("{}: {reason}", t("pane_ended"))),
+            crate::state::RemoteDesktopStatus::Ended(_) => None,
+        };
+        // Over: the same card a terminal pane gets (Restart / Close),
+        // saying why.
+        let ended: Element<'a, Message> = match &desktop.status {
+            crate::state::RemoteDesktopStatus::Ended(reason) => container(self.pane_ended_card(pane, Some(reason.clone())))
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .boxed(),
+            _ => Space::new().boxed(),
         };
         let note: Element<'a, Message> = match note {
             Some(note) => container(text(note).size(13).color(OryxisColors::t().text_muted))
@@ -773,7 +783,12 @@ impl Oryxis {
         } else {
             Space::new().boxed()
         };
-        let stack = iced::widget::Stack::<Element<'_, Message>>::new().push(view).push(note).push(capture).boxed();
+        let stack = iced::widget::Stack::<Element<'_, Message>>::new()
+            .push(view)
+            .push(note)
+            .push(ended)
+            .push(capture)
+            .boxed();
         crate::widgets::bounds_reporter(stack, pane.bounds.clone())
     }
 
@@ -1009,7 +1024,7 @@ impl Oryxis {
         // pane ever gets.
         let ended_card: Option<Element<'a, Message>> = (term.ended
             && !(multipane && self.vaults.cur().prefs.pane_headers))
-            .then(|| self.pane_ended_card(pane));
+            .then(|| self.pane_ended_card(pane, None));
         if overlay.is_none() && link_chip.is_none() && ring.is_none() && ended_card.is_none() {
             return host;
         }
@@ -1272,7 +1287,8 @@ impl Oryxis {
     /// It sits over the pane's own canvas, so the scrollback the user
     /// disconnected on stays readable behind it, and it is deliberately
     /// not full-bleed for the same reason.
-    fn pane_ended_card<'a>(&self, pane: &'a crate::state::Pane) -> Element<'a, Message> {
+    /// `detail` says why, when the pane knows (a remote desktop's end).
+    fn pane_ended_card<'a>(&self, pane: &'a crate::state::Pane, detail: Option<String>) -> Element<'a, Message> {
         let colors = OryxisColors::t();
         let pane_id = pane.id;
         let restartable = self.pane_restartable(pane);
@@ -1299,6 +1315,17 @@ impl Oryxis {
         let card = container(
             iced::widget::column![
                 text(t("pane_ended")).size(13).color(colors.text_primary),
+                // Always a slot, so the column keeps its shape.
+                match detail {
+                    Some(detail) => iced::widget::column![
+                        Space::new().height(6),
+                        container(text(detail).size(12).color(colors.text_muted).align_x(iced::Alignment::Center))
+                            .width(Length::Fixed(440.0))
+                            .center_x(Length::Fixed(440.0)),
+                    ]
+                    .boxed(),
+                    None => Space::new().boxed(),
+                },
                 Space::new().height(10),
                 buttons,
             ]

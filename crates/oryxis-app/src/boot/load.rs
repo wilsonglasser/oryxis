@@ -87,6 +87,7 @@ impl Oryxis {
         let ov = self.vaults.cur_mut();
         if let Some(vault) = &ov.store {
             ov.known_hosts = vault.list_known_hosts().unwrap_or_default();
+            ov.rdp_certificates = vault.list_rdp_certificates().unwrap_or_default();
             ov.port_forward_rules = vault.list_port_forward_rules().unwrap_or_default();
             // A P2P round pulls snippets too; the snippet editor holds its
             // row by id, so a re-sorted list cannot redirect its save.
@@ -120,7 +121,7 @@ impl Oryxis {
     /// Auto-archive sweep (uses the previously-loaded orphan setting)
     /// then the core entity lists: connections, groups (parent repair),
     /// session groups, keys, identities, proxy identities, cloud profiles.
-    fn load_vault_entities(&mut self) {
+    pub(crate) fn load_vault_entities(&mut self) {
         let ov = self.vaults.cur_mut();
         if let Some(vault) = &ov.store {
             // Auto-archive sweep: when the user has opted into the
@@ -230,6 +231,7 @@ impl Oryxis {
             ov.custom_ui_themes = vault.list_custom_ui_themes().unwrap_or_default();
             ov.port_forward_rules = vault.list_port_forward_rules().unwrap_or_default();
             ov.known_hosts = vault.list_known_hosts().unwrap_or_default();
+            ov.rdp_certificates = vault.list_rdp_certificates().unwrap_or_default();
             // Retention: drop events + finished recordings past the
             // configured age before the lists are loaded, so the boot
             // state never shows rows that are about to disappear.

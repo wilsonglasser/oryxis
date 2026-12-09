@@ -625,6 +625,11 @@ impl Oryxis {
             {
                 let _ = tx.try_send(false);
             }
+            // A desktop's certificate question goes with the lock, refused:
+            // nothing is pinned behind the lock screen.
+            if self.pending_rdp_certificate.is_some() {
+                let _ = self.answer_rdp_certificate(false, false);
+            }
             self.pending_kbi_quick = None;
             // A parked identity/key switch must not fire a reconnect
             // behind the lock screen.

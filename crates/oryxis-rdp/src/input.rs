@@ -123,6 +123,13 @@ impl RdpInputSender {
     pub fn send(&self, input: RdpInput) {
         let _ = self.0.send(input);
     }
+
+    /// A sender no session listens to: what a pane holds while its
+    /// session is not up yet. Everything sent goes nowhere.
+    pub fn detached() -> Self {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        Self(tx)
+    }
 }
 
 #[cfg(test)]

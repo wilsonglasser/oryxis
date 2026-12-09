@@ -26,6 +26,7 @@ harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (asser
               drop hover|leave / drop \"/local/path\" (synthesized OS drag-and-drop)
               pane blank \"Label\" (a pane that is not a terminal, beside the focused one)
               pane rdp (an embedded RDP session to the test server, ORYXIS_RDP_TEST_SERVER)
+              pane rdp host \"Label\" [password \"x\" | no password] [via ssh \"user@host:port\"] (save a Remote Desktop host at the test server)
               pane pixel (x, y) is #rrggbb / pane pixel any is #rrggbb (assert on that desktop)
               windows / window <n> (focus it) / window <n> at (x, y) (move it)
               wait <ms> / wait \"Text\" (until drawn, fails past 20 s)

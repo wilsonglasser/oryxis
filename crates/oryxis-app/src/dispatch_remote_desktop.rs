@@ -35,9 +35,8 @@ use std::sync::Arc;
 
 use iced::Task;
 use oryxis_core::models::Connection;
-use oryxis_ssh::SshEngine;
 
-use crate::app::{SshMessage, RemoteDesktopMessage, Message, Oryxis};
+use crate::app::{RemoteDesktopMessage, Message, Oryxis};
 use crate::remote_desktop::{Launched, program_on_path, resolve_command, spawn_client};
 
 impl Oryxis {
@@ -84,16 +83,25 @@ impl Oryxis {
                 }
                 Task::none()
             }
-            RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, event) => {
-                self.embedded_desktop_event(pane_id, event);
+            RemoteDesktopMessage::EmbeddedDesktopStarted(pane_id, seq, slot) => {
+                self.embedded_desktop_started(pane_id, seq, slot);
                 Task::none()
             }
-            RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, ended) => {
-                self.embedded_desktop_ended(pane_id, ended);
+            RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, seq, event) => {
+                self.embedded_desktop_event(pane_id, seq, event);
                 Task::none()
             }
+            RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, seq, end) => self.embedded_desktop_ended(pane_id, seq, end),
+            RemoteDesktopMessage::RdpCertificateReject => self.answer_rdp_certificate(false, false),
+            RemoteDesktopMessage::RdpCertificateOnce => self.answer_rdp_certificate(true, false),
+            RemoteDesktopMessage::RdpCertificateTrust => self.answer_rdp_certificate(false, true),
             #[cfg(feature = "harness")]
             RemoteDesktopMessage::HarnessEmbeddedDesktop => self.harness_embedded_desktop(),
+            #[cfg(feature = "harness")]
+            RemoteDesktopMessage::HarnessRdpHost(label, password, via_ssh) => {
+                self.harness_rdp_host(label, password.as_deref(), via_ssh.as_deref());
+                Task::none()
+            }
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {
                 if let Some((_, session)) = self.vaults.cur_mut().remote_desktop_forwards.remove(&conn_id) {
                     return Task::perform(
@@ -150,22 +158,15 @@ impl Oryxis {
         let rd_username = conn.username.clone().filter(|u| !u.trim().is_empty());
         let rd_password = self.resolve_credentials(&conn).0.filter(|p| !p.is_empty());
 
-        // Resolve the gateway SSH host to tunnel through. A missing / non-SSH
-        // id degrades to a direct connection with a warning (never an error),
-        // mirroring `resolve_proxy`'s dangling-identity handling.
-        let gateway = resolve_rd_gateway(conn.rd_gateway_id, &self.vaults.cur().connections).cloned();
-        if conn.rd_gateway_id.is_some() && gateway.is_none() {
-            tracing::warn!(
-                "remote-desktop gateway {:?} missing or not SSH; connecting directly",
-                conn.rd_gateway_id
-            );
-        }
+        // The gateway SSH host to tunnel through (a missing / non-SSH id
+        // degrades to a direct connection, logged).
+        let gateway = self.remote_desktop_gateway(&conn);
 
         // Direct connection (no SSH gateway): point the client straight at
         // the desktop endpoint, no tunnel, no managed forward. Off the UI
         // thread: the spawn writes the connection file and protects the
         // password first.
-        let Some(mut gw) = gateway else {
+        let Some(gw) = gateway else {
             return Task::perform(
                 async move {
                     tokio::task::spawn_blocking(move || {
@@ -186,142 +187,39 @@ impl Oryxis {
             );
         };
 
-        // Gateway path: resolve the GATEWAY's SSH credentials for the tunnel
-        // (distinct from the desktop login above). Same working copy every
-        // connect path dials: group inheritance (D4) plus the effective
-        // proxy, so the gateway authenticates like a tab to it would.
-        self.apply_group_inheritance(&mut gw);
-        let (password, private_key, certificate) = self.resolve_credentials(&gw);
-        // Agent-auth pin (B3), same rule as the tab connect.
-        let pinned_agent = self.pinned_agent_public(&gw);
-        let totp_secret = self
-            .vaults.cur().store
-            .as_ref()
-            .and_then(|v| v.get_connection_totp_secret(&gw.id).ok().flatten());
-        let resolver = self.make_jump_resolver(&mut gw);
-        let host_key_check = self.make_host_key_check();
-        let keepalive = self.effective_keepalive(&gw);
-        // The tunnel socket goes to the GATEWAY, so its preference rules.
-        let address_family = gw.address_family;
-        let rekey_limit_mb = gw.rekey_limit_mb;
+        // Gateway path: the GATEWAY's own dial (distinct from the desktop
+        // login above), its prompts bridged into the shared modals.
+        let route = self.gateway_route(gw);
+        let bridges = self.prompt_bridges();
         let username = rd_username;
         let password_for_desktop = rd_password;
         let conn_id = conn.id;
         let target_host = desktop_host;
         let target_port = desktop_port;
-        let algo_ciphers = gw.ciphers.clone();
-        let algo_kex = gw.kex.clone();
-        let algo_macs = gw.macs.clone();
-        let algo_host_keys = gw.host_key_algorithms.clone();
 
         // Launch generation, so a stale result / self-close from a
         // superseded launch can't clobber a newer tunnel for this host.
         self.remote_desktop_seq += 1;
         let seq = self.remote_desktop_seq;
 
-        // Host-key + keyboard-interactive bridges: the engine asks over
-        // `hk_ask` / `kbi_ask`, the stream surfaces the shared modals, and
-        // the answers come back on the response channels the existing
-        // `SshHostKey*` / `SshKbi*` handlers already drive. This inherits
-        // the documented single-response-channel limitation (fine here: a
-        // launch is a foreground, one-at-a-time user action).
-        let (hk_ask_tx, mut hk_ask_rx) = tokio::sync::mpsc::channel::<(
-            oryxis_ssh::HostKeyQuery,
-            tokio::sync::oneshot::Sender<bool>,
-        )>(1);
-        let (hk_resp_tx, mut hk_resp_rx) = tokio::sync::mpsc::channel::<bool>(1);
-        self.host_key_response_tx = Some(hk_resp_tx);
-
-        let (kbi_ask_tx, mut kbi_ask_rx) = tokio::sync::mpsc::channel::<(
-            oryxis_ssh::KbiQuery,
-            tokio::sync::oneshot::Sender<Option<Vec<String>>>,
-        )>(1);
-        let (kbi_resp_tx, mut kbi_resp_rx) =
-            tokio::sync::mpsc::channel::<Option<Vec<String>>>(1);
-        self.kbi_response_tx = Some(kbi_resp_tx);
-
-        // Command-proxy approval for the gateway host's own dial, same
-        // bridge shape and the same one-at-a-time caveat.
-        let (pc_ask_tx, mut pc_ask_rx) = tokio::sync::mpsc::channel::<(
-            oryxis_ssh::ProxyCommandQuery,
-            tokio::sync::oneshot::Sender<bool>,
-        )>(1);
-        let (pc_resp_tx, mut pc_resp_rx) = tokio::sync::mpsc::channel::<bool>(1);
-        self.proxy_command_response_tx = Some(pc_resp_tx);
-
         let stream = iced::stream::channel::<Message>(
             8,
             move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
                 use iced::futures::SinkExt;
 
-                let engine = SshEngine::new()
-                    .with_host_key_check(host_key_check)
-                    .with_host_key_ask(hk_ask_tx)
-                    .with_proxy_command_ask(pc_ask_tx)
-                    .with_kbi_ask(kbi_ask_tx)
-                    .with_totp_secret(totp_secret.as_deref())
-                    .with_password_prompt_labels(
-                        crate::i18n::t("auth_password_prompt_title").to_string(),
-                        crate::i18n::t("password").to_string(),
-                    )
-                    // Launched by the user from the host: a touch may be
-                    // asked for.
-                    .with_security_key_prompts(crate::connect_methods::security_key_prompts(None))
-                    .with_keepalive(keepalive)
-                    .with_address_family(address_family)
-                    .with_rekey_limit_mb(rekey_limit_mb)
-                    .with_pinned_agent_key(pinned_agent.as_deref())
-                    .with_strict_host_key(true)
-                    .with_algorithm_overrides(
-                        algo_ciphers,
-                        algo_kex,
-                        algo_macs,
-                        algo_host_keys,
-                    );
-
-                let mut hk_sender = sender.clone();
-                let _hk_bridge = tokio::spawn(async move {
-                    while let Some((query, resp_tx)) = hk_ask_rx.recv().await {
-                        let _ = hk_sender.send(Message::Ssh(SshMessage::SshHostKeyVerify(query))).await;
-                        let accepted = hk_resp_rx.recv().await.unwrap_or(false);
-                        let _ = resp_tx.send(accepted);
-                    }
-                });
-
-                let mut kbi_sender = sender.clone();
-                let _kbi_bridge = tokio::spawn(async move {
-                    while let Some((query, resp_tx)) = kbi_ask_rx.recv().await {
-                        let _ = kbi_sender.send(Message::Ssh(SshMessage::SshKbiPrompt(None, query))).await;
-                        let answers = kbi_resp_rx.recv().await.unwrap_or(None);
-                        let _ = resp_tx.send(answers);
-                    }
-                });
-
-                let mut pc_sender = sender.clone();
-                let _pc_bridge = tokio::spawn(async move {
-                    while let Some((query, resp_tx)) = pc_ask_rx.recv().await {
-                        let _ = pc_sender
-                            .send(Message::Ssh(SshMessage::SshProxyCommandVerify(
-                                Box::new(query),
-                                crate::state::ProxyConsentMode::Ask,
-                            )))
-                            .await;
-                        let approved = pc_resp_rx.recv().await.unwrap_or(false);
-                        let _ = resp_tx.send(approved);
-                    }
-                });
+                let (asks, _serving) = bridges.serve(sender.clone(), |m| m);
+                let engine = route.engine(&asks);
+                drop(asks);
 
                 let outcome: Result<(Arc<oryxis_ssh::ForwardSession>, u16, Launched), String> = async {
                     let (session, port) = engine
                         .connect_local_forward_ephemeral(
-                            &gw,
-                            password.as_deref(),
-                            private_key
-                                .as_deref()
-                                .map(|pem| oryxis_ssh::KeyMaterial::new(pem, certificate.as_deref())),
+                            &route.gw,
+                            route.password.as_deref(),
+                            route.key_material(),
                             &target_host,
                             target_port,
-                            resolver.as_ref(),
+                            route.resolver.as_ref(),
                         )
                         .await
                         .map_err(|e| {
@@ -431,7 +329,7 @@ fn resolve_and_spawn(
 /// (a direct connection) rather than an error, so deleting the gateway host
 /// silently degrades to direct instead of breaking the desktop host. Pure
 /// so the dangling-gateway fallback is unit-tested without a live client.
-fn resolve_rd_gateway(
+pub(crate) fn resolve_rd_gateway(
     gateway_id: Option<uuid::Uuid>,
     connections: &[Connection],
 ) -> Option<&Connection> {

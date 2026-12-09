@@ -297,6 +297,9 @@ impl Oryxis {
         // ends with it, whichever path closed the pane; one waiting on
         // the Save Output dialog goes on once it is answered.
         extra.extend(self.snippet_runs_housekeeping());
+        // A desktop's certificate question whose pane went away (closed,
+        // its tab torn down, restarted) is no question any more.
+        self.rdp_certificate_housekeeping();
         // A queued sudo approval that took the screen in this update is
         // scrolled to its head, whichever path answered the one before.
         extra.extend(self.mcp_sudo_housekeeping());

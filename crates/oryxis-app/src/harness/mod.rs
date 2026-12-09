@@ -509,6 +509,7 @@ pub trait OsEventMessages: Sized {
     fn file_dropped(path: PathBuf) -> Self;
     fn blank_pane(label: String) -> Self;
     fn embedded_desktop() -> Self;
+    fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self;
 }
 
 impl OsEventMessages for crate::app::Message {
@@ -527,6 +528,49 @@ impl OsEventMessages for crate::app::Message {
     fn embedded_desktop() -> Self {
         Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessEmbeddedDesktop)
     }
+    fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self {
+        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessRdpHost(label, password, via_ssh))
+    }
+}
+
+/// What `pane rdp host` saves.
+pub(crate) struct RdpHostSpec {
+    pub label: String,
+    /// The password stored for the desktop; `None`: none, the dial asks.
+    pub password: Option<String>,
+    /// `user@host:port` of an SSH host saved as its gateway.
+    pub via_ssh: Option<String>,
+}
+
+/// `pane rdp host`'s arguments: `"Label"`, then optionally `password
+/// "text"` (that one stored instead of the server's own) or `no password`
+/// (none stored, so the dial asks), then optionally `via ssh
+/// "user@host:port"` (reached through that SSH host, saved as a host).
+fn parse_rdp_host(args: &str) -> Option<RdpHostSpec> {
+    fn first_quoted(text: &str) -> Option<(String, &str)> {
+        let after = text.trim_start().strip_prefix('"')?;
+        let end = after.find('"')?;
+        Some((after[..end].to_owned(), after[end + 1..].trim_start()))
+    }
+    let (label, mut rest) = first_quoted(args)?;
+    let mut password = Some(RDP_TEST_PASSWORD.to_owned());
+    if let Some(after) = rest.strip_prefix("no password") {
+        password = None;
+        rest = after.trim_start();
+    } else if let Some(after) = rest.strip_prefix("password") {
+        let (given, after) = first_quoted(after)?;
+        password = Some(given);
+        rest = after;
+    }
+    let via_ssh = match rest.strip_prefix("via ssh") {
+        Some(after) => {
+            let (target, after) = first_quoted(after)?;
+            rest = after;
+            Some(target)
+        }
+        None => None,
+    };
+    rest.trim().is_empty().then_some(RdpHostSpec { label, password, via_ssh })
 }
 
 /// The login the RDP test server is started with (`pane rdp`).
@@ -1087,7 +1131,15 @@ where
                 .ok_or_else(|| "pane pixel wants (x, y) or any, then is #rrggbb".to_string())?;
             return rdp_test_pixel(at, rgba);
         }
-        let message = if rest == "rdp" {
+        let message = if let Some(args) = rest.strip_prefix("rdp host") {
+            let spec = parse_rdp_host(args.trim()).ok_or_else(|| {
+                "pane rdp host wants a quoted label, then optionally password \"text\" or no password, then optionally via ssh \"user@host:port\"".to_string()
+            })?;
+            if std::env::var_os("ORYXIS_RDP_TEST_SERVER").is_none() {
+                return Err("pane rdp host needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string());
+            }
+            P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
+        } else if rest == "rdp" {
             // Fail here, as itself, rather than as the next assertion.
             if std::env::var_os("ORYXIS_RDP_TEST_SERVER").is_none() {
                 return Err("pane rdp needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string());
@@ -1098,7 +1150,7 @@ where
                 .strip_prefix("blank")
                 .and_then(|r| parse_quoted(r.trim()))
                 .ok_or_else(|| {
-                    "pane wants rdp, pixel (x, y) is #rrggbb, or blank and a quoted label: pane blank \"Label\"".to_string()
+                    "pane wants rdp, rdp host \"Label\", pixel (x, y) is #rrggbb, or blank and a quoted label: pane blank \"Label\"".to_string()
                 })?;
             P::Message::blank_pane(label)
         };

@@ -349,6 +349,7 @@ impl Oryxis {
                 last_window_press_at: None,
                 pending_legacy_algo: None,
                 pending_host_key: None,
+                pending_rdp_certificate: None,
                 host_key_response_tx: None,
                 active_host_key_tx: None,
                 pending_proxy_command: None,

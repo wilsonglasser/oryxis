@@ -466,6 +466,10 @@ pub struct Oryxis {
     pub(crate) pending_legacy_algo: Option<crate::state::PendingLegacyAlgo>,
     // Host key verification dialog.
     pub(crate) pending_host_key: Option<oryxis_ssh::HostKeyQuery>,
+    // An embedded remote desktop's certificate question
+    // (`Modal::RdpCertificate`): the dial stopped on it and the pane waits
+    // in `Asking` for the answer, which redials.
+    pub(crate) pending_rdp_certificate: Option<crate::state::RdpCertificateQuestion>,
     // Staging slot: each connect writes its host-key responder here at
     // start. It is *consumed* into `active_host_key_tx` the moment the
     // prompt is shown (see `SshHostKeyVerify`), so a second connect that

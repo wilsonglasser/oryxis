@@ -120,6 +120,9 @@ pub(crate) struct OpenVault {
         Vec<oryxis_core::models::port_forward_rule::PortForwardRule>,
     // Known hosts & logs
     pub(crate) known_hosts: Vec<oryxis_core::models::known_host::KnownHost>,
+    /// The remote desktop certificates this device trusts (pins by
+    /// host, port and gateway), read by the embedded RDP dial.
+    pub(crate) rdp_certificates: Vec<oryxis_core::models::rdp_certificate::RdpCertificate>,
     pub(crate) logs: Vec<oryxis_core::models::log_entry::LogEntry>,
     pub(crate) logs_page: usize,
     pub(crate) logs_total: usize,
@@ -545,6 +548,7 @@ impl OpenVault {
             cloud_profiles: Vec::new(),
             port_forward_rules: Vec::new(),
             known_hosts: Vec::new(),
+            rdp_certificates: Vec::new(),
             logs: Vec::new(),
             logs_page: 0,
             logs_total: 0,

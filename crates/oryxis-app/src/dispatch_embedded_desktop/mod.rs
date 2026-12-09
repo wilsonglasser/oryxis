@@ -6,15 +6,23 @@
 use iced::Task;
 use uuid::Uuid;
 
-use crate::app::{Message, Oryxis, RemoteDesktopMessage};
+use crate::app::{Message, Oryxis};
+#[cfg(feature = "harness")]
+use crate::app::RemoteDesktopMessage;
 use crate::state::RemoteDesktopStatus;
 
+mod certificate;
+mod dial;
+mod gateway;
+
 impl Oryxis {
-    /// The messages that report a session's news and end, each about
-    /// `pane_id`, so they run in the window that shows the pane's tab.
-    #[cfg_attr(not(feature = "harness"), allow(dead_code))]
-    pub(crate) fn embedded_desktop_tasks(
+    /// The messages that report a harness session's news and end, each
+    /// about `pane_id` on its generation `seq`, so they run in the window
+    /// that shows the pane's tab. (A host's dial forwards its own.)
+    #[cfg(feature = "harness")]
+    fn embedded_desktop_tasks(
         pane_id: Uuid,
+        seq: u64,
         events: tokio::sync::mpsc::UnboundedReceiver<oryxis_rdp::RdpEvent>,
         finished: std::pin::Pin<
             Box<dyn std::future::Future<Output = Result<oryxis_rdp::SessionEnd, oryxis_rdp::RdpError>> + Send>,
@@ -23,50 +31,42 @@ impl Oryxis {
         let news = Task::stream(tokio_stream::wrappers::UnboundedReceiverStream::new(events)).map(move |event| {
             Message::ForPane(
                 pane_id,
-                Box::new(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, event))),
+                Box::new(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, seq, event))),
             )
         });
-        let end = Task::perform(
-            async move {
-                match finished.await {
-                    Ok(oryxis_rdp::SessionEnd::Closed(reason)) => Ok(reason),
-                    Ok(oryxis_rdp::SessionEnd::Stopped) => Ok(String::new()),
-                    Err(error) => Err(error.to_string()),
-                }
-            },
-            move |ended| {
-                Message::ForPane(
+        let end = Task::perform(finished, move |ended| {
+            Message::ForPane(
+                pane_id,
+                Box::new(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEnded(
                     pane_id,
-                    Box::new(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, ended))),
-                )
-            },
-        );
+                    seq,
+                    dial::end_of(ended),
+                ))),
+            )
+        });
         Task::batch([news, end])
     }
 
-    pub(crate) fn embedded_desktop_event(&mut self, pane_id: Uuid, event: oryxis_rdp::RdpEvent) {
+    pub(crate) fn embedded_desktop_event(&mut self, pane_id: Uuid, seq: u64, event: oryxis_rdp::RdpEvent) {
         let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
             return;
         };
+        if desktop.seq != seq {
+            return;
+        }
         match event {
             oryxis_rdp::RdpEvent::Connected { width, height } => {
                 desktop.status = RemoteDesktopStatus::Connected { width, height };
+                // Up: the password typed for it is not kept any longer.
+                if let Ok(mut typed) = desktop.typed_password.lock() {
+                    *typed = None;
+                }
             }
             // The surface changed: the update this message is ends in a
             // redraw, which is all a change needs.
             oryxis_rdp::RdpEvent::Changed => {}
             oryxis_rdp::RdpEvent::LoggedOn => tracing::debug!(%pane_id, "rdp: logged on"),
         }
-    }
-
-    pub(crate) fn embedded_desktop_ended(&mut self, pane_id: Uuid, ended: Result<String, String>) {
-        let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
-            return;
-        };
-        desktop.status = RemoteDesktopStatus::Ended(match ended {
-            Ok(reason) => reason,
-            Err(error) => error,
-        });
     }
 
     /// The remote desktop pane the keyboard reaches now: the focused pane
@@ -272,13 +272,60 @@ impl Oryxis {
         }
     }
 
+    /// `pane rdp host "Label"`: start the RDP test server and save a
+    /// Remote Desktop host pointing at it, with the server's login, so a
+    /// test opens it from its card. The certificate is NOT pinned: the
+    /// test answers the question a user would.
+    #[cfg(feature = "harness")]
+    pub(crate) fn harness_rdp_host(&mut self, label: String, password: Option<&str>, via_ssh: Option<&str>) {
+        use oryxis_core::models::connection::ConnectionProtocol;
+        let server = match crate::harness::rdp_test_server() {
+            Ok(server) => server,
+            Err(error) => {
+                tracing::error!("pane rdp host: {error}");
+                self.set_toast(error);
+                return;
+            }
+        };
+        let mut conn = oryxis_core::models::Connection::new(label, "127.0.0.1");
+        conn.protocol = ConnectionProtocol::RemoteDesktop;
+        conn.rd_kind = oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp;
+        conn.port = server.port;
+        conn.username = Some(crate::harness::RDP_TEST_USER.into());
+        // The gateway: an SSH host saved from `user@host:port`, which
+        // logs in with whatever the agent offers (`Auto`).
+        let gateway = via_ssh.and_then(|target| {
+            let (user, endpoint) = target.split_once('@')?;
+            let (host, port) = endpoint.rsplit_once(':')?;
+            let mut gw = oryxis_core::models::Connection::new(format!("{label_of} gateway", label_of = conn.label), host);
+            gw.port = port.parse().ok()?;
+            gw.username = Some(user.to_owned());
+            Some(gw)
+        });
+        if via_ssh.is_some() && gateway.is_none() {
+            self.set_toast("pane rdp host: via ssh wants user@host:port".to_string());
+            return;
+        }
+        conn.rd_gateway_id = gateway.as_ref().map(|gw| gw.id);
+        let saved = self.vaults.cur().store.as_ref().map(|store| {
+            if let Some(gw) = &gateway {
+                store.save_connection(gw, None)?;
+            }
+            store.save_connection(&conn, password)
+        });
+        match saved {
+            Some(Ok(())) => self.load_vault_entities(),
+            Some(Err(error)) => self.set_toast(format!("pane rdp host: {error}")),
+            None => self.set_toast("pane rdp host: no vault open".to_string()),
+        }
+    }
+
     /// `pane rdp`: an embedded session to the RDP test server, which the
     /// app starts itself from `ORYXIS_RDP_TEST_SERVER` (the binary built
     /// from crates/oryxis-rdp/test-server) and stops when it exits.
     #[cfg(feature = "harness")]
     pub(crate) fn harness_embedded_desktop(&mut self) -> Task<Message> {
-        use std::sync::atomic::AtomicBool;
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
 
         let server = match crate::harness::rdp_test_server() {
             Ok(server) => server,
@@ -288,8 +335,9 @@ impl Oryxis {
                 return Task::none();
             }
         };
-        let surface = Arc::new(Mutex::new(oryxis_rdp::RdpSurface::new(1, 1)));
-        let wake = Arc::new(AtomicBool::new(false));
+        let mut desktop = crate::state::RemoteDesktopPane::dialing();
+        let surface = Arc::clone(&desktop.surface);
+        let wake = Arc::clone(&desktop.wake);
         let (events, heard) = tokio::sync::mpsc::unbounded_channel();
         let port = server.port;
         let open = move || async move {
@@ -315,12 +363,16 @@ impl Oryxis {
                 return Task::none();
             }
         };
-        crate::harness::remember_rdp_test_surface(Arc::clone(&surface));
-        let desktop = crate::state::RemoteDesktopPane::new(surface, wake, session.stop, session.input);
-        let pane = crate::state::Pane::remote_desktop("RDP test desktop".to_string(), desktop);
+        crate::harness::remember_rdp_test_surface(Arc::clone(&desktop.surface));
+        desktop.attach(session.stop, session.input);
+        let pane = crate::state::Pane::remote_desktop(
+            "RDP test desktop".to_string(),
+            crate::state::PaneOrigin::Ephemeral,
+            desktop,
+        );
         let pane_id = pane.id;
         let opened = self.harness_place_pane(pane);
-        Task::batch([opened, Self::embedded_desktop_tasks(pane_id, heard, session.finished)])
+        Task::batch([opened, Self::embedded_desktop_tasks(pane_id, 0, heard, session.finished)])
     }
 }
 

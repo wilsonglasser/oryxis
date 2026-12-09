@@ -198,6 +198,20 @@ impl Oryxis {
         let Some(tab_idx) = self.pane_tab_index(pane_id) else {
             return Task::none();
         };
+        // A remote desktop restarts on its own pane: whatever runs stops,
+        // and its host is dialled anew (a typed password is asked again).
+        if let Some(pane) = self.pane_by_id(pane_id)
+            && let Some(desktop) = pane.desktop()
+        {
+            if desktop.status == crate::state::RemoteDesktopStatus::Connecting {
+                return Task::none();
+            }
+            let origin = pane.origin.clone();
+            return match self.remote_desktop_conn_for(&origin) {
+                Some(conn) => self.remote_desktop_in_pane(conn, origin, pane_id),
+                None => self.show_toast_secs(crate::i18n::t("reconnect_unsupported").to_string(), 4),
+            };
+        }
         // Restarting dials a terminal session into the pane; a pane of
         // another kind is not restarted through here.
         let Some(term) = self.tabs[tab_idx].term_by_id(pane_id) else {
