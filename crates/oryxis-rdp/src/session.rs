@@ -195,6 +195,25 @@ async fn run_session(
                 ActiveStageOutput::WindowSurfaceUpdates(updates) => {
                     tracing::debug!(updates = updates.len(), "rdp: window surface updates ignored");
                 }
+                // Lock-key state of the remote session: mirrored into the
+                // local keyboard by the Synchronize work (plan phase C).
+                ActiveStageOutput::KeyboardIndicators(indicators) => {
+                    tracing::debug!(?indicators, "rdp: keyboard indicators");
+                }
+                // The remote IME composes on the server (as with mstsc).
+                ActiveStageOutput::KeyboardImeStatus(status) => {
+                    tracing::debug!(?status, "rdp: keyboard IME status");
+                }
+                ActiveStageOutput::PlaySound(sound) => {
+                    tracing::debug!(?sound, "rdp: server beep ignored");
+                }
+                ActiveStageOutput::ServerStatus(code) => {
+                    tracing::info!(
+                        code = code.0,
+                        what = code.description().unwrap_or("unknown"),
+                        "rdp: server status"
+                    );
+                }
                 ActiveStageOutput::Terminate(reason) => {
                     flush(&wake, drew);
                     return Ok(SessionEnd::Closed(describe(&reason)));
@@ -320,6 +339,7 @@ async fn reactivate(
                 suppress_output_support,
                 window_support_level,
                 input_flags: _,
+                rail_support_level: _,
             } => {
                 if !stage.reactivate(
                     sequence.io_channel_id(),

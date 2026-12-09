@@ -221,19 +221,36 @@ wgpu = { git = "https://github.com/wilsonglasser/wgpu", branch = "oryxis" }
 # branch onto each release tag before bumping the version above.
 russh = { git = "https://github.com/wilsonglasser/russh", branch = "oryxis" }
 
-# The embedded RDP client's auth stack (picky, sspi, winscard, from
-# IronRDP 0.12) pins the RustCrypto release candidates `rsa =0.10.0-rc.18`
-# / `pkcs1 =0.8.0-rc.4`, which cannot share a build with the finals russh
-# takes (Cargo keeps one 0.10 / one 0.8). Our forks are the exact tags
-# IronRDP resolves (picky 7.0.0-rc.26, sspi 0.23.0, winscard 0.4.0) moved
-# to the finals: branch `oryxis` of wilsonglasser/picky-rs and
-# wilsonglasser/sspi-rs. Every picky-rs crate is patched so the copies
-# from the fork and from crates.io unify. Drop the lot once IronRDP ships
-# on an sspi that has moved (Devolutions/sspi-rs#819).
-picky = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
-picky-asn1 = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
-picky-asn1-der = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
-picky-asn1-x509 = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
-picky-krb = { git = "https://github.com/wilsonglasser/picky-rs", branch = "oryxis" }
+# The embedded RDP client rides IronRDP's MASTER, not its crates.io
+# releases (300 commits behind when we forked: the channels the client
+# needs land there first). Branch `oryxis` of wilsonglasser/IronRDP = a
+# pinned master commit + `rustcrypto-finals` (ironrdp-pdu on hmac 0.13 /
+# md-5 0.11 / pkcs1 0.8, picky =7.0.0-rc.31): every ironrdp-* crate in the
+# build is patched so none comes from crates.io. Moving the pin = merge
+# upstream master into `oryxis`, run the fork's suite, repin the lock.
+#
+# Its auth stack: picky 7.0.0-rc.31 from crates.io is on the RustCrypto
+# finals (rsa 0.10.0, pkcs1 0.8.0) russh takes; sspi 0.23.1 / winscard
+# 0.4.1 are not yet (Devolutions/sspi-rs#819), so branch `oryxis` of
+# wilsonglasser/sspi-rs is the 0.23.1 tag moved to them, minus the unused
+# crypto-mac, with winscard on iso7816 0.2 (heapless 0.9) and flate2's
+# Rust backend (its `zlib` would move the whole app's flate2 to C zlib).
+# Drop the sspi patch once a release carries #819.
+ironrdp-async = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-bulk = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-connector = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-core = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-displaycontrol = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-dvc = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-egfx = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-error = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-graphics = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-input = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-pdu = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-rdpei = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-session = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-svc = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-tls = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
+ironrdp-tokio = { git = "https://github.com/wilsonglasser/IronRDP", branch = "oryxis" }
 sspi = { git = "https://github.com/wilsonglasser/sspi-rs", branch = "oryxis" }
 winscard = { git = "https://github.com/wilsonglasser/sspi-rs", branch = "oryxis" }

@@ -1,8 +1,8 @@
 //! What a session is opened with, and the one place the IronRDP
 //! connector configuration is built from it.
 
-use ironrdp_connector::{Credentials, DesktopSize};
-use ironrdp_pdu::gcc::{ConnectionType, KeyboardType};
+use ironrdp_connector::{AudioPlaybackMode, Credentials, DesktopSize};
+use ironrdp_pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp_pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
 use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
 
@@ -47,9 +47,14 @@ pub struct RdpConfig {
 
 impl RdpConfig {
     /// The IronRDP connector configuration. Built here and nowhere else:
-    /// it holds the password in a type that DOES print it
-    /// (`ironrdp_connector::Credentials` derives `Debug`), so it is made
-    /// right before the connector takes it and never logged or stored.
+    /// it holds the password as a plain `String` (IronRDP's `Credentials`
+    /// redacts it in `Debug`, the value itself is an ordinary allocation),
+    /// so it is made right before the connector takes it and never logged
+    /// or stored.
+    #[expect(
+        deprecated,
+        reason = "`enable_audio_playback` still has to be named in the literal; `audio_playback_mode` decides"
+    )]
     pub(crate) fn connector_config(&self) -> ironrdp_connector::Config {
         ironrdp_connector::Config {
             desktop_size: DesktopSize { width: self.desktop_width, height: self.desktop_height },
@@ -92,6 +97,9 @@ impl RdpConfig {
             request_data: None,
             autologon: false,
             enable_audio_playback: false,
+            // No audio channel is registered yet: the server is told to
+            // play nothing rather than to send sound nobody plays.
+            audio_playback_mode: Some(AudioPlaybackMode::Disabled),
             enable_audio_capture: false,
             performance_flags: PerformanceFlags::default(),
             license_cache: None,
@@ -107,6 +115,8 @@ impl RdpConfig {
             pointer_software_rendering: false,
             multitransport_flags: None,
             support_dyn_vc_gfx_protocol: false,
+            // What IronRDP announced before the field existed.
+            rdp_version: RdpVersion::V5_PLUS,
         }
     }
 }
