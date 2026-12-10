@@ -60,9 +60,11 @@ pub(crate) async fn run(
     sink: Sink<'_>,
     input_rx: &mut UnboundedReceiver<DesktopInput>,
     stop: &mut oneshot::Receiver<()>,
-    clipboard: bool,
+    config: &crate::VncConfig,
     carry: &mut Carry,
 ) -> Result<Ended, VncError> {
+    let clipboard = config.clipboard;
+    let encodings = config.encodings.as_deref();
     let Sink { surface, events, wake } = sink;
     let Connected { stream, width, height, .. } = connected;
     if let Ok(mut s) = surface.lock()
@@ -78,9 +80,10 @@ pub(crate) async fn run(
     let mut out = Vec::with_capacity(64);
     out.extend_from_slice(&[0, 0, 0, 0]);
     out.extend_from_slice(&decode::PIXEL_FORMAT);
+    let encodings = encodings.unwrap_or(decode::ENCODINGS);
     out.extend_from_slice(&[2, 0]);
-    out.extend_from_slice(&(decode::ENCODINGS.len() as u16).to_be_bytes());
-    for encoding in decode::ENCODINGS {
+    out.extend_from_slice(&(encodings.len() as u16).to_be_bytes());
+    for encoding in encodings {
         out.extend_from_slice(&encoding.to_be_bytes());
     }
     input::update_request(&mut out, false, width, height);
@@ -90,7 +93,12 @@ pub(crate) async fn run(
     writer.write_all(&out).await.map_err(write_error)?;
 
     let (news_tx, mut news_rx) = tokio::sync::mpsc::unbounded_channel();
-    let reader = tokio::spawn(read_server(BufReader::with_capacity(64 * 1024, read_half), Arc::clone(surface), news_tx));
+    let mut reader = AbortOnDrop(tokio::spawn(read_server(
+        BufReader::with_capacity(64 * 1024, read_half),
+        Arc::clone(surface),
+        (width, height),
+        news_tx,
+    )));
     // A full update is asked for after a size change; incremental ones
     // otherwise.
     let mut full_next = false;
@@ -98,10 +106,7 @@ pub(crate) async fn run(
         let mut out = Vec::new();
         tokio::select! {
             biased;
-            _ = &mut *stop => {
-                reader.abort();
-                return Ok(Ended::Stopped);
-            }
+            _ = &mut *stop => return Ok(Ended::Stopped),
             news = news_rx.recv() => match news {
                 Some(News::UpdateDone { drew }) => {
                     if drew && !wake.swap(true, Ordering::AcqRel) {
@@ -134,7 +139,7 @@ pub(crate) async fn run(
                     }
                 }
                 None => {
-                    return Err(match reader.await {
+                    return Err(match (&mut reader.0).await {
                         Ok(Err(error)) => error,
                         Ok(Ok(())) => VncError::Transport("the server closed the connection".into()),
                         Err(join) => VncError::Session(format!("the reading task failed: {join}")),
@@ -142,11 +147,8 @@ pub(crate) async fn run(
                 }
             },
             input = input_rx.recv() => {
-                let Some(first) = input else {
-                    // The pane is gone.
-                    reader.abort();
-                    return Ok(Ended::Stopped);
-                };
+                // The pane is gone.
+                let Some(first) = input else { return Ok(Ended::Stopped) };
                 let mut batch = vec![first];
                 while let Ok(more) = input_rx.try_recv() {
                     batch.push(more);
@@ -180,6 +182,17 @@ pub(crate) async fn run(
     }
 }
 
+/// The reading task, aborted however the connection's run ends (a write
+/// error included), so it never outlives the connection holding the old
+/// stream and the surface.
+struct AbortOnDrop(tokio::task::JoinHandle<Result<(), VncError>>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 fn write_error(error: std::io::Error) -> VncError {
     if crate::is_network_error(&error) {
         VncError::Transport(error.to_string())
@@ -200,13 +213,14 @@ fn read_error(error: std::io::Error) -> VncError {
 async fn read_server<R: AsyncRead + Unpin>(
     mut reader: R,
     surface: Arc<Mutex<Surface>>,
+    mut size: (u16, u16),
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
             0 => {
-                let drew = framebuffer_update(&mut reader, &surface, &news).await?;
+                let drew = framebuffer_update(&mut reader, &surface, &mut size, &news).await?;
                 if news.send(News::UpdateDone { drew }).is_err() {
                     return Ok(());
                 }
@@ -245,6 +259,7 @@ async fn read_server<R: AsyncRead + Unpin>(
 async fn framebuffer_update<R: AsyncRead + Unpin>(
     reader: &mut R,
     surface: &Arc<Mutex<Surface>>,
+    size: &mut (u16, u16),
     news: &UnboundedSender<News>,
 ) -> Result<bool, VncError> {
     wire::skip(reader, 1).await.map_err(read_error)?;
@@ -257,11 +272,15 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
         let h = reader.read_u16().await.map_err(read_error)?;
         let encoding = reader.read_i32().await.map_err(read_error)?;
         let pixels = usize::from(w) * usize::from(h);
+        // A pixel rectangle lies whole inside the framebuffer: the
+        // allocation for it is then bounded by the desktop's own size.
+        let outside = || VncError::Protocol(format!("a {w}x{h} rectangle at {x},{y} outside the {}x{} desktop", size.0, size.1));
+        let pixel_rect = encoding >= 0;
+        if pixel_rect && !decode::inside(x, y, w, h, size.0, size.1) {
+            return Err(outside());
+        }
         match encoding {
             decode::RAW => {
-                if pixels > decode::MAX_RECT_PIXELS {
-                    return Err(VncError::Protocol(format!("a {w}x{h} rectangle")));
-                }
                 let rgba = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
                 paint(surface, |s| s.write_rect(x, y, w, h, &rgba));
                 drew = true;
@@ -269,11 +288,14 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::COPY_RECT => {
                 let src_x = reader.read_u16().await.map_err(read_error)?;
                 let src_y = reader.read_u16().await.map_err(read_error)?;
+                if !decode::inside(src_x, src_y, w, h, size.0, size.1) {
+                    return Err(outside());
+                }
                 paint(surface, |s| s.copy_within(src_x, src_y, x, y, w, h));
                 drew = true;
             }
             decode::CURSOR => {
-                if pixels > decode::MAX_RECT_PIXELS {
+                if w > decode::MAX_CURSOR_SIDE || h > decode::MAX_CURSOR_SIDE {
                     return Err(VncError::Protocol(format!("a {w}x{h} cursor")));
                 }
                 let colours = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
@@ -283,6 +305,10 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 drew = true;
             }
             decode::DESKTOP_SIZE => {
+                if !decode::desktop_size_ok(w, h) {
+                    return Err(VncError::Protocol(format!("a {w}x{h} desktop")));
+                }
+                *size = (w, h);
                 resize(surface, w, h);
                 let _ = news.send(News::Size { width: w, height: h });
                 drew = true;
@@ -298,8 +324,11 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                     first_id.get_or_insert(id);
                 }
                 if y == 0 {
-                    let current = surface.lock().map(|s| (s.width(), s.height())).unwrap_or_default();
-                    if current != (w, h) {
+                    if !decode::desktop_size_ok(w, h) {
+                        return Err(VncError::Protocol(format!("a {w}x{h} desktop")));
+                    }
+                    if *size != (w, h) {
+                        *size = (w, h);
                         resize(surface, w, h);
                         let _ = news.send(News::Size { width: w, height: h });
                         drew = true;

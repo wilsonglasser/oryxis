@@ -23,23 +23,39 @@ pub(crate) const PIXEL_FORMAT: [u8; 16] = [
 pub(crate) const BYTES_PER_PIXEL: usize = 4;
 
 // Encodings (RFC 6143 7.7, rfbproto).
-pub(crate) const RAW: i32 = 0;
-pub(crate) const COPY_RECT: i32 = 1;
+pub const RAW: i32 = 0;
+pub const COPY_RECT: i32 = 1;
 // Pseudo-encodings.
-pub(crate) const CURSOR: i32 = -239;
-pub(crate) const DESKTOP_SIZE: i32 = -223;
-pub(crate) const LAST_RECT: i32 = -224;
-pub(crate) const QEMU_EXTENDED_KEY: i32 = -258;
-pub(crate) const DESKTOP_NAME: i32 = -307;
-pub(crate) const EXTENDED_DESKTOP_SIZE: i32 = -308;
+pub const CURSOR: i32 = -239;
+pub const DESKTOP_SIZE: i32 = -223;
+pub const LAST_RECT: i32 = -224;
+pub const QEMU_EXTENDED_KEY: i32 = -258;
+pub const DESKTOP_NAME: i32 = -307;
+pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
 
 /// What this client asks the server to use, best first.
-pub(crate) const ENCODINGS: &[i32] =
+pub const ENCODINGS: &[i32] =
     &[COPY_RECT, RAW, CURSOR, DESKTOP_SIZE, EXTENDED_DESKTOP_SIZE, LAST_RECT, QEMU_EXTENDED_KEY, DESKTOP_NAME];
 
-/// The largest rectangle a server may send in one piece, in pixels
-/// (CHOSEN: 8192 x 8192, the largest desktop RDP takes too).
-pub(crate) const MAX_RECT_PIXELS: usize = 8192 * 8192;
+/// The largest desktop side this client takes (CHOSEN: 8192, the largest
+/// RDP takes too). A server announcing more is refused: the surface is
+/// allocated on its word.
+pub const MAX_DESKTOP_SIDE: u16 = 8192;
+
+/// The largest cursor side (CHOSEN: 512, a 256-pixel accessibility
+/// cursor at twice the density).
+pub(crate) const MAX_CURSOR_SIDE: u16 = 512;
+
+/// Whether a desktop size is one this client takes.
+pub(crate) fn desktop_size_ok(width: u16, height: u16) -> bool {
+    (1..=MAX_DESKTOP_SIDE).contains(&width) && (1..=MAX_DESKTOP_SIDE).contains(&height)
+}
+
+/// Whether a rectangle lies whole inside a `width` x `height` framebuffer
+/// (RFC 6143 7.6.1: a server never sends one that does not).
+pub(crate) fn inside(x: u16, y: u16, w: u16, h: u16, width: u16, height: u16) -> bool {
+    u32::from(x) + u32::from(w) <= u32::from(width) && u32::from(y) + u32::from(h) <= u32::from(height)
+}
 
 /// The Cursor pseudo-encoding's payload (rfbproto 7.8.1): the pixels in
 /// the client's format, then a 1-bit mask, rows padded to whole bytes.
@@ -74,6 +90,17 @@ pub(crate) fn cursor(width: u16, height: u16, hot_x: u16, hot_y: u16, pixels: &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sizes_and_rectangles_are_held_to_what_was_announced() {
+        assert!(desktop_size_ok(1920, 1080));
+        assert!(!desktop_size_ok(65535, 65535));
+        assert!(!desktop_size_ok(0, 600));
+        assert!(inside(0, 0, 640, 480, 640, 480));
+        assert!(!inside(600, 0, 41, 10, 640, 480));
+        // No overflow at the edge of u16.
+        assert!(!inside(65535, 65535, 65535, 65535, 640, 480));
+    }
 
     #[test]
     fn the_cursor_is_opaque_where_the_mask_says_and_clear_elsewhere() {

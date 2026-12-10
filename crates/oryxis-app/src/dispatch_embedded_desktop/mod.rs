@@ -338,7 +338,7 @@ impl Oryxis {
         let target = target?;
         match event {
             Kb::KeyPressed { key, modified_key, physical_key, location, modifiers, text, repeat, .. } => {
-                let keysym = crate::remote_desktop_keys::keysym(key, modified_key, *location);
+                let keysym = crate::remote_desktop_keys::keysym(key, modified_key, text.as_deref(), *location);
                 let toggle = matches!(key, Key::Named(Named::Enter))
                     && modifiers.control()
                     && modifiers.alt()
@@ -428,7 +428,7 @@ impl Oryxis {
                 {
                     // A VNC session lets go of the keysym it pressed for
                     // this key; this one only stands in when it has none.
-                    let keysym = crate::remote_desktop_keys::keysym(key, modified_key, *location);
+                    let keysym = crate::remote_desktop_keys::keysym(key, modified_key, None, *location);
                     desktop.input.send(RdpInput::KeyReleased { code, extended, keysym });
                 }
                 Some(Task::none())

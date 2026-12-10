@@ -92,7 +92,7 @@ where
                         sink,
                         &mut input_rx,
                         &mut stop,
-                        config.clipboard,
+                        &config,
                         &mut carry,
                     )
                     .await;

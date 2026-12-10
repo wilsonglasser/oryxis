@@ -20,4 +20,8 @@ pub struct VncConfig {
     pub clipboard: bool,
     /// How a session that was up dials again when the network drops it.
     pub reconnect: ReconnectPolicy,
+    /// Announce only these encodings (pseudo-encodings included), in this
+    /// order, instead of [`crate::decode::ENCODINGS`]: how a test makes a
+    /// server use the one it checks. `None` in the app.
+    pub encodings: Option<Vec<i32>>,
 }

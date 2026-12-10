@@ -80,6 +80,7 @@ impl Oryxis {
                     shared: true,
                     clipboard,
                     reconnect: oryxis_vnc::ReconnectPolicy::default(),
+                    encodings: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
                 let opener = opener.clone();

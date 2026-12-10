@@ -162,6 +162,9 @@ where
     // The server's own pixel format: replaced by ours right after.
     wire::skip(&mut stream, 16).await.map_err(after)?;
     let name = wire::text(&mut stream).await.map_err(after)?;
+    if !crate::decode::desktop_size_ok(width, height) {
+        return Err(VncError::Protocol(format!("a {width}x{height} desktop")));
+    }
     Ok(Connected { stream, width, height, name })
 }
 

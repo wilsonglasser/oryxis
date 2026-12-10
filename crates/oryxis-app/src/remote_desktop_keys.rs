@@ -227,15 +227,29 @@ pub(crate) fn scancode(code: Code) -> Option<(u8, bool)> {
 
 /// The X11 keysym of a key as THIS machine's layout types it, for a VNC
 /// desktop (RDP ignores it): a named key by its keysym (the left or right
-/// modifier, the keypad's own keys by `location`), a character by the
+/// modifier, the keypad's own keys by `location`); a character by the text
+/// the press produced when it is one printable character (a dead key's
+/// composition, ´ then a = á on ABNT2, arrives only there), else by the
 /// character `modified_key` gives (Shift and AltGr applied, Ctrl not, which
-/// is what an X server expects alongside the modifier's own press), Latin-1
-/// as itself and anything else as `0x0100_0000 + code point`. 0 when the
-/// key types nothing a keysym names.
-pub(crate) fn keysym(key: &iced::keyboard::Key, modified_key: &iced::keyboard::Key, location: iced::keyboard::Location) -> u32 {
+/// is what an X server expects alongside the modifier's own press);
+/// Latin-1 as itself and anything else as `0x0100_0000 + code point`. 0
+/// when the key types nothing a keysym names (a dead key itself).
+pub(crate) fn keysym(
+    key: &iced::keyboard::Key,
+    modified_key: &iced::keyboard::Key,
+    text: Option<&str>,
+    location: iced::keyboard::Location,
+) -> u32 {
     use iced::keyboard::{Key, Location, key::Named};
     let right = location == Location::Right;
     let pad = location == Location::Numpad;
+    let mut typed = text.unwrap_or_default().chars();
+    if let (Some(c), None) = (typed.next(), typed.next())
+        && !c.is_control()
+        && !matches!(modified_key, Key::Named(_))
+    {
+        return character_keysym(c, pad);
+    }
     match modified_key {
         Key::Named(named) => match named {
             Named::Enter if pad => 0xff8d,
@@ -365,16 +379,24 @@ mod tests {
         let ch = |c: &str| Key::Character(c.into());
         // Shift applied: the shifted character (ABNT2's Shift+6 is the
         // diaeresis, a Latin-1 keysym; a US Shift+2 is '@').
-        assert_eq!(keysym(&ch("2"), &ch("@"), Location::Standard), 0x40);
-        assert_eq!(keysym(&ch("6"), &ch("\u{a8}"), Location::Standard), 0xa8);
+        assert_eq!(keysym(&ch("2"), &ch("@"), None, Location::Standard), 0x40);
+        assert_eq!(keysym(&ch("6"), &ch("\u{a8}"), None, Location::Standard), 0xa8);
         // Outside Latin-1: the Unicode keysym.
-        assert_eq!(keysym(&ch("с"), &ch("с"), Location::Standard), 0x0100_0441);
+        assert_eq!(keysym(&ch("с"), &ch("с"), Some("с"), Location::Standard), 0x0100_0441);
+        // A dead key's composition arrives in the text: á, not a.
+        assert_eq!(keysym(&ch("a"), &ch("a"), Some("á"), Location::Standard), 0xe1);
+        // The dead key itself types nothing a keysym names.
+        assert_eq!(keysym(&Key::Unidentified, &Key::Unidentified, None, Location::Standard), 0);
         // Left and right modifiers, the keypad apart from the main block.
-        assert_eq!(keysym(&Key::Named(Named::Shift), &Key::Named(Named::Shift), Location::Right), 0xffe2);
-        assert_eq!(keysym(&ch("7"), &ch("7"), Location::Numpad), 0xffb7);
-        assert_eq!(keysym(&Key::Named(Named::Enter), &Key::Named(Named::Enter), Location::Numpad), 0xff8d);
-        assert_eq!(keysym(&Key::Named(Named::F12), &Key::Named(Named::F12), Location::Standard), 0xffc9);
-        // A control code from the modifiers falls back to the key itself.
-        assert_eq!(keysym(&ch("a"), &ch("\u{1}"), Location::Standard), 0x61);
+        assert_eq!(keysym(&Key::Named(Named::Shift), &Key::Named(Named::Shift), None, Location::Right), 0xffe2);
+        assert_eq!(keysym(&ch("7"), &ch("7"), Some("7"), Location::Numpad), 0xffb7);
+        assert_eq!(keysym(&Key::Named(Named::Enter), &Key::Named(Named::Enter), Some("\r"), Location::Numpad), 0xff8d);
+        assert_eq!(keysym(&Key::Named(Named::F12), &Key::Named(Named::F12), None, Location::Standard), 0xffc9);
+        // A control code from the modifiers (Ctrl+A's text) falls back to
+        // the key itself.
+        assert_eq!(keysym(&ch("a"), &ch("a"), Some("\u{1}"), Location::Standard), 0x61);
+        assert_eq!(keysym(&ch("a"), &ch("\u{1}"), None, Location::Standard), 0x61);
+        // Space is a named key whose text is " ": still the space keysym.
+        assert_eq!(keysym(&Key::Named(Named::Space), &Key::Named(Named::Space), Some(" "), Location::Standard), 0x20);
     }
 }

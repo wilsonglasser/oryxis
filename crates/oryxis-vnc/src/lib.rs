@@ -14,7 +14,7 @@
 
 mod config;
 mod connect;
-mod decode;
+pub mod decode;
 mod input;
 mod session;
 mod start;
