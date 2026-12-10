@@ -13,6 +13,7 @@ pub(crate) mod hextile;
 pub(crate) mod inflate;
 pub(crate) mod rect;
 pub(crate) mod rre;
+pub mod tight;
 pub(crate) mod trle;
 pub(crate) mod zlib;
 
@@ -37,6 +38,7 @@ pub const HEXTILE: i32 = 5;
 pub const ZLIB: i32 = 6;
 pub const TRLE: i32 = 15;
 pub const ZRLE: i32 = 16;
+pub const TIGHT: i32 = 7;
 // Pseudo-encodings.
 pub const CURSOR: i32 = -239;
 pub const DESKTOP_SIZE: i32 = -223;
@@ -44,10 +46,19 @@ pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
 pub const DESKTOP_NAME: i32 = -307;
 pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
+/// Tight's JPEG quality, 0 to 9 (`-32 + level`), and zlib level (`-256 +
+/// level`). A server sends JPEG only to a client that names a quality.
+pub const fn jpeg_quality(level: i32) -> i32 {
+    -32 + level
+}
+pub const fn compression_level(level: i32) -> i32 {
+    -256 + level
+}
 
 /// What this client asks the server to use, best first.
 pub const ENCODINGS: &[i32] = &[
     COPY_RECT,
+    TIGHT,
     ZRLE,
     HEXTILE,
     ZLIB,
@@ -60,6 +71,10 @@ pub const ENCODINGS: &[i32] = &[
     LAST_RECT,
     QEMU_EXTENDED_KEY,
     DESKTOP_NAME,
+    // CHOSEN: TigerVNC's own defaults (quality 8, zlib level 2): JPEG only
+    // where a server sees a photo-like area, text through palettes.
+    jpeg_quality(8),
+    compression_level(2),
 ];
 
 /// How many rectangles of each encoding a session read: how a test knows

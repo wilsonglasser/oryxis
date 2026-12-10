@@ -6615,6 +6615,7 @@ dependencies = [
  "tracing",
  "x11rb 0.14.0",
  "zeroize",
+ "zune-jpeg",
 ]
 
 [[package]]

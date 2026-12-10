@@ -217,6 +217,7 @@ struct ReadState {
     size: (u16, u16),
     zlib: decode::inflate::Inflate,
     zrle: decode::inflate::Inflate,
+    tight: decode::tight::Streams,
     tally: Option<Arc<decode::Tally>>,
 }
 
@@ -227,7 +228,7 @@ async fn read_server<R: AsyncRead + Unpin>(
     tally: Option<Arc<decode::Tally>>,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
-    let mut state = ReadState { size, zlib: Default::default(), zrle: Default::default(), tally };
+    let mut state = ReadState { size, zlib: Default::default(), zrle: Default::default(), tight: Default::default(), tally };
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
@@ -301,6 +302,12 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::ZLIB => Some(decode::zlib::decode(reader, w, h, &mut state.zlib).await),
             decode::TRLE => Some(decode::trle::decode(reader, w, h, decode::trle::Flavour::Trle).await),
             decode::ZRLE => Some(decode::trle::zrle(reader, w, h, &mut state.zrle).await),
+            decode::TIGHT => Some(decode::tight::decode(reader, w, h, &mut state.tight).await.map(|(rect, kind)| {
+                if let Some(tally) = &state.tally {
+                    tally.count(kind);
+                }
+                rect
+            })),
             _ => None,
         };
         if let Some(decoded) = decoded {

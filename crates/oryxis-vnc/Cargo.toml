@@ -14,6 +14,8 @@ des = "0.9"
 # Zlib, ZRLE and Tight: one zlib stream per connection (Rust backend: the
 # default, and what the rest of the app's flate2 is on).
 flate2 = "1"
+# Tight's JPEG rectangles (already in the build through the image crate).
+zune-jpeg = "0.5"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

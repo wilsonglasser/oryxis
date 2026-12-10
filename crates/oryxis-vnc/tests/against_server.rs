@@ -262,8 +262,8 @@ const HEIGHT: usize = 480;
 /// A 640x480 picture with something for every encoding's every branch: a
 /// smooth gradient (left half, top), noise (right half, top: raw tiles),
 /// stripes of a few colours (left half, bottom: palettes, runs), and a
-/// flat colour with small blocks on it (right half, bottom: solid tiles,
-/// sub-rectangles). RGBA.
+/// flat colour (right half, bottom: solid tiles and Tight's fill) with
+/// small blocks on its right half (sub-rectangles). RGBA.
 fn picture() -> Vec<u8> {
     let mut rgba = vec![0u8; WIDTH * HEIGHT * 4];
     let mut seed = 0x2545_f491_u32;
@@ -279,7 +279,7 @@ fn picture() -> Vec<u8> {
                 }
                 (true, false) => [[200, 30, 30], [30, 200, 30], [30, 30, 200]][(x / 7 + y / 5) % 3],
                 (false, false) => {
-                    if (x / 12 + y / 9) % 5 == 0 && x % 12 < 6 { [250, 250, 250] } else { [40, 44, 52] }
+                    if x >= WIDTH * 3 / 4 && (x / 12 + y / 9) % 5 == 0 && x % 12 < 6 { [250, 250, 250] } else { [40, 44, 52] }
                 }
             };
             let at = (y * WIDTH + x) * 4;
@@ -554,4 +554,106 @@ async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() 
         let read = picture_through(server.port, encoding).await;
         assert!(read > 0, "x11vnc sent no {name} rectangle: the decoder never ran");
     }
+    // libvncserver's Tight, lossless, at its top zlib level.
+    let tally =
+        picture_judged(server.port, vec![decode::TIGHT, decode::DESKTOP_SIZE, decode::compression_level(9)], exact).await;
+    assert!(tally.get(decode::TIGHT) > 0, "x11vnc sent no Tight rectangle");
+    // Its gradient filter never ran here (libvncserver keeps it for a
+    // smooth image at a low JPEG quality it did not choose on this
+    // picture): a unit test covers it.
+    assert!(tally.get(decode::tight::PALETTE) + tally.get(decode::tight::COPY) > 0);
+}
+
+/// The picture through these encodings, judged by `close` (how near the
+/// surface must come to the picture as drawn), and the tally of what was
+/// read on the way.
+async fn picture_judged(port: u16, encodings: Vec<i32>, close: impl Fn(&Surface, &[u8]) -> bool) -> Arc<oryxis_vnc::decode::Tally> {
+    let tally = Arc::new(oryxis_vnc::decode::Tally::default());
+    let mut config = config("");
+    config.encodings = Some(encodings.clone());
+    config.tally = Some(Arc::clone(&tally));
+    let expected = picture();
+    let mut running = start(port, config).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !running.surface.lock().map(|s| s.width() as usize == WIDTH && close(&s, &expected)).unwrap_or(false) {
+        running.wake.store(false, std::sync::atomic::Ordering::Release);
+        if tokio::time::timeout_at(deadline, running.events.recv()).await.is_err() {
+            let error = running.surface.lock().map(|s| mean_error(&s, &expected)).unwrap_or(f64::NAN);
+            panic!("through {encodings:?}: the picture did not come close (mean error {error:.2})");
+        }
+    }
+    running.session.stop.stop();
+    tally
+}
+
+/// Every pixel exactly as drawn.
+fn exact(surface: &Surface, expected: &[u8]) -> bool {
+    (0..HEIGHT).all(|y| {
+        (0..WIDTH).all(|x| {
+            let at = (y * WIDTH + x) * 4;
+            surface.pixel(x as u16, y as u16) == [expected[at], expected[at + 1], expected[at + 2], 255]
+        })
+    })
+}
+
+/// The mean absolute difference per colour component.
+fn mean_error(surface: &Surface, expected: &[u8]) -> f64 {
+    let mut total = 0u64;
+    for y in 0..HEIGHT.min(surface.height() as usize) {
+        for x in 0..WIDTH.min(surface.width() as usize) {
+            let at = (y * WIDTH + x) * 4;
+            let got = surface.pixel(x as u16, y as u16);
+            for c in 0..3 {
+                total += u64::from(got[c].abs_diff(expected[at + c]));
+            }
+        }
+    }
+    total as f64 / (WIDTH * HEIGHT * 3) as f64
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn tight_decodes_to_the_picture_exactly_and_through_jpeg_closely() {
+    use oryxis_vnc::decode::{self, tight};
+    let server = Server::start("tight", "None", None);
+    server.draw_picture();
+    // No JPEG quality named: lossless, so the picture comes back exact.
+    let tally = picture_judged(server.port, vec![decode::TIGHT, decode::DESKTOP_SIZE], exact).await;
+    for (name, kind) in [("palette", tight::PALETTE), ("copy", tight::COPY)] {
+        assert!(tally.get(kind) > 0, "Xvnc sent no Tight {name} rectangle");
+    }
+    assert_eq!(tally.get(tight::JPEG), 0, "JPEG with no quality named");
+    // A quality named: the photo-like parts come as JPEG, near the
+    // picture (CHOSEN bound: a mean error of 8 out of 255 at quality 9).
+    let tally = picture_judged(
+        server.port,
+        vec![decode::TIGHT, decode::DESKTOP_SIZE, decode::jpeg_quality(9)],
+        |s, e| mean_error(s, e) < 8.0,
+    )
+    .await;
+    assert!(tally.get(tight::JPEG) > 0, "Xvnc sent no JPEG rectangle");
+
+    // A desktop of one colour comes as Tight's fill.
+    server.paint_root("#3c78d8");
+    let tally = picture_one_colour(server.port, vec![decode::TIGHT, decode::DESKTOP_SIZE], [0x3c, 0x78, 0xd8]).await;
+    assert!(tally.get(tight::FILL) > 0, "Xvnc sent no Tight fill rectangle");
+}
+
+/// A desktop painted one colour, through these encodings: every pixel that
+/// colour, and the tally of what was read.
+async fn picture_one_colour(port: u16, encodings: Vec<i32>, rgb: [u8; 3]) -> Arc<oryxis_vnc::decode::Tally> {
+    let tally = Arc::new(oryxis_vnc::decode::Tally::default());
+    let mut config = config("");
+    config.encodings = Some(encodings);
+    config.tally = Some(Arc::clone(&tally));
+    let mut running = start(port, config).unwrap();
+    let want = [rgb[0], rgb[1], rgb[2], 255];
+    running
+        .until("the one colour", |s| {
+            s.width() as usize == WIDTH
+                && (0..HEIGHT as u16).step_by(5).all(|y| (0..WIDTH as u16).step_by(5).all(|x| s.pixel(x, y) == want))
+        })
+        .await;
+    running.session.stop.stop();
+    tally
 }
