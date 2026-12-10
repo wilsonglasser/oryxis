@@ -98,7 +98,19 @@ where
                         biased;
                         _ = &mut stop => return Err(RdpError::Stopped),
                         connected = tokio::time::timeout(policy.attempt_timeout, async {
-                            let (stream, client_addr) = open().await.map_err(open_error)?;
+                            // Through an RD Gateway the session makes the
+                            // transport itself; otherwise the caller's.
+                            let (stream, client_addr): (Box<dyn RdpStream>, SocketAddr) = match &config.rd_gateway {
+                                Some(gateway) => {
+                                    let (tunnel, addr) =
+                                        crate::rdg::open(gateway, &config.server_name, &config.client_name).await?;
+                                    (Box::new(tunnel), addr)
+                                }
+                                None => {
+                                    let (stream, addr) = open().await.map_err(open_error)?;
+                                    (Box::new(stream), addr)
+                                }
+                            };
                             crate::connect::connect_resuming(stream, client_addr, &config, check.clone(), carry.cookie.clone())
                                 .await
                         }) => connected.unwrap_or_else(|_| {

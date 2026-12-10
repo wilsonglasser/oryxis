@@ -170,8 +170,8 @@ impl VaultStore {
 
             -- Remote-desktop server certificates pinned trust-on-first-use,
             -- the RDP twin of `known_hosts`. The endpoint is (hostname,
-            -- port, gateway_id): the same address behind two SSH gateways
-            -- is two servers. No UNIQUE over it, because SQLite treats
+            -- port, gateway_id, rd_gateway): the same address behind two
+            -- SSH gateways, or two RD Gateways, is two servers. No UNIQUE over it, because SQLite treats
             -- NULLs as distinct and a direct dial has a NULL gateway;
             -- `save_rdp_certificate` keeps the one row per endpoint.
             CREATE TABLE IF NOT EXISTS rdp_certificates (
@@ -179,6 +179,7 @@ impl VaultStore {
                 hostname   TEXT NOT NULL,
                 port       INTEGER NOT NULL DEFAULT 3389,
                 gateway_id TEXT,
+                rd_gateway TEXT,
                 sha256     TEXT NOT NULL,
                 first_seen TEXT NOT NULL,
                 last_seen  TEXT NOT NULL,
@@ -535,6 +536,10 @@ impl VaultStore {
         // NULL when the host sets none, which is every host written
         // before this existed; malformed reads as none too.
         let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN rd_options TEXT;");
+
+        // The Remote Desktop Gateway a pinned desktop is reached through
+        // (`RdpCertificate::rd_gateway`). NULL = none, every pin before it.
+        let _ = self.db.execute_batch("ALTER TABLE rdp_certificates ADD COLUMN rd_gateway TEXT;");
 
         // Populate new timestamp columns with sensible defaults
         let _ = self.db.execute_batch("UPDATE keys SET updated_at = created_at WHERE updated_at IS NULL;");

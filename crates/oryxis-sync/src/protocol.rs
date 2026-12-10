@@ -107,7 +107,12 @@ use uuid::Uuid;
 /// which needs no bump of its own: unknown keys ride its `extra` map and
 /// are written back, so later fields there cost nothing. `SNAPSHOT_VERSION`
 /// moves 7 -> 8 in lockstep, reads still accept v2 and up.
-pub const PROTOCOL_VERSION: u32 = 12;
+///
+/// v13 gates `RdpCertificate.rd_gateway` (a desktop pinned behind a
+/// Remote Desktop Gateway), a field a v12 build drops on its next save of
+/// the pin: LWW would carry the route-less copy everywhere and it would
+/// read as a direct pin. `SNAPSHOT_VERSION` moves 8 -> 9 in lockstep.
+pub const PROTOCOL_VERSION: u32 = 13;
 
 /// Entity types that can be synced.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, SchemaWrite, SchemaRead)]
@@ -1026,7 +1031,7 @@ mod tests {
         );
         assert_eq!(
             (EntityType::ALL.len(), PROTOCOL_VERSION),
-            (12, 12),
+            (12, 13),
             "adding an EntityType variant is a wire break: bump PROTOCOL_VERSION \
              (and SNAPSHOT_VERSION in lockstep) and update this pin"
         );

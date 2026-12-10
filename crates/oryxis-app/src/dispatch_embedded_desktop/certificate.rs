@@ -47,25 +47,39 @@ impl Oryxis {
         if desktop.seq != seq {
             return Task::none();
         }
-        if let DesktopEnd::CertificateRefused(cert) = &end
-            && let Some(conn) = self.remote_desktop_conn_for(&origin)
-        {
-            let gateway_id = self.remote_desktop_gateway(&conn).map(|g| g.id);
+        let question = match &end {
+            DesktopEnd::CertificateRefused(cert) => self.remote_desktop_conn_for(&origin).map(|conn| {
+                // The desktop's own certificate, pinned by its route.
+                let rd_gateway = remote_desktop_rd_gateway_key(&conn);
+                let gateway_id = if rd_gateway.is_some() { None } else { self.remote_desktop_gateway(&conn).map(|g| g.id) };
+                (conn.hostname, conn.port, gateway_id, rd_gateway, false, cert.sha256.clone())
+            }),
+            DesktopEnd::GatewayCertificateRefused(cert) => self
+                .remote_desktop_conn_for(&origin)
+                .and_then(|conn| remote_desktop_rd_gateway_key(&conn))
+                .and_then(|key| oryxis_core::models::rdp_certificate::rd_gateway_host_port(&key))
+                // The gateway's own certificate: a direct endpoint.
+                .map(|(host, port)| (host, port, None, None, true, cert.sha256.clone())),
+            _ => None,
+        };
+        if let Some((hostname, port, gateway_id, rd_gateway, of_rd_gateway, sha256)) = question {
             let pinned = self
                 .vaults
                 .cur()
                 .rdp_certificates
                 .iter()
-                .find(|pin| pin.hostname == conn.hostname && pin.port == conn.port && pin.gateway_id == gateway_id)
+                .find(|pin| pin.pins(&hostname, port, gateway_id, rd_gateway.as_deref()))
                 .map(|pin| pin.sha256.clone())
-                .filter(|pinned| *pinned != cert.sha256);
+                .filter(|pinned| *pinned != sha256);
             self.pending_rdp_certificate = Some(RdpCertificateQuestion {
                 pane_id,
                 seq,
-                hostname: conn.hostname,
-                port: conn.port,
+                hostname,
+                port,
                 gateway_id,
-                sha256: cert.sha256.clone(),
+                rd_gateway,
+                of_rd_gateway,
+                sha256,
                 pinned,
             });
             if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
@@ -80,7 +94,9 @@ impl Oryxis {
             DesktopEnd::Stopped => t("remote_desktop_stopped").to_string(),
             DesktopEnd::Failed(text) => text,
             DesktopEnd::PasswordDeclined => t("remote_desktop_no_password").to_string(),
-            DesktopEnd::CertificateRefused(_) => t("remote_desktop_certificate_refused").to_string(),
+            DesktopEnd::CertificateRefused(_) | DesktopEnd::GatewayCertificateRefused(_) => {
+                t("remote_desktop_certificate_refused").to_string()
+            }
         };
         if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
             desktop.status = RemoteDesktopStatus::Ended(said);
@@ -140,7 +156,8 @@ impl Oryxis {
                 question.port,
                 question.gateway_id,
                 &question.sha256,
-            );
+            )
+            .via_rd_gateway(question.rd_gateway.clone());
             match store.save_rdp_certificate(&pin).and_then(|()| store.list_rdp_certificates()) {
                 Ok(pins) => self.vaults.cur_mut().rdp_certificates = pins,
                 Err(error) => {
@@ -153,9 +170,13 @@ impl Oryxis {
             return Task::none();
         };
         if let Some(desktop) = self.pane_by_id_mut(question.pane_id).and_then(|p| p.desktop_mut()) {
+            // What earlier questions of this dial let through stays let
+            // through (the gateway's, when the desktop's is asked next).
+            let mut accepted = std::mem::take(&mut desktop.accept_once);
             desktop.redial();
             // A failed pin still lets this dial through: the user said yes.
-            desktop.accept_once = Some(question.sha256);
+            accepted.push(question.sha256);
+            desktop.accept_once = accepted;
         }
         self.dial_remote_desktop(question.pane_id, conn)
     }
@@ -191,7 +212,19 @@ impl Oryxis {
                 .push(text(t("remote_desktop_cert_unknown_desc")).size(13).color(colors.text_secondary).boxed())
                 .push(Space::new().height(8).boxed());
         }
+        // Always pushed (the tree keeps its shape): which server's
+        // certificate this is, when it is the RD Gateway's.
+        let whose: Element<'_, Message> = if question.of_rd_gateway {
+            column![
+                text(t("remote_desktop_cert_of_rd_gateway")).size(13).color(colors.text_secondary),
+                Space::new().height(4),
+            ]
+            .boxed()
+        } else {
+            Space::new().boxed()
+        };
         body = body
+            .push(whose)
             .push(
                 text(oryxis_core::net::host_port(&question.hostname, question.port))
                     .size(13)
@@ -308,6 +341,13 @@ fn fingerprint(hex: &str) -> String {
         .map(|line| line.join(":").to_uppercase())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The RD Gateway of a host in its pin-key form, when the host has one.
+pub(crate) fn remote_desktop_rd_gateway_key(conn: &oryxis_core::models::Connection) -> Option<String> {
+    conn.rd_options
+        .rd_gateway_endpoint()
+        .and_then(oryxis_core::models::rdp_certificate::rd_gateway_key)
 }
 
 #[cfg(test)]

@@ -120,15 +120,65 @@ impl Oryxis {
         let stored_password = self.resolve_credentials(&conn).0.filter(|p| !p.is_empty());
         let (username, domain) = split_login(conn.username.as_deref().unwrap_or_default());
         let gateway = self.remote_desktop_gateway(&conn);
+        // A Remote Desktop Gateway is reached over HTTPS from here: it
+        // cannot ride an SSH channel too (the gateway client opens its
+        // own connections), so the two are refused together, said.
+        let rd_gateway = super::certificate::remote_desktop_rd_gateway_key(&conn);
+        if rd_gateway.is_some() && gateway.is_some() {
+            if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
+                desktop.status = RemoteDesktopStatus::Ended(crate::i18n::t("remote_desktop_rd_gateway_and_ssh").to_string());
+            }
+            return Task::none();
+        }
         let gateway_id = gateway.as_ref().map(|g| g.id);
-        let pins: Vec<String> = self
-            .vaults
-            .cur()
-            .rdp_certificates
-            .iter()
-            .filter(|pin| pin.hostname == conn.hostname && pin.port == conn.port && pin.gateway_id == gateway_id)
-            .map(|pin| pin.sha256.clone())
-            .collect();
+        let pins_for = |hostname: &str, port: u16, gateway_id: Option<Uuid>, rd_gateway: Option<&str>| -> Vec<String> {
+            self.vaults
+                .cur()
+                .rdp_certificates
+                .iter()
+                .filter(|pin| pin.pins(hostname, port, gateway_id, rd_gateway))
+                .map(|pin| pin.sha256.clone())
+                .collect()
+        };
+        let pins = pins_for(&conn.hostname, conn.port, gateway_id, rd_gateway.as_deref());
+        // The gateway's own certificate, pinned as its own endpoint.
+        let rd_gateway_pins: Vec<String> = rd_gateway
+            .as_deref()
+            .and_then(oryxis_core::models::rdp_certificate::rd_gateway_host_port)
+            .map(|(host, port)| pins_for(&host, port, None, None))
+            .unwrap_or_default();
+        // The gateway's login: a saved identity, or the host's own.
+        let rd_gateway_login = match conn.rd_options.rd_gateway_identity {
+            Some(identity_id) if rd_gateway.is_some() => {
+                let identity = self.vaults.cur().identities.iter().find(|i| i.id == identity_id);
+                match identity {
+                    Some(identity) => {
+                        let password = self
+                            .vaults
+                            .cur()
+                            .store
+                            .as_ref()
+                            .and_then(|v| v.get_identity_password(&identity_id).ok().flatten())
+                            .filter(|p| !p.is_empty());
+                        Some((identity.username.clone().unwrap_or_default(), password))
+                    }
+                    None => {
+                        // A dangling id is the host's login, never an error
+                        // (the proxy identity's rule).
+                        tracing::warn!(%identity_id, "rdp: the RD Gateway's identity is gone; using the host's login");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        let kerberos = match conn.rd_options.login_mode() {
+            oryxis_core::models::remote_desktop::RemoteLoginMode::Ntlm => None,
+            oryxis_core::models::remote_desktop::RemoteLoginMode::Kerberos => Some(match conn.rd_options.kdc_url() {
+                Some(url) => oryxis_rdp::Kerberos::Kdc(url),
+                None => oryxis_rdp::Kerberos::FindKdc,
+            }),
+        };
         let (width, height) = self.remote_desktop_request_size(pane_id);
         let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
         let clipboard = conn.rd_options.clipboard_enabled();
@@ -156,7 +206,7 @@ impl Oryxis {
         desktop.clipboard = clipboard;
         desktop.shared_folder = shared_folder.as_ref().map(|f| f.name.clone());
         desktop.folder_announced = false;
-        let accept_once = desktop.accept_once.take();
+        let accept_once = Arc::new(desktop.accept_once.clone());
         let typed_password = Arc::clone(&desktop.typed_password);
         let surface = Arc::clone(&desktop.surface);
         let wake = Arc::clone(&desktop.wake);
@@ -164,8 +214,12 @@ impl Oryxis {
         // The handshake asks synchronously, so it answers from what is
         // known now: the pins for this endpoint by this route, and a
         // certificate the user let through for this dial only.
-        let check: oryxis_rdp::CertificateCheck =
-            Arc::new(move |cert| pins.contains(&cert.sha256) || accept_once.as_deref() == Some(cert.sha256.as_str()));
+        let check: oryxis_rdp::CertificateCheck = {
+            let accept_once = Arc::clone(&accept_once);
+            Arc::new(move |cert| pins.contains(&cert.sha256) || accept_once.contains(&cert.sha256))
+        };
+        let rd_gateway_check: oryxis_rdp::CertificateCheck =
+            Arc::new(move |cert| rd_gateway_pins.contains(&cert.sha256) || accept_once.contains(&cert.sha256));
         let host = conn.hostname.clone();
         let port = conn.port;
         let prompt = format!(
@@ -191,6 +245,9 @@ impl Oryxis {
             shared_folder,
             graphics_pipeline: true,
             openh264_library: crate::openh264::library_if_ready(),
+            rd_gateway: None,
+            kerberos,
+            kdc_tunnel: None,
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
@@ -230,7 +287,59 @@ impl Oryxis {
                     }
                 }
             };
-            let config = oryxis_rdp::RdpConfig { password, ..base };
+            // The RD Gateway's login: its identity's (asked when it keeps
+            // no password), or the host's, the same password.
+            let rd_gateway = match rd_gateway {
+                None => None,
+                Some(endpoint) => {
+                    let (gw_username, gw_domain, gw_password) = match rd_gateway_login {
+                        None => (base.username.clone(), base.domain.clone(), password.clone()),
+                        Some((login, stored)) => {
+                            let (gw_username, gw_domain) = split_login(&login);
+                            let gw_password = match stored {
+                                Some(stored) => oryxis_rdp::Password::new(stored),
+                                None => {
+                                    let (answer_tx, answer_rx) = tokio::sync::oneshot::channel();
+                                    let query = oryxis_ssh::KbiQuery {
+                                        name: crate::i18n::t("remote_desktop_rd_gateway_login_title").to_string(),
+                                        instructions: String::new(),
+                                        prompts: vec![oryxis_ssh::KbiPromptField {
+                                            prompt: format!(
+                                                "{} {}@{}",
+                                                crate::i18n::t("remote_desktop_password_for"),
+                                                if gw_username.is_empty() { "?" } else { gw_username.as_str() },
+                                                endpoint
+                                            ),
+                                            echo: false,
+                                        }],
+                                    };
+                                    let answer = match asks.kbi_ask.send((query, answer_tx)).await {
+                                        Ok(()) => answer_rx.await.ok().flatten(),
+                                        Err(_) => None,
+                                    };
+                                    match answer.and_then(|mut a| (!a.is_empty()).then(|| a.remove(0))) {
+                                        Some(typed) => oryxis_rdp::Password::new(typed),
+                                        None => {
+                                            let _ = sender.send(ended(DesktopEnd::PasswordDeclined)).await;
+                                            return;
+                                        }
+                                    }
+                                }
+                            };
+                            (gw_username, gw_domain, gw_password)
+                        }
+                    };
+                    Some(oryxis_rdp::RdGateway {
+                        endpoint,
+                        username: gw_username,
+                        password: gw_password,
+                        domain: gw_domain,
+                        server_port: port,
+                        check: rd_gateway_check,
+                    })
+                }
+            };
+            let mut config = oryxis_rdp::RdpConfig { password, rd_gateway, ..base };
             let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
 
             let started = match route {
@@ -261,6 +370,19 @@ impl Oryxis {
                         }
                     };
                     let reopen = super::gateway::GatewayReopen::new(route, connection, host.clone(), port);
+                    // Kerberos asks the domain's KDC, which sits on the
+                    // desktop's network: over a channel of the same SSH
+                    // connection.
+                    if config.kerberos.is_some() {
+                        let reopen = reopen.clone();
+                        config.kdc_tunnel = Some(oryxis_rdp::KdcTunnel(Arc::new(move |kdc_host: String, kdc_port: u16| {
+                            let reopen = reopen.clone();
+                            Box::pin(async move {
+                                let stream = reopen.open_to(kdc_host, kdc_port).await?;
+                                Ok(Box::new(stream) as Box<dyn oryxis_rdp::RdpStream>)
+                            })
+                        })));
+                    }
                     let mut first = Some(tunnel);
                     // Through a tunnel the server sees no address of ours.
                     let unspecified = std::net::SocketAddr::from(([0, 0, 0, 0], 0));
@@ -377,6 +499,7 @@ pub(crate) fn end_of(end: Result<oryxis_rdp::SessionEnd, oryxis_rdp::RdpError>) 
         Ok(oryxis_rdp::SessionEnd::Closed(reason)) => DesktopEnd::Closed(reason),
         Ok(oryxis_rdp::SessionEnd::Stopped) | Err(oryxis_rdp::RdpError::Stopped) => DesktopEnd::Stopped,
         Err(oryxis_rdp::RdpError::CertificateRefused(cert)) => DesktopEnd::CertificateRefused(cert),
+        Err(oryxis_rdp::RdpError::GatewayCertificateRefused(cert)) => DesktopEnd::GatewayCertificateRefused(cert),
         Err(error) => DesktopEnd::Failed(describe(&error)),
     }
 }
@@ -393,7 +516,10 @@ pub(crate) fn describe(error: &oryxis_rdp::RdpError) -> String {
         E::Redirected => t("remote_desktop_error_redirected").to_string(),
         E::Transport(detail) => format!("{}: {detail}", t("remote_desktop_error_transport")),
         E::Session(detail) => format!("{}: {detail}", t("remote_desktop_error_session")),
-        E::CertificateRefused(_) => t("remote_desktop_certificate_refused").to_string(),
+        E::CertificateRefused(_) | E::GatewayCertificateRefused(_) => t("remote_desktop_certificate_refused").to_string(),
+        // The RD Gateway refused (its login above all) or answered what
+        // this client does not take.
+        E::Gateway(detail) => format!("{}: {detail}", t("remote_desktop_error_rd_gateway")),
         E::Stopped => t("remote_desktop_stopped").to_string(),
         // Already said in the user's language by whoever opened it.
         E::Open(detail) => detail.clone(),

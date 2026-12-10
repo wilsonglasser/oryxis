@@ -63,8 +63,12 @@ use crate::protocol::{DeltaRef, SyncRecord};
 /// v8: `EntityType::RdpCertificate`, an entity type a v7 reader does not
 /// know, so its record list would fail whole (see `PROTOCOL_VERSION`
 /// v12). Reads accept v2 and up, writes stamp v8.
+///
+/// v9: `RdpCertificate.rd_gateway`, a field a v8 reader drops on its next
+/// save (see `PROTOCOL_VERSION` v13). Reads accept v2 and up, writes
+/// stamp v9.
 const SNAPSHOT_MAGIC: &[u8; 6] = b"ORXSNP";
-const SNAPSHOT_VERSION: u16 = 8;
+const SNAPSHOT_VERSION: u16 = 9;
 /// Oldest snapshot version this build still reads (same AEAD layout).
 const SNAPSHOT_MIN_READ_VERSION: u16 = 2;
 const HEADER_LEN: usize = SNAPSHOT_MAGIC.len() + 2;

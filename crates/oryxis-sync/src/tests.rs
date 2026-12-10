@@ -136,9 +136,10 @@ mod tests {
         // a payload variant again. v10 gates `Snippet.steps`, a field an
         // older peer would drop on its next save, and v11
         // `Snippet.show_in_bar`, the same way. v12 gates
-        // `EntityType::RdpCertificate`, an envelope variant like v8's.
+        // `EntityType::RdpCertificate`, an envelope variant like v8's, and
+        // v13 `RdpCertificate.rd_gateway`, a field like v10's.
         // This pin catches any accidental version bump or rollback.
-        assert_eq!(PROTOCOL_VERSION, 12);
+        assert_eq!(PROTOCOL_VERSION, 13);
     }
 
     #[test]
@@ -1050,10 +1051,10 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v2_blob_still_merges_and_v9_is_rejected() {
+    fn snapshot_v2_blob_still_merges_and_v10_is_rejected() {
         use crate::engine::{build_full_snapshot, merge_snapshot};
 
-        // The v3 to v8 bumps (protocol v7 to v12) are schema
+        // The v3 to v9 bumps (protocol v7 to v13) are schema
         // gates with unchanged crypto: the reader must still merge a v2
         // blob (upgrade path for existing SFTP snapshots) and reject
         // anything newer than itself. Build a real snapshot, then
@@ -1065,18 +1066,18 @@ mod tests {
             v.save_connection(&c, None).unwrap();
         }
         let mut blob = build_full_snapshot(&va, &SNAP_SECRET).unwrap();
-        assert_eq!(&blob[6..8], &8u16.to_le_bytes(), "writer must stamp v8");
+        assert_eq!(&blob[6..8], &9u16.to_le_bytes(), "writer must stamp v9");
 
         blob[6..8].copy_from_slice(&2u16.to_le_bytes());
         let vb = Arc::new(Mutex::new(test_vault()));
         let n = merge_snapshot(&vb, &blob, &SNAP_SECRET)
-            .expect("a v2 snapshot must still merge on a v12 reader");
+            .expect("a v2 snapshot must still merge on a v13 reader");
         assert!(n > 0, "the v2 blob's records must be carried");
 
-        blob[6..8].copy_from_slice(&9u16.to_le_bytes());
+        blob[6..8].copy_from_slice(&10u16.to_le_bytes());
         let vc = Arc::new(Mutex::new(test_vault()));
         let err = merge_snapshot(&vc, &blob, &SNAP_SECRET)
-            .expect_err("a future v9 snapshot must be rejected");
+            .expect_err("a future v10 snapshot must be rejected");
         let msg = err.to_string();
         assert!(
             msg.contains("version") && msg.contains("unsupported"),

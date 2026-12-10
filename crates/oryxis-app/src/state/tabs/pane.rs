@@ -699,9 +699,12 @@ pub(crate) struct RemoteDesktopPane {
     /// certificate question and dropped once the session is up or over.
     /// Shared with the dial task so it never rides a `Message`.
     pub typed_password: Arc<Mutex<Option<oryxis_rdp::Password>>>,
-    /// A certificate fingerprint the user let through for the next dial
-    /// only ("Connect once").
-    pub accept_once: Option<String>,
+    /// Certificate fingerprints the user let through for this dial only
+    /// ("Connect once", and "Trust" when the pin could not be written):
+    /// a list, because one dial through an RD Gateway may ask twice (the
+    /// gateway's certificate, then the desktop's), each answer redialling
+    /// with the earlier ones still let through. Emptied by `redial`.
+    pub accept_once: Vec<String>,
     /// Every key goes to the desktop, the app's own chords included
     /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
     /// and pane chords.
@@ -737,6 +740,11 @@ pub(crate) struct RdpCertificateQuestion {
     pub port: u16,
     /// The SSH gateway the desktop is reached through: part of the pin.
     pub gateway_id: Option<Uuid>,
+    /// The RD Gateway the desktop is reached through (its key form):
+    /// part of the pin. `None` for the gateway's own certificate.
+    pub rd_gateway: Option<String>,
+    /// The certificate is the RD Gateway's own, not the desktop's.
+    pub of_rd_gateway: bool,
     pub sha256: String,
     /// The fingerprint pinned for this endpoint before, when it is a
     /// different one: the certificate CHANGED.
@@ -755,6 +763,9 @@ pub(crate) enum DesktopEnd {
     /// The server's certificate is not one this device trusts for it:
     /// the user is asked, and the pane dials again on an answer.
     CertificateRefused(Box<oryxis_rdp::ServerCertificate>),
+    /// The RD Gateway's certificate is not one this device trusts for
+    /// it: asked the same way, pinned as the gateway's own endpoint.
+    GatewayCertificateRefused(Box<oryxis_rdp::ServerCertificate>),
     /// No password was stored and the user dismissed the question.
     PasswordDeclined,
 }
@@ -810,7 +821,7 @@ impl RemoteDesktopPane {
             seq: 0,
             dial_task: None,
             typed_password: Arc::new(Mutex::new(None)),
-            accept_once: None,
+            accept_once: Vec::new(),
             capture_all: false,
             clipboard: true,
             shared_folder: None,
@@ -840,6 +851,7 @@ impl RemoteDesktopPane {
         self.status = RemoteDesktopStatus::Connecting;
         self.input = oryxis_rdp::RdpInputSender::detached();
         self.capture_all = false;
+        self.accept_once.clear();
         if let Ok(mut surface) = self.surface.lock() {
             *surface = oryxis_rdp::RdpSurface::new(1, 1);
         }

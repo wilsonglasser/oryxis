@@ -79,6 +79,9 @@ fn config(password: &str) -> RdpConfig {
         shared_folder: None,
         graphics_pipeline: true,
         openh264_library: None,
+        rd_gateway: None,
+        kerberos: None,
+        kdc_tunnel: None,
     }
 }
 

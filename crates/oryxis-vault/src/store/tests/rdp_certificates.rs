@@ -160,3 +160,31 @@ fn the_rebuild_report_counts_rdp_pins_as_known_hosts() {
     use crate::store::rebuild::DataKind;
     assert_eq!(DataKind::of_table("rdp_certificates"), (DataKind::KnownHosts, true));
 }
+
+/// A desktop behind a Remote Desktop Gateway is an endpoint of its own:
+/// its pin keeps the route, and a direct pin of the same address is not
+/// replaced by it (nor the other way around), while a changed certificate
+/// by the same route replaces the stale pin.
+#[test]
+fn an_rd_gateway_pin_is_its_own_endpoint() {
+    use oryxis_core::models::rdp_certificate::rd_gateway_key;
+    let vault = unlocked_vault();
+    let direct = RdpCertificate::new("desk.corp", 3389, None, "aa11");
+    let via = RdpCertificate::new("desk.corp", 3389, None, "bb22").via_rd_gateway(rd_gateway_key("gw.corp"));
+    vault.save_rdp_certificate(&direct).unwrap();
+    vault.save_rdp_certificate(&via).unwrap();
+    assert_eq!(pins(&vault).len(), 2);
+    let listed = pins(&vault);
+    let v = listed.iter().find(|c| c.id == via.id).unwrap();
+    assert_eq!(v.rd_gateway.as_deref(), Some("gw.corp:443"));
+    let d = listed.iter().find(|c| c.id == direct.id).unwrap();
+    assert_eq!(d.rd_gateway, None);
+
+    let changed = RdpCertificate::new("desk.corp", 3389, None, "cc33").via_rd_gateway(rd_gateway_key("GW.corp:443"));
+    vault.save_rdp_certificate(&changed).unwrap();
+    let listed = pins(&vault);
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().any(|c| c.id == direct.id));
+    assert!(listed.iter().any(|c| c.id == changed.id && c.sha256 == "cc33"));
+    assert!(tombstoned(&vault, via.id));
+}

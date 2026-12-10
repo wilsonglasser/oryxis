@@ -224,6 +224,13 @@ impl GatewayReopen {
     /// desktop the gateway cannot reach yet) or not (a gateway that wants
     /// the person: its text says so).
     pub(crate) async fn open(&self) -> std::io::Result<oryxis_ssh::TunnelStream> {
+        self.open_to(self.host.clone(), self.port).await
+    }
+
+    /// A new channel to `host:port` on the desktop's side of the gateway
+    /// (the desktop, or the domain's KDC for Kerberos), on the same
+    /// connection, redialled unattended when it is gone.
+    pub(crate) async fn open_to(&self, host: String, port: u16) -> std::io::Result<oryxis_ssh::TunnelStream> {
         let this = self.clone();
         let opened = self.runtime.spawn(async move {
             let mut connection = this.connection.lock().await;
@@ -244,7 +251,7 @@ impl GatewayReopen {
             // The desktop not answering the gateway (rebooting) is worth
             // another try; it says so as a refusal.
             connection
-                .open_tunnel(&this.host, this.port)
+                .open_tunnel(&host, port)
                 .await
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::ConnectionRefused, error.to_string()))
         });

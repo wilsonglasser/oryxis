@@ -1154,6 +1154,10 @@ impl Oryxis {
                 | EditorMessage::EditorRdFolderPick
                 | EditorMessage::EditorRdFolderPicked(..)
                 | EditorMessage::EditorRdFolderClear
+                | EditorMessage::EditorRdGatewayEndpointChanged(..)
+                | EditorMessage::EditorRdGatewayIdentityChanged(..)
+                | EditorMessage::EditorRdLoginModeChanged(..)
+                | EditorMessage::EditorRdKdcChanged(..)
             ) => self.handle_editor_transports(m),
             m @ (
                 EditorMessage::HostConfigThemeChanged(..)

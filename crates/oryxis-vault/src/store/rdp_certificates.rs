@@ -15,7 +15,7 @@ impl VaultStore {
     // RDP certificate pins CRUD
     // -----------------------------------------------------------------------
 
-    /// Pin `cert` for its endpoint (hostname, port, gateway).
+    /// Pin `cert` for its endpoint (hostname, port, gateway, RD Gateway).
     ///
     /// One row per endpoint: accepting a changed certificate must replace
     /// the stale pin, not pile a second one beside it (which would keep
@@ -29,10 +29,10 @@ impl VaultStore {
         let stale: Vec<String> = {
             let mut stmt = self.db.prepare(
                 "SELECT id FROM rdp_certificates
-                 WHERE hostname = ?1 AND port = ?2 AND gateway_id IS ?3 AND id <> ?4",
+                 WHERE hostname = ?1 AND port = ?2 AND gateway_id IS ?3 AND rd_gateway IS ?4 AND id <> ?5",
             )?;
             let rows = stmt.query_map(
-                params![cert.hostname, cert.port, gateway, cert.id.to_string()],
+                params![cert.hostname, cert.port, gateway, cert.rd_gateway, cert.id.to_string()],
                 |row| row.get::<_, String>(0),
             )?;
             rows.collect::<Result<Vec<_>, _>>()?
@@ -44,10 +44,10 @@ impl VaultStore {
         }
         self.db.execute(
             "INSERT OR REPLACE INTO rdp_certificates
-             (id, hostname, port, gateway_id, sha256, first_seen, last_seen, updated_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+             (id, hostname, port, gateway_id, rd_gateway, sha256, first_seen, last_seen, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![
-                cert.id.to_string(), cert.hostname, cert.port, gateway, cert.sha256,
+                cert.id.to_string(), cert.hostname, cert.port, gateway, cert.rd_gateway, cert.sha256,
                 cert.first_seen.to_rfc3339(), cert.last_seen.to_rfc3339(),
                 cert.updated_at.to_rfc3339(),
             ],
@@ -62,7 +62,7 @@ impl VaultStore {
     /// only means the next connect asks.
     pub fn list_rdp_certificates(&self) -> Result<Vec<RdpCertificate>, VaultError> {
         let mut stmt = self.db.prepare(
-            "SELECT id, hostname, port, gateway_id, sha256, first_seen, last_seen, updated_at
+            "SELECT id, hostname, port, gateway_id, sha256, first_seen, last_seen, updated_at, rd_gateway
              FROM rdp_certificates ORDER BY hostname, port",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -75,11 +75,12 @@ impl VaultStore {
                 row.get::<_, Option<String>>(5)?,
                 row.get::<_, Option<String>>(6)?,
                 row.get::<_, Option<String>>(7)?,
+                row.get::<_, Option<String>>(8)?,
             ))
         })?;
         let mut certs = Vec::new();
         for row in rows {
-            let (id, hostname, port, gateway, sha256, first_seen, last_seen, updated_at) = row?;
+            let (id, hostname, port, gateway, sha256, first_seen, last_seen, updated_at, rd_gateway) = row?;
             let gateway_id = match gateway {
                 None => None,
                 Some(g) => match Uuid::parse_str(&g) {
@@ -97,6 +98,7 @@ impl VaultStore {
                 hostname,
                 port,
                 gateway_id,
+                rd_gateway: rd_gateway.filter(|g| !g.is_empty()),
                 sha256,
                 first_seen: stamp(first_seen),
                 last_seen: stamp(last_seen),

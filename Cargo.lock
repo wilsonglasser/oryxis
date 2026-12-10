@@ -3560,6 +3560,7 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
@@ -4355,6 +4356,29 @@ dependencies = [
  "bitvec",
  "ironrdp-pdu",
  "smallvec",
+]
+
+[[package]]
+name = "ironrdp-mstsgu"
+version = "0.1.0"
+source = "git+https://github.com/wilsonglasser/IronRDP?branch=oryxis#52fe176157b5d9c697942090c1157f27130de11c"
+dependencies = [
+ "base64 0.22.1",
+ "bitflags 2.13.2",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "ironrdp-core",
+ "ironrdp-error",
+ "ironrdp-tls",
+ "log",
+ "sspi",
+ "tokio",
+ "tokio-socks",
+ "tokio-tungstenite",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]
@@ -6373,6 +6397,7 @@ dependencies = [
 name = "oryxis-rdp"
 version = "0.1.0"
 dependencies = [
+ "hickory-resolver",
  "ironrdp-cliprdr",
  "ironrdp-connector",
  "ironrdp-core",
@@ -6380,8 +6405,10 @@ dependencies = [
  "ironrdp-dvc",
  "ironrdp-egfx",
  "ironrdp-egfx-native",
+ "ironrdp-error",
  "ironrdp-graphics",
  "ironrdp-input",
+ "ironrdp-mstsgu",
  "ironrdp-pdu",
  "ironrdp-rdpdr",
  "ironrdp-rdpdr-native",
@@ -6390,12 +6417,14 @@ dependencies = [
  "ironrdp-session",
  "ironrdp-tls",
  "ironrdp-tokio",
+ "reqwest",
  "rustls",
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "zeroize",
 ]
 
@@ -7795,6 +7824,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
@@ -9051,7 +9081,7 @@ dependencies = [
 [[package]]
 name = "sspi"
 version = "0.23.1"
-source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#2b939079ba76f0e21b892ef42e00b459619fd0ea"
+source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#22566490945cf68d67d914d0f285f67af118b2fb"
 dependencies = [
  "async-dnssd",
  "async-recursion",
@@ -9076,8 +9106,10 @@ dependencies = [
  "picky-krb",
  "rand 0.10.3",
  "rand_core 0.10.1",
+ "reqwest",
  "rsa",
  "rustls",
+ "rustls-native-certs",
  "serde",
  "sha1 0.11.0",
  "sha2 0.11.1",
@@ -9617,6 +9649,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9888,6 +9932,22 @@ name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "sha1 0.10.7",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "two-face"
@@ -11252,7 +11312,7 @@ dependencies = [
 [[package]]
 name = "winscard"
 version = "0.4.1"
-source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#2b939079ba76f0e21b892ef42e00b459619fd0ea"
+source = "git+https://github.com/wilsonglasser/sspi-rs?branch=oryxis#22566490945cf68d67d914d0f285f67af118b2fb"
 dependencies = [
  "bitflags 2.13.2",
  "crypto-bigint",

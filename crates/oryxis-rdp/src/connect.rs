@@ -5,8 +5,7 @@
 
 use std::net::SocketAddr;
 
-use ironrdp_connector::sspi::generator::NetworkRequest;
-use ironrdp_connector::{ClientConnector, ConnectionOutcome, ConnectionResult, ConnectorResult, ServerName};
+use ironrdp_connector::{ClientConnector, ConnectionOutcome, ConnectionResult, ServerName};
 use ironrdp_pdu::rdp::session_info::ServerAutoReconnect;
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -168,14 +167,42 @@ where
 
     let erased: Box<dyn RdpStream> = Box::new(tls);
     let mut framed = ironrdp_tokio::TokioFramed::new_with_leftover(erased, leftover);
+    // NTLM unless the host asks for Kerberos; then SPNEGO, which still
+    // answers a server that picks NTLM.
+    let kdc = match &config.kerberos {
+        None => None,
+        Some(crate::Kerberos::Kdc(url)) => Some(url.clone()),
+        Some(crate::Kerberos::FindKdc) => {
+            match crate::kerberos::realm_of(&config.username, config.domain.as_deref()) {
+                Some(realm) => {
+                    let found = crate::kerberos::find_kdc(&realm).await;
+                    if found.is_none() {
+                        tracing::info!("rdp: no KDC found for {realm}; logging in with NTLM");
+                    }
+                    found
+                }
+                None => {
+                    tracing::info!("rdp: the login names no Kerberos realm; logging in with NTLM");
+                    None
+                }
+            }
+        }
+    };
+    let kerberos_config = kdc
+        .map(|url| {
+            ironrdp_connector::credssp::KerberosConfig::new_with_kdc_url(Some(url), config.client_name.clone())
+                .map_err(|e| RdpError::Connect(format!("the KDC address: {e}")))
+        })
+        .transpose()?;
+    let mut kdc = crate::kerberos::KdcClient::new(config.kdc_tunnel.as_ref().map(|t| t.0.clone()));
     let outcome = ironrdp_tokio::connect_finalize(
         upgraded,
         connector,
         &mut framed,
-        &mut NoKerberos,
+        &mut kdc,
         ServerName::new(config.server_name.clone()),
         server_public_key,
-        None,
+        kerberos_config,
     )
     .await
     .map_err(|e| connector_error(Stage::Credentials, e))?;
@@ -244,17 +271,6 @@ pub fn is_network(error: &std::io::Error) -> bool {
             | NetworkDown
             | AddrNotAvailable
     )
-}
-
-/// NLA here is NTLM, which never leaves the connection. Kerberos would
-/// have to reach a KDC, through the gateway when there is one: not
-/// supported, and said so rather than tried.
-struct NoKerberos;
-
-impl ironrdp_tokio::NetworkClient for NoKerberos {
-    async fn send(&mut self, _request: &NetworkRequest) -> ConnectorResult<Vec<u8>> {
-        Err(ironrdp_connector::general_err!("Kerberos is not supported; the session authenticates with NTLM"))
-    }
 }
 
 #[cfg(test)]

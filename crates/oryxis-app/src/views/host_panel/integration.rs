@@ -503,9 +503,137 @@ impl Oryxis {
             ),
         );
         let folder = self.hp_rdp_folder_row();
-        container(column![clipboard, Space::new().height(ROW_GAP), audio, Space::new().height(ROW_GAP), folder].width(Length::Fill))
+        let login = self.hp_rdp_login_rows();
+        container(
+            column![
+                clipboard,
+                Space::new().height(ROW_GAP),
+                audio,
+                Space::new().height(ROW_GAP),
+                folder,
+                Space::new().height(ROW_GAP),
+                login
+            ]
+            .width(Length::Fill),
+        )
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
+    }
+
+    /// How the desktop is reached and the login checked: the Remote
+    /// Desktop Gateway and the login it takes, NTLM or Kerberos, and the
+    /// KDC. The gateway's login picker and the KDC field come and go,
+    /// each in an always-pushed slot (the tree keeps its shape), the KDC
+    /// field last.
+    fn hp_rdp_login_rows(&self) -> Element<'_, Message> {
+        use oryxis_core::models::remote_desktop::RemoteLoginMode;
+        let c = OryxisColors::t();
+        let options = &self.vaults.cur().editor_form.rd_options;
+        let pick = |id: &'static str, element: Element<'static, Message>| {
+            self.panel_nav_slot(crate::keynav::RowAction::input(iced::widget::Id::new(id)), crate::widgets::INPUT_RADIUS, element)
+        };
+        let gateway_input = self.panel_nav_slot(
+            crate::keynav::RowAction::input(iced::widget::Id::new("editor-rd-gateway-endpoint")),
+            10.0,
+            // Example addresses, not translatable strings (the MAC row's rule).
+            text_input("gateway.example.com", options.rd_gateway.as_deref().unwrap_or_default())
+                .id(iced::widget::Id::new("editor-rd-gateway-endpoint"))
+                .on_input(|v| Message::Editor(EditorMessage::EditorRdGatewayEndpointChanged(v)))
+                .on_submit_maybe(self.hp_submit())
+                .padding(6)
+                .width(170)
+                .style(crate::widgets::rounded_input_style)
+                .align_x(dir_align_x())
+                .boxed(),
+        );
+        let gateway = column![
+            panel_option_row(iced_fonts::lucide::shield(), t("remote_desktop_rd_gateway"), gateway_input),
+            text(t("remote_desktop_rd_gateway_desc")).size(11).color(c.text_muted),
+        ]
+        .spacing(2);
+        // Whose login the gateway takes: the host's, or a saved identity.
+        let gateway_login: Element<'_, Message> = if options.rd_gateway_endpoint().is_some() {
+            let identities = &self.vaults.cur().identities;
+            let choices: Vec<Option<uuid::Uuid>> =
+                std::iter::once(None).chain(identities.iter().map(|i| Some(i.id))).collect();
+            let labels: std::collections::HashMap<Option<uuid::Uuid>, String> =
+                std::iter::once((None, t("remote_desktop_rd_gateway_same_login").to_string()))
+                    .chain(identities.iter().map(|i| (Some(i.id), i.label.clone())))
+                    .collect();
+            // A dangling id shows as the host's login, which is what the
+            // dial does with it.
+            let current = options.rd_gateway_identity.filter(|id| identities.iter().any(|i| i.id == *id));
+            column![
+                Space::new().height(ROW_GAP),
+                panel_option_row(
+                    iced_fonts::lucide::user(),
+                    t("remote_desktop_rd_gateway_login"),
+                    pick(
+                        "editor-pick-rd-gateway-login",
+                        pick_list(Some(current), choices, move |id: &Option<uuid::Uuid>| labels.get(id).cloned().unwrap_or_default())
+                            .on_select(|v| Message::Editor(EditorMessage::EditorRdGatewayIdentityChanged(v)))
+                            .id(iced::widget::Id::new("editor-pick-rd-gateway-login"))
+                            .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                            .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                            .width(200)
+                            .padding(10)
+                            .style(crate::widgets::rounded_pick_list_style)
+                            .boxed(),
+                    ),
+                ),
+            ]
+            .boxed()
+        } else {
+            empty()
+        };
+        let mode_label = |mode: &RemoteLoginMode| {
+            t(match mode {
+                RemoteLoginMode::Ntlm => "remote_desktop_login_ntlm",
+                RemoteLoginMode::Kerberos => "remote_desktop_login_kerberos",
+            })
+            .to_string()
+        };
+        let mode = panel_option_row(
+            iced_fonts::lucide::key_round(),
+            t("remote_desktop_login_mode"),
+            pick(
+                "editor-pick-rd-login",
+                pick_list(Some(options.login_mode()), RemoteLoginMode::ALL.to_vec(), mode_label)
+                    .on_select(|v| Message::Editor(EditorMessage::EditorRdLoginModeChanged(v)))
+                    .id(iced::widget::Id::new("editor-pick-rd-login"))
+                    .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                    .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                    .width(200)
+                    .padding(10)
+                    .style(crate::widgets::rounded_pick_list_style)
+                    .boxed(),
+            ),
+        );
+        let kdc: Element<'_, Message> = if options.login_mode() == RemoteLoginMode::Kerberos {
+            let input = self.panel_nav_slot(
+                crate::keynav::RowAction::input(iced::widget::Id::new("editor-rd-kdc")),
+                10.0,
+                text_input("kdc.example.com", options.kdc.as_deref().unwrap_or_default())
+                    .id(iced::widget::Id::new("editor-rd-kdc"))
+                    .on_input(|v| Message::Editor(EditorMessage::EditorRdKdcChanged(v)))
+                    .on_submit_maybe(self.hp_submit())
+                    .padding(6)
+                    .width(170)
+                    .style(crate::widgets::rounded_input_style)
+                    .align_x(dir_align_x())
+                    .boxed(),
+            );
+            column![
+                Space::new().height(ROW_GAP),
+                panel_option_row(iced_fonts::lucide::server(), t("remote_desktop_kdc"), input),
+                text(t("remote_desktop_kdc_desc")).size(11).color(c.text_muted),
+            ]
+            .spacing(2)
+            .boxed()
+        } else {
+            empty()
+        };
+        column![gateway, gateway_login, Space::new().height(ROW_GAP), mode, kdc].boxed()
     }
 
     /// The folder this device shares with the host (drive redirection):

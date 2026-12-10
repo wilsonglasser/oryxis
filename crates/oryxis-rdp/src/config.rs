@@ -28,6 +28,11 @@ impl Password {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// The secret, for the one place that has to send it.
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
 }
 
 impl std::fmt::Debug for Password {
@@ -84,6 +89,26 @@ pub struct RdpConfig {
     /// Cisco's OpenH264 library, downloaded by the app, for H.264 on
     /// Linux and macOS (Windows uses Media Foundation and ignores it).
     pub openh264_library: Option<std::path::PathBuf>,
+    /// A Remote Desktop Gateway in front of the desktop: the session
+    /// reaches the desktop through it instead of the caller's `open`.
+    pub rd_gateway: Option<crate::RdGateway>,
+    /// Log in with Kerberos (NTLM when the server picks it) instead of
+    /// NTLM alone.
+    pub kerberos: Option<crate::Kerberos>,
+    /// How a KDC on the desktop's network is reached when the desktop is
+    /// behind an SSH gateway (`None`: straight from this machine).
+    pub kdc_tunnel: Option<KdcTunnel>,
+}
+
+/// The tunnel opener a KDC is reached through (see
+/// [`RdpConfig::kdc_tunnel`]).
+#[derive(Clone)]
+pub struct KdcTunnel(pub crate::kerberos::TunnelOpener);
+
+impl std::fmt::Debug for KdcTunnel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KdcTunnel")
+    }
 }
 
 /// A folder of this machine shared with the desktop.
@@ -271,6 +296,9 @@ mod tests {
             shared_folder: None,
             graphics_pipeline: true,
             openh264_library: None,
+            rd_gateway: None,
+            kerberos: None,
+            kdc_tunnel: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

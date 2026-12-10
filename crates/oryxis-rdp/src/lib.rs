@@ -19,13 +19,17 @@ mod config;
 mod connect;
 mod drive;
 mod graphics;
+mod kerberos;
+mod rdg;
 mod input;
 mod session;
 mod start;
 mod surface;
 
 pub use certificate::{CertificateCheck, ServerCertificate};
-pub use config::{Password, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
+pub use config::{KdcTunnel, Password, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
+pub use kerberos::{Kerberos, TunnelOpener};
+pub use rdg::RdGateway;
 pub use connect::{Connected, RdpStream, connect, is_network as is_network_error};
 pub use input::{RdpInput, RdpInputSender, RdpMouseButton};
 pub use session::{RdpEvent, SessionEnd};
@@ -45,6 +49,15 @@ pub enum RdpError {
     /// lands here), or the capability exchange.
     #[error("connection: {0}")]
     Connect(String),
+    /// The Remote Desktop Gateway's certificate was not one the caller
+    /// accepts. Carries the certificate so the caller can ask and connect
+    /// again.
+    #[error("the RD Gateway's certificate was refused (SHA-256 {})", .0.sha256)]
+    GatewayCertificateRefused(Box<ServerCertificate>),
+    /// The Remote Desktop Gateway refused (its login above all), or
+    /// answered something this client does not take.
+    #[error("{0}")]
+    Gateway(String),
     /// The server redirected the connection (a connection broker), which
     /// is not supported.
     #[error("the server redirected the connection to another host, which is not supported")]

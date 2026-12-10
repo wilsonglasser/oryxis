@@ -18,6 +18,14 @@ ironrdp-rdpsnd = "0.11"
 ironrdp-rdpdr = "0.9"
 ironrdp-rdpdr-native = "0.9"
 ironrdp-egfx = "0.5"
+# A Remote Desktop Gateway (MS-TSGU) in front of the desktop.
+ironrdp-mstsgu = "0.1"
+ironrdp-error = "0.2"
+# A KDC proxy (MS-KKDCP) for Kerberos, over HTTPS.
+reqwest = { version = "0.13", features = ["rustls"], default-features = false }
+url = "2"
+# The realm's KDC from DNS (SRV), the same resolver as the app's.
+hickory-resolver = "0.26"
 # Playback through cpal. No opus: its bundled build needs cmake on every
 # target (the cross-built macOS Intel leg included); PCM, ADPCM and GSM
 # are decoded in Rust, AAC by Media Foundation on Windows.

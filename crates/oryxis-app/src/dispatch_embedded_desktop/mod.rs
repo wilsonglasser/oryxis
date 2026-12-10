@@ -519,6 +519,9 @@ impl Oryxis {
             shared_folder: None,
             graphics_pipeline: true,
             openh264_library: None,
+            rd_gateway: None,
+            kerberos: None,
+            kdc_tunnel: None,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

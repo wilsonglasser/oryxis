@@ -67,6 +67,18 @@ impl Oryxis {
                     self.set_rdp_folder(id, None);
                 }
             }
+            EditorMessage::EditorRdGatewayEndpointChanged(typed) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_rd_gateway(typed);
+            }
+            EditorMessage::EditorRdGatewayIdentityChanged(id) => {
+                self.vaults.cur_mut().editor_form.rd_options.rd_gateway_identity = id;
+            }
+            EditorMessage::EditorRdLoginModeChanged(mode) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_login_mode(mode);
+            }
+            EditorMessage::EditorRdKdcChanged(typed) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_kdc(typed);
+            }
             EditorMessage::EditorRdAudioChanged(mode) => {
                 self.vaults.cur_mut().editor_form.rd_options.set_audio(mode);
             }

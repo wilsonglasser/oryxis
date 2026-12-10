@@ -121,6 +121,15 @@ pub enum EditorMessage {
     EditorRdFolderPicked(Option<std::path::PathBuf>),
     /// Stop sharing a folder with the host.
     EditorRdFolderClear,
+    /// The Remote Desktop Gateway in front of the desktop, as typed.
+    EditorRdGatewayEndpointChanged(String),
+    /// The saved identity whose login the RD Gateway takes (`None`: the
+    /// host's own).
+    EditorRdGatewayIdentityChanged(Option<uuid::Uuid>),
+    /// How the desktop checks the login (NTLM or Kerberos).
+    EditorRdLoginModeChanged(oryxis_core::models::remote_desktop::RemoteLoginMode),
+    /// The KDC Kerberos asks, as typed (empty: found from the realm).
+    EditorRdKdcChanged(String),
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also
     /// hides (and, on save, clears) the verification escape below it.
     EditorToggleTelnetTls,

@@ -53,10 +53,25 @@ impl RemoteAudioMode {
     pub const ALL: [Self; 3] = [Self::Here, Self::OnServer, Self::Off];
 }
 
+/// How the desktop checks the login (CredSSP's security package).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteLoginMode {
+    /// NTLM: the password, checked by the server itself.
+    #[default]
+    Ntlm,
+    /// Kerberos through the domain's KDC; NTLM still answers a server
+    /// that picks it.
+    Kerberos,
+}
+
+impl RemoteLoginMode {
+    pub const ALL: [Self; 2] = [Self::Ntlm, Self::Kerberos];
+}
+
 /// Per-host options of a remote-desktop session (`Connection.rd_options`).
 ///
 /// The remote-desktop phases add their typed fields here
-/// (clipboard, audio, drive redirection, gateway, KDC, ...), and the point
+/// (clipboard, audio, RD Gateway, Kerberos, ...), and the point
 /// of the shape is what happens between builds: every key this build does
 /// not know lands in `extra` and is written back verbatim, to the vault,
 /// to a sync peer and to an export. So a newer build's field survives a
@@ -82,6 +97,23 @@ pub struct RemoteDesktopOptions {
     /// here as the default and is written back untouched. `None` = here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<String>,
+    /// A Remote Desktop Gateway (`host` or `host:port`, HTTPS) in front
+    /// of the desktop, as typed. `None` = none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rd_gateway: Option<String>,
+    /// The saved identity whose login the RD Gateway takes. `None` = the
+    /// host's own login (the usual case: one domain account for both).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rd_gateway_identity: Option<uuid::Uuid>,
+    /// How the login is checked, as a word (`kerberos`); `None` = NTLM.
+    /// A word this build does not know reads as NTLM and is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+    /// The KDC Kerberos asks, as typed: `kdc.corp`, `tcp://kdc.corp:88`,
+    /// or a KDC proxy `https://gw.corp/KdcProxy`. `None` = found from the
+    /// login's realm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdc: Option<String>,
     /// Every key this build has no typed field for, kept as it arrived.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -113,6 +145,47 @@ impl RemoteDesktopOptions {
             RemoteAudioMode::OnServer => Some("server".to_owned()),
             RemoteAudioMode::Off => Some("off".to_owned()),
         };
+    }
+
+    /// The RD Gateway endpoint, trimmed; `None` when there is none.
+    pub fn rd_gateway_endpoint(&self) -> Option<&str> {
+        self.rd_gateway.as_deref().map(str::trim).filter(|g| !g.is_empty())
+    }
+
+    /// Set the RD Gateway as typed; an empty field is stored as nothing.
+    pub fn set_rd_gateway(&mut self, typed: String) {
+        self.rd_gateway = (!typed.trim().is_empty()).then_some(typed);
+    }
+
+    /// How the login is checked; a word this build does not know reads
+    /// as NTLM.
+    pub fn login_mode(&self) -> RemoteLoginMode {
+        match self.login.as_deref() {
+            Some("kerberos") => RemoteLoginMode::Kerberos,
+            _ => RemoteLoginMode::Ntlm,
+        }
+    }
+
+    /// Choose how the login is checked; NTLM (the default) is stored as
+    /// nothing.
+    pub fn set_login_mode(&mut self, mode: RemoteLoginMode) {
+        self.login = match mode {
+            RemoteLoginMode::Ntlm => None,
+            RemoteLoginMode::Kerberos => Some("kerberos".to_owned()),
+        };
+    }
+
+    /// Set the KDC as typed; an empty field is stored as nothing.
+    pub fn set_kdc(&mut self, typed: String) {
+        self.kdc = (!typed.trim().is_empty()).then_some(typed);
+    }
+
+    /// The KDC as an address Kerberos can dial: a bare `host[:port]` is
+    /// TCP (the transport an SSH tunnel carries), a scheme is kept as
+    /// written. `None` = find it from the realm.
+    pub fn kdc_url(&self) -> Option<String> {
+        let kdc = self.kdc.as_deref().map(str::trim).filter(|k| !k.is_empty())?;
+        Some(if kdc.contains("://") { kdc.to_owned() } else { format!("tcp://{kdc}") })
     }
 
     /// Whether the clipboard is shared with the desktop.
@@ -167,6 +240,35 @@ mod tests {
     }
 
     #[test]
+    fn the_login_is_ntlm_unless_kerberos_is_asked() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert_eq!(opts.login_mode(), RemoteLoginMode::Ntlm);
+        opts.set_login_mode(RemoteLoginMode::Kerberos);
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"login":"kerberos"}"#);
+        let later: RemoteDesktopOptions = serde_json::from_str(r#"{"login":"smartcard"}"#).unwrap();
+        assert_eq!(later.login_mode(), RemoteLoginMode::Ntlm);
+        assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"login":"smartcard"}"#);
+        opts.set_login_mode(RemoteLoginMode::Ntlm);
+        assert!(opts.is_default());
+    }
+
+    #[test]
+    fn the_kdc_and_the_gateway_are_read_as_typed() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert_eq!(opts.kdc_url(), None);
+        opts.set_kdc("kdc.corp".into());
+        assert_eq!(opts.kdc_url().as_deref(), Some("tcp://kdc.corp"));
+        opts.set_kdc(" https://gw.corp/KdcProxy ".into());
+        assert_eq!(opts.kdc_url().as_deref(), Some("https://gw.corp/KdcProxy"));
+        opts.set_kdc("  ".into());
+        assert_eq!(opts.kdc, None);
+        opts.set_rd_gateway(" gw.corp ".into());
+        assert_eq!(opts.rd_gateway_endpoint(), Some("gw.corp"));
+        opts.set_rd_gateway(String::new());
+        assert!(opts.is_default());
+    }
+
+    #[test]
     fn an_empty_object_is_the_default() {
         let opts: RemoteDesktopOptions = serde_json::from_str("{}").unwrap();
         assert!(opts.is_default());
@@ -186,7 +288,7 @@ mod tests {
             extra: serde_json::Map<String, serde_json::Value>,
         }
         let mut later_extra = serde_json::Map::new();
-        later_extra.insert("kdc".into(), serde_json::json!("kdc.corp:88"));
+        later_extra.insert("smartcard".into(), serde_json::json!("reader-1"));
         let written = Later { printers: Some("all".into()), extra: later_extra };
 
         let json = serde_json::to_string(&written).unwrap();
