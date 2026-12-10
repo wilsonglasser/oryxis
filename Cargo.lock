@@ -6608,10 +6608,12 @@ name = "oryxis-vnc"
 version = "0.1.0"
 dependencies = [
  "des",
+ "flate2",
  "oryxis-desktop",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "x11rb 0.14.0",
  "zeroize",
 ]
 

@@ -24,4 +24,7 @@ pub struct VncConfig {
     /// order, instead of [`crate::decode::ENCODINGS`]: how a test makes a
     /// server use the one it checks. `None` in the app.
     pub encodings: Option<Vec<i32>>,
+    /// Count the rectangles read per encoding here (tests and
+    /// diagnostics). `None` in the app.
+    pub tally: Option<std::sync::Arc<crate::decode::Tally>>,
 }

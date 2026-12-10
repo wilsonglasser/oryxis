@@ -11,6 +11,13 @@ thiserror = { workspace = true }
 zeroize = { workspace = true }
 # VNC Authentication: DES with each key byte's bits reversed (RFB 7.2.2).
 des = "0.9"
+# Zlib, ZRLE and Tight: one zlib stream per connection (Rust backend: the
+# default, and what the rest of the app's flate2 is on).
+flate2 = "1"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+# Draws the many-colour picture the decoders are compared on, on the test
+# server's display (already in the build through winit).
+x11rb = "0.14"
+

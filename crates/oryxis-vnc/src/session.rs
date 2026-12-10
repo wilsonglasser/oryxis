@@ -97,6 +97,7 @@ pub(crate) async fn run(
         BufReader::with_capacity(64 * 1024, read_half),
         Arc::clone(surface),
         (width, height),
+        config.tally.clone(),
         news_tx,
     )));
     // A full update is asked for after a size change; incremental ones
@@ -210,17 +211,28 @@ fn read_error(error: std::io::Error) -> VncError {
 }
 
 /// Read the server until the connection ends, painting the surface.
+/// What the reading task keeps from rectangle to rectangle: the
+/// connection's zlib streams, and the desktop's size.
+struct ReadState {
+    size: (u16, u16),
+    zlib: decode::inflate::Inflate,
+    zrle: decode::inflate::Inflate,
+    tally: Option<Arc<decode::Tally>>,
+}
+
 async fn read_server<R: AsyncRead + Unpin>(
     mut reader: R,
     surface: Arc<Mutex<Surface>>,
-    mut size: (u16, u16),
+    size: (u16, u16),
+    tally: Option<Arc<decode::Tally>>,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
+    let mut state = ReadState { size, zlib: Default::default(), zrle: Default::default(), tally };
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
             0 => {
-                let drew = framebuffer_update(&mut reader, &surface, &mut size, &news).await?;
+                let drew = framebuffer_update(&mut reader, &surface, &mut state, &news).await?;
                 if news.send(News::UpdateDone { drew }).is_err() {
                     return Ok(());
                 }
@@ -259,7 +271,7 @@ async fn read_server<R: AsyncRead + Unpin>(
 async fn framebuffer_update<R: AsyncRead + Unpin>(
     reader: &mut R,
     surface: &Arc<Mutex<Surface>>,
-    size: &mut (u16, u16),
+    state: &mut ReadState,
     news: &UnboundedSender<News>,
 ) -> Result<bool, VncError> {
     wire::skip(reader, 1).await.map_err(read_error)?;
@@ -272,13 +284,32 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
         let h = reader.read_u16().await.map_err(read_error)?;
         let encoding = reader.read_i32().await.map_err(read_error)?;
         let pixels = usize::from(w) * usize::from(h);
+        let (fw, fh) = state.size;
         // A pixel rectangle lies whole inside the framebuffer: the
         // allocation for it is then bounded by the desktop's own size.
-        let outside = || VncError::Protocol(format!("a {w}x{h} rectangle at {x},{y} outside the {}x{} desktop", size.0, size.1));
+        let outside = || VncError::Protocol(format!("a {w}x{h} rectangle at {x},{y} outside the {fw}x{fh} desktop"));
         let pixel_rect = encoding >= 0;
-        if pixel_rect && !decode::inside(x, y, w, h, size.0, size.1) {
+        if pixel_rect && !decode::inside(x, y, w, h, fw, fh) {
             return Err(outside());
         }
+        if let Some(tally) = &state.tally {
+            tally.count(encoding);
+        }
+        let decoded = match encoding {
+            decode::RRE => Some(decode::rre::decode(reader, w, h).await),
+            decode::HEXTILE => Some(decode::hextile::decode(reader, w, h).await),
+            decode::ZLIB => Some(decode::zlib::decode(reader, w, h, &mut state.zlib).await),
+            decode::TRLE => Some(decode::trle::decode(reader, w, h, decode::trle::Flavour::Trle).await),
+            decode::ZRLE => Some(decode::trle::zrle(reader, w, h, &mut state.zrle).await),
+            _ => None,
+        };
+        if let Some(decoded) = decoded {
+            let rect = decoded.map_err(read_error)?;
+            paint(surface, |s| s.write_rect(x, y, w, h, &rect.rgba));
+            drew = true;
+            continue;
+        }
+        let size = &mut state.size;
         match encoding {
             decode::RAW => {
                 let rgba = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
@@ -288,7 +319,7 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::COPY_RECT => {
                 let src_x = reader.read_u16().await.map_err(read_error)?;
                 let src_y = reader.read_u16().await.map_err(read_error)?;
-                if !decode::inside(src_x, src_y, w, h, size.0, size.1) {
+                if !decode::inside(src_x, src_y, w, h, fw, fh) {
                     return Err(outside());
                 }
                 paint(surface, |s| s.copy_within(src_x, src_y, x, y, w, h));

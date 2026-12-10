@@ -9,6 +9,13 @@ use std::sync::Arc;
 
 use oryxis_desktop::{PointerShape, RemotePointer};
 
+pub(crate) mod hextile;
+pub(crate) mod inflate;
+pub(crate) mod rect;
+pub(crate) mod rre;
+pub(crate) mod trle;
+pub(crate) mod zlib;
+
 /// SetPixelFormat's 16 bytes (RFC 6143 7.4).
 pub(crate) const PIXEL_FORMAT: [u8; 16] = [
     32, // bits per pixel
@@ -25,6 +32,11 @@ pub(crate) const BYTES_PER_PIXEL: usize = 4;
 // Encodings (RFC 6143 7.7, rfbproto).
 pub const RAW: i32 = 0;
 pub const COPY_RECT: i32 = 1;
+pub const RRE: i32 = 2;
+pub const HEXTILE: i32 = 5;
+pub const ZLIB: i32 = 6;
+pub const TRLE: i32 = 15;
+pub const ZRLE: i32 = 16;
 // Pseudo-encodings.
 pub const CURSOR: i32 = -239;
 pub const DESKTOP_SIZE: i32 = -223;
@@ -34,8 +46,39 @@ pub const DESKTOP_NAME: i32 = -307;
 pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
 
 /// What this client asks the server to use, best first.
-pub const ENCODINGS: &[i32] =
-    &[COPY_RECT, RAW, CURSOR, DESKTOP_SIZE, EXTENDED_DESKTOP_SIZE, LAST_RECT, QEMU_EXTENDED_KEY, DESKTOP_NAME];
+pub const ENCODINGS: &[i32] = &[
+    COPY_RECT,
+    ZRLE,
+    HEXTILE,
+    ZLIB,
+    TRLE,
+    RRE,
+    RAW,
+    CURSOR,
+    DESKTOP_SIZE,
+    EXTENDED_DESKTOP_SIZE,
+    LAST_RECT,
+    QEMU_EXTENDED_KEY,
+    DESKTOP_NAME,
+];
+
+/// How many rectangles of each encoding a session read: how a test knows
+/// the decoder it checks is the one that ran.
+#[derive(Debug, Default)]
+pub struct Tally(std::sync::Mutex<std::collections::HashMap<i32, u64>>);
+
+impl Tally {
+    pub(crate) fn count(&self, encoding: i32) {
+        if let Ok(mut counts) = self.0.lock() {
+            *counts.entry(encoding).or_default() += 1;
+        }
+    }
+
+    /// Rectangles of `encoding` read so far.
+    pub fn get(&self, encoding: i32) -> u64 {
+        self.0.lock().map(|c| c.get(&encoding).copied().unwrap_or(0)).unwrap_or(0)
+    }
+}
 
 /// The largest desktop side this client takes (CHOSEN: 8192, the largest
 /// RDP takes too). A server announcing more is refused: the surface is

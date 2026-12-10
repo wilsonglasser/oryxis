@@ -140,11 +140,154 @@ impl Server {
         Xev { child, out }
     }
 
+    /// Draw [`picture`] on the root window, through the X protocol.
+    fn draw_picture(&self) {
+        draw_picture_on(&self.display);
+    }
+
     /// Paint the root window one colour.
     fn paint_root(&self, colour: &str) {
         let status = Command::new("xsetroot").args(["-display", &self.display, "-solid", colour]).status().unwrap();
         assert!(status.success());
     }
+}
+
+/// [`picture`] drawn on the root window of `display`.
+fn draw_picture_on(display: &str) {
+    {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateGCAux, ImageFormat};
+        // The abstract socket Xvnc always opens on Linux (the file one
+        // needs a writable /tmp/.X11-unix, which WSL's is not).
+        use std::os::linux::net::SocketAddrExt as _;
+        let name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
+        let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+        let socket = std::os::unix::net::UnixStream::connect_addr(&address).expect("the X server's abstract socket");
+        let (stream, _) = x11rb::rust_connection::DefaultStream::from_unix_stream(socket).unwrap();
+        let conn = x11rb::rust_connection::RustConnection::connect_to_stream(stream, 0).expect("an X connection");
+        let screen = 0;
+        let root = conn.setup().roots[screen].root;
+        let little = conn.setup().image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST;
+        let gc = conn.generate_id().unwrap();
+        conn.create_gc(gc, root, &CreateGCAux::new()).unwrap();
+        let rgba = picture();
+        // 32 bits a pixel at depth 24, in the server's byte order; a band of
+        // rows per request (requests are capped near 256 KiB).
+        for band in (0..HEIGHT).step_by(64) {
+            let rows = (HEIGHT - band).min(64);
+            let mut data = Vec::with_capacity(WIDTH * rows * 4);
+            for y in band..band + rows {
+                for x in 0..WIDTH {
+                    let p = &rgba[(y * WIDTH + x) * 4..];
+                    if little {
+                        data.extend_from_slice(&[p[2], p[1], p[0], 0]);
+                    } else {
+                        data.extend_from_slice(&[0, p[0], p[1], p[2]]);
+                    }
+                }
+            }
+            conn.put_image(ImageFormat::Z_PIXMAP, root, gc, WIDTH as u16, rows as u16, 0, band as i16, 0, 24, &data)
+                .unwrap();
+        }
+        // A round trip: everything above has been drawn.
+        conn.get_input_focus().unwrap().reply().unwrap();
+    }
+}
+
+/// libvncserver's x11vnc on an Xvfb (`ORYXIS_VNC_X11VNC`,
+/// `ORYXIS_VNC_XVFB`): the encodings TigerVNC does not send (Zlib).
+struct X11vnc {
+    _vnc: Reaped,
+    _xvfb: Reaped,
+    port: u16,
+}
+
+/// A child killed and reaped when dropped, a panic on the way included.
+struct Reaped(Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl X11vnc {
+    /// Xvfb at 640x480x24 with [`picture`] drawn, x11vnc serving it (its
+    /// own cursor kept out of the picture).
+    fn start() -> Self {
+        let display = format!(":{}", free_display());
+        let xvfb = Reaped(
+            Command::new(std::env::var_os("ORYXIS_VNC_XVFB").expect("ORYXIS_VNC_XVFB names Xvfb"))
+                .args([display.as_str(), "-screen", "0", "640x480x24", "-nolisten", "tcp"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("Xvfb starts"),
+        );
+        let abstract_name = format!("@/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
+        let up = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::read_to_string("/proc/net/unix").is_ok_and(|t| t.contains(&abstract_name))
+        });
+        assert!(up, "Xvfb did not come up");
+        let port = free_port();
+        let vnc = Reaped(Command::new(std::env::var_os("ORYXIS_VNC_X11VNC").expect("ORYXIS_VNC_X11VNC names x11vnc"))
+            .args(["-display", &display, "-rfbport", &port.to_string(), "-localhost", "-nopw", "-forever", "-shared", "-norc", "-quiet", "-noxdamage", "-nocursor"])
+            // A desktop session's Wayland variables make x11vnc refuse
+            // the X display it was given.
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("XDG_SESSION_TYPE")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("x11vnc starts"));
+        for _ in 0..200 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                // x11vnc takes what changes once it runs (a picture drawn
+                // before is not in its first frame): drawn now.
+                std::thread::sleep(Duration::from_millis(500));
+                draw_picture_on(&display);
+                return Self { _vnc: vnc, _xvfb: xvfb, port };
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("x11vnc did not open its port");
+    }
+}
+
+const WIDTH: usize = 640;
+const HEIGHT: usize = 480;
+
+/// A 640x480 picture with something for every encoding's every branch: a
+/// smooth gradient (left half, top), noise (right half, top: raw tiles),
+/// stripes of a few colours (left half, bottom: palettes, runs), and a
+/// flat colour with small blocks on it (right half, bottom: solid tiles,
+/// sub-rectangles). RGBA.
+fn picture() -> Vec<u8> {
+    let mut rgba = vec![0u8; WIDTH * HEIGHT * 4];
+    let mut seed = 0x2545_f491_u32;
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let colour = match (x < WIDTH / 2, y < HEIGHT / 2) {
+                (true, true) => [(x * 255 / (WIDTH / 2)) as u8, (y * 255 / (HEIGHT / 2)) as u8, 128],
+                (false, true) => {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    [seed as u8, (seed >> 8) as u8, (seed >> 16) as u8]
+                }
+                (true, false) => [[200, 30, 30], [30, 200, 30], [30, 30, 200]][(x / 7 + y / 5) % 3],
+                (false, false) => {
+                    if (x / 12 + y / 9) % 5 == 0 && x % 12 < 6 { [250, 250, 250] } else { [40, 44, 52] }
+                }
+            };
+            let at = (y * WIDTH + x) * 4;
+            rgba[at..at + 3].copy_from_slice(&colour);
+            rgba[at + 3] = 255;
+        }
+    }
+    rgba
 }
 
 /// `xev`, killed when dropped.
@@ -186,6 +329,7 @@ fn config(password: &str) -> VncConfig {
         clipboard: true,
         reconnect: ReconnectPolicy::default(),
         encodings: None,
+        tally: None,
     }
 }
 
@@ -323,4 +467,91 @@ async fn keys_and_the_pointer_reach_the_desktop_as_keysyms_and_as_scan_codes() {
     input.send(DesktopInput::KeyReleased { code: 0x30, extended: false, keysym: 0x63 });
     assert!(xev.saw("(keysym 0x62, b)").await, "b by scan code: {}", xev.printed());
     assert!(!xev.printed().contains("(keysym 0x63, c)"), "the keysym was used: {}", xev.printed());
+}
+
+/// Connect announcing only `encoding` (and DesktopSize), wait for the
+/// picture to arrive exact, and say how many rectangles of that encoding
+/// were read: the comparison is to the picture as drawn, so a decoder's
+/// mistake anywhere shows, and a count of zero says the server sent the
+/// picture some other way and the decoder never ran.
+async fn picture_through(port: u16, encoding: i32) -> u64 {
+    let tally = Arc::new(oryxis_vnc::decode::Tally::default());
+    let mut config = config("");
+    config.encodings = Some(vec![encoding, oryxis_vnc::decode::DESKTOP_SIZE]);
+    config.tally = Some(Arc::clone(&tally));
+    let expected = picture();
+    let mut running = start(port, config).unwrap();
+    let matches = |s: &Surface| {
+        s.width() as usize == WIDTH
+            && (0..HEIGHT).step_by(7).all(|y| (0..WIDTH).step_by(3).all(|x| {
+                let at = (y * WIDTH + x) * 4;
+                s.pixel(x as u16, y as u16) == [expected[at], expected[at + 1], expected[at + 2], 255]
+            }))
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !running.surface.lock().map(|s| matches(&s)).unwrap_or(false) {
+        running.wake.store(false, std::sync::atomic::Ordering::Release);
+        if tokio::time::timeout_at(deadline, running.events.recv()).await.is_err() {
+            let surface = running.surface.lock().unwrap();
+            let mut wrong = 0;
+            let mut first = None;
+            for y in 0..HEIGHT.min(surface.height() as usize) {
+                for x in 0..WIDTH.min(surface.width() as usize) {
+                    let at = (y * WIDTH + x) * 4;
+                    let want = [expected[at], expected[at + 1], expected[at + 2], 255];
+                    let got = surface.pixel(x as u16, y as u16);
+                    if got != want {
+                        wrong += 1;
+                        first.get_or_insert((x, y, got, want));
+                    }
+                }
+            }
+            panic!(
+                "encoding {encoding}: the picture did not arrive ({}x{}, {wrong} pixels wrong, first {first:?}, {} rectangles of it)",
+                surface.width(),
+                surface.height(),
+                tally.get(encoding)
+            );
+        }
+    }
+    // Every pixel, once it has settled.
+    let surface = running.surface.lock().unwrap();
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let at = (y * WIDTH + x) * 4;
+            assert_eq!(
+                surface.pixel(x as u16, y as u16),
+                [expected[at], expected[at + 1], expected[at + 2], 255],
+                "pixel ({x}, {y}) through encoding {encoding}"
+            );
+        }
+    }
+    drop(surface);
+    running.session.stop.stop();
+    tally.get(encoding)
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn every_encoding_xvnc_sends_decodes_to_the_picture_as_drawn() {
+    use oryxis_vnc::decode;
+    let server = Server::start("encodings", "None", None);
+    server.draw_picture();
+    for (name, encoding) in [("Raw", decode::RAW), ("RRE", decode::RRE), ("Hextile", decode::HEXTILE), ("ZRLE", decode::ZRLE)] {
+        let read = picture_through(server.port, encoding).await;
+        assert!(read > 0, "Xvnc sent no {name} rectangle: the decoder never ran");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs x11vnc and Xvfb: ORYXIS_VNC_X11VNC, ORYXIS_VNC_XVFB"]
+async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() {
+    use oryxis_vnc::decode;
+    let server = X11vnc::start();
+    // TRLE: no server here sends it (TigerVNC and libvncserver both do
+    // not); its tiles are ZRLE's, and its palette reuse is a unit test.
+    for (name, encoding) in [("Raw", decode::RAW), ("Zlib", decode::ZLIB), ("Hextile", decode::HEXTILE), ("ZRLE", decode::ZRLE)] {
+        let read = picture_through(server.port, encoding).await;
+        assert!(read > 0, "x11vnc sent no {name} rectangle: the decoder never ran");
+    }
 }
