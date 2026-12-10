@@ -1,0 +1,23 @@
+//! What a VNC session is opened with.
+
+use oryxis_desktop::{Password, ReconnectPolicy};
+
+#[derive(Debug, Clone)]
+pub struct VncConfig {
+    /// The server as the user named it (the TLS server name, when the
+    /// security type has TLS).
+    pub server_name: String,
+    /// The login name, for the security types that take one (VeNCrypt
+    /// Plain, Apple Remote Desktop). Empty: none.
+    pub username: String,
+    /// The password; empty when none is known yet (a server that asks for
+    /// one ends the connect with [`crate::VncError::PasswordNeeded`]).
+    pub password: Password,
+    /// Let other viewers stay connected (RFB's shared flag). Off, the
+    /// server may disconnect them.
+    pub shared: bool,
+    /// Share text on the clipboard with the desktop, both ways.
+    pub clipboard: bool,
+    /// How a session that was up dials again when the network drops it.
+    pub reconnect: ReconnectPolicy,
+}

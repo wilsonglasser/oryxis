@@ -76,6 +76,7 @@ oryxis-archive = { workspace = true }
 oryxis-telnet = { workspace = true }
 oryxis-mosh = { workspace = true }
 oryxis-rdp = { workspace = true }
+oryxis-vnc = { workspace = true }
 oryxis-serial = { workspace = true }
 oryxis-zmodem = { workspace = true }
 oryxis-terminal = { workspace = true }

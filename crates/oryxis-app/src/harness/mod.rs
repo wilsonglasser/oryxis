@@ -510,6 +510,7 @@ pub trait OsEventMessages: Sized {
     fn blank_pane(label: String) -> Self;
     fn embedded_desktop() -> Self;
     fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self;
+    fn vnc_host(label: String, password: Option<String>, open: bool) -> Self;
 }
 
 impl OsEventMessages for crate::app::Message {
@@ -531,6 +532,123 @@ impl OsEventMessages for crate::app::Message {
     fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self {
         Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessRdpHost(label, password, via_ssh))
     }
+    fn vnc_host(label: String, password: Option<String>, open: bool) -> Self {
+        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessVncHost(label, password, open))
+    }
+}
+
+/// What `pane vnc host` saves.
+pub(crate) struct VncHostSpec {
+    pub label: String,
+    /// The password stored for the desktop; `None`: none, the dial asks.
+    pub password: Option<String>,
+    /// The server asks for no password at all.
+    pub open: bool,
+}
+
+/// `pane vnc host`'s arguments: `"Label"`, then optionally `no password`
+/// (the server asks for its password, none is stored: the dial asks) or
+/// `open` (the server asks for none). By default the server's password is
+/// stored.
+fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
+    let after = args.trim_start().strip_prefix('"')?;
+    let end = after.find('"')?;
+    let label = after[..end].to_owned();
+    match after[end + 1..].trim() {
+        "" => Some(VncHostSpec { label, password: Some(VNC_TEST_PASSWORD.to_owned()), open: false }),
+        "no password" => Some(VncHostSpec { label, password: None, open: false }),
+        "open" => Some(VncHostSpec { label, password: None, open: true }),
+        _ => None,
+    }
+}
+
+/// The password the VNC test server asks for (`pane vnc host`).
+pub(crate) const VNC_TEST_PASSWORD: &str = "oryxis";
+
+/// The colour the VNC test server's desktop is painted (`pane pixel`).
+pub(crate) const VNC_TEST_COLOUR: &str = "#00a0ff";
+
+/// The VNC test servers this process started: each runs under a shell
+/// that kills it when its stdin closes, so it ends with the harness.
+static VNC_TEST_SERVERS: std::sync::Mutex<Vec<(std::process::Child, std::process::ChildStdin)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Start TigerVNC's Xvnc (`ORYXIS_VNC_TEST_XVNC`) on a display and port
+/// of its own, asking for [`VNC_TEST_PASSWORD`] unless `open` (the password
+/// file made with `ORYXIS_VNC_TEST_PASSWD`, inside the sandbox), its
+/// desktop painted [`VNC_TEST_COLOUR`] with `xsetroot`. Its port.
+pub(crate) fn vnc_test_server(open: bool) -> Result<u16, String> {
+    use std::io::Write as _;
+    let xvnc = std::env::var("ORYXIS_VNC_TEST_XVNC").map_err(|_| "pane vnc host needs ORYXIS_VNC_TEST_XVNC (Xvnc)".to_string())?;
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map_err(|e| format!("a free port: {e}"))?
+        .port();
+    let display = (40..400)
+        .find(|n| !std::path::Path::new(&format!("/tmp/.X{n}-lock")).exists())
+        .map(|n| format!(":{n}"))
+        .ok_or("no free X display")?;
+    let mut args: Vec<String> = vec![
+        display.clone(),
+        "-rfbport".into(),
+        port.to_string(),
+        "-geometry".into(),
+        "1024x768".into(),
+        "-depth".into(),
+        "24".into(),
+        "-localhost".into(),
+        "-nolisten".into(),
+        "tcp".into(),
+    ];
+    if open {
+        args.extend(["-SecurityTypes".into(), "None".into()]);
+    } else {
+        let tool = std::env::var("ORYXIS_VNC_TEST_PASSWD")
+            .map_err(|_| "pane vnc host needs ORYXIS_VNC_TEST_PASSWD (vncpasswd)".to_string())?;
+        let file = oryxis_core::paths::data_dir().ok_or("no data directory for the password file")?.path.join("vnc-test-passwd");
+        let mut child = std::process::Command::new(&tool)
+            .arg("-f")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{tool}: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = writeln!(stdin, "{VNC_TEST_PASSWORD}");
+        }
+        let output = child.wait_with_output().map_err(|e| format!("{tool}: {e}"))?;
+        std::fs::write(&file, output.stdout).map_err(|e| format!("the password file: {e}"))?;
+        args.extend(["-SecurityTypes".into(), "VncAuth".into(), "-PasswordFile".into(), file.display().to_string()]);
+    }
+    // The shell starts Xvnc and kills it once its stdin (held here)
+    // closes: Xvnc itself does not read stdin.
+    let mut child = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(r#""$@" >/dev/null 2>&1 & pid=$!; read _; kill "$pid""#)
+        .arg("sh")
+        .arg(&xvnc)
+        .args(&args)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("starting {xvnc}: {e}"))?;
+    let stdin = child.stdin.take().ok_or("the VNC test server has no stdin")?;
+    if let Ok(mut servers) = VNC_TEST_SERVERS.lock() {
+        servers.push((child, stdin));
+    }
+    let up = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+    });
+    if !up {
+        return Err(format!("{xvnc} did not open port {port}"));
+    }
+    let painted = std::process::Command::new("xsetroot")
+        .args(["-display", &display, "-solid", VNC_TEST_COLOUR])
+        .status()
+        .map_err(|e| format!("xsetroot: {e}"))?;
+    if !painted.success() {
+        return Err("xsetroot failed".into());
+    }
+    Ok(port)
 }
 
 /// What `pane rdp host` saves.
@@ -1169,6 +1287,13 @@ where
                 return Err("pane rdp host needs ORYXIS_RDP_TEST_SERVER (crates/oryxis-rdp/test-server)".to_string());
             }
             P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
+        } else if let Some(args) = rest.strip_prefix("vnc host") {
+            let spec = parse_vnc_host(args.trim())
+                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password or open".to_string())?;
+            if std::env::var_os("ORYXIS_VNC_TEST_XVNC").is_none() {
+                return Err("pane vnc host needs ORYXIS_VNC_TEST_XVNC (TigerVNC's Xvnc)".to_string());
+            }
+            P::Message::vnc_host(spec.label, spec.password, spec.open)
         } else if rest == "rdp drop" {
             drop_rdp_test_connections()?;
             self.drain(program);
@@ -1184,7 +1309,7 @@ where
                 .strip_prefix("blank")
                 .and_then(|r| parse_quoted(r.trim()))
                 .ok_or_else(|| {
-                    "pane wants rdp, rdp host \"Label\", pixel (x, y) is #rrggbb, or blank and a quoted label: pane blank \"Label\"".to_string()
+                    "pane wants rdp, rdp host \"Label\", vnc host \"Label\", pixel (x, y) is #rrggbb, or blank and a quoted label: pane blank \"Label\"".to_string()
                 })?;
             P::Message::blank_pane(label)
         };

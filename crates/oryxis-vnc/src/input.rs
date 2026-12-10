@@ -1,0 +1,233 @@
+//! What the pane sends, as RFB client messages (RFC 6143 7.5): keys as
+//! keysyms (QEMU's extended key event, with the scan code too, where the
+//! server takes it), the pointer with its button mask, the wheel as button
+//! clicks, and the requests for the screen.
+
+use std::collections::HashMap;
+
+use oryxis_desktop::{DesktopInput, MouseButton};
+
+/// RDP's wheel unit: 120 per notch (what the pane sends).
+const UNITS_PER_NOTCH: i32 = 120;
+
+/// What the server announced it takes, as the session learns it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Caps {
+    /// The QEMU extended key event (the scan code beside the keysym).
+    pub qemu_keys: bool,
+    /// The screen layout ExtendedDesktopSize reported: the server takes
+    /// SetDesktopSize. `None` until it has.
+    pub screen_id: Option<u32>,
+    pub width: u16,
+    pub height: u16,
+}
+
+/// What is held down, so a release goes out as the press did and a lost
+/// keyboard lets go of everything.
+#[derive(Debug, Default)]
+pub(crate) struct Held {
+    buttons: u8,
+    x: u16,
+    y: u16,
+    /// Scan code (with its extended flag) to the keysym its press sent.
+    keys: HashMap<(u8, bool), u32>,
+    /// Wheel units not yet a whole notch: vertical, horizontal.
+    wheel: [i32; 2],
+}
+
+pub(crate) fn key_event(out: &mut Vec<u8>, down: bool, keysym: u32) {
+    out.extend_from_slice(&[4, u8::from(down), 0, 0]);
+    out.extend_from_slice(&keysym.to_be_bytes());
+}
+
+/// QEMU's extended key event: the keysym and the XT scan code, an
+/// E0-prefixed key with the high bit of its code set (rfbproto 7.5.8.1).
+fn qemu_key_event(out: &mut Vec<u8>, down: bool, keysym: u32, code: u8, extended: bool) {
+    let keycode = u32::from(code & 0x7f) | if extended { 0x80 } else { 0 };
+    out.extend_from_slice(&[255, 0]);
+    out.extend_from_slice(&u16::from(down).to_be_bytes());
+    out.extend_from_slice(&keysym.to_be_bytes());
+    out.extend_from_slice(&keycode.to_be_bytes());
+}
+
+fn pointer_event(out: &mut Vec<u8>, mask: u8, x: u16, y: u16) {
+    out.extend_from_slice(&[5, mask]);
+    out.extend_from_slice(&x.to_be_bytes());
+    out.extend_from_slice(&y.to_be_bytes());
+}
+
+pub(crate) fn update_request(out: &mut Vec<u8>, incremental: bool, width: u16, height: u16) {
+    out.extend_from_slice(&[3, u8::from(incremental), 0, 0, 0, 0]);
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+}
+
+/// SetDesktopSize (rfbproto 7.5.10) with one screen covering it.
+pub(crate) fn set_desktop_size(out: &mut Vec<u8>, width: u16, height: u16, screen_id: u32) {
+    out.extend_from_slice(&[251, 0]);
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&[1, 0]);
+    out.extend_from_slice(&screen_id.to_be_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
+}
+
+/// ClientCutText (RFC 6143 7.5.6): Latin-1 with LF line ends; a character
+/// Latin-1 cannot hold goes as '?'.
+pub(crate) fn cut_text(out: &mut Vec<u8>, text: &str) {
+    let bytes: Vec<u8> = text
+        .replace("\r\n", "\n")
+        .chars()
+        .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+        .collect();
+    out.extend_from_slice(&[6, 0, 0, 0]);
+    out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+    out.extend_from_slice(&bytes);
+}
+
+/// The keysym of a character typed with no key behind it.
+fn char_keysym(c: char) -> u32 {
+    match u32::from(c) {
+        code @ (0x20..=0x7e | 0xa0..=0xff) => code,
+        code => 0x0100_0000 + code,
+    }
+}
+
+impl Held {
+    /// Write what one input becomes. Resize and the clipboard are the
+    /// session's, not wire input, and write nothing here.
+    pub(crate) fn encode(&mut self, input: DesktopInput, caps: &Caps, out: &mut Vec<u8>) {
+        match input {
+            DesktopInput::KeyPressed { code, extended, keysym } | DesktopInput::KeyRepeated { code, extended, keysym } => {
+                // A repeat sends the keysym its press did.
+                let keysym = *self.keys.entry((code, extended)).or_insert(keysym);
+                self.key(out, caps, true, keysym, code, extended);
+            }
+            DesktopInput::KeyReleased { code, extended, keysym } => {
+                let keysym = self.keys.remove(&(code, extended)).unwrap_or(keysym);
+                self.key(out, caps, false, keysym, code, extended);
+            }
+            DesktopInput::UnicodePressed(c) => key_event(out, true, char_keysym(c)),
+            DesktopInput::UnicodeReleased(c) => key_event(out, false, char_keysym(c)),
+            DesktopInput::MouseMove { x, y } => {
+                self.x = x.min(caps.width.saturating_sub(1));
+                self.y = y.min(caps.height.saturating_sub(1));
+                pointer_event(out, self.buttons, self.x, self.y);
+            }
+            DesktopInput::MouseButton { button, pressed } => {
+                let bit = match button {
+                    MouseButton::Left => 0x01,
+                    MouseButton::Middle => 0x02,
+                    MouseButton::Right => 0x04,
+                    // RFB's eight buttons end at the horizontal wheel: no
+                    // room for back and forward without an extension.
+                    MouseButton::Back | MouseButton::Forward => return,
+                };
+                if pressed {
+                    self.buttons |= bit;
+                } else {
+                    self.buttons &= !bit;
+                }
+                pointer_event(out, self.buttons, self.x, self.y);
+            }
+            DesktopInput::Wheel { vertical, units } => {
+                let axis = usize::from(!vertical);
+                self.wheel[axis] += i32::from(units);
+                while self.wheel[axis].abs() >= UNITS_PER_NOTCH {
+                    let away = self.wheel[axis] > 0;
+                    // Buttons 4 / 5 scroll up / down, 6 / 7 left / right.
+                    let bit = match (vertical, away) {
+                        (true, true) => 0x08,
+                        (true, false) => 0x10,
+                        (false, false) => 0x20,
+                        (false, true) => 0x40,
+                    };
+                    pointer_event(out, self.buttons | bit, self.x, self.y);
+                    pointer_event(out, self.buttons, self.x, self.y);
+                    self.wheel[axis] -= UNITS_PER_NOTCH * if away { 1 } else { -1 };
+                }
+            }
+            DesktopInput::ReleaseAll => {
+                let held: Vec<((u8, bool), u32)> = self.keys.drain().collect();
+                for ((code, extended), keysym) in held {
+                    self.key(out, caps, false, keysym, code, extended);
+                }
+                if self.buttons != 0 {
+                    self.buttons = 0;
+                    pointer_event(out, 0, self.x, self.y);
+                }
+                self.wheel = [0, 0];
+            }
+            // RFB has no lock-key synchronisation; the keysyms carry case.
+            DesktopInput::SyncLocks { .. } | DesktopInput::Resize { .. } | DesktopInput::LocalClipboard(_) => {}
+        }
+    }
+
+    fn key(&mut self, out: &mut Vec<u8>, caps: &Caps, down: bool, keysym: u32, code: u8, extended: bool) {
+        if caps.qemu_keys {
+            qemu_key_event(out, down, keysym, code, extended);
+        } else if keysym != 0 {
+            key_event(out, down, keysym);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn caps(qemu: bool) -> Caps {
+        Caps { qemu_keys: qemu, screen_id: None, width: 800, height: 600 }
+    }
+
+    #[test]
+    fn a_release_lets_go_of_the_keysym_its_press_sent() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        // Shift+2 pressed as '@', released after Shift as '2': the server
+        // must see '@' go up, or it holds it forever.
+        held.encode(DesktopInput::KeyPressed { code: 0x03, extended: false, keysym: 0x40 }, &caps(false), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x03, extended: false, keysym: 0x32 }, &caps(false), &mut out);
+        assert_eq!(out, [4, 1, 0, 0, 0, 0, 0, 0x40, 4, 0, 0, 0, 0, 0, 0, 0x40]);
+    }
+
+    #[test]
+    fn qemu_keys_carry_the_scan_code_with_the_extended_bit() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        // Right Ctrl: E0 1D.
+        held.encode(DesktopInput::KeyPressed { code: 0x1d, extended: true, keysym: 0xffe4 }, &caps(true), &mut out);
+        assert_eq!(out, [255, 0, 0, 1, 0, 0, 0xff, 0xe4, 0, 0, 0, 0x9d]);
+    }
+
+    #[test]
+    fn the_wheel_clicks_once_per_notch_and_keeps_the_rest() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &caps(false), &mut out);
+        assert!(out.is_empty(), "half a notch sends nothing yet");
+        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &caps(false), &mut out);
+        assert_eq!(out, [5, 0x08, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_lost_keyboard_lets_go_of_everything() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0x61 }, &caps(false), &mut out);
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Left, pressed: true }, &caps(false), &mut out);
+        out.clear();
+        held.encode(DesktopInput::ReleaseAll, &caps(false), &mut out);
+        assert_eq!(out, [4, 0, 0, 0, 0, 0, 0, 0x61, 5, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn clipboard_text_goes_as_latin1_with_lf() {
+        let mut out = Vec::new();
+        cut_text(&mut out, "café\r\nок");
+        assert_eq!(out, [6, 0, 0, 0, 0, 0, 0, 7, b'c', b'a', b'f', 0xe9, b'\n', b'?', b'?']);
+    }
+}

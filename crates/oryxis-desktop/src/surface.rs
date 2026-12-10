@@ -161,6 +161,87 @@ impl Surface {
                 *alpha = 0xff;
             }
         }
+        self.touch(rect);
+    }
+
+    /// Write a `w` x `h` block of RGBA pixels (row after row, `w * 4`
+    /// bytes per row) at `x`, `y`: what a VNC rectangle decodes to. The
+    /// part outside the surface is dropped, the alpha forced opaque.
+    pub fn write_rect(&mut self, x: u16, y: u16, w: u16, h: u16, rgba: &[u8]) {
+        let Some(rect) = Self::rect_region(x, y, w, h).and_then(|r| r.clamped(self.width, self.height)) else {
+            return;
+        };
+        let src_stride = usize::from(w) * 4;
+        let dst_stride = usize::from(self.width) * 4;
+        let len = (usize::from(rect.right - rect.left) + 1) * 4;
+        for row in rect.top..=rect.bottom {
+            let src = usize::from(row - y) * src_stride;
+            let dst = usize::from(row) * dst_stride + usize::from(rect.left) * 4;
+            let Some(from) = rgba.get(src..src + len) else {
+                break;
+            };
+            let to = &mut self.rgba[dst..dst + len];
+            to.copy_from_slice(from);
+            for alpha in to.iter_mut().skip(3).step_by(4) {
+                *alpha = 0xff;
+            }
+        }
+        self.touch(rect);
+    }
+
+    /// Paint a rectangle one colour (RGB; the alpha is opaque).
+    pub fn fill_rect(&mut self, x: u16, y: u16, w: u16, h: u16, rgb: [u8; 3]) {
+        let Some(rect) = Self::rect_region(x, y, w, h).and_then(|r| r.clamped(self.width, self.height)) else {
+            return;
+        };
+        let pixel = [rgb[0], rgb[1], rgb[2], 0xff];
+        let stride = usize::from(self.width) * 4;
+        for row in rect.top..=rect.bottom {
+            let start = usize::from(row) * stride + usize::from(rect.left) * 4;
+            let end = usize::from(row) * stride + (usize::from(rect.right) + 1) * 4;
+            for chunk in self.rgba[start..end].as_chunks_mut::<4>().0 {
+                *chunk = pixel;
+            }
+        }
+        self.touch(rect);
+    }
+
+    /// Copy a `w` x `h` block of the surface from `src_x`, `src_y` to `x`,
+    /// `y` (VNC's CopyRect): overlapping source and destination are taken
+    /// as the source was before the copy. A block that does not lie whole
+    /// inside the surface is clipped on both sides alike.
+    pub fn copy_within(&mut self, src_x: u16, src_y: u16, x: u16, y: u16, w: u16, h: u16) {
+        let fits = |a: u16, len: u16, edge: u16| u32::from(a) + u32::from(len) <= u32::from(edge);
+        let w = (0..=w).rev().find(|w| fits(src_x, *w, self.width) && fits(x, *w, self.width)).unwrap_or(0);
+        let h = (0..=h).rev().find(|h| fits(src_y, *h, self.height) && fits(y, *h, self.height)).unwrap_or(0);
+        if w == 0 || h == 0 {
+            return;
+        }
+        let stride = usize::from(self.width) * 4;
+        let len = usize::from(w) * 4;
+        let rows: Vec<u16> = if y > src_y { (0..h).rev().collect() } else { (0..h).collect() };
+        for r in rows {
+            let from = usize::from(src_y + r) * stride + usize::from(src_x) * 4;
+            let to = usize::from(y + r) * stride + usize::from(x) * 4;
+            self.rgba.copy_within(from..from + len, to);
+        }
+        self.touch(Region { left: x, top: y, right: x + w - 1, bottom: y + h - 1 });
+    }
+
+    fn rect_region(x: u16, y: u16, w: u16, h: u16) -> Option<Region> {
+        if w == 0 || h == 0 {
+            return None;
+        }
+        Some(Region {
+            left: x,
+            top: y,
+            right: x.saturating_add(w - 1),
+            bottom: y.saturating_add(h - 1),
+        })
+    }
+
+    /// A new generation for the surface and every tile `rect` touches.
+    fn touch(&mut self, rect: Region) {
         self.generation += 1;
         let generation = self.generation;
         let tiles_x = usize::from(self.tiles_x());
@@ -227,6 +308,36 @@ mod tests {
 
     fn image(width: u16, height: u16, rgba: [u8; 4]) -> Vec<u8> {
         rgba.repeat(usize::from(width) * usize::from(height))
+    }
+
+    #[test]
+    fn a_vnc_rectangle_lands_where_it_says_clipped_and_opaque() {
+        let mut surface = Surface::new(300, 300);
+        surface.write_rect(290, 10, 20, 2, &image(20, 2, [9, 8, 7, 0]));
+        assert_eq!(surface.pixel(299, 11), [9, 8, 7, 255]);
+        assert_eq!(surface.pixel(289, 11), [0, 0, 0, 255]);
+        surface.fill_rect(0, 0, 2, 2, [1, 2, 3]);
+        assert_eq!(surface.pixel(1, 1), [1, 2, 3, 255]);
+        assert_eq!(surface.pixel(2, 2), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_copy_within_takes_the_source_as_it_was_even_when_overlapping() {
+        let mut surface = Surface::new(8, 8);
+        for x in 0..8u16 {
+            surface.fill_rect(x, 0, 1, 8, [x as u8, 0, 0]);
+        }
+        // Shift right by one, overlapping: every column takes its left
+        // neighbour's old colour.
+        surface.copy_within(0, 0, 1, 0, 7, 8);
+        assert_eq!(surface.pixel(1, 3), [0, 0, 0, 255]);
+        assert_eq!(surface.pixel(7, 3), [6, 0, 0, 255]);
+        // Down by two, overlapping rows.
+        surface.fill_rect(0, 0, 8, 1, [50, 50, 50]);
+        surface.copy_within(0, 0, 0, 2, 8, 6);
+        assert_eq!(surface.pixel(4, 2), [50, 50, 50, 255]);
+        // A block reaching past the edge is clipped, never a panic.
+        surface.copy_within(6, 6, 0, 0, 10, 10);
     }
 
     #[test]

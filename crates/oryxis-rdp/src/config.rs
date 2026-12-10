@@ -3,7 +3,7 @@
 
 use ironrdp_connector::{AudioPlaybackMode, Credentials, DesktopSize};
 
-use crate::Password;
+use crate::{Password, ReconnectPolicy};
 use ironrdp_pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp_pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
 use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
@@ -102,42 +102,6 @@ pub enum RemoteAudio {
     OnServer,
     /// Nowhere.
     Off,
-}
-
-/// How a session that was up dials again when the network drops it (see
-/// [`crate::start`]). The defaults are what the app uses; tests shorten
-/// them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ReconnectPolicy {
-    /// Attempts in a row before the session ends (0: never reconnect).
-    pub attempts: u32,
-    /// The wait before each attempt of a row but the first, which goes at
-    /// once.
-    pub every: std::time::Duration,
-    /// How long a connection has to stay up for the next drop to start a
-    /// new row. A server that takes the login and drops the connection at
-    /// once is not dialled forever: the row only grows.
-    pub stable_after: std::time::Duration,
-    /// How long one attempt (the stream opened, the connection sequence
-    /// run) may take before it counts as the network's failure.
-    pub attempt_timeout: std::time::Duration,
-}
-
-impl Default for ReconnectPolicy {
-    /// CHOSEN: 20 attempts 5 s apart is about a minute and a half, enough
-    /// for a Wi-Fi roam or a server reboot's network; a minute up makes a
-    /// connection stable; 30 s per attempt (NLA and the capability
-    /// exchange take well under a second on a LAN, a few on a slow link)
-    /// keeps a server that took the TCP connection and never answers from
-    /// holding the pane for good.
-    fn default() -> Self {
-        Self {
-            attempts: 20,
-            every: std::time::Duration::from_secs(5),
-            stable_after: std::time::Duration::from_secs(60),
-            attempt_timeout: std::time::Duration::from_secs(30),
-        }
-    }
 }
 
 /// What the protocol takes as a desktop scale factor ([MS-RDPBCGR]

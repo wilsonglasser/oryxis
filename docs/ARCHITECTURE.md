@@ -1,6 +1,6 @@
 # Architecture
 
-Oryxis is a Cargo workspace of 32 crates. The UI layer is an
+Oryxis is a Cargo workspace of 33 crates. The UI layer is an
 [iced](https://iced.rs) application on the wgpu backend; everything below it
 is a set of focused engines (SSH, Telnet, serial, vault, sync, terminal)
 that the app composes.
@@ -22,6 +22,8 @@ that the app composes.
 |   + UDP session over SSH     |                                     |
 | oryxis-rdp     embedded RDP: |                                     |
 |   TLS + NLA, tiled surface   |                                     |
+| oryxis-vnc     embedded VNC: |                                     |
+|   RFB, same tiled surface    |                                     |
 | oryxis-desktop what a remote |                                     |
 |   desktop shares with a pane |                                     |
 | oryxis-zmodem  sz/rz engine  |                                     |
@@ -65,6 +67,7 @@ that the app composes.
 | `oryxis-fido2` | FIDO2 token transport with nothing SSH in it: CTAPHID framing, CTAP2 `authenticatorGetAssertion` with PIN/UV auth protocols 1 and 2, and the per-platform ways to reach a token (Windows Hello, raw HID on Windows, Linux and macOS), cancellable from another thread. `oryxis-ssh::sk` frames what it returns as an OpenSSH `sk-*` signature |
 | `oryxis-mosh` | mosh carried over an SSH host: the `mosh-server` handover (remote command synthesis with shell quoting, announcement parsing) and the UDP session that follows, driving the `mosh-rs` crate and publishing escape bytes so the pane reads it like any other transport |
 | `oryxis-rdp` | embedded RDP client on IronRDP: the connection sequence (TLS; NLA over NTLM or Kerberos, or a Microsoft Entra ID sign-in; the server certificate decided by the caller) over any byte stream (a TCP socket, an SSH channel, a Remote Desktop Gateway), and the session (clipboard, sound, a shared folder, the graphics pipeline with H.264, display resize, reconnection) decoded into the shared tiled surface. Each session runs on a thread of its own. Tested against IronRDP's own server (`test-server/`, outside the workspace) |
+| `oryxis-vnc` | embedded VNC client (RFB 3.3 / 3.7 / 3.8): the handshake with the security type the client prefers among the server's, the login, and the session painted into the shared tiled surface, over any byte stream (a TCP socket or an SSH channel), on a thread of its own with the same reconnect rule as RDP. Tested against TigerVNC's Xvnc |
 | `oryxis-desktop` | what every embedded remote-desktop session shares with the pane that shows it: the tiled framebuffer (`Surface`), the input the pane sends, the events and the end it hears, the stop and input handles, the certificate decision and the password type. No protocol and no iced |
 | `oryxis-telnet` | Native Telnet engine: RFC 854/855 option negotiation (RFC 1143 state machine), NAWS, terminal-type, charset transcoding, TLS (`telnets`), plus the raw-TCP mode console servers expose serial lines on |
 | `oryxis-serial` | Serial console sessions: COM / `/dev/tty*`, configurable baud, framing, flow control, line endings, local echo |

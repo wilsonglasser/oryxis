@@ -178,14 +178,9 @@ impl Oryxis {
                 return self.start_local_tab(conn, origin);
             }
             oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop => {
-                // RDP opens in a pane of its own (the embedded client);
-                // VNC still launches the OS-native client (tunnelling
-                // through the gateway SSH host if set) until VNC is
-                // embedded too.
-                if conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp {
-                    return self.start_remote_desktop_tab(conn, origin);
-                }
-                return self.launch_remote_desktop(conn);
+                // A desktop opens in a pane of its own (the embedded RDP or
+                // VNC client).
+                return self.start_remote_desktop_tab(conn, origin);
             }
             oryxis_core::models::connection::ConnectionProtocol::Ssh => {}
         }
@@ -1506,9 +1501,7 @@ impl Oryxis {
             oryxis_core::models::connection::ConnectionProtocol::Local => {
                 return self.spawn_local_for_pane_conn(conn, tab_idx, pane_id);
             }
-            oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop
-                if conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp =>
-            {
+            oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop => {
                 // The pane becomes the host's desktop (a split, a restart,
                 // a reconnect, a restored tab dialling in place).
                 let origin = match quick_id {
@@ -1516,22 +1509,6 @@ impl Oryxis {
                     None => crate::state::PaneOrigin::Host(conn.id),
                 };
                 return self.remote_desktop_in_pane(conn, origin, pane_id);
-            }
-            oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop => {
-                // VNC: launch the external client (the pane keeps its
-                // current content).
-                // Nothing is dialled into the pane, so a caller that armed
-                // it as dialling (`restart_pane`, the launch queue) must
-                // not leave it reading "Reconnecting" with every later
-                // Reconnect refused and the launch queue parked on it.
-                if let Some(pane) = self
-                    .tabs
-                    .get_mut(tab_idx)
-                    .and_then(|t| t.term_by_id_mut(pane_id))
-                {
-                    pane.connecting = false;
-                }
-                return self.launch_remote_desktop(conn);
             }
             oryxis_core::models::connection::ConnectionProtocol::Ssh => {}
         }

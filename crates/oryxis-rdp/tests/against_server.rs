@@ -186,8 +186,8 @@ async fn draws_the_known_picture(security: &str) {
     // (test-server/src/main.rs).
     use oryxis_rdp::{RdpInput, RdpMouseButton};
     let input = session.input.clone();
-    input.send(RdpInput::KeyPressed { code: 0x1E, extended: false });
-    input.send(RdpInput::KeyReleased { code: 0x1E, extended: false });
+    input.send(RdpInput::KeyPressed { code: 0x1E, extended: false, keysym: 0 });
+    input.send(RdpInput::KeyReleased { code: 0x1E, extended: false, keysym: 0 });
     until(&surface, 5, "the A key's cyan square", |s| s.pixel(20, 20) == CYAN).await;
     input.send(RdpInput::UnicodePressed('é'));
     input.send(RdpInput::UnicodeReleased('é'));
@@ -199,7 +199,7 @@ async fn draws_the_known_picture(security: &str) {
     input.send(RdpInput::Wheel { vertical: true, units: 120 });
     until(&surface, 5, "the wheel's green square", |s| s.pixel(100, 20) == DARK_GREEN).await;
     // A held key is let go when the pane loses the keyboard.
-    input.send(RdpInput::KeyPressed { code: 0x2A, extended: false });
+    input.send(RdpInput::KeyPressed { code: 0x2A, extended: false, keysym: 0 });
     input.send(RdpInput::ReleaseAll);
     until(&surface, 5, "the shift key's grey square", |s| s.pixel(20, 20) == [0x2A, 0x2A, 0x2A, 255]).await;
 
@@ -236,8 +236,8 @@ async fn draws_the_known_picture(security: &str) {
     // top-down straight-alpha RGBA, and the desktop under it is left
     // alone (the pane draws it over the picture).
     input.send(RdpInput::MouseMove { x: 500, y: 400 });
-    input.send(RdpInput::KeyPressed { code: 0x19, extended: false });
-    input.send(RdpInput::KeyReleased { code: 0x19, extended: false });
+    input.send(RdpInput::KeyPressed { code: 0x19, extended: false, keysym: 0 });
+    input.send(RdpInput::KeyReleased { code: 0x19, extended: false, keysym: 0 });
     until(&surface, 5, "the server's pointer", |s| matches!(s.pointer(), oryxis_rdp::PointerShape::Bitmap(_))).await;
     {
         let s = surface.lock().unwrap();
@@ -516,8 +516,8 @@ async fn a_lost_connection_is_dialled_again_and_the_desktop_comes_back() {
     // The new connection draws: its blinking square comes through, and
     // input reaches it.
     until(&c.surface, 10, "the picture again", |s| matches!(s.pixel(320, 240), YELLOW | MAGENTA)).await;
-    c.session.input.send(oryxis_rdp::RdpInput::KeyPressed { code: 0x2A, extended: false });
-    c.session.input.send(oryxis_rdp::RdpInput::KeyReleased { code: 0x2A, extended: false });
+    c.session.input.send(oryxis_rdp::RdpInput::KeyPressed { code: 0x2A, extended: false, keysym: 0 });
+    c.session.input.send(oryxis_rdp::RdpInput::KeyReleased { code: 0x2A, extended: false, keysym: 0 });
     until(&c.surface, 5, "the shift key's grey square", |s| s.pixel(20, 20) == [0x2A, 0x2A, 0x2A, 255]).await;
 
     c.session.stop.stop();

@@ -14,6 +14,8 @@ use crate::state::RemoteDesktopStatus;
 mod certificate;
 mod dial;
 mod gateway;
+mod transport;
+mod vnc;
 
 pub(crate) use dial::request_size;
 
@@ -185,13 +187,17 @@ impl Oryxis {
         if !matches!(desktop.status, RemoteDesktopStatus::Connected { .. }) {
             return;
         }
+        // The keysyms a VNC desktop reads: Control_L, Alt_L, Delete.
+        const XK_CONTROL: u32 = 0xffe3;
+        const XK_ALT: u32 = 0xffe9;
+        const XK_DELETE: u32 = 0xffff;
         for input in [
-            KeyPressed { code: CTRL, extended: false },
-            KeyPressed { code: ALT, extended: false },
-            KeyPressed { code: DELETE, extended: true },
-            KeyReleased { code: DELETE, extended: true },
-            KeyReleased { code: ALT, extended: false },
-            KeyReleased { code: CTRL, extended: false },
+            KeyPressed { code: CTRL, extended: false, keysym: XK_CONTROL },
+            KeyPressed { code: ALT, extended: false, keysym: XK_ALT },
+            KeyPressed { code: DELETE, extended: true, keysym: XK_DELETE },
+            KeyReleased { code: DELETE, extended: true, keysym: XK_DELETE },
+            KeyReleased { code: ALT, extended: false, keysym: XK_ALT },
+            KeyReleased { code: CTRL, extended: false, keysym: XK_CONTROL },
         ] {
             desktop.input.send(input);
         }
@@ -331,7 +337,8 @@ impl Oryxis {
         }
         let target = target?;
         match event {
-            Kb::KeyPressed { key, physical_key, modifiers, text, repeat, .. } => {
+            Kb::KeyPressed { key, modified_key, physical_key, location, modifiers, text, repeat, .. } => {
+                let keysym = crate::remote_desktop_keys::keysym(key, modified_key, *location);
                 let toggle = matches!(key, Key::Named(Named::Enter))
                     && modifiers.control()
                     && modifiers.alt()
@@ -374,25 +381,28 @@ impl Oryxis {
                 match physical_key {
                     Physical::Code(code) if let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code) => {
                         desktop.input.send(if *repeat {
-                            RdpInput::KeyRepeated { code, extended }
+                            RdpInput::KeyRepeated { code, extended, keysym }
                         } else {
-                            RdpInput::KeyPressed { code, extended }
+                            RdpInput::KeyPressed { code, extended, keysym }
                         });
                     }
                     // Pause has no single scan code: Ctrl + NumLock is
                     // what a server reads as Pause (FreeRDP's mapping), and
                     // with Ctrl already down NumLock alone (Break).
                     Physical::Code(iced::keyboard::key::Code::Pause) => {
+                        // A VNC desktop reads the Pause keysym off the
+                        // NumLock event; the Ctrl around it carries none.
                         const CTRL: u8 = 0x1D;
                         const NUM_LOCK: u8 = 0x45;
+                        const XK_PAUSE: u32 = 0xff13;
                         let wrap = !modifiers.control();
                         if wrap {
-                            desktop.input.send(RdpInput::KeyPressed { code: CTRL, extended: false });
+                            desktop.input.send(RdpInput::KeyPressed { code: CTRL, extended: false, keysym: 0 });
                         }
-                        desktop.input.send(RdpInput::KeyPressed { code: NUM_LOCK, extended: false });
-                        desktop.input.send(RdpInput::KeyReleased { code: NUM_LOCK, extended: false });
+                        desktop.input.send(RdpInput::KeyPressed { code: NUM_LOCK, extended: false, keysym: XK_PAUSE });
+                        desktop.input.send(RdpInput::KeyReleased { code: NUM_LOCK, extended: false, keysym: XK_PAUSE });
                         if wrap {
-                            desktop.input.send(RdpInput::KeyReleased { code: CTRL, extended: false });
+                            desktop.input.send(RdpInput::KeyReleased { code: CTRL, extended: false, keysym: 0 });
                         }
                     }
                     // No scan code for this key: the character it typed,
@@ -407,7 +417,7 @@ impl Oryxis {
                 self.rdp_keys_to = Some(target);
                 Some(Task::none())
             }
-            Kb::KeyReleased { physical_key, .. } => {
+            Kb::KeyReleased { key, modified_key, physical_key, location, .. } => {
                 // Only the desktop that took the press hears the release.
                 if self.rdp_keys_to != Some(target) {
                     return None;
@@ -416,7 +426,10 @@ impl Oryxis {
                 if let Physical::Code(code) = physical_key
                     && let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code)
                 {
-                    desktop.input.send(RdpInput::KeyReleased { code, extended });
+                    // A VNC session lets go of the keysym it pressed for
+                    // this key; this one only stands in when it has none.
+                    let keysym = crate::remote_desktop_keys::keysym(key, modified_key, *location);
+                    desktop.input.send(RdpInput::KeyReleased { code, extended, keysym });
                 }
                 Some(Task::none())
             }
@@ -469,6 +482,31 @@ impl Oryxis {
             Some(Ok(())) => self.load_vault_entities(),
             Some(Err(error)) => self.set_toast(format!("pane rdp host: {error}")),
             None => self.set_toast("pane rdp host: no vault open".to_string()),
+        }
+    }
+
+    /// `pane vnc host "Label"`: start a VNC test server and save a VNC host
+    /// pointing at it, its password stored unless `password` is `None`.
+    #[cfg(feature = "harness")]
+    pub(crate) fn harness_vnc_host(&mut self, label: String, password: Option<&str>, open: bool) {
+        use oryxis_core::models::connection::ConnectionProtocol;
+        let port = match crate::harness::vnc_test_server(open) {
+            Ok(port) => port,
+            Err(error) => {
+                tracing::error!("pane vnc host: {error}");
+                self.set_toast(error);
+                return;
+            }
+        };
+        let mut conn = oryxis_core::models::Connection::new(label, "127.0.0.1");
+        conn.protocol = ConnectionProtocol::RemoteDesktop;
+        conn.rd_kind = oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc;
+        conn.port = port;
+        let saved = self.vaults.cur().store.as_ref().map(|store| store.save_connection(&conn, password));
+        match saved {
+            Some(Ok(())) => self.load_vault_entities(),
+            Some(Err(error)) => self.set_toast(format!("pane vnc host: {error}")),
+            None => self.set_toast("pane vnc host: no vault open".to_string()),
         }
     }
 

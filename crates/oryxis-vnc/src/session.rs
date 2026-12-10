@@ -1,0 +1,333 @@
+//! A session past its handshake: one task reads the server (and paints
+//! the surface as it reads), the session loop writes what the pane sends
+//! and asks for the next update when one is done.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use oryxis_desktop::{DesktopEvent, DesktopInput, Surface};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
+
+use crate::decode::{self, BYTES_PER_PIXEL};
+use crate::input::{self, Caps, Held};
+use crate::{Connected, VncError, wire};
+
+/// What one connection of a session hands the next one.
+#[derive(Debug, Default)]
+pub(crate) struct Carry {
+    /// The size the pane asked for and the server has not taken yet.
+    pub wanted: Option<(u16, u16)>,
+    /// The local text last handed in (announced again on a new
+    /// connection), and the desktop's last text (never announced back).
+    pub clip_local: Option<String>,
+    pub clip_remote: Option<String>,
+}
+
+/// How a connection's run ended without an error.
+#[derive(Debug)]
+pub(crate) enum Ended {
+    Stopped,
+}
+
+/// What the reading task tells the session loop.
+#[derive(Debug)]
+enum News {
+    /// A framebuffer update was read and painted; `drew` when any pixel or
+    /// the pointer changed.
+    UpdateDone { drew: bool },
+    /// The desktop is this size now (DesktopSize, ExtendedDesktopSize).
+    Size { width: u16, height: u16 },
+    /// ExtendedDesktopSize said the screen layout: the server takes
+    /// SetDesktopSize, for this screen.
+    Screen(u32),
+    QemuKeys,
+    Clipboard(String),
+}
+
+/// Where a session's output goes: the surface it paints, the events it
+/// sends, and the flag that keeps a burst of updates to one wake-up.
+pub(crate) struct Sink<'a> {
+    pub surface: &'a Arc<Mutex<Surface>>,
+    pub events: &'a UnboundedSender<DesktopEvent>,
+    pub wake: &'a Arc<AtomicBool>,
+}
+
+/// Run one connection until the owner stops it or it fails.
+pub(crate) async fn run(
+    connected: Connected,
+    sink: Sink<'_>,
+    input_rx: &mut UnboundedReceiver<DesktopInput>,
+    stop: &mut oneshot::Receiver<()>,
+    clipboard: bool,
+    carry: &mut Carry,
+) -> Result<Ended, VncError> {
+    let Sink { surface, events, wake } = sink;
+    let Connected { stream, width, height, .. } = connected;
+    if let Ok(mut s) = surface.lock()
+        && (s.width(), s.height()) != (width, height)
+    {
+        s.resize(width, height);
+    }
+    let (read_half, mut writer) = tokio::io::split(stream);
+    let mut caps = Caps { qemu_keys: false, screen_id: None, width, height };
+    let mut held = Held::default();
+
+    // Our pixel format, the encodings, and the whole screen.
+    let mut out = Vec::with_capacity(64);
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(&decode::PIXEL_FORMAT);
+    out.extend_from_slice(&[2, 0]);
+    out.extend_from_slice(&(decode::ENCODINGS.len() as u16).to_be_bytes());
+    for encoding in decode::ENCODINGS {
+        out.extend_from_slice(&encoding.to_be_bytes());
+    }
+    input::update_request(&mut out, false, width, height);
+    if clipboard && let Some(text) = &carry.clip_local {
+        input::cut_text(&mut out, text);
+    }
+    writer.write_all(&out).await.map_err(write_error)?;
+
+    let (news_tx, mut news_rx) = tokio::sync::mpsc::unbounded_channel();
+    let reader = tokio::spawn(read_server(BufReader::with_capacity(64 * 1024, read_half), Arc::clone(surface), news_tx));
+    // A full update is asked for after a size change; incremental ones
+    // otherwise.
+    let mut full_next = false;
+    loop {
+        let mut out = Vec::new();
+        tokio::select! {
+            biased;
+            _ = &mut *stop => {
+                reader.abort();
+                return Ok(Ended::Stopped);
+            }
+            news = news_rx.recv() => match news {
+                Some(News::UpdateDone { drew }) => {
+                    if drew && !wake.swap(true, Ordering::AcqRel) {
+                        let _ = events.send(DesktopEvent::Changed);
+                    }
+                    input::update_request(&mut out, !std::mem::take(&mut full_next), caps.width, caps.height);
+                }
+                Some(News::Size { width, height }) => {
+                    caps.width = width;
+                    caps.height = height;
+                    full_next = true;
+                    if carry.wanted == Some((width, height)) {
+                        carry.wanted = None;
+                    }
+                }
+                Some(News::Screen(id)) => {
+                    let first = caps.screen_id.is_none();
+                    caps.screen_id = Some(id);
+                    // A size the pane asked for before the server said it
+                    // could take one.
+                    if first && let Some((w, h)) = carry.wanted.filter(|w| *w != (caps.width, caps.height)) {
+                        input::set_desktop_size(&mut out, w, h, id);
+                    }
+                }
+                Some(News::QemuKeys) => caps.qemu_keys = true,
+                Some(News::Clipboard(text)) => {
+                    if clipboard && carry.clip_local.as_deref() != Some(text.as_str()) {
+                        carry.clip_remote = Some(text.clone());
+                        let _ = events.send(DesktopEvent::RemoteClipboard(text));
+                    }
+                }
+                None => {
+                    return Err(match reader.await {
+                        Ok(Err(error)) => error,
+                        Ok(Ok(())) => VncError::Transport("the server closed the connection".into()),
+                        Err(join) => VncError::Session(format!("the reading task failed: {join}")),
+                    });
+                }
+            },
+            input = input_rx.recv() => {
+                let Some(first) = input else {
+                    // The pane is gone.
+                    reader.abort();
+                    return Ok(Ended::Stopped);
+                };
+                let mut batch = vec![first];
+                while let Ok(more) = input_rx.try_recv() {
+                    batch.push(more);
+                }
+                for input in batch {
+                    match input {
+                        DesktopInput::Resize { width, height, .. } => {
+                            carry.wanted = Some((width, height));
+                            if let Some(id) = caps.screen_id
+                                && (width, height) != (caps.width, caps.height)
+                            {
+                                input::set_desktop_size(&mut out, width, height, id);
+                            }
+                        }
+                        DesktopInput::LocalClipboard(text) => {
+                            let echo = carry.clip_remote.as_deref() == Some(text.as_str());
+                            let same = carry.clip_local.as_deref() == Some(text.as_str());
+                            if clipboard && !echo && !same {
+                                input::cut_text(&mut out, &text);
+                            }
+                            carry.clip_local = Some(text);
+                        }
+                        other => held.encode(other, &caps, &mut out),
+                    }
+                }
+            }
+        }
+        if !out.is_empty() {
+            writer.write_all(&out).await.map_err(write_error)?;
+        }
+    }
+}
+
+fn write_error(error: std::io::Error) -> VncError {
+    if crate::is_network_error(&error) {
+        VncError::Transport(error.to_string())
+    } else {
+        VncError::Session(error.to_string())
+    }
+}
+
+fn read_error(error: std::io::Error) -> VncError {
+    if crate::is_network_error(&error) {
+        VncError::Transport(error.to_string())
+    } else {
+        VncError::Protocol(error.to_string())
+    }
+}
+
+/// Read the server until the connection ends, painting the surface.
+async fn read_server<R: AsyncRead + Unpin>(
+    mut reader: R,
+    surface: Arc<Mutex<Surface>>,
+    news: UnboundedSender<News>,
+) -> Result<(), VncError> {
+    loop {
+        let kind = reader.read_u8().await.map_err(read_error)?;
+        match kind {
+            0 => {
+                let drew = framebuffer_update(&mut reader, &surface, &news).await?;
+                if news.send(News::UpdateDone { drew }).is_err() {
+                    return Ok(());
+                }
+            }
+            // SetColourMapEntries: the format asked for is true colour, so
+            // nothing a server sends here is used.
+            1 => {
+                wire::skip(&mut reader, 3).await.map_err(read_error)?;
+                let count = reader.read_u16().await.map_err(read_error)?;
+                wire::skip(&mut reader, usize::from(count) * 6).await.map_err(read_error)?;
+            }
+            // Bell.
+            2 => {}
+            // ServerCutText: Latin-1 text (a negative length is the
+            // Extended Clipboard, not offered yet: skipped whole).
+            3 => {
+                wire::skip(&mut reader, 3).await.map_err(read_error)?;
+                let len = reader.read_i32().await.map_err(read_error)?;
+                let size = len.unsigned_abs();
+                if size > wire::MAX_CLIPBOARD {
+                    return Err(VncError::Protocol(format!("clipboard text of {size} bytes")));
+                }
+                let bytes = wire::bytes(&mut reader, size as usize).await.map_err(read_error)?;
+                if len >= 0 {
+                    let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+                    let _ = news.send(News::Clipboard(text));
+                }
+            }
+            other => return Err(VncError::Protocol(format!("unknown server message {other}"))),
+        }
+    }
+}
+
+/// One FramebufferUpdate (RFC 6143 7.6.1): its rectangles, painted as
+/// they arrive. Whether anything changed.
+async fn framebuffer_update<R: AsyncRead + Unpin>(
+    reader: &mut R,
+    surface: &Arc<Mutex<Surface>>,
+    news: &UnboundedSender<News>,
+) -> Result<bool, VncError> {
+    wire::skip(reader, 1).await.map_err(read_error)?;
+    let count = reader.read_u16().await.map_err(read_error)?;
+    let mut drew = false;
+    for _ in 0..count {
+        let x = reader.read_u16().await.map_err(read_error)?;
+        let y = reader.read_u16().await.map_err(read_error)?;
+        let w = reader.read_u16().await.map_err(read_error)?;
+        let h = reader.read_u16().await.map_err(read_error)?;
+        let encoding = reader.read_i32().await.map_err(read_error)?;
+        let pixels = usize::from(w) * usize::from(h);
+        match encoding {
+            decode::RAW => {
+                if pixels > decode::MAX_RECT_PIXELS {
+                    return Err(VncError::Protocol(format!("a {w}x{h} rectangle")));
+                }
+                let rgba = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
+                paint(surface, |s| s.write_rect(x, y, w, h, &rgba));
+                drew = true;
+            }
+            decode::COPY_RECT => {
+                let src_x = reader.read_u16().await.map_err(read_error)?;
+                let src_y = reader.read_u16().await.map_err(read_error)?;
+                paint(surface, |s| s.copy_within(src_x, src_y, x, y, w, h));
+                drew = true;
+            }
+            decode::CURSOR => {
+                if pixels > decode::MAX_RECT_PIXELS {
+                    return Err(VncError::Protocol(format!("a {w}x{h} cursor")));
+                }
+                let colours = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
+                let mask = wire::bytes(reader, usize::from(w).div_ceil(8) * usize::from(h)).await.map_err(read_error)?;
+                let shape = decode::cursor(w, h, x, y, &colours, &mask);
+                paint(surface, |s| s.set_pointer(shape));
+                drew = true;
+            }
+            decode::DESKTOP_SIZE => {
+                resize(surface, w, h);
+                let _ = news.send(News::Size { width: w, height: h });
+                drew = true;
+            }
+            decode::EXTENDED_DESKTOP_SIZE => {
+                // x is the reason, y the status; then the screens.
+                let screens = reader.read_u8().await.map_err(read_error)?;
+                wire::skip(reader, 3).await.map_err(read_error)?;
+                let mut first_id = None;
+                for _ in 0..screens {
+                    let id = reader.read_u32().await.map_err(read_error)?;
+                    wire::skip(reader, 12).await.map_err(read_error)?;
+                    first_id.get_or_insert(id);
+                }
+                if y == 0 {
+                    let current = surface.lock().map(|s| (s.width(), s.height())).unwrap_or_default();
+                    if current != (w, h) {
+                        resize(surface, w, h);
+                        let _ = news.send(News::Size { width: w, height: h });
+                        drew = true;
+                    }
+                }
+                if let Some(id) = first_id {
+                    let _ = news.send(News::Screen(id));
+                }
+            }
+            decode::LAST_RECT => break,
+            decode::QEMU_EXTENDED_KEY => {
+                let _ = news.send(News::QemuKeys);
+            }
+            decode::DESKTOP_NAME => {
+                let _ = wire::text(reader).await.map_err(read_error)?;
+            }
+            other => return Err(VncError::Protocol(format!("an encoding that was not asked for ({other})"))),
+        }
+    }
+    Ok(drew)
+}
+
+fn paint(surface: &Arc<Mutex<Surface>>, draw: impl FnOnce(&mut Surface)) {
+    if let Ok(mut s) = surface.lock() {
+        draw(&mut s);
+    }
+}
+
+fn resize(surface: &Arc<Mutex<Surface>>, width: u16, height: u16) {
+    paint(surface, |s| s.resize(width, height));
+}

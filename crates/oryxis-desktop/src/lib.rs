@@ -13,5 +13,5 @@ mod surface;
 pub use certificate::{CertificateCheck, SeenCertificate, ServerCertificate};
 pub use input::{DesktopInput, InputSender, MouseButton};
 pub use password::Password;
-pub use session::{DesktopEvent, Session, SessionEnd, Stop};
+pub use session::{DesktopEvent, ReconnectPolicy, Session, SessionEnd, Stop};
 pub use surface::{PointerShape, Region, RemotePointer, Surface, TILE};

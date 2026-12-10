@@ -1,0 +1,16 @@
+[package]
+name = "oryxis-vnc"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oryxis-desktop = { path = "../oryxis-desktop" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+zeroize = { workspace = true }
+# VNC Authentication: DES with each key byte's bits reversed (RFB 7.2.2).
+des = "0.9"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }

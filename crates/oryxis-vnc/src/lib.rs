@@ -1,0 +1,94 @@
+//! Embedded VNC client (RFB, RFC 6143 and the community extensions of
+//! `rfbproto`): a session over any byte stream that paints the same tiled
+//! surface an RDP session does (`oryxis-desktop`), so the app's pane shows
+//! either.
+//!
+//! - [`connect`] runs the handshake over a stream: the protocol version,
+//!   the security type THIS client prefers among the server's, the login,
+//!   and the server's description of its desktop.
+//! - [`start`] connects (dialling again when the network drops a session
+//!   that was up) and runs the session on a thread of its own.
+//!
+//! No iced here, and no system clipboard: the app hands text in and takes
+//! the desktop's out.
+
+mod config;
+mod connect;
+mod decode;
+mod input;
+mod session;
+mod start;
+mod wire;
+
+pub use config::VncConfig;
+pub use connect::{Connected, VncStream, connect};
+pub use oryxis_desktop::{
+    CertificateCheck, DesktopEvent, DesktopInput, InputSender, MouseButton, Password, ReconnectPolicy, ServerCertificate,
+    SessionEnd, Stop, Surface,
+};
+pub use start::start;
+
+/// A running VNC session (see [`start`]).
+pub type VncSession = oryxis_desktop::Session<VncError>;
+
+/// Why a session could not be opened or stopped running.
+#[derive(Debug, thiserror::Error)]
+pub enum VncError {
+    /// The server's TLS certificate (VeNCrypt) was not one the caller
+    /// accepts. Carries it so the caller can ask and connect again.
+    #[error("the server certificate was refused (SHA-256 {})", .0.sha256)]
+    CertificateRefused(Box<ServerCertificate>),
+    #[error("TLS: {0}")]
+    Tls(String),
+    /// The server asks for a password and none was given: the caller asks
+    /// the person and dials again. Nothing was sent.
+    #[error("the server asks for a password")]
+    PasswordNeeded,
+    /// The server refused the connection before any login (too many
+    /// failed attempts from this address, a server that takes no more
+    /// viewers), with its reason.
+    #[error("the server refused the connection: {0}")]
+    Refused(String),
+    /// The server refused the login (its reason, when it gave one).
+    #[error("the server refused the login: {0}")]
+    AuthFailed(String),
+    /// The server offers nothing this client can do (a protocol version, or
+    /// only security types it does not implement), named.
+    #[error("{0}")]
+    Unsupported(String),
+    /// The server sent something this client cannot read.
+    #[error("protocol: {0}")]
+    Protocol(String),
+    /// The network went away (before the login left, or once the session
+    /// was up).
+    #[error("connection lost: {0}")]
+    Transport(String),
+    /// The caller's `open` failed for a reason that is not the network's.
+    #[error("{0}")]
+    Open(String),
+    #[error("session: {0}")]
+    Session(String),
+    /// Its owner stopped it before it was up.
+    #[error("stopped")]
+    Stopped,
+}
+
+/// An I/O error that says the network or the peer went away, as opposed to
+/// one about what the bytes said.
+pub fn is_network_error(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(
+        error.kind(),
+        ConnectionRefused
+            | ConnectionReset
+            | ConnectionAborted
+            | NotConnected
+            | BrokenPipe
+            | UnexpectedEof
+            | TimedOut
+            | HostUnreachable
+            | NetworkUnreachable
+            | NetworkDown
+            | AddrNotAvailable
+    )
+}

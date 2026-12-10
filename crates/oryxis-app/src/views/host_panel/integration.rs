@@ -444,10 +444,10 @@ impl Oryxis {
             // connect is the classic use, so RD hosts get the row too
             // (built here so it keynav-records inside the RD block).
             let mac_row = self.hp_row_mac_address(true);
-            // What the embedded RDP client shares with the desktop: RDP
-            // only, an empty slot on VNC so the column keeps its shape.
+            // What the embedded client shares with the desktop: the
+            // clipboard for both kinds, the rest RDP's alone.
             let rdp = self.vaults.cur().editor_form.rd_kind == RemoteDesktopKind::Rdp;
-            let options: Element<'_, Message> = if rdp { self.hp_rdp_options() } else { empty() };
+            let options = self.hp_rdp_options(rdp);
             column![
                 kind_row,
                 Space::new().height(ROW_GAP),
@@ -462,9 +462,11 @@ impl Oryxis {
         rd_block
     }
 
-    /// The embedded RDP client's per-host options: one toggle per thing
-    /// shared with the desktop.
-    fn hp_rdp_options(&self) -> Element<'_, Message> {
+    /// The embedded client's per-host options: one row per thing shared
+    /// with the desktop. A VNC host has the clipboard only (RFB carries
+    /// no sound, drive or enterprise login); the RDP rows fill an
+    /// always-pushed slot after it.
+    fn hp_rdp_options(&self, rdp: bool) -> Element<'_, Message> {
         let options = &self.vaults.cur().editor_form.rd_options;
         let msg = Message::Editor(EditorMessage::EditorToggleRdClipboard);
         let clipboard = self.panel_nav_slot(
@@ -502,20 +504,15 @@ impl Oryxis {
                     .boxed(),
             ),
         );
-        let folder = self.hp_rdp_folder_row();
-        let login = self.hp_rdp_login_rows();
-        container(
-            column![
-                clipboard,
-                Space::new().height(ROW_GAP),
-                audio,
-                Space::new().height(ROW_GAP),
-                folder,
-                Space::new().height(ROW_GAP),
-                login
-            ]
-            .width(Length::Fill),
-        )
+        let rdp_rows: Element<'_, Message> = if rdp {
+            let folder = self.hp_rdp_folder_row();
+            let login = self.hp_rdp_login_rows();
+            column![Space::new().height(ROW_GAP), audio, Space::new().height(ROW_GAP), folder, Space::new().height(ROW_GAP), login]
+                .boxed()
+        } else {
+            empty()
+        };
+        container(column![clipboard, rdp_rows].width(Length::Fill))
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
     }

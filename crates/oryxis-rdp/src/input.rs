@@ -21,7 +21,7 @@ pub(crate) fn input_events(db: &mut Database, batch: Vec<RdpInput>, width: u16, 
     while let Some(input) = batch.next() {
         match input {
             RdpInput::MouseMove { .. } if matches!(batch.peek(), Some(RdpInput::MouseMove { .. })) => {}
-            RdpInput::KeyRepeated { code, extended } => {
+            RdpInput::KeyRepeated { code, extended, .. } => {
                 let scancode = Scancode::from_u8(extended, code);
                 events.extend(db.apply(operations.drain(..)));
                 if db.is_key_pressed(scancode) {
@@ -60,8 +60,8 @@ pub(crate) fn input_events(db: &mut Database, batch: Vec<RdpInput>, width: u16, 
 /// desktop.
 fn operation(input: RdpInput, width: u16, height: u16) -> Option<Operation> {
 Some(match input {
-        RdpInput::KeyPressed { code, extended } => Operation::KeyPressed(Scancode::from_u8(extended, code)),
-        RdpInput::KeyReleased { code, extended } => Operation::KeyReleased(Scancode::from_u8(extended, code)),
+        RdpInput::KeyPressed { code, extended, .. } => Operation::KeyPressed(Scancode::from_u8(extended, code)),
+        RdpInput::KeyReleased { code, extended, .. } => Operation::KeyReleased(Scancode::from_u8(extended, code)),
         RdpInput::UnicodePressed(c) => Operation::UnicodeKeyPressed(c),
         RdpInput::UnicodeReleased(c) => Operation::UnicodeKeyReleased(c),
         RdpInput::MouseMove { x, y } => Operation::MouseMove(MousePosition {
@@ -114,15 +114,15 @@ mod tests {
         let mut db = Database::new();
         let win = |repeat| {
             if repeat {
-                RdpInput::KeyRepeated { code: 0x5B, extended: true }
+                RdpInput::KeyRepeated { code: 0x5B, extended: true, keysym: 0 }
             } else {
-                RdpInput::KeyPressed { code: 0x5B, extended: true }
+                RdpInput::KeyPressed { code: 0x5B, extended: true, keysym: 0 }
             }
         };
         let events = input_events(&mut db, vec![win(false), win(true), win(true)], 640, 480);
         assert_eq!(keys(&events), vec![(false, 0x5B); 3]);
         // A repeat whose press was never seen presses once.
-        let events = input_events(&mut db, vec![RdpInput::KeyRepeated { code: 0x1E, extended: false }], 640, 480);
+        let events = input_events(&mut db, vec![RdpInput::KeyRepeated { code: 0x1E, extended: false, keysym: 0 }], 640, 480);
         assert_eq!(keys(&events), vec![(false, 0x1E)]);
     }
 

@@ -29,12 +29,12 @@ mod start;
 // crate names them as it always has.
 pub use oryxis_desktop::{
     CertificateCheck, DesktopEvent as RdpEvent, DesktopInput as RdpInput, InputSender as RdpInputSender,
-    MouseButton as RdpMouseButton, Password, PointerShape, RemotePointer, SessionEnd, Stop as RdpStop,
+    MouseButton as RdpMouseButton, Password, PointerShape, ReconnectPolicy, RemotePointer, SessionEnd, Stop as RdpStop,
     Surface as RdpSurface, ServerCertificate, TILE,
 };
 /// A running RDP session (see [`start`]).
 pub type RdpSession = oryxis_desktop::Session<RdpError>;
-pub use config::{KdcTunnel, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
+pub use config::{KdcTunnel, RdpConfig, RemoteAudio, SharedFolder};
 pub use entra::{EntraApp, EntraLogin, EntraSignIn, ORYXIS_ENTRA_CLIENT_ID, SIGN_IN_TIMEOUT, SignInPage};
 pub use kerberos::{Kerberos, TunnelOpener};
 pub use rdg::RdGateway;

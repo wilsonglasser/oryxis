@@ -114,6 +114,9 @@ impl Oryxis {
     /// Dial the desktop of `conn` for the pane `pane_id` (already in
     /// `Connecting`, on the generation it holds).
     pub(crate) fn dial_remote_desktop(&mut self, pane_id: Uuid, mut conn: Connection) -> Task<Message> {
+        if conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc {
+            return self.dial_vnc(pane_id, conn);
+        }
         // The login the desktop gets: the same resolution every dial site
         // and the card use (D4).
         self.apply_group_inheritance(&mut conn);
@@ -406,87 +409,28 @@ impl Oryxis {
             let mut config = oryxis_rdp::RdpConfig { password, rd_gateway, entra, ..base };
             let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
 
-            let started = match route {
-                Some(route) => {
-                    // The user's dial of the gateway, with its prompts; the
-                    // connection it makes carries the session's channel,
-                    // and its reconnects' while it lives.
-                    let engine = route.engine(&asks);
-                    let opened = async {
-                        let connection = engine
-                            .connect_forward_conn(
-                                &route.gw,
-                                route.password.as_deref(),
-                                route.key_material(),
-                                route.resolver.as_ref(),
-                            )
-                            .await?;
-                        let tunnel = connection.open_tunnel(&host, port).await?;
-                        Ok::<_, oryxis_ssh::SshError>((connection, tunnel))
-                    }
-                    .await;
-                    let (connection, tunnel) = match opened {
-                        Ok(opened) => opened,
-                        Err(error) => {
-                            let text = format!("{}: {error}", crate::i18n::t("remote_desktop_tunnel_failed"));
-                            let _ = sender.send(ended(DesktopEnd::Failed(text))).await;
-                            return;
-                        }
-                    };
-                    let reopen = super::gateway::GatewayReopen::new(route, connection, host.clone(), port);
-                    // Kerberos asks the domain's KDC, which sits on the
-                    // desktop's network: over a channel of the same SSH
-                    // connection.
-                    if config.kerberos.is_some() {
-                        let reopen = reopen.clone();
-                        config.kdc_tunnel = Some(oryxis_rdp::KdcTunnel(Arc::new(move |kdc_host: String, kdc_port: u16| {
-                            let reopen = reopen.clone();
-                            Box::pin(async move {
-                                let stream = reopen.open_to(kdc_host, kdc_port).await?;
-                                Ok(Box::new(stream) as Box<dyn oryxis_rdp::RdpStream>)
-                            })
-                        })));
-                    }
-                    let mut first = Some(tunnel);
-                    // Through a tunnel the server sees no address of ours.
-                    let unspecified = std::net::SocketAddr::from(([0, 0, 0, 0], 0));
-                    oryxis_rdp::start(
-                        move || {
-                            let first = first.take();
-                            let reopen = reopen.clone();
-                            async move {
-                                let tunnel = match first {
-                                    Some(tunnel) => tunnel,
-                                    None => reopen.open().await?,
-                                };
-                                Ok((tunnel, unspecified))
-                            }
-                        },
-                        config,
-                        check,
-                        surface,
-                        events_tx,
-                        wake,
-                    )
+            let opener = match super::transport::Opener::dial(route, &asks, &host, port).await {
+                Ok(opener) => opener,
+                Err(text) => {
+                    let _ = sender.send(ended(DesktopEnd::Failed(text))).await;
+                    return;
                 }
-                // The socket is made on the session's own runtime: a tokio
-                // socket belongs to the reactor that made it.
-                None => oryxis_rdp::start(
-                    move || {
-                        let host = host.clone();
-                        async move {
-                            let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
-                            let local = stream.local_addr()?;
-                            Ok((stream, local))
-                        }
-                    },
-                    config,
-                    check,
-                    surface,
-                    events_tx,
-                    wake,
-                ),
             };
+            // Kerberos asks the domain's KDC, which sits on the desktop's
+            // network: over a channel of the same SSH connection.
+            if config.kerberos.is_some()
+                && let Some(reopen) = opener.gateway()
+            {
+                let reopen = reopen.clone();
+                config.kdc_tunnel = Some(oryxis_rdp::KdcTunnel(Arc::new(move |kdc_host: String, kdc_port: u16| {
+                    let reopen = reopen.clone();
+                    Box::pin(async move {
+                        let stream = reopen.open_to(kdc_host, kdc_port).await?;
+                        Ok(Box::new(stream) as Box<dyn oryxis_rdp::RdpStream>)
+                    })
+                })));
+            }
+            let started = oryxis_rdp::start(move || opener.open(), config, check, surface, events_tx, wake);
             // The dial asks nothing more: the prompt bridges end.
             drop(asks);
             let session = match started {

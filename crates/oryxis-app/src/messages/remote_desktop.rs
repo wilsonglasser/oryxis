@@ -69,4 +69,10 @@ pub enum RemoteDesktopMessage {
     /// test to open the way a user does.
     #[cfg(feature = "harness")]
     HarnessRdpHost(String, Option<String>, Option<String>),
+    /// Headless harness only (`pane vnc host "Label"`): start a VNC test
+    /// server (`ORYXIS_VNC_TEST_XVNC`) and save a VNC host pointing at it:
+    /// the password given stored (`None`: none, the dial asks), the server
+    /// asking for its password unless `open` (the `bool`: no security).
+    #[cfg(feature = "harness")]
+    HarnessVncHost(String, Option<String>, bool),
 }

@@ -225,9 +225,114 @@ pub(crate) fn scancode(code: Code) -> Option<(u8, bool)> {
     }
 }
 
+/// The X11 keysym of a key as THIS machine's layout types it, for a VNC
+/// desktop (RDP ignores it): a named key by its keysym (the left or right
+/// modifier, the keypad's own keys by `location`), a character by the
+/// character `modified_key` gives (Shift and AltGr applied, Ctrl not, which
+/// is what an X server expects alongside the modifier's own press), Latin-1
+/// as itself and anything else as `0x0100_0000 + code point`. 0 when the
+/// key types nothing a keysym names.
+pub(crate) fn keysym(key: &iced::keyboard::Key, modified_key: &iced::keyboard::Key, location: iced::keyboard::Location) -> u32 {
+    use iced::keyboard::{Key, Location, key::Named};
+    let right = location == Location::Right;
+    let pad = location == Location::Numpad;
+    match modified_key {
+        Key::Named(named) => match named {
+            Named::Enter if pad => 0xff8d,
+            Named::Enter => 0xff0d,
+            Named::Tab => 0xff09,
+            Named::Backspace => 0xff08,
+            Named::Escape => 0xff1b,
+            Named::Delete if pad => 0xff9f,
+            Named::Delete => 0xffff,
+            Named::Insert if pad => 0xff9e,
+            Named::Insert => 0xff63,
+            Named::Home if pad => 0xff95,
+            Named::Home => 0xff50,
+            Named::End if pad => 0xff9c,
+            Named::End => 0xff57,
+            Named::PageUp if pad => 0xff9a,
+            Named::PageUp => 0xff55,
+            Named::PageDown if pad => 0xff9b,
+            Named::PageDown => 0xff56,
+            Named::ArrowLeft if pad => 0xff96,
+            Named::ArrowLeft => 0xff51,
+            Named::ArrowUp if pad => 0xff97,
+            Named::ArrowUp => 0xff52,
+            Named::ArrowRight if pad => 0xff98,
+            Named::ArrowRight => 0xff53,
+            Named::ArrowDown if pad => 0xff99,
+            Named::ArrowDown => 0xff54,
+            Named::Clear => 0xff0b,
+            Named::Space => 0x20,
+            Named::Shift if right => 0xffe2,
+            Named::Shift => 0xffe1,
+            Named::Control if right => 0xffe4,
+            Named::Control => 0xffe3,
+            Named::Alt if right => 0xffea,
+            Named::Alt => 0xffe9,
+            // ISO_Level3_Shift: what AltGr is to an X server.
+            Named::AltGraph => 0xfe03,
+            Named::Super | Named::Meta | Named::Hyper if right => 0xffec,
+            Named::Super | Named::Meta | Named::Hyper => 0xffeb,
+            Named::CapsLock => 0xffe5,
+            Named::NumLock => 0xff7f,
+            Named::ScrollLock => 0xff14,
+            Named::PrintScreen => 0xff61,
+            Named::Pause => 0xff13,
+            Named::ContextMenu => 0xff67,
+            named => function_key(named).unwrap_or(0),
+        },
+        Key::Character(text) => {
+            let mut chars = text.chars();
+            match (chars.next(), chars.next()) {
+                // A character the modifiers turned into a control code
+                // (or nothing printable): the key's own character instead.
+                (Some(c), None) if !c.is_control() => character_keysym(c, pad),
+                _ => match key {
+                    Key::Character(own) => own.chars().next().filter(|c| !c.is_control()).map_or(0, |c| character_keysym(c, pad)),
+                    _ => 0,
+                },
+            }
+        }
+        Key::Unidentified => 0,
+    }
+}
+
+/// F1 to F24: `0xffbe` up.
+fn function_key(named: &iced::keyboard::key::Named) -> Option<u32> {
+    use iced::keyboard::key::Named::*;
+    let index = [
+        F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24,
+    ]
+    .iter()
+    .position(|f| f == named)?;
+    Some(0xffbe + index as u32)
+}
+
+fn character_keysym(c: char, pad: bool) -> u32 {
+    if pad {
+        // The keypad's own keysyms, so a server tells them from the main
+        // block's (a game, a calculator, NumLock-aware programs).
+        match c {
+            '0'..='9' => return 0xffb0 + (c as u32 - '0' as u32),
+            '*' => return 0xffaa,
+            '+' => return 0xffab,
+            '-' => return 0xffad,
+            '.' | ',' => return 0xffae,
+            '/' => return 0xffaf,
+            _ => {}
+        }
+    }
+    match c as u32 {
+        code @ (0x20..=0x7e | 0xa0..=0xff) => code,
+        code => 0x0100_0000 + code,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::scancode;
+    use super::{keysym, scancode};
 
     #[test]
     fn a_klid_reads_as_the_layout_id() {
@@ -252,5 +357,24 @@ mod tests {
         assert_eq!(scancode(Code::PrintScreen), Some((0x37, true)));
         assert_eq!(scancode(Code::Lang1), Some((0x72, false)));
         assert_eq!(scancode(Code::Pause), None);
+    }
+
+    #[test]
+    fn the_keysym_is_what_this_layout_types() {
+        use iced::keyboard::{Key, Location, key::Named};
+        let ch = |c: &str| Key::Character(c.into());
+        // Shift applied: the shifted character (ABNT2's Shift+6 is the
+        // diaeresis, a Latin-1 keysym; a US Shift+2 is '@').
+        assert_eq!(keysym(&ch("2"), &ch("@"), Location::Standard), 0x40);
+        assert_eq!(keysym(&ch("6"), &ch("\u{a8}"), Location::Standard), 0xa8);
+        // Outside Latin-1: the Unicode keysym.
+        assert_eq!(keysym(&ch("с"), &ch("с"), Location::Standard), 0x0100_0441);
+        // Left and right modifiers, the keypad apart from the main block.
+        assert_eq!(keysym(&Key::Named(Named::Shift), &Key::Named(Named::Shift), Location::Right), 0xffe2);
+        assert_eq!(keysym(&ch("7"), &ch("7"), Location::Numpad), 0xffb7);
+        assert_eq!(keysym(&Key::Named(Named::Enter), &Key::Named(Named::Enter), Location::Numpad), 0xff8d);
+        assert_eq!(keysym(&Key::Named(Named::F12), &Key::Named(Named::F12), Location::Standard), 0xffc9);
+        // A control code from the modifiers falls back to the key itself.
+        assert_eq!(keysym(&ch("a"), &ch("\u{1}"), Location::Standard), 0x61);
     }
 }

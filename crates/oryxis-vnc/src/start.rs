@@ -1,0 +1,143 @@
+//! A session on a thread of its own, as the RDP one runs: the owner keeps
+//! the [`oryxis_desktop::Stop`], hears [`DesktopEvent`]s, and stops it by
+//! dropping that.
+
+use std::net::SocketAddr;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use oryxis_desktop::{CertificateCheck, DesktopEvent, InputSender, SessionEnd, Stop, Surface};
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot;
+
+use crate::session::{Carry, Ended};
+use crate::{VncConfig, VncError, VncSession, VncStream};
+
+/// Open the stream with `open`, connect over it and run the session, on a
+/// thread of its own.
+///
+/// `open` runs on the session's runtime (a tokio socket belongs to the
+/// reactor that made it) and answers the stream; the address is unused by
+/// RFB and kept for the same shape as RDP's `open`.
+/// [`DesktopEvent::Connected`] says the handshake finished;
+/// [`VncSession::finished`] says how it ended.
+///
+/// Once the session has been up, a connection lost to the network is
+/// dialled again with `open` and the same login, as [`crate::ReconnectPolicy`]
+/// says ([`DesktopEvent::Reconnecting`] per attempt). Only a failure the
+/// network explains before the login left is tried again: a refused login,
+/// a server that closed after the login was sent, or a changed certificate
+/// ends the session at once, so a refused password is never sent twice.
+pub fn start<O, F, S>(
+    mut open: O,
+    config: VncConfig,
+    check: CertificateCheck,
+    surface: Arc<Mutex<Surface>>,
+    events: UnboundedSender<DesktopEvent>,
+    wake_pending: Arc<AtomicBool>,
+) -> Result<VncSession, VncError>
+where
+    O: FnMut() -> F + Send + 'static,
+    F: std::future::Future<Output = std::io::Result<(S, SocketAddr)>>,
+    S: VncStream,
+{
+    let (done_tx, done) = oneshot::channel();
+    let (stop_tx, mut stop) = oneshot::channel();
+    let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| VncError::Session(format!("starting the session runtime: {e}")))?;
+    std::thread::Builder::new()
+        .name("oryxis-vnc".into())
+        .spawn(move || {
+            let ended = runtime.block_on(async move {
+                let policy = config.reconnect;
+                let mut carry = Carry::default();
+                let mut row = 0u32;
+                let mut ever_up = false;
+                loop {
+                    let connected = tokio::select! {
+                        biased;
+                        _ = &mut stop => return Err(VncError::Stopped),
+                        connected = tokio::time::timeout(policy.attempt_timeout, async {
+                            let (stream, _) = open().await.map_err(open_error)?;
+                            crate::connect(stream, &config, check.clone()).await
+                        }) => connected.unwrap_or_else(|_| {
+                            Err(VncError::Transport(format!("no answer within {} s", policy.attempt_timeout.as_secs())))
+                        }),
+                    };
+                    let connected = match connected {
+                        Ok(connected) => connected,
+                        // The session's first connect is the user's: its
+                        // failure is reported as it is, never retried.
+                        Err(VncError::Transport(reason)) if ever_up && row < policy.attempts => {
+                            tracing::info!(attempt = row, %reason, "vnc: reconnect attempt failed");
+                            row += 1;
+                            let _ = events.send(DesktopEvent::Reconnecting { attempt: row, of: policy.attempts });
+                            if wait_or_stop(policy.every, &mut stop).await {
+                                return Err(VncError::Stopped);
+                            }
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    };
+                    ever_up = true;
+                    let (width, height) = connected.desktop_size();
+                    let _ = events.send(DesktopEvent::Connected { width, height });
+                    let up_since = tokio::time::Instant::now();
+                    let sink = crate::session::Sink { surface: &surface, events: &events, wake: &wake_pending };
+                    let ended = crate::session::run(
+                        connected,
+                        sink,
+                        &mut input_rx,
+                        &mut stop,
+                        config.clipboard,
+                        &mut carry,
+                    )
+                    .await;
+                    match ended {
+                        Ok(Ended::Stopped) => return Ok(SessionEnd::Stopped),
+                        Err(VncError::Transport(reason)) => {
+                            tracing::info!(%reason, "vnc: connection lost");
+                            if up_since.elapsed() >= policy.stable_after {
+                                row = 0;
+                            }
+                            if row >= policy.attempts {
+                                return Err(VncError::Transport(reason));
+                            }
+                        }
+                        Err(error) => return Err(error),
+                    }
+                    row += 1;
+                    let _ = events.send(DesktopEvent::Reconnecting { attempt: row, of: policy.attempts });
+                    if row > 1 && wait_or_stop(policy.every, &mut stop).await {
+                        return Err(VncError::Stopped);
+                    }
+                }
+            });
+            let _ = done_tx.send(ended);
+        })
+        .map_err(|e| VncError::Session(format!("starting the session thread: {e}")))?;
+    let finished = Box::pin(async move {
+        done.await
+            .unwrap_or_else(|_| Err(VncError::Session("the session thread ended without a result".into())))
+    });
+    Ok(VncSession { stop: Stop::new(stop_tx), input: InputSender::new(input_tx), finished })
+}
+
+async fn wait_or_stop(every: std::time::Duration, stop: &mut oneshot::Receiver<()>) -> bool {
+    tokio::select! {
+        biased;
+        _ = &mut *stop => true,
+        _ = tokio::time::sleep(every) => false,
+    }
+}
+
+fn open_error(error: std::io::Error) -> VncError {
+    if crate::is_network_error(&error) {
+        VncError::Transport(error.to_string())
+    } else {
+        VncError::Open(error.to_string())
+    }
+}

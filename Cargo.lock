@@ -6057,6 +6057,7 @@ dependencies = [
  "oryxis-telnet",
  "oryxis-terminal",
  "oryxis-vault",
+ "oryxis-vnc",
  "oryxis-zmodem",
  "os_info",
  "pbkdf2",
@@ -6599,6 +6600,18 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "oryxis-vnc"
+version = "0.1.0"
+dependencies = [
+ "des",
+ "oryxis-desktop",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
  "zeroize",
 ]
 

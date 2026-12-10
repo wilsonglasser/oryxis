@@ -922,17 +922,7 @@ impl Oryxis {
                 .trim_start_matches(crate::app::SSM_TAB_PREFIX)
                 .to_string();
             if let Some(ci) = self.vaults.cur().connections.iter().position(|c| c.label == base_label) {
-                // A VNC host opens an OS client, never a tab
-                // (`start_ssh_tab` punts to `launch_remote_desktop`), so
-                // arming here would park the request on nothing. An RDP
-                // host opens its embedded tab like any other.
-                let host = &self.vaults.cur().connections[ci];
-                let spawns_tab = !(host.protocol
-                    == oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop
-                    && host.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc);
-                if spawns_tab {
-                    self.arm_tab_placement(source_id);
-                }
+                self.arm_tab_placement(source_id);
                 return Task::done(Message::Ssh(SshMessage::ConnectSsh(ci)));
             }
         }

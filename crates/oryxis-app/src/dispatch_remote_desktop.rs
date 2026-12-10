@@ -125,6 +125,11 @@ impl Oryxis {
                 self.harness_rdp_host(label, password.as_deref(), via_ssh.as_deref());
                 Task::none()
             }
+            #[cfg(feature = "harness")]
+            RemoteDesktopMessage::HarnessVncHost(label, password, open) => {
+                self.harness_vnc_host(label, password.as_deref(), open);
+                Task::none()
+            }
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {
                 if let Some((_, session)) = self.vaults.cur_mut().remote_desktop_forwards.remove(&conn_id) {
                     return Task::perform(

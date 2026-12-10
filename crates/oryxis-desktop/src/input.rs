@@ -5,14 +5,17 @@
 /// One input event for the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesktopInput {
-    /// A key went down: its scan code set 1 make code, and whether it is
-    /// an extended (E0-prefixed) key.
-    KeyPressed { code: u8, extended: bool },
-    KeyReleased { code: u8, extended: bool },
+    /// A key went down: its scan code set 1 make code, whether it is an
+    /// extended (E0-prefixed) key, and the X11 keysym of what it types on
+    /// THIS machine's layout (0 when none is known). RDP sends the scan
+    /// code and the server applies its layout; VNC sends the keysym (with
+    /// the scan code too where the server takes QEMU's extended key event).
+    KeyPressed { code: u8, extended: bool, keysym: u32 },
+    KeyReleased { code: u8, extended: bool, keysym: u32 },
     /// The OS repeating a held key: sent as another press with no release
     /// between (a release would make a lone modifier a tap: the Start
     /// menu for Windows, the menu bar for Alt).
-    KeyRepeated { code: u8, extended: bool },
+    KeyRepeated { code: u8, extended: bool, keysym: u32 },
     /// A character with no key behind it (an IME commit, a dead-key
     /// composition): sent as a Unicode keyboard event.
     UnicodePressed(char),
