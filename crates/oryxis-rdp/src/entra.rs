@@ -371,28 +371,56 @@ fn random_token() -> Result<String, RdpError> {
 /// Accept connections until one carries the answer to THIS sign-in (its
 /// `state`): a code, or Entra's refusal. Anything else (a favicon, a
 /// stray request, another sign-in's answer) is answered and passed over.
+/// Each connection is read on its own, so a browser's idle preconnect
+/// cannot hold up the one that carries the answer.
 async fn wait_for_code(listeners: &[TcpListener], state: &str, page: &SignInPage) -> Result<Zeroizing<String>, RdpError> {
+    let state: std::sync::Arc<str> = state.into();
+    let page = std::sync::Arc::new(page.clone());
+    let mut reading = tokio::task::JoinSet::new();
     loop {
-        let mut stream = accept_any(listeners).await.map_err(|e| RdpError::Entra(e.to_string()))?;
-        let request = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_request(&mut stream)).await {
-            Ok(Ok(request)) => request,
-            Ok(Err(e)) => {
-                tracing::debug!("rdp: entra: a request at the loopback port was not read: {e}");
-                continue;
+        tokio::select! {
+            accepted = accept_any(listeners) => {
+                let stream = accepted.map_err(|e| RdpError::Entra(e.to_string()))?;
+                reading.spawn(serve_request(stream, std::sync::Arc::clone(&state), std::sync::Arc::clone(&page)));
             }
-            Err(_) => continue,
-        };
-        match read_answer(&request, state) {
-            Answer::Code(code) => {
-                respond(&mut stream, "200 OK", &page_html(&page.done, None)).await;
-                return Ok(code);
+            Some(served) = reading.join_next(), if !reading.is_empty() => {
+                match served {
+                    Ok(Some(Ok(code))) => return Ok(code),
+                    Ok(Some(Err(reason))) => return Err(RdpError::Entra(reason)),
+                    Ok(None) | Err(_) => {}
+                }
             }
-            Answer::Refused(reason) => {
-                respond(&mut stream, "200 OK", &page_html(&page.failed, Some(&reason))).await;
-                return Err(RdpError::Entra(reason));
-            }
-            Answer::NotThisSignIn => respond(&mut stream, "400 Bad Request", "").await,
-            Answer::NotFound => respond(&mut stream, "404 Not Found", "").await,
+        }
+    }
+}
+
+/// One connection at the loopback port: read, judged, answered. `None`
+/// when it was not this sign-in's answer.
+async fn serve_request(mut stream: TcpStream, state: std::sync::Arc<str>, page: std::sync::Arc<SignInPage>) -> Option<Result<Zeroizing<String>, String>> {
+    let request = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_request(&mut stream)).await {
+        Ok(Ok(request)) => request,
+        Ok(Err(e)) => {
+            tracing::debug!("rdp: entra: a request at the loopback port was not read: {e}");
+            return None;
+        }
+        Err(_) => return None,
+    };
+    match read_answer(&request, &state) {
+        Answer::Code(code) => {
+            respond(&mut stream, "200 OK", &page_html(&page.done, None)).await;
+            Some(Ok(code))
+        }
+        Answer::Refused(reason) => {
+            respond(&mut stream, "200 OK", &page_html(&page.failed, Some(&reason))).await;
+            Some(Err(reason))
+        }
+        Answer::NotThisSignIn => {
+            respond(&mut stream, "400 Bad Request", "").await;
+            None
+        }
+        Answer::NotFound => {
+            respond(&mut stream, "404 Not Found", "").await;
+            None
         }
     }
 }
@@ -464,10 +492,8 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Request> {
         }
     }
     let body_start = head_end + 4;
-    if body_start + length > MAX_REQUEST {
-        return Err(invalid("request too large"));
-    }
-    while buffer.len() < body_start + length {
+    let body_end = body_start.checked_add(length).filter(|end| *end <= MAX_REQUEST).ok_or_else(|| invalid("request too large"))?;
+    while buffer.len() < body_end {
         let mut chunk = [0u8; 2048];
         let read = stream.read(&mut chunk).await?;
         if read == 0 {
@@ -476,7 +502,7 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Request> {
         buffer.extend_from_slice(&chunk[..read]);
         chunk.zeroize();
     }
-    request.body = buffer[body_start..body_start + length].to_vec();
+    request.body = buffer[body_start..body_end].to_vec();
     Ok(request)
 }
 
@@ -876,7 +902,9 @@ mod tests {
             stream.read_to_string(&mut answer).await.unwrap();
             answer
         };
-        // A stray request first: answered, and the port keeps waiting.
+        // An idle connection (a browser's preconnect) holds nothing up.
+        let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        // A stray request: answered, and the port keeps waiting.
         assert!(ask("/favicon.ico").await.starts_with("HTTP/1.1 404"));
         let done = ask("/?code=the-code&state=s1").await;
         assert!(done.starts_with("HTTP/1.1 200") && done.contains("Signed in"), "{done}");

@@ -818,8 +818,9 @@ pub(crate) enum RemoteDesktopStatus {
     /// Not a dial the launch queues wait on: it asks nobody anything.
     Reconnecting { attempt: u32, of: u32 },
     /// Waiting on the person to sign in with Microsoft Entra ID in the
-    /// browser (the page the dial opened): not dialling, so a launch
-    /// queue moves on.
+    /// browser (the page the dial opened). Still dialling: the dial holds
+    /// its prompt bridges and may ask more after it, so the launch and
+    /// batch queues wait (Restart is allowed: it starts a new sign-in).
     SigningIn,
     /// Over, with what to say about it.
     Ended(String),
@@ -1354,7 +1355,12 @@ impl Pane {
     pub fn is_dialing(&self) -> bool {
         match &self.content {
             PaneContent::Terminal(t) => t.connecting,
-            PaneContent::RemoteDesktop(d) => d.status == RemoteDesktopStatus::Connecting,
+            // Signing in still holds the dial's prompt bridges (the SSH
+            // gateway's questions, a password the RD Gateway needs come
+            // after it): the queues wait, as for a typed password.
+            PaneContent::RemoteDesktop(d) => {
+                matches!(d.status, RemoteDesktopStatus::Connecting | RemoteDesktopStatus::SigningIn)
+            }
             PaneContent::Blank => false,
         }
     }
