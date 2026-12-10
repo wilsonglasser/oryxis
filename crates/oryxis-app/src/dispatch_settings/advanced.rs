@@ -164,6 +164,34 @@ impl Oryxis {
                     }
                 }
             }
+            SettingsMessage::RdpEntraClientIdEdited(value) => {
+                let prefs = &mut self.vaults.cur_mut().prefs;
+                prefs.rdp_entra_form.0 = value;
+                prefs.rdp_entra_form_error = false;
+            }
+            SettingsMessage::RdpEntraTenantEdited(value) => {
+                let prefs = &mut self.vaults.cur_mut().prefs;
+                prefs.rdp_entra_form.1 = value;
+                prefs.rdp_entra_form_error = false;
+            }
+            SettingsMessage::RdpEntraAppSaved => {
+                let (client_id, tenant) = {
+                    let form = &self.vaults.cur().prefs.rdp_entra_form;
+                    (form.0.trim().to_owned(), form.1.trim().to_owned())
+                };
+                if !entra_app_is_valid(&client_id, &tenant) {
+                    self.vaults.cur_mut().prefs.rdp_entra_form_error = true;
+                    return Ok(Task::none());
+                }
+                let prefs = &mut self.vaults.cur_mut().prefs;
+                prefs.rdp_entra_client_id = client_id.clone();
+                prefs.rdp_entra_tenant = tenant.clone();
+                prefs.rdp_entra_form = (client_id.clone(), tenant.clone());
+                prefs.rdp_entra_form_error = false;
+                self.persist_setting("rdp_entra_client_id", &client_id);
+                self.persist_setting("rdp_entra_tenant", &tenant);
+                return Ok(self.show_toast_secs(crate::i18n::t("rdp_entra_app_saved").to_string(), 3));
+            }
             SettingsMessage::DownloadMirrorTest => {
                 use crate::net_mirror::MirrorChoice;
                 // The block is hidden while offline mode is on; a stale
@@ -239,5 +267,31 @@ impl Oryxis {
             m => return Err(m),
         }
         Ok(Task::none())
+    }
+}
+
+/// The Entra app as typed: an application (client) id is a GUID, a
+/// tenant a GUID or a domain; either may be empty (Oryxis's own app, any
+/// tenant).
+pub(crate) fn entra_app_is_valid(client_id: &str, tenant: &str) -> bool {
+    let client_ok = client_id.is_empty() || uuid::Uuid::parse_str(client_id).is_ok();
+    let tenant_ok = tenant.is_empty()
+        || (tenant.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+            && !tenant.starts_with(['.', '-']));
+    client_ok && tenant_ok
+}
+
+#[cfg(test)]
+mod entra_app_tests {
+    use super::entra_app_is_valid;
+
+    #[test]
+    fn an_entra_app_is_a_guid_and_a_tenant_or_nothing() {
+        assert!(entra_app_is_valid("", ""));
+        assert!(entra_app_is_valid("b5cc3899-961b-4874-aec2-5cfb1e138f42", "contoso.onmicrosoft.com"));
+        assert!(entra_app_is_valid("", "0858e9c9-4c01-4d16-a04c-9ba8bc9b3fa5"));
+        assert!(!entra_app_is_valid("my app", ""));
+        assert!(!entra_app_is_valid("", "contoso/../x"));
+        assert!(!entra_app_is_valid("", "-x"));
     }
 }

@@ -37,7 +37,7 @@ const VAULT_KEYS: &[&str] = &[
     "performance_mode", "pinned_tab_style", "pinned_tabs", "pinned_tabs_top_bar",
     "port_forwards_migrated", "privacy_always_mask", "privacy_default_off_applied",
     "privacy_mask_hostnames", "privacy_mask_private_ips", "privacy_mask_public_ips",
-    "privacy_mask_usernames", "privacy_mode", "privacy_never_mask", "remote_desktop_enabled",
+    "privacy_mask_usernames", "privacy_mode", "privacy_never_mask", "rdp_entra_client_id", "rdp_entra_tenant", "remote_desktop_enabled",
     "restore_last_active_tab", "restore_tabs_connect", "restore_tabs_on_launch",
     "right_click_copy", "scrollback_reset_keypress", "scrollback_reset_output", "scrollback_rows",
     "session_log_compress", "session_log_file", "session_log_full", "session_log_max_bytes",

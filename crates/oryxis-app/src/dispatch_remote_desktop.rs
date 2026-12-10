@@ -90,6 +90,11 @@ impl Oryxis {
             RemoteDesktopMessage::EmbeddedDesktopEvent(pane_id, seq, event) => {
                 self.embedded_desktop_event(pane_id, seq, event)
             }
+            RemoteDesktopMessage::EmbeddedDesktopSigningIn(pane_id, seq, url) => self.embedded_desktop_signing_in(pane_id, seq, url),
+            RemoteDesktopMessage::EmbeddedDesktopSignedIn(pane_id, seq) => {
+                self.embedded_desktop_signed_in(pane_id, seq);
+                Task::none()
+            }
             RemoteDesktopMessage::EmbeddedDesktopClipboard(pane_id, seq, text) => {
                 self.embedded_desktop_clipboard(pane_id, seq, text);
                 Task::none()

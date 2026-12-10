@@ -12,6 +12,8 @@ impl Oryxis {
         let network_section = self.network_section();
         // ── H.264 for remote desktops (Linux / macOS) ──
         let h264_section = self.openh264_section();
+        // ── The Entra app remote desktops sign in as ──
+        let entra_section = self.rdp_entra_section();
         // ── Debug logging ──
         let log_path = crate::logging::log_path()
             .map(|p| p.display().to_string())
@@ -123,6 +125,7 @@ impl Oryxis {
                     if let Some(h264) = h264_section {
                         sections = sections.push(h264).push(Space::new().height(12).boxed());
                     }
+                    sections = sections.push(entra_section).push(Space::new().height(12).boxed());
                     sections.push(diagnostics_section).push(Space::new().height(24).boxed())
                 }
                 .width(Length::Fill)
@@ -182,6 +185,83 @@ impl Oryxis {
             Space::new().height(6),
             status,
         ]))
+    }
+
+    /// The Microsoft Entra ID app a remote desktop's Entra login signs in
+    /// as: Oryxis's own unless an organization names its own registration
+    /// (and, for an app of one tenant, that tenant). Saved by Save or
+    /// Enter, checked for its shape first.
+    fn rdp_entra_section(&self) -> Element<'_, Message> {
+        let c = OryxisColors::t();
+        let prefs = &self.vaults.cur().prefs;
+        let title = t("rdp_entra_app");
+        let client = self.rdp_entra_field(
+            Some(title),
+            "set-rdp-entra-client",
+            t("rdp_entra_client_placeholder"),
+            &prefs.rdp_entra_form.0,
+            |v| Message::Settings(SettingsMessage::RdpEntraClientIdEdited(v)),
+        );
+        let tenant = self.rdp_entra_field(
+            None,
+            "set-rdp-entra-tenant",
+            t("rdp_entra_tenant_placeholder"),
+            &prefs.rdp_entra_form.1,
+            |v| Message::Settings(SettingsMessage::RdpEntraTenantEdited(v)),
+        );
+        let save = self.settings_nav_slot(
+            crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::RdpEntraAppSaved)),
+            6.0,
+            styled_button(t("save"), Message::Settings(SettingsMessage::RdpEntraAppSaved), c.accent),
+        );
+        // Always pushed: the shape stays when the error comes and goes.
+        let error: Element<'_, Message> = if prefs.rdp_entra_form_error {
+            text(t("rdp_entra_app_invalid")).size(11).color(c.error).boxed()
+        } else {
+            Space::new().height(0).boxed()
+        };
+        panel_section(column![
+            crate::widgets::setting_label(title, 13.0, c.text_primary),
+            Space::new().height(4),
+            text(t("rdp_entra_app_desc")).size(11).color(c.text_muted),
+            Space::new().height(10),
+            client,
+            Space::new().height(8),
+            tenant,
+            Space::new().height(8),
+            save,
+            Space::new().height(6),
+            error,
+        ])
+    }
+
+    /// One field of the Entra app card: recorded as a keyboard row (the
+    /// first under the card's searchable label), Enter saves.
+    fn rdp_entra_field<'a>(
+        &'a self,
+        label: Option<&str>,
+        id: &'static str,
+        placeholder: &'a str,
+        value: &'a str,
+        on_input: fn(String) -> Message,
+    ) -> Element<'a, Message> {
+        let action = crate::keynav::RowAction::input(iced::widget::Id::new(id));
+        let idx = match label {
+            Some(label) => self.settings_nav_record_labeled(label, action),
+            None => self.settings_nav_record(action),
+        };
+        self.settings_nav_ring_at(
+            idx,
+            10.0,
+            text_input(placeholder, value)
+                .id(iced::widget::Id::new(id))
+                .on_input(on_input)
+                .on_submit(Message::Settings(SettingsMessage::RdpEntraAppSaved))
+                .padding(10)
+                .width(360)
+                .style(crate::widgets::rounded_input_style)
+                .boxed(),
+        )
     }
 
     /// One card for what the app fetches on its own: the offline switch

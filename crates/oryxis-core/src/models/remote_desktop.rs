@@ -62,10 +62,13 @@ pub enum RemoteLoginMode {
     /// Kerberos through the domain's KDC; NTLM still answers a server
     /// that picks it.
     Kerberos,
+    /// Microsoft Entra ID: the person signs in in the browser and the
+    /// desktop (Entra joined) takes the token instead of a password.
+    Entra,
 }
 
 impl RemoteLoginMode {
-    pub const ALL: [Self; 2] = [Self::Ntlm, Self::Kerberos];
+    pub const ALL: [Self; 3] = [Self::Ntlm, Self::Kerberos, Self::Entra];
 }
 
 /// Per-host options of a remote-desktop session (`Connection.rd_options`).
@@ -105,7 +108,8 @@ pub struct RemoteDesktopOptions {
     /// host's own login (the usual case: one domain account for both).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rd_gateway_identity: Option<uuid::Uuid>,
-    /// How the login is checked, as a word (`kerberos`); `None` = NTLM.
+    /// How the login is checked, as a word (`kerberos`, `entra`); `None`
+    /// = NTLM.
     /// A word this build does not know reads as NTLM and is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
@@ -162,6 +166,7 @@ impl RemoteDesktopOptions {
     pub fn login_mode(&self) -> RemoteLoginMode {
         match self.login.as_deref() {
             Some("kerberos") => RemoteLoginMode::Kerberos,
+            Some("entra") => RemoteLoginMode::Entra,
             _ => RemoteLoginMode::Ntlm,
         }
     }
@@ -172,6 +177,7 @@ impl RemoteDesktopOptions {
         self.login = match mode {
             RemoteLoginMode::Ntlm => None,
             RemoteLoginMode::Kerberos => Some("kerberos".to_owned()),
+            RemoteLoginMode::Entra => Some("entra".to_owned()),
         };
     }
 
@@ -245,6 +251,9 @@ mod tests {
         assert_eq!(opts.login_mode(), RemoteLoginMode::Ntlm);
         opts.set_login_mode(RemoteLoginMode::Kerberos);
         assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"login":"kerberos"}"#);
+        opts.set_login_mode(RemoteLoginMode::Entra);
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"login":"entra"}"#);
+        assert_eq!(opts.login_mode(), RemoteLoginMode::Entra);
         let later: RemoteDesktopOptions = serde_json::from_str(r#"{"login":"smartcard"}"#).unwrap();
         assert_eq!(later.login_mode(), RemoteLoginMode::Ntlm);
         assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"login":"smartcard"}"#);

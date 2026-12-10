@@ -34,6 +34,31 @@ impl Oryxis {
         }
     }
 
+    /// The dial waits on the browser's Entra sign-in: the pane says so,
+    /// and the browser goes to the page. A closed browser tab is cured by
+    /// the pane's Restart (a new sign-in), so the pane needs no control
+    /// of its own.
+    pub(crate) fn embedded_desktop_signing_in(&mut self, pane_id: Uuid, seq: u64, url: String) -> Task<Message> {
+        let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
+            return Task::none();
+        };
+        if desktop.seq != seq {
+            return Task::none();
+        }
+        desktop.status = RemoteDesktopStatus::SigningIn;
+        Task::done(Message::OpenUrl(url))
+    }
+
+    /// The Entra sign-in finished: the pane is dialling again.
+    pub(crate) fn embedded_desktop_signed_in(&mut self, pane_id: Uuid, seq: u64) {
+        if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut())
+            && desktop.seq == seq
+            && desktop.status == RemoteDesktopStatus::SigningIn
+        {
+            desktop.status = RemoteDesktopStatus::Connecting;
+        }
+    }
+
     /// A dial or session of the pane ended. The certificate question is
     /// asked here; anything else is what the pane says.
     pub(crate) fn embedded_desktop_ended(&mut self, pane_id: Uuid, seq: u64, end: DesktopEnd) -> Task<Message> {
@@ -52,17 +77,18 @@ impl Oryxis {
                 // The desktop's own certificate, pinned by its route.
                 let rd_gateway = remote_desktop_rd_gateway_key(&conn);
                 let gateway_id = if rd_gateway.is_some() { None } else { self.remote_desktop_gateway(&conn).map(|g| g.id) };
-                (conn.hostname, conn.port, gateway_id, rd_gateway, false, cert.sha256.clone())
+                let entra = conn.rd_options.login_mode() == oryxis_core::models::remote_desktop::RemoteLoginMode::Entra;
+                (conn.hostname, conn.port, gateway_id, rd_gateway, false, entra, cert.sha256.clone())
             }),
             DesktopEnd::GatewayCertificateRefused(cert) => self
                 .remote_desktop_conn_for(&origin)
                 .and_then(|conn| remote_desktop_rd_gateway_key(&conn))
                 .and_then(|key| oryxis_core::models::rdp_certificate::rd_gateway_host_port(&key))
                 // The gateway's own certificate: a direct endpoint.
-                .map(|(host, port)| (host, port, None, None, true, cert.sha256.clone())),
+                .map(|(host, port)| (host, port, None, None, true, false, cert.sha256.clone())),
             _ => None,
         };
-        if let Some((hostname, port, gateway_id, rd_gateway, of_rd_gateway, sha256)) = question {
+        if let Some((hostname, port, gateway_id, rd_gateway, of_rd_gateway, entra, sha256)) = question {
             let pinned = self
                 .vaults
                 .cur()
@@ -79,6 +105,7 @@ impl Oryxis {
                 gateway_id,
                 rd_gateway,
                 of_rd_gateway,
+                entra,
                 sha256,
                 pinned,
             });
@@ -219,7 +246,20 @@ impl Oryxis {
         } else {
             Space::new().boxed()
         };
+        // Always pushed: what a wrong certificate costs on an Entra login
+        // (the token is not bound to it, so whoever presented it gets the
+        // sign-in).
+        let entra: Element<'_, Message> = if question.entra {
+            column![
+                text(t("remote_desktop_cert_entra_warning")).size(13).color(colors.error),
+                Space::new().height(8),
+            ]
+            .boxed()
+        } else {
+            Space::new().boxed()
+        };
         body = body
+            .push(entra)
             .push(whose)
             .push(
                 text(oryxis_core::net::host_port(&question.hostname, question.port))

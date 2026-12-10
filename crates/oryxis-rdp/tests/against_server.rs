@@ -82,6 +82,7 @@ fn config(password: &str) -> RdpConfig {
         rd_gateway: None,
         kerberos: None,
         kdc_tunnel: None,
+        entra: None,
     }
 }
 

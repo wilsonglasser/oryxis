@@ -129,6 +129,14 @@ where
     if let Some(cookie) = cookie {
         connector = connector.with_auto_reconnect_cookie(cookie);
     }
+    // Microsoft Entra ID: RDS AAD instead of NLA. A token past its time
+    // ends the session here, before anything is dialled.
+    if let Some(login) = &config.entra {
+        if login.is_expired() {
+            return Err(RdpError::EntraExpired);
+        }
+        connector = connector.with_entra_auth();
+    }
     let mut framed = ironrdp_tokio::TokioFramed::new(stream);
     let should_upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
         .await
@@ -167,9 +175,13 @@ where
 
     let erased: Box<dyn RdpStream> = Box::new(tls);
     let mut framed = ironrdp_tokio::TokioFramed::new_with_leftover(erased, leftover);
+    if let Some(login) = &config.entra {
+        crate::entra::exchange(&mut framed, &mut connector, login).await?;
+    }
     // NTLM unless the host asks for Kerberos; then SPNEGO, which still
     // answers a server that picks NTLM.
     let kdc = match &config.kerberos {
+        _ if config.entra.is_some() => None,
         None => None,
         Some(crate::Kerberos::Kdc(url)) => Some(url.clone()),
         Some(crate::Kerberos::FindKdc) => {
@@ -242,7 +254,7 @@ fn connector_error(stage: Stage, error: ironrdp_connector::ConnectorError) -> Rd
 }
 
 /// Whether the first I/O error in `error`'s chain is the network's.
-fn chain_is_network(error: &(dyn std::error::Error + 'static)) -> bool {
+pub(crate) fn chain_is_network(error: &(dyn std::error::Error + 'static)) -> bool {
     let mut cause = Some(error);
     while let Some(current) = cause {
         if let Some(io) = current.downcast_ref::<std::io::Error>() {

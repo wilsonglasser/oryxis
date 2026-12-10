@@ -397,6 +397,11 @@ pub enum SettingsMessage {
     DownloadMirrorUrlEdited(String),
     /// Custom mirror URL committed (Enter / Save): validate + persist.
     DownloadMirrorUrlCommitted,
+    /// Settings > Advanced, the Entra app of remote desktops: the client
+    /// id field, the tenant field (live values), and Save / Enter.
+    RdpEntraClientIdEdited(String),
+    RdpEntraTenantEdited(String),
+    RdpEntraAppSaved,
     /// Run the mirror reachability probe against the entered URL.
     DownloadMirrorTest,
     /// Probe outcome: latency in ms, or the failure cause.

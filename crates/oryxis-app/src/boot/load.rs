@@ -1003,6 +1003,13 @@ impl Oryxis {
             {
                 ov.prefs.tab_number_style = v;
             }
+            if let Ok(Some(v)) = vault.get_setting("rdp_entra_client_id") {
+                ov.prefs.rdp_entra_client_id = v;
+            }
+            if let Ok(Some(v)) = vault.get_setting("rdp_entra_tenant") {
+                ov.prefs.rdp_entra_tenant = v;
+            }
+            ov.prefs.rdp_entra_form = (ov.prefs.rdp_entra_client_id.clone(), ov.prefs.rdp_entra_tenant.clone());
             if let Ok(Some(v)) = vault.get_setting("tab_double_click")
                 && (v == "off" || v == "duplicate" || v == "rename")
             {

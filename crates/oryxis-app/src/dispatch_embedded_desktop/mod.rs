@@ -520,6 +520,7 @@ impl Oryxis {
             rd_gateway: None,
             kerberos: None,
             kdc_tunnel: None,
+            entra: None,
         };
         let session = match oryxis_rdp::start(open, config, check, Arc::clone(&surface), events, Arc::clone(&wake)) {
             Ok(session) => session,

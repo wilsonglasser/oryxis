@@ -135,8 +135,11 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
         crate::state::PaneContent::Terminal(term) => derive_terminal_conn_state(pane, term),
         crate::state::PaneContent::Blank => TabConnState::Idle,
         crate::state::PaneContent::RemoteDesktop(desktop) => match desktop.status {
-            // Dialling, or waiting on the certificate question.
-            crate::state::RemoteDesktopStatus::Connecting | crate::state::RemoteDesktopStatus::Asking => {
+            // Dialling, or waiting on the certificate question or the
+            // browser's sign-in.
+            crate::state::RemoteDesktopStatus::Connecting
+            | crate::state::RemoteDesktopStatus::Asking
+            | crate::state::RemoteDesktopStatus::SigningIn => {
                 TabConnState::Connecting
             }
             crate::state::RemoteDesktopStatus::Connected { .. } => TabConnState::Connected,

@@ -307,6 +307,11 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
         "offline mode no network air gap quiet update check font plugin download disable internet",
     ),
     e(S::Advanced, "download_mirror", "download mirror china github custom proxy project"),
+    e(
+        S::Advanced,
+        "rdp_entra_app",
+        "microsoft entra id azure ad aad app registration client id tenant remote desktop rdp sign in",
+    ),
     e(S::Advanced, "debug_logging", "debug logging enable log file diagnostics"),
     e(S::Advanced, "perf_overlay", "performance hud overlay fps terminal frames"),
     e(

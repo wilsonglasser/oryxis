@@ -6397,6 +6397,8 @@ dependencies = [
 name = "oryxis-rdp"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.3",
  "hickory-resolver",
  "ironrdp-cliprdr",
  "ironrdp-connector",
@@ -6417,8 +6419,11 @@ dependencies = [
  "ironrdp-session",
  "ironrdp-tls",
  "ironrdp-tokio",
+ "picky",
  "reqwest",
  "rustls",
+ "serde",
+ "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",

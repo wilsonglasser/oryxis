@@ -703,6 +703,10 @@ pub(crate) struct RemoteDesktopPane {
     /// none: one dial through a gateway may stop on two certificate
     /// questions, and neither redial asks for it again.
     pub typed_gateway_password: Arc<Mutex<Option<oryxis_rdp::Password>>>,
+    /// The Microsoft Entra ID sign-in this dial got, kept like a typed
+    /// password: the redial after the certificate question does not send
+    /// the person to the browser again.
+    pub entra_login: Arc<Mutex<Option<Arc<oryxis_rdp::EntraLogin>>>>,
     /// Certificate fingerprints the user let through for this dial only
     /// ("Connect once", and "Trust" when the pin could not be written):
     /// a list, because one dial through an RD Gateway may ask twice (the
@@ -749,6 +753,10 @@ pub(crate) struct RdpCertificateQuestion {
     pub rd_gateway: Option<String>,
     /// The certificate is the RD Gateway's own, not the desktop's.
     pub of_rd_gateway: bool,
+    /// The desktop logs in with Microsoft Entra ID: its login is not
+    /// bound to the certificate, so the question says what a wrong one
+    /// costs.
+    pub entra: bool,
     pub sha256: String,
     /// The fingerprint pinned for this endpoint before, when it is a
     /// different one: the certificate CHANGED.
@@ -809,6 +817,10 @@ pub(crate) enum RemoteDesktopStatus {
     /// itself (`attempt` of at most `of`), the last picture still shown.
     /// Not a dial the launch queues wait on: it asks nobody anything.
     Reconnecting { attempt: u32, of: u32 },
+    /// Waiting on the person to sign in with Microsoft Entra ID in the
+    /// browser (the page the dial opened): not dialling, so a launch
+    /// queue moves on.
+    SigningIn,
     /// Over, with what to say about it.
     Ended(String),
 }
@@ -826,6 +838,7 @@ impl RemoteDesktopPane {
             dial_task: None,
             typed_password: Arc::new(Mutex::new(None)),
             typed_gateway_password: Arc::new(Mutex::new(None)),
+            entra_login: Arc::new(Mutex::new(None)),
             accept_once: Vec::new(),
             capture_all: false,
             clipboard: true,
@@ -851,12 +864,16 @@ impl RemoteDesktopPane {
     /// certificate question): whatever runs stops, the picture is
     /// cleared, and the next dial gets a new generation, returned.
     /// Drop every password typed for this desktop (its own, its RD
-    /// Gateway's): the session is up, or over.
+    /// Gateway's) and its Entra sign-in: the session is up (it keeps its
+    /// own copy), or over.
     pub fn forget_typed_passwords(&self) {
         for cell in [&self.typed_password, &self.typed_gateway_password] {
             if let Ok(mut typed) = cell.lock() {
                 *typed = None;
             }
+        }
+        if let Ok(mut login) = self.entra_login.lock() {
+            *login = None;
         }
     }
 

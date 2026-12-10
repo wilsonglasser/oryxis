@@ -745,6 +745,7 @@ impl Oryxis {
         let note: Option<String> = match &desktop.status {
             crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
             crate::state::RemoteDesktopStatus::Asking => Some(t("remote_desktop_cert_waiting").to_string()),
+            crate::state::RemoteDesktopStatus::SigningIn => Some(t("remote_desktop_entra_waiting").to_string()),
             crate::state::RemoteDesktopStatus::Connected { .. } => None,
             crate::state::RemoteDesktopStatus::Reconnecting { .. } => None,
             crate::state::RemoteDesktopStatus::Ended(_) => None,

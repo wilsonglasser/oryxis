@@ -590,6 +590,7 @@ impl Oryxis {
             t(match mode {
                 RemoteLoginMode::Ntlm => "remote_desktop_login_ntlm",
                 RemoteLoginMode::Kerberos => "remote_desktop_login_kerberos",
+                RemoteLoginMode::Entra => "remote_desktop_login_entra",
             })
             .to_string()
         };
@@ -630,6 +631,9 @@ impl Oryxis {
             ]
             .spacing(2)
             .boxed()
+        } else if options.login_mode() == RemoteLoginMode::Entra {
+            // Same slot, no input: what an Entra login needs of the host.
+            text(t("remote_desktop_entra_desc")).size(11).color(c.text_muted).boxed()
         } else {
             empty()
         };

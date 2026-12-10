@@ -33,6 +33,12 @@ pub enum RemoteDesktopMessage {
     /// The embedded session of the pane with this id (on its generation)
     /// had news.
     EmbeddedDesktopEvent(Uuid, u64, oryxis_rdp::RdpEvent),
+    /// The dial of the pane (on its generation) waits on the person to
+    /// sign in with Microsoft Entra ID at this address: the pane says so
+    /// and the browser opens it.
+    EmbeddedDesktopSigningIn(Uuid, u64, String),
+    /// That sign-in finished; the dial goes on.
+    EmbeddedDesktopSignedIn(Uuid, u64),
     /// This machine's clipboard text, read for the desktop of the pane
     /// (of that generation) about to get the keyboard.
     EmbeddedDesktopClipboard(Uuid, u64, Option<String>),

@@ -98,6 +98,10 @@ pub struct RdpConfig {
     /// How a KDC on the desktop's network is reached when the desktop is
     /// behind an SSH gateway (`None`: straight from this machine).
     pub kdc_tunnel: Option<KdcTunnel>,
+    /// Log in with Microsoft Entra ID: the token the person signed in for
+    /// (see [`crate::EntraSignIn`]) instead of a password. Kerberos and the
+    /// password are not used then.
+    pub entra: Option<std::sync::Arc<crate::EntraLogin>>,
 }
 
 /// The tunnel opener a KDC is reached through (see
@@ -299,6 +303,7 @@ mod tests {
             rd_gateway: None,
             kerberos: None,
             kdc_tunnel: None,
+            entra: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("hunter2"), "{shown}");

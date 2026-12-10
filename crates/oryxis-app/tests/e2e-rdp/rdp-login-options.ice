@@ -41,3 +41,11 @@ click "Edit"
 settle 300
 expect "Gateway login"
 expect "Kerberos KDC"
+# Microsoft Entra ID: the KDC field goes, the line about the browser
+# sign-in takes its place.
+click "Kerberos"
+settle 200
+click "Microsoft Entra ID"
+settle 300
+absent "Kerberos KDC"
+expect "Signs in with Microsoft in the browser; no password is sent. The desktop must be joined to Entra ID and named here as it knows itself, not by IP address."

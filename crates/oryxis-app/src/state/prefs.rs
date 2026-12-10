@@ -617,6 +617,15 @@ pub(crate) struct AppPrefs {
     /// Persisted as `session_log_max_bytes` ("off" or a byte count), so
     /// a future picker can offer other sizes without a migration.
     pub(crate) session_log_max_bytes: Option<u64>,
+    /// The Microsoft Entra ID app a remote desktop signs in as (the
+    /// Advanced section of Settings): `rdp_entra_client_id` empty =
+    /// Oryxis's own, `rdp_entra_tenant` empty = any tenant. As saved.
+    pub(crate) rdp_entra_client_id: String,
+    pub(crate) rdp_entra_tenant: String,
+    /// The two fields as typed (client id, tenant), saved by Save / Enter,
+    /// and whether the last save was refused for its shape.
+    pub(crate) rdp_entra_form: (String, String),
+    pub(crate) rdp_entra_form_error: bool,
 }
 
 impl Default for AppPrefs {
@@ -758,6 +767,10 @@ impl Default for AppPrefs {
             connection_history: false,
             logs_retention: "off".into(),
             session_log_max_bytes: None,
+            rdp_entra_client_id: String::new(),
+            rdp_entra_tenant: String::new(),
+            rdp_entra_form: (String::new(), String::new()),
+            rdp_entra_form_error: false,
             // Overwritten by `boot` right after this, which read pre-unlock: the boot check runs while the vault can still be locked.
             // Overwritten by `boot` right after this, which same pre-unlock read as `auto_check_updates`.
         }

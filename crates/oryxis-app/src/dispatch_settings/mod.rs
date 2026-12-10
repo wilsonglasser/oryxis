@@ -355,6 +355,9 @@ impl Oryxis {
             | SettingsMessage::DownloadMirrorPicked(..)
             | SettingsMessage::DownloadMirrorUrlEdited(..)
             | SettingsMessage::DownloadMirrorUrlCommitted
+            | SettingsMessage::RdpEntraClientIdEdited(..)
+            | SettingsMessage::RdpEntraTenantEdited(..)
+            | SettingsMessage::RdpEntraAppSaved
             | SettingsMessage::DownloadMirrorTest
             | SettingsMessage::DownloadMirrorTestResult(..)
             | SettingsMessage::RevealDebugLog

@@ -18,6 +18,7 @@ mod clipboard;
 mod config;
 mod connect;
 mod drive;
+mod entra;
 mod graphics;
 mod kerberos;
 mod rdg;
@@ -28,6 +29,7 @@ mod surface;
 
 pub use certificate::{CertificateCheck, ServerCertificate};
 pub use config::{KdcTunnel, Password, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
+pub use entra::{EntraApp, EntraLogin, EntraSignIn, ORYXIS_ENTRA_CLIENT_ID, SIGN_IN_TIMEOUT, SignInPage};
 pub use kerberos::{Kerberos, TunnelOpener};
 pub use rdg::RdGateway;
 pub use connect::{Connected, RdpStream, connect, is_network as is_network_error};
@@ -71,6 +73,14 @@ pub enum RdpError {
     Open(String),
     #[error("session: {0}")]
     Session(String),
+    /// The Microsoft Entra ID sign-in failed or Entra refused the token
+    /// (its reason, an `AADSTS` code when it gave one).
+    #[error("Microsoft Entra ID: {0}")]
+    Entra(String),
+    /// The Entra token the session signed in with has expired: the person
+    /// signs in again (never retried by itself).
+    #[error("the Microsoft Entra ID sign-in has expired")]
+    EntraExpired,
     /// Its owner stopped it before it was up.
     #[error("stopped")]
     Stopped,

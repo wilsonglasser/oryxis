@@ -172,12 +172,16 @@ impl Oryxis {
             }
             _ => None,
         };
-        let kerberos = match conn.rd_options.login_mode() {
-            oryxis_core::models::remote_desktop::RemoteLoginMode::Ntlm => None,
-            oryxis_core::models::remote_desktop::RemoteLoginMode::Kerberos => Some(match conn.rd_options.kdc_url() {
-                Some(url) => oryxis_rdp::Kerberos::Kdc(url),
-                None => oryxis_rdp::Kerberos::FindKdc,
-            }),
+        let (kerberos, entra_app) = match conn.rd_options.login_mode() {
+            oryxis_core::models::remote_desktop::RemoteLoginMode::Ntlm => (None, None),
+            oryxis_core::models::remote_desktop::RemoteLoginMode::Kerberos => (
+                Some(match conn.rd_options.kdc_url() {
+                    Some(url) => oryxis_rdp::Kerberos::Kdc(url),
+                    None => oryxis_rdp::Kerberos::FindKdc,
+                }),
+                None,
+            ),
+            oryxis_core::models::remote_desktop::RemoteLoginMode::Entra => (None, Some(self.rdp_entra_app())),
         };
         let (width, height) = self.remote_desktop_request_size(pane_id);
         let scale_percent = crate::widgets::remote_desktop_scale_percent(self.cur_scale_factor());
@@ -209,6 +213,7 @@ impl Oryxis {
         let accept_once = Arc::new(desktop.accept_once.clone());
         let typed_password = Arc::clone(&desktop.typed_password);
         let typed_gateway_password = Arc::clone(&desktop.typed_gateway_password);
+        let entra_login = Arc::clone(&desktop.entra_login);
         let surface = Arc::clone(&desktop.surface);
         let wake = Arc::clone(&desktop.wake);
 
@@ -249,6 +254,7 @@ impl Oryxis {
             rd_gateway: None,
             kerberos,
             kdc_tunnel: None,
+            entra: None,
         };
 
         let stream = iced::stream::channel::<Message>(16, move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
@@ -256,10 +262,59 @@ impl Oryxis {
             let ended = |end| Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopEnded(pane_id, seq, end));
             let (asks, _serving) = bridges.serve(sender.clone(), |m| m);
 
+            // Microsoft Entra ID: the person signs in in the browser (once
+            // per dial: the redial after a certificate question keeps it).
+            let entra = match entra_app {
+                None => None,
+                Some(app) => {
+                    let kept = entra_login.lock().ok().and_then(|l| l.clone()).filter(|l| !l.is_expired());
+                    match kept {
+                        Some(login) => Some(login),
+                        None => {
+                            let page = oryxis_rdp::SignInPage {
+                                done: crate::i18n::t("remote_desktop_entra_page_done").to_string(),
+                                failed: crate::i18n::t("remote_desktop_entra_page_failed").to_string(),
+                            };
+                            let sign_in = match oryxis_rdp::EntraSignIn::begin(&app, &host, page).await {
+                                Ok(sign_in) => sign_in,
+                                Err(error) => {
+                                    let _ = sender.send(ended(DesktopEnd::Failed(describe(&error)))).await;
+                                    return;
+                                }
+                            };
+                            let _ = sender
+                                .send(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopSigningIn(
+                                    pane_id,
+                                    seq,
+                                    sign_in.url().to_owned(),
+                                )))
+                                .await;
+                            let login = match sign_in.finish().await {
+                                Ok(login) => Arc::new(login),
+                                Err(error) => {
+                                    let _ = sender.send(ended(DesktopEnd::Failed(describe(&error)))).await;
+                                    return;
+                                }
+                            };
+                            if let Ok(mut slot) = entra_login.lock() {
+                                *slot = Some(Arc::clone(&login));
+                            }
+                            let _ = sender
+                                .send(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopSignedIn(pane_id, seq)))
+                                .await;
+                            Some(login)
+                        }
+                    }
+                }
+            };
             // The password: stored, or typed earlier for this pane, or
             // asked now through the same modal the gateway's 2FA uses.
+            // An Entra login sends none; it is still asked when an RD
+            // Gateway takes the host's login.
+            let needs_password = entra.is_none() || (rd_gateway.is_some() && rd_gateway_login.is_none());
             let typed = typed_password.lock().ok().and_then(|p| p.clone());
             let password = match (stored_password, typed) {
+                _ if !needs_password => oryxis_rdp::Password::default(),
                 (Some(stored), _) => oryxis_rdp::Password::new(stored),
                 (None, Some(typed)) => typed,
                 (None, None) => {
@@ -348,7 +403,7 @@ impl Oryxis {
                     })
                 }
             };
-            let mut config = oryxis_rdp::RdpConfig { password, rd_gateway, ..base };
+            let mut config = oryxis_rdp::RdpConfig { password, rd_gateway, entra, ..base };
             let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
 
             let started = match route {
@@ -478,6 +533,17 @@ impl Oryxis {
         dial
     }
 
+    /// The Entra app a desktop signs in as: Oryxis's own unless Settings >
+    /// Advanced names another (and its tenant).
+    pub(crate) fn rdp_entra_app(&self) -> oryxis_rdp::EntraApp {
+        let prefs = &self.vaults.cur().prefs;
+        let client_id = prefs.rdp_entra_client_id.trim();
+        oryxis_rdp::EntraApp {
+            client_id: if client_id.is_empty() { oryxis_rdp::ORYXIS_ENTRA_CLIENT_ID.to_owned() } else { client_id.to_owned() },
+            tenant: Some(prefs.rdp_entra_tenant.trim().to_owned()).filter(|t| !t.is_empty()),
+        }
+    }
+
     /// The size to ask for, in physical pixels at the window's scale: the
     /// pane's own last drawn size, else the focused pane's of the tab in
     /// front (where the new tab will be), else a fixed one.
@@ -532,6 +598,10 @@ pub(crate) fn describe(error: &oryxis_rdp::RdpError) -> String {
         E::Stopped => t("remote_desktop_stopped").to_string(),
         // Already said in the user's language by whoever opened it.
         E::Open(detail) => detail.clone(),
+        // The browser sign-in failed or Entra refused (an AADSTS code,
+        // e.g. the tenant's consent missing).
+        E::Entra(detail) => format!("{}: {detail}", t("remote_desktop_error_entra")),
+        E::EntraExpired => t("remote_desktop_entra_expired").to_string(),
     }
 }
 
