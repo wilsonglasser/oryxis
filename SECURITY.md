@@ -52,6 +52,15 @@ What Oryxis does to protect your credentials:
   sync peers.
 - **Pure-Rust crypto path.** No C dependencies in the cryptography stack.
 
+## Code signing
+
+Windows binaries and installers are Authenticode-signed in CI by
+[SignPath.io](https://about.signpath.io) with a certificate from the
+[SignPath Foundation](https://signpath.org). The private key never leaves
+SignPath's hardware security module, and every signing request is approved
+by hand. The policy (team roles, privacy) is in the README's
+[Code signing policy](README.md#code-signing-policy).
+
 ## Out of scope
 
 - Vulnerabilities in servers you connect to.

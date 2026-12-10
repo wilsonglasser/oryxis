@@ -285,6 +285,32 @@ execution, and there is no telemetry of any kind.
 The full security model and the vulnerability disclosure policy live in
 [SECURITY.md](SECURITY.md). Please report vulnerabilities privately.
 
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+The Windows binaries and installers of each release (`oryxis.exe`,
+`oryxis-setup-*.exe`, `oryxis-user-setup-*.exe`) are built from this
+repository by the release workflow and Authenticode-signed in CI by
+SignPath; the private key never leaves SignPath's hardware security
+module. Every signing request is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [Wilson Glasser](https://github.com/wilsonglasser).
+  A change proposed by anyone else (a pull request) is reviewed before it
+  is merged.
+- Approvers: [Wilson Glasser](https://github.com/wilsonglasser).
+
+Privacy: Oryxis sends no telemetry and collects no usage data. It connects
+to the hosts, AI providers, sync backends and cloud accounts you configure,
+under those services' own privacy policies. On its own it only checks for
+updates and fetches what it needs to run (fonts for some languages, the
+plugin catalog), from GitHub or the project's download mirror; **offline
+mode**, offered on first launch and in Settings > Advanced, turns all of
+that off.
+
 ## Roadmap
 
 Oryxis ships small and often (roughly weekly). This section is
