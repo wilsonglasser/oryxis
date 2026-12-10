@@ -633,7 +633,7 @@ pub(crate) fn apply_records(
                         });
                         sc.connection.last_used = recency.get(&id).copied().flatten();
                         if overwrites_local {
-                            let route = match sc.connection.proxy.as_ref() {
+                            let mut route = match sc.connection.proxy.as_ref() {
                                 Some(p) => format!(
                                     "{}:{} via {}",
                                     sc.connection.hostname,
@@ -644,6 +644,15 @@ pub(crate) fn apply_records(
                                     format!("{}:{}", sc.connection.hostname, sc.connection.port)
                                 }
                             };
+                            // A remote desktop's login goes to its RD
+                            // Gateway and its KDC too: both are routes.
+                            let rd = &sc.connection.rd_options;
+                            if let Some(gateway) = rd.rd_gateway_endpoint() {
+                                route.push_str(&format!(" via RD Gateway {gateway}"));
+                            }
+                            if let Some(kdc) = rd.kdc_url() {
+                                route.push_str(&format!(", KDC {}", kdc_summary(&kdc)));
+                            }
                             log_route_overwrite(
                                 &v,
                                 &sc.connection.label,
@@ -949,7 +958,11 @@ pub(crate) fn apply_records(
                         let same_pin_kept_here = local_pin
                             .as_ref()
                             .is_some_and(|c| c.sha256 == cert.sha256 && c.id < cert.id);
-                        let route = if cert.gateway_id.is_some() { " via a gateway" } else { "" };
+                        let route = match (&cert.rd_gateway, cert.gateway_id) {
+                            (Some(rd_gateway), _) => format!(" via RD Gateway {rd_gateway}"),
+                            (None, Some(_)) => " via a gateway".to_owned(),
+                            (None, None) => String::new(),
+                        };
                         if same_pin_kept_here {
                             // Nothing to do: this device's row is the one
                             // both sides keep.
@@ -1094,6 +1107,19 @@ fn log_route_overwrite(v: &VaultStore, label: &str, hostname: &str, message: Str
     }
 }
 
+/// How a KDC is described in the audit line: scheme and authority, with
+/// any `user:password@` taken out and no path.
+fn kdc_summary(kdc: &str) -> String {
+    match kdc.split_once("://") {
+        Some((scheme, rest)) => {
+            let authority = rest.split('/').next().unwrap_or(rest);
+            let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+            format!("{scheme}://{host}")
+        }
+        None => kdc.to_owned(),
+    }
+}
+
 /// How a proxy is described in the audit line: its kind and endpoint,
 /// never the command line (user-authored, can embed credentials) and
 /// never a password.
@@ -1104,6 +1130,17 @@ fn proxy_summary(proxy: &oryxis_core::models::connection::ProxyConfig) -> String
         ProxyType::Socks5 => format!("SOCKS5 {}:{}", proxy.host, proxy.port),
         ProxyType::Socks4 => format!("SOCKS4 {}:{}", proxy.host, proxy.port),
         ProxyType::Http => format!("HTTP {}:{}", proxy.host, proxy.port),
+    }
+}
+
+#[cfg(test)]
+mod kdc_summary_tests {
+    use super::kdc_summary;
+
+    #[test]
+    fn a_kdc_is_logged_without_credentials_or_path() {
+        assert_eq!(kdc_summary("https://u:pw@gw.corp/KdcProxy"), "https://gw.corp");
+        assert_eq!(kdc_summary("tcp://kdc.corp:88"), "tcp://kdc.corp:88");
     }
 }
 

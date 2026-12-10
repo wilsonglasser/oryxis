@@ -699,6 +699,10 @@ pub(crate) struct RemoteDesktopPane {
     /// certificate question and dropped once the session is up or over.
     /// Shared with the dial task so it never rides a `Message`.
     pub typed_password: Arc<Mutex<Option<oryxis_rdp::Password>>>,
+    /// The same for the RD Gateway's password, when its identity keeps
+    /// none: one dial through a gateway may stop on two certificate
+    /// questions, and neither redial asks for it again.
+    pub typed_gateway_password: Arc<Mutex<Option<oryxis_rdp::Password>>>,
     /// Certificate fingerprints the user let through for this dial only
     /// ("Connect once", and "Trust" when the pin could not be written):
     /// a list, because one dial through an RD Gateway may ask twice (the
@@ -821,6 +825,7 @@ impl RemoteDesktopPane {
             seq: 0,
             dial_task: None,
             typed_password: Arc::new(Mutex::new(None)),
+            typed_gateway_password: Arc::new(Mutex::new(None)),
             accept_once: Vec::new(),
             capture_all: false,
             clipboard: true,
@@ -845,6 +850,16 @@ impl RemoteDesktopPane {
     /// Start over on the same pane (a restart, the redial after the
     /// certificate question): whatever runs stops, the picture is
     /// cleared, and the next dial gets a new generation, returned.
+    /// Drop every password typed for this desktop (its own, its RD
+    /// Gateway's): the session is up, or over.
+    pub fn forget_typed_passwords(&self) {
+        for cell in [&self.typed_password, &self.typed_gateway_password] {
+            if let Ok(mut typed) = cell.lock() {
+                *typed = None;
+            }
+        }
+    }
+
     pub fn redial(&mut self) -> u64 {
         self.stop();
         self.seq = self.seq.wrapping_add(1);

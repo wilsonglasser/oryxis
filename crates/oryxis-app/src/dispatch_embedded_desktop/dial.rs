@@ -208,6 +208,7 @@ impl Oryxis {
         desktop.folder_announced = false;
         let accept_once = Arc::new(desktop.accept_once.clone());
         let typed_password = Arc::clone(&desktop.typed_password);
+        let typed_gateway_password = Arc::clone(&desktop.typed_gateway_password);
         let surface = Arc::clone(&desktop.surface);
         let wake = Arc::clone(&desktop.wake);
 
@@ -296,9 +297,11 @@ impl Oryxis {
                         None => (base.username.clone(), base.domain.clone(), password.clone()),
                         Some((login, stored)) => {
                             let (gw_username, gw_domain) = split_login(&login);
-                            let gw_password = match stored {
-                                Some(stored) => oryxis_rdp::Password::new(stored),
-                                None => {
+                            let typed = typed_gateway_password.lock().ok().and_then(|p| p.clone());
+                            let gw_password = match (stored, typed) {
+                                (Some(stored), _) => oryxis_rdp::Password::new(stored),
+                                (None, Some(typed)) => typed,
+                                (None, None) => {
                                     let (answer_tx, answer_rx) = tokio::sync::oneshot::channel();
                                     let query = oryxis_ssh::KbiQuery {
                                         name: crate::i18n::t("remote_desktop_rd_gateway_login_title").to_string(),
@@ -317,8 +320,14 @@ impl Oryxis {
                                         Ok(()) => answer_rx.await.ok().flatten(),
                                         Err(_) => None,
                                     };
-                                    match answer.and_then(|mut a| (!a.is_empty()).then(|| a.remove(0))) {
-                                        Some(typed) => oryxis_rdp::Password::new(typed),
+                                    match answer.and_then(|a| a.into_iter().next()).filter(|p| !p.is_empty()) {
+                                        Some(typed) => {
+                                            let typed = oryxis_rdp::Password::new(typed);
+                                            if let Ok(mut slot) = typed_gateway_password.lock() {
+                                                *slot = Some(typed.clone());
+                                            }
+                                            typed
+                                        }
                                         None => {
                                             let _ = sender.send(ended(DesktopEnd::PasswordDeclined)).await;
                                             return;

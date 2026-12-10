@@ -70,9 +70,7 @@ impl Oryxis {
             oryxis_rdp::RdpEvent::Connected { width, height } => {
                 desktop.status = RemoteDesktopStatus::Connected { width, height };
                 // Up: the password typed for it is not kept any longer.
-                if let Ok(mut typed) = desktop.typed_password.lock() {
-                    *typed = None;
-                }
+                desktop.forget_typed_passwords();
                 // The desktop can read and change a folder of this
                 // machine: said once per dial, whether or not the status
                 // bar is shown.
