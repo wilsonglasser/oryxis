@@ -13,7 +13,6 @@
 //! No iced here: the pane widget lives in the app, so a VNC session can
 //! share it later.
 
-mod certificate;
 mod clipboard;
 mod config;
 mod connect;
@@ -25,18 +24,22 @@ mod rdg;
 mod input;
 mod session;
 mod start;
-mod surface;
 
-pub use certificate::{CertificateCheck, ServerCertificate};
-pub use config::{KdcTunnel, Password, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
+// The pane-facing types live in `oryxis-desktop` (shared with VNC); this
+// crate names them as it always has.
+pub use oryxis_desktop::{
+    CertificateCheck, DesktopEvent as RdpEvent, DesktopInput as RdpInput, InputSender as RdpInputSender,
+    MouseButton as RdpMouseButton, Password, PointerShape, RemotePointer, SessionEnd, Stop as RdpStop,
+    Surface as RdpSurface, ServerCertificate, TILE,
+};
+/// A running RDP session (see [`start`]).
+pub type RdpSession = oryxis_desktop::Session<RdpError>;
+pub use config::{KdcTunnel, RdpConfig, ReconnectPolicy, RemoteAudio, SharedFolder};
 pub use entra::{EntraApp, EntraLogin, EntraSignIn, ORYXIS_ENTRA_CLIENT_ID, SIGN_IN_TIMEOUT, SignInPage};
 pub use kerberos::{Kerberos, TunnelOpener};
 pub use rdg::RdGateway;
 pub use connect::{Connected, RdpStream, connect, is_network as is_network_error};
-pub use input::{RdpInput, RdpInputSender, RdpMouseButton};
-pub use session::{RdpEvent, SessionEnd};
-pub use start::{RdpSession, RdpStop, start};
-pub use surface::{PointerShape, RdpSurface, RemotePointer, TILE};
+pub use start::start;
 
 /// Why a session could not be opened or stopped running.
 #[derive(Debug, thiserror::Error)]

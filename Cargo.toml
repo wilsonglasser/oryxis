@@ -8,6 +8,7 @@ members = [
     "crates/oryxis-telnet",
     "crates/oryxis-serial",
     "crates/oryxis-mosh",
+    "crates/oryxis-desktop",
     "crates/oryxis-rdp",
     "crates/oryxis-zmodem",
     "crates/oryxis-terminal",

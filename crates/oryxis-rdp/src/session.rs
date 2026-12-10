@@ -20,41 +20,8 @@ use ironrdp_cliprdr::pdu::{ClipboardFormat, ClipboardFormatId, FormatDataRespons
 
 use crate::clipboard::ClipNews;
 use crate::connect::{Connected, Framed};
-use crate::surface::{PointerShape, Region, RemotePointer};
-use crate::{RdpError, RdpSurface};
-
-/// What the session tells its owner, besides the pixels it puts in the
-/// surface.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RdpEvent {
-    /// The surface changed (pixels, size or pointer). Sent at most once
-    /// until the owner clears the flag it reads (see [`run`]), so a burst
-    /// of updates wakes the UI once.
-    Changed,
-    /// The connection sequence finished: the session is up, at this size.
-    Connected { width: u16, height: u16 },
-    /// The logon finished on the server.
-    LoggedOn,
-    /// Text the desktop put on its clipboard, for this machine's.
-    RemoteClipboard(String),
-    /// The folder asked to be shared could not be (the session is up
-    /// without it), and why.
-    SharedFolderUnavailable(String),
-    /// The connection went away (or a resize needs a new one) and the
-    /// session is dialling again, `attempt` of at most `of`; the picture
-    /// stays as it was. [`RdpEvent::Connected`] follows when it is back.
-    Reconnecting { attempt: u32, of: u32 },
-}
-
-/// How a session that ran ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SessionEnd {
-    /// The server closed it in an orderly way (a logoff, an
-    /// administrator's disconnect), with its reason.
-    Closed(String),
-    /// Its owner stopped it.
-    Stopped,
-}
+use oryxis_desktop::{PointerShape, Region, RemotePointer};
+use crate::{RdpError, RdpEvent, RdpSurface};
 
 /// What one connection of a session hands the next one: the server's
 /// latest auto-reconnect cookie, the size the pane asked for and the

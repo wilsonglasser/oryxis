@@ -38,7 +38,7 @@ pub struct RemotePointer {
 /// The shared framebuffer. One writer (the session task), one reader
 /// (the widget), behind a mutex held only to copy pixels.
 #[derive(Debug, Clone)]
-pub struct RdpSurface {
+pub struct Surface {
     width: u16,
     height: u16,
     rgba: Vec<u8>,
@@ -48,7 +48,7 @@ pub struct RdpSurface {
     pointer_position: Option<(u16, u16)>,
 }
 
-impl RdpSurface {
+impl Surface {
     /// A black, opaque surface.
     pub fn new(width: u16, height: u16) -> Self {
         let mut surface = Self {
@@ -142,7 +142,7 @@ impl RdpSurface {
     /// protocol reports them). The alpha is forced opaque: a desktop has
     /// no transparency, and the decoders leave that byte undefined, which
     /// an RGBA image would otherwise honour.
-    pub(crate) fn copy_region(&mut self, image: &[u8], image_width: u16, rect: Region) {
+    pub fn copy_region(&mut self, image: &[u8], image_width: u16, rect: Region) {
         let Some(rect) = rect.clamped(self.width, self.height) else {
             return;
         };
@@ -171,12 +171,12 @@ impl RdpSurface {
         }
     }
 
-    pub(crate) fn set_pointer(&mut self, shape: PointerShape) {
+    pub fn set_pointer(&mut self, shape: PointerShape) {
         self.pointer = shape;
         self.generation += 1;
     }
 
-    pub(crate) fn set_pointer_position(&mut self, x: u16, y: u16) {
+    pub fn set_pointer_position(&mut self, x: u16, y: u16) {
         self.pointer_position = Some((x, y));
         self.generation += 1;
     }
@@ -184,7 +184,7 @@ impl RdpSurface {
 
 /// An inclusive rectangle, as the protocol reports damage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Region {
+pub struct Region {
     pub left: u16,
     pub top: u16,
     pub right: u16,
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn a_new_surface_is_opaque_black_in_whole_tiles() {
-        let surface = RdpSurface::new(600, 300);
+        let surface = Surface::new(600, 300);
         assert_eq!((surface.tiles_x(), surface.tiles_y()), (3, 2));
         assert_eq!(surface.tile_rect(2, 1), (512, 256, 88, 44));
         assert_eq!(surface.pixel(599, 299), [0, 0, 0, 255]);
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_repaint_moves_only_the_tiles_it_touches_and_is_opaque() {
-        let mut surface = RdpSurface::new(600, 300);
+        let mut surface = Surface::new(600, 300);
         let before: Vec<u64> = (0..3).map(|tx| surface.tile_generation(tx, 0)).collect();
         // The decoder leaves alpha at 0; the surface must not keep it.
         let frame = image(600, 300, [10, 20, 30, 0]);
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn damage_outside_the_surface_is_clipped_never_a_panic() {
-        let mut surface = RdpSurface::new(100, 100);
+        let mut surface = Surface::new(100, 100);
         let frame = image(100, 100, [1, 2, 3, 4]);
         let generation = surface.generation();
         surface.copy_region(&frame, 100, Region { left: 90, top: 90, right: 500, bottom: 500 });
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_resize_starts_over() {
-        let mut surface = RdpSurface::new(100, 100);
+        let mut surface = Surface::new(100, 100);
         let generation = surface.generation();
         surface.resize(300, 200);
         assert_eq!((surface.width(), surface.height()), (300, 200));

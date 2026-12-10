@@ -13,32 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
 use crate::session::{Carry, Ended};
-use crate::{CertificateCheck, RdpConfig, RdpError, RdpEvent, RdpStream, RdpSurface, SessionEnd};
-
-/// A running session, in two halves that live in different places: the
-/// owner of the pane keeps [`RdpStop`], whatever reports the end awaits
-/// [`RdpSession::finished`].
-pub struct RdpSession {
-    pub stop: RdpStop,
-    pub input: crate::RdpInputSender,
-    pub finished: std::pin::Pin<Box<dyn std::future::Future<Output = Result<SessionEnd, RdpError>> + Send>>,
-}
-
-/// Stops the session when dropped (or [`RdpStop::stop`]ped): the
-/// connection closes and the session thread ends.
-pub struct RdpStop(oneshot::Sender<()>);
-
-impl RdpStop {
-    pub fn stop(self) {
-        let _ = self.0.send(());
-    }
-}
-
-impl std::fmt::Debug for RdpStop {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("RdpStop")
-    }
-}
+use crate::{CertificateCheck, RdpConfig, RdpError, RdpEvent, RdpSession, RdpStream, RdpSurface, SessionEnd};
 
 /// Open the stream with `open`, connect over it and run the session, on a
 /// thread of its own.
@@ -191,7 +166,7 @@ where
         done.await
             .unwrap_or_else(|_| Err(RdpError::Session("the session thread ended without a result".into())))
     });
-    Ok(RdpSession { stop: RdpStop(stop_tx), input: crate::RdpInputSender(input_tx), finished })
+    Ok(RdpSession { stop: crate::RdpStop::new(stop_tx), input: crate::RdpInputSender::new(input_tx), finished })
 }
 
 /// Wait `every`, or less if the session is stopped meanwhile (true).

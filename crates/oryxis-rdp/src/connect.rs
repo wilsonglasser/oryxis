@@ -9,7 +9,7 @@ use ironrdp_connector::{ClientConnector, ConnectionOutcome, ConnectionResult, Se
 use ironrdp_pdu::rdp::session_info::ServerAutoReconnect;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::certificate::{CertificateCheck, SeenCertificate, ServerCertificate};
+use oryxis_desktop::{CertificateCheck, SeenCertificate, ServerCertificate};
 use crate::{RdpConfig, RdpError};
 
 /// A byte stream a session runs over.

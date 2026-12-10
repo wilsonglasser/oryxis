@@ -1,8 +1,8 @@
 //! The server certificate decision, which belongs to the caller.
 //!
-//! An RDP server presents a TLS certificate that is usually self-signed,
-//! so the platform roots almost never vouch for it. The session never
-//! decides on its own: [`connect`](crate::connect) takes a
+//! A remote desktop server presents a TLS certificate that is usually
+//! self-signed (RDP, VNC over VeNCrypt), so the platform roots almost never
+//! vouch for it. A session never decides on its own: its connect takes a
 //! [`CertificateCheck`] with no default, and the caller answers from what
 //! it knows (a pinned fingerprint, a test's known certificate). A
 //! certificate the platform roots DO accept for the name is accepted
@@ -31,22 +31,22 @@ impl ServerCertificate {
 /// Whether to go on with a certificate the platform roots refused.
 /// Called on the TLS handshake, synchronously: it must answer from what
 /// is already known, never by asking the user mid-handshake. A refusal
-/// ends the connect with [`crate::RdpError::CertificateRefused`], which
-/// carries the certificate so the caller can ask and connect again.
+/// ends the connect with the session crate's certificate-refused error,
+/// which carries the certificate so the caller can ask and connect again.
 pub type CertificateCheck = Arc<dyn Fn(&ServerCertificate) -> bool + Send + Sync>;
 
 /// The certificate the last check saw, for the refusal to report.
 #[derive(Clone, Default)]
-pub(crate) struct SeenCertificate(Arc<Mutex<Option<ServerCertificate>>>);
+pub struct SeenCertificate(Arc<Mutex<Option<ServerCertificate>>>);
 
 impl SeenCertificate {
-    pub(crate) fn record(&self, cert: ServerCertificate) {
+    pub fn record(&self, cert: ServerCertificate) {
         if let Ok(mut slot) = self.0.lock() {
             *slot = Some(cert);
         }
     }
 
-    pub(crate) fn take(&self) -> Option<ServerCertificate> {
+    pub fn take(&self) -> Option<ServerCertificate> {
         self.0.lock().ok().and_then(|mut slot| slot.take())
     }
 }

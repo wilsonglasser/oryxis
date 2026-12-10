@@ -3,57 +3,9 @@
 //! desktop pixels.
 
 use ironrdp_input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
+
+use crate::{RdpInput, RdpMouseButton};
 use ironrdp_pdu::input::fast_path::{FastPathInputEvent, KeyboardFlags};
-
-/// One input event for the session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RdpInput {
-    /// A key went down: its scan code set 1 make code, and whether it is
-    /// an extended (E0-prefixed) key.
-    KeyPressed { code: u8, extended: bool },
-    KeyReleased { code: u8, extended: bool },
-    /// The OS repeating a held key: sent as another press with no release
-    /// between (a release would make a lone modifier a tap: the Start
-    /// menu for Windows, the menu bar for Alt).
-    KeyRepeated { code: u8, extended: bool },
-    /// A character with no key behind it (an IME commit, a dead-key
-    /// composition): sent as a Unicode keyboard event.
-    UnicodePressed(char),
-    UnicodeReleased(char),
-    /// The pointer moved to this desktop pixel.
-    MouseMove { x: u16, y: u16 },
-    MouseButton { button: RdpMouseButton, pressed: bool },
-    /// Wheel rotation, in the protocol's units (120 = one notch). Positive
-    /// is away from the user for the vertical wheel and to the right for
-    /// the horizontal one (Windows' `WM_MOUSEWHEEL` / `WM_MOUSEHWHEEL`).
-    Wheel { vertical: bool, units: i16 },
-    /// Let go of every key and button held: the pane lost the keyboard,
-    /// so no release will follow for what is down now.
-    ReleaseAll,
-    /// The lock keys' state on this machine, for the desktop to take
-    /// (a Synchronize event): sent when the keyboard comes back to the
-    /// pane, so a Caps Lock toggled elsewhere does not type the wrong case.
-    SyncLocks { caps: bool, num: bool, scroll: bool },
-    /// The pane shows the desktop at this size now, in physical pixels at
-    /// `scale_percent` (see [`crate::RdpConfig::scale_percent`]): the
-    /// session asks the server for it through Display Control once the
-    /// channel is up, or by reconnecting when the server has none (the
-    /// last size asked wins). Not an input event on the wire.
-    Resize { width: u16, height: u16, scale_percent: u32 },
-    /// The text on this machine's clipboard, handed in by the app when
-    /// the desktop is about to get the keyboard: announced to the server
-    /// unless it already has it. Not an input event on the wire.
-    LocalClipboard(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RdpMouseButton {
-    Left,
-    Middle,
-    Right,
-    Back,
-    Forward,
-}
 
 /// The wire form of one rotation: 9-bit two's complement.
 const WHEEL_STEP: i16 = 255;
@@ -96,65 +48,45 @@ pub(crate) fn input_events(db: &mut Database, batch: Vec<RdpInput>, width: u16, 
                 events.extend(db.apply(operations.drain(..)));
                 events.push(ironrdp_input::synchronize_event(scroll, num, caps, false));
             }
-            other => operations.extend(other.operation(width, height)),
+            other => operations.extend(operation(other, width, height)),
         }
     }
     events.extend(db.apply(operations));
     events
 }
 
-impl RdpInput {
-    /// The IronRDP operation of a plain event; `None` for the ones
-    /// [`input_events`] handles itself. Pointer positions are clamped to
-    /// the desktop.
-    fn operation(self, width: u16, height: u16) -> Option<Operation> {
-        Some(match self {
-            RdpInput::KeyPressed { code, extended } => Operation::KeyPressed(Scancode::from_u8(extended, code)),
-            RdpInput::KeyReleased { code, extended } => Operation::KeyReleased(Scancode::from_u8(extended, code)),
-            RdpInput::UnicodePressed(c) => Operation::UnicodeKeyPressed(c),
-            RdpInput::UnicodeReleased(c) => Operation::UnicodeKeyReleased(c),
-            RdpInput::MouseMove { x, y } => Operation::MouseMove(MousePosition {
-                x: x.min(width.saturating_sub(1)),
-                y: y.min(height.saturating_sub(1)),
-            }),
-            RdpInput::MouseButton { button, pressed } => {
-                let button = match button {
-                    RdpMouseButton::Left => MouseButton::Left,
-                    RdpMouseButton::Middle => MouseButton::Middle,
-                    RdpMouseButton::Right => MouseButton::Right,
-                    RdpMouseButton::Back => MouseButton::X1,
-                    RdpMouseButton::Forward => MouseButton::X2,
-                };
-                if pressed { Operation::MouseButtonPressed(button) } else { Operation::MouseButtonReleased(button) }
-            }
-            RdpInput::Wheel { .. }
-            | RdpInput::KeyRepeated { .. }
-            | RdpInput::ReleaseAll
-            | RdpInput::SyncLocks { .. }
-            | RdpInput::Resize { .. }
-            | RdpInput::LocalClipboard(_) => {
-                return None;
-            }
-        })
-    }
-}
-
-/// Sends input to a running session. Cheap to clone; sends to a session
-/// that ended go nowhere.
-#[derive(Debug, Clone)]
-pub struct RdpInputSender(pub(crate) tokio::sync::mpsc::UnboundedSender<RdpInput>);
-
-impl RdpInputSender {
-    pub fn send(&self, input: RdpInput) {
-        let _ = self.0.send(input);
-    }
-
-    /// A sender no session listens to: what a pane holds while its
-    /// session is not up yet. Everything sent goes nowhere.
-    pub fn detached() -> Self {
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        Self(tx)
-    }
+/// The IronRDP operation of a plain event; `None` for the ones
+/// [`input_events`] handles itself. Pointer positions are clamped to the
+/// desktop.
+fn operation(input: RdpInput, width: u16, height: u16) -> Option<Operation> {
+Some(match input {
+        RdpInput::KeyPressed { code, extended } => Operation::KeyPressed(Scancode::from_u8(extended, code)),
+        RdpInput::KeyReleased { code, extended } => Operation::KeyReleased(Scancode::from_u8(extended, code)),
+        RdpInput::UnicodePressed(c) => Operation::UnicodeKeyPressed(c),
+        RdpInput::UnicodeReleased(c) => Operation::UnicodeKeyReleased(c),
+        RdpInput::MouseMove { x, y } => Operation::MouseMove(MousePosition {
+            x: x.min(width.saturating_sub(1)),
+            y: y.min(height.saturating_sub(1)),
+        }),
+        RdpInput::MouseButton { button, pressed } => {
+            let button = match button {
+                RdpMouseButton::Left => MouseButton::Left,
+                RdpMouseButton::Middle => MouseButton::Middle,
+                RdpMouseButton::Right => MouseButton::Right,
+                RdpMouseButton::Back => MouseButton::X1,
+                RdpMouseButton::Forward => MouseButton::X2,
+            };
+            if pressed { Operation::MouseButtonPressed(button) } else { Operation::MouseButtonReleased(button) }
+        }
+        RdpInput::Wheel { .. }
+        | RdpInput::KeyRepeated { .. }
+        | RdpInput::ReleaseAll
+        | RdpInput::SyncLocks { .. }
+        | RdpInput::Resize { .. }
+        | RdpInput::LocalClipboard(_) => {
+            return None;
+        }
+    })
 }
 
 #[cfg(test)]
@@ -173,7 +105,7 @@ mod tests {
 
     #[test]
     fn the_pointer_never_leaves_the_desktop() {
-        let op = RdpInput::MouseMove { x: 5000, y: 3 }.operation(640, 480);
+        let op = operation(RdpInput::MouseMove { x: 5000, y: 3 }, 640, 480);
         assert!(matches!(op, Some(Operation::MouseMove(MousePosition { x: 639, y: 3 }))));
     }
 

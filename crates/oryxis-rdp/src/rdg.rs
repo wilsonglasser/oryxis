@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 
 use ironrdp_mstsgu::{GwClient, GwConnectTarget, GwErrorKind};
 
-use crate::certificate::{CertificateCheck, SeenCertificate, ServerCertificate};
+use oryxis_desktop::{CertificateCheck, SeenCertificate, ServerCertificate};
 use crate::{Password, RdpError};
 
 /// A Remote Desktop Gateway and the login it takes.
@@ -57,7 +57,7 @@ pub(crate) async fn open(gateway: &RdGateway, server: &str, client_name: &str) -
     let target = GwConnectTarget {
         gw_endpoint: gateway.endpoint.clone(),
         gw_user: gateway.user(),
-        gw_pass: gateway.password.expose().to_owned(),
+        gw_pass: gateway.password.expose_secret().to_owned(),
         smart_card: None,
         server: server.to_owned(),
     };

@@ -2,44 +2,11 @@
 //! connector configuration is built from it.
 
 use ironrdp_connector::{AudioPlaybackMode, Credentials, DesktopSize};
+
+use crate::Password;
 use ironrdp_pdu::gcc::{ConnectionType, KeyboardType, RdpVersion};
 use ironrdp_pdu::rdp::capability_sets::{MajorPlatformType, RailSupportLevel};
 use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
-
-/// A login password. Never printed: `Debug` says only whether one is
-/// set, so a config logged by accident (or a `Debug` derive on a type
-/// holding it) cannot carry it. Wiped when dropped: a session keeps its
-/// config (the password a reconnect logs in with again) for as long as it
-/// runs, and the memory goes back cleared when it ends.
-#[derive(Clone, Default)]
-pub struct Password(String);
-
-impl Drop for Password {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.0);
-    }
-}
-
-impl Password {
-    pub fn new(password: impl Into<String>) -> Self {
-        Self(password.into())
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// The secret, for the one place that has to send it.
-    pub(crate) fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for Password {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_empty() { "Password(empty)" } else { "Password(<redacted>)" })
-    }
-}
 
 /// How to open one session.
 #[derive(Debug, Clone)]
@@ -213,7 +180,7 @@ impl RdpConfig {
             enable_standard_rdp_security: false,
             credentials: Credentials::UsernamePassword {
                 username: self.username.clone(),
-                password: self.password.0.clone(),
+                password: self.password.expose_secret().to_owned(),
             },
             domain: self.domain.clone(),
             client_build: 0,

@@ -6324,6 +6324,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oryxis-desktop"
+version = "0.1.0"
+dependencies = [
+ "sha2 0.11.1",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "oryxis-fido2"
 version = "0.1.0"
 dependencies = [
@@ -6419,6 +6428,7 @@ dependencies = [
  "ironrdp-session",
  "ironrdp-tls",
  "ironrdp-tokio",
+ "oryxis-desktop",
  "picky",
  "reqwest",
  "rustls",

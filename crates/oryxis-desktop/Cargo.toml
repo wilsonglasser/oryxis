@@ -1,0 +1,9 @@
+[package]
+name = "oryxis-desktop"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tokio = { workspace = true }
+sha2 = "0.11"
+zeroize = { workspace = true }

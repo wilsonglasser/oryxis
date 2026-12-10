@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+oryxis-desktop = { path = "../oryxis-desktop" }
 ironrdp-connector = "0.12"
 ironrdp-session = "0.13"
 ironrdp-tokio = "0.12"
