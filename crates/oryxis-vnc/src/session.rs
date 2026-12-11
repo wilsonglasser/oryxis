@@ -533,6 +533,24 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 paint(surface, |s| s.write_rect(x, y, w, h, &rgba));
                 drew = true;
             }
+            decode::ULTRA => {
+                if let Some(rect) = decode::ultra::ultra(reader, w, h).await.map_err(read_error)? {
+                    paint(surface, |s| s.write_rect(x, y, w, h, &rect.rgba));
+                    drew = true;
+                }
+            }
+            decode::ULTRA2 => {
+                let rect = decode::ultra::ultra2(reader, w, h).await.map_err(read_error)?;
+                paint(surface, |s| s.write_rect(x, y, w, h, &rect.rgba));
+                drew = true;
+            }
+            decode::ULTRA_ZIP => {
+                for (sx, sy, rect) in decode::ultra::ultra_zip(reader, (x, y, w), (fw, fh)).await.map_err(read_error)? {
+                    let (sw, sh) = (rect.w as u16, rect.h as u16);
+                    paint(surface, |s| s.write_rect(sx, sy, sw, sh, &rect.rgba));
+                    drew = true;
+                }
+            }
             decode::OPEN_H264 => {
                 if let Some(picture) = state.h264.read(reader, (x, y, w, h), (fw, fh)).await.map_err(read_error)? {
                     let (pw, ph) = (picture.w as u16, picture.h as u16);

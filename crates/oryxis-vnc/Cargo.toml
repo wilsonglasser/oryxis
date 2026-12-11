@@ -21,6 +21,9 @@ png = "0.18"
 # Open H.264: the SPS of each stream (its picture size, checked before the
 # decoder sees it, and the colour it declares).
 h264-reader = "0.10"
+# UltraVNC's Ultra and UltraZip: LZO1X, decompressed in safe Rust with the
+# output bounded.
+lzo = "0.1"
 # VeNCrypt's X509 subtypes: TLS on the workspace's provider (aws-lc-rs),
 # the platform's roots first, then the caller's certificate decision.
 rustls = { workspace = true }

@@ -608,6 +608,7 @@ async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() 
         ("Hextile", decode::HEXTILE),
         ("ZRLE", decode::ZRLE),
         ("CoRRE", decode::CORRE),
+        ("Ultra", decode::ULTRA),
     ] {
         let read = picture_through(server.port, encoding).await;
         assert!(read > 0, "x11vnc sent no {name} rectangle: the decoder never ran");

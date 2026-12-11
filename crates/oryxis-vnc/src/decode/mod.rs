@@ -16,6 +16,7 @@ pub(crate) mod rect;
 pub(crate) mod rre;
 pub mod tight;
 pub(crate) mod trle;
+pub(crate) mod ultra;
 pub(crate) mod zlib;
 pub(crate) mod zywrle;
 
@@ -41,6 +42,9 @@ pub const ZLIB: i32 = 6;
 pub const TRLE: i32 = 15;
 pub const ZRLE: i32 = 16;
 pub const ZYWRLE: i32 = 17;
+pub const ULTRA: i32 = 9;
+pub const ULTRA2: i32 = 10;
+pub const ULTRA_ZIP: i32 = 0xFFFF_0009_u32 as i32;
 pub const TIGHT: i32 = 7;
 pub const CORRE: i32 = 4;
 pub const ZLIBHEX: i32 = 8;
@@ -95,6 +99,9 @@ pub const ENCODINGS: &[i32] = &[
     ZLIB,
     TRLE,
     JPEG,
+    ULTRA,
+    ULTRA2,
+    ULTRA_ZIP,
     CORRE,
     RRE,
     RAW,

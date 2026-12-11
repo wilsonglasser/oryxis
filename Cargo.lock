@@ -5047,6 +5047,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzo"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1574f8e322bb9d442095896ff66d126e521f5a85ef7d7343a269bb7d6eeb3f0b"
+
+[[package]]
 name = "mac-notification-sys"
 version = "0.6.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6656,6 +6662,7 @@ dependencies = [
  "h264-reader",
  "hmac",
  "image",
+ "lzo",
  "md-5",
  "num-bigint 0.4.8",
  "oryxis-desktop",
