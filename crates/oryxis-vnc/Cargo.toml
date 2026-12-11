@@ -33,6 +33,10 @@ getrandom = { version = "0.4", features = ["sys_rng"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "pkcs1v15"] }
 sha1 = "0.11"
 sha2 = "0.11"
+# VeNCrypt's anonymous TLS (TigerVNC's default): a TLS 1.2 client of our
+# own (rustls leaves anonymous suites and CBC out): X25519, HMAC.
+x25519-dalek = "3"
+hmac = "0.13"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

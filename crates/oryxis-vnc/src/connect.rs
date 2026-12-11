@@ -89,12 +89,18 @@ const SECURITY_ARD: u8 = 30;
 const RA2_ENCRYPTED: [u8; 4] = [129, 5, 133, 13];
 const RA2_HANDSHAKE_ONLY: [u8; 2] = [130, 6];
 
-// VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones,
-// TLS with the server's certificate checked. Plain (256) outside TLS and
-// the anonymous-TLS ones (257 to 259) are never chosen.
+// VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones
+// (TLS with the server's certificate checked) and the anonymous ones.
+// Plain (256) outside TLS is never chosen.
 const X509_NONE: u32 = 260;
 const X509_VNC: u32 = 261;
 const X509_PLAIN: u32 = 262;
+// The anonymous-TLS subtypes (TigerVNC server's default), through our own
+// TLS 1.2 client (`anon_tls`): no server authenticated, so after every
+// X509 one and never for a pinned endpoint.
+const TLS_NONE: u32 = 257;
+const TLS_VNC: u32 = 258;
+const TLS_PLAIN: u32 = 259;
 
 /// Where the handshake stands, which is what decides whether a lost
 /// connection may be dialled again: before the login left nothing the
@@ -301,8 +307,8 @@ async fn vencrypt(
     for _ in 0..count {
         subtypes.push(stream.read_u32().await.map_err(before)?);
     }
-    let subtype = match choose_subtype(&subtypes, !config.username.is_empty(), !config.password.is_empty()) {
-        // Pinned: nothing else is chosen instead.
+    let subtype = match choose_subtype(&subtypes, !config.username.is_empty(), !config.password.is_empty(), config.require_tls) {
+        // Pinned: nothing else is chosen instead (anonymous TLS included).
         Err(VncError::NoUsableTls(_)) if config.require_tls => return Err(VncError::TlsGone),
         other => other?,
     };
@@ -310,15 +316,19 @@ async fn vencrypt(
     if stream.read_u8().await.map_err(before)? != 1 {
         return Err(VncError::Refused("the server did not take the VeNCrypt subtype it offered".into()));
     }
-    let mut stream = crate::tls::upgrade(stream, &config.server_name, check).await?;
+    let mut stream = if matches!(subtype, TLS_NONE | TLS_VNC | TLS_PLAIN) {
+        crate::anon_tls::upgrade(stream).await?
+    } else {
+        crate::tls::upgrade(stream, &config.server_name, check).await?
+    };
     match subtype {
-        X509_VNC => {
+        X509_VNC | TLS_VNC => {
             let mut challenge = [0u8; 16];
             stream.read_exact(&mut challenge).await.map_err(before)?;
             let response = vnc_auth_response(config.password.expose_secret(), &challenge);
             stream.write_all(&response).await.map_err(before)?;
         }
-        X509_PLAIN => {
+        X509_PLAIN | TLS_PLAIN => {
             let user = config.username.as_bytes();
             let password = zeroize::Zeroizing::new(config.password.expose_secret().as_bytes().to_vec());
             let mut login = zeroize::Zeroizing::new(Vec::with_capacity(8 + user.len() + password.len()));
@@ -471,22 +481,30 @@ async fn read_capabilities(stream: &mut Box<dyn VncStream>) -> std::io::Result<V
     Ok(codes)
 }
 
-/// The subtype to ask for: Plain over X509 when a login name and password
-/// are known, VNC Authentication over X509 when a password is, X509 with
-/// no login otherwise; a password needed and not known, or nothing usable,
-/// said.
-fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool) -> Result<u32, VncError> {
-    let usable = |t: &u32| matches!(*t, X509_NONE | X509_VNC | X509_PLAIN);
-    if have_user && have_password && offered.contains(&X509_PLAIN) {
-        return Ok(X509_PLAIN);
+/// The subtype to ask for: X509 before anonymous TLS (which authenticates
+/// no server, and is never chosen for a pinned endpoint), and within each
+/// Plain when a login name and password are known, VNC Authentication
+/// with a password, none otherwise; a password needed and not known, or
+/// nothing usable, said.
+fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool, pinned: bool) -> Result<u32, VncError> {
+    let mut families = vec![[X509_PLAIN, X509_VNC, X509_NONE]];
+    if !pinned {
+        families.push([TLS_PLAIN, TLS_VNC, TLS_NONE]);
     }
-    if have_password && offered.contains(&X509_VNC) {
-        return Ok(X509_VNC);
+    let mut needs_password = false;
+    for [plain, vnc, none] in families {
+        if have_user && have_password && offered.contains(&plain) {
+            return Ok(plain);
+        }
+        if have_password && offered.contains(&vnc) {
+            return Ok(vnc);
+        }
+        if offered.contains(&none) {
+            return Ok(none);
+        }
+        needs_password |= offered.contains(&plain) || offered.contains(&vnc);
     }
-    if offered.contains(&X509_NONE) {
-        return Ok(X509_NONE);
-    }
-    if offered.iter().any(usable) {
+    if needs_password {
         return Err(VncError::PasswordNeeded);
     }
     Err(VncError::NoUsableTls(offered.iter().map(|t| subtype_name(*t)).collect::<Vec<_>>().join(", ")))
@@ -637,12 +655,14 @@ mod tests {
 
     #[test]
     fn the_vencrypt_subtype_is_an_x509_one_and_never_plain_in_the_clear() {
-        assert_eq!(choose_subtype(&[256, 260, 261, 262], true, true).unwrap(), X509_PLAIN);
-        assert_eq!(choose_subtype(&[256, 260, 261, 262], false, true).unwrap(), X509_VNC);
-        assert_eq!(choose_subtype(&[260, 261], false, false).unwrap(), X509_NONE);
-        assert!(matches!(choose_subtype(&[261], false, false), Err(VncError::PasswordNeeded)));
-        // Only Plain in the clear and anonymous TLS: nothing to use.
-        match choose_subtype(&[256, 258], true, true) {
+        assert_eq!(choose_subtype(&[256, 260, 261, 262], true, true, false).unwrap(), X509_PLAIN);
+        assert_eq!(choose_subtype(&[256, 260, 261, 262], false, true, false).unwrap(), X509_VNC);
+        assert_eq!(choose_subtype(&[260, 261], false, false, false).unwrap(), X509_NONE);
+        assert!(matches!(choose_subtype(&[261], false, false, false), Err(VncError::PasswordNeeded)));
+        // Anonymous TLS after X509, and never for a pinned endpoint.
+        assert_eq!(choose_subtype(&[258, 260], false, true, false).unwrap(), X509_NONE);
+        assert_eq!(choose_subtype(&[256, 258], true, true, false).unwrap(), TLS_VNC);
+        match choose_subtype(&[256, 258], true, true, true) {
             Err(VncError::NoUsableTls(text)) => assert!(text.contains("TLSVnc") && text.contains("Plain"), "{text}"),
             other => panic!("{other:?}"),
         }

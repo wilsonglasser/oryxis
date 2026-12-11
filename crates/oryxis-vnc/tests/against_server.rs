@@ -768,29 +768,30 @@ async fn vencrypt_checks_the_certificate_and_logs_in_inside_tls() {
 
 #[tokio::test]
 #[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
-async fn a_vencrypt_of_anonymous_tls_only_falls_back_to_the_servers_other_type() {
-    // TigerVNC's own default: anonymous TLS, which rustls cannot do, beside
-    // plain VNC Authentication.
-    let server = Server::start("anon", "TLSVnc,VncAuth", Some("s3cret"));
+async fn anonymous_tls_carries_the_session_with_no_certificate() {
+    // TigerVNC's own default: anonymous TLS (our TLS 1.2 client), VNC
+    // Authentication inside it.
+    let server = Server::start("anon-vnc", "TLSVnc,VncAuth", Some("s3cret"));
     server.paint_root("#ff8000");
     let mut running = start(server.port, config("s3cret")).unwrap();
-    running.until("the desktop", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
+    running.until("the desktop over anonymous TLS", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
+    server.paint_root("#103050");
+    running.until("a repaint through it", |s| s.pixel(5, 5) == [0x10, 0x30, 0x50, 0xff]).await;
     running.session.stop.stop();
+    let running = start(server.port, config("wrong")).unwrap();
+    assert!(matches!(running.session.finished.await, Err(VncError::AuthFailed(_))));
     drop(server);
-    // Pinned (TLS before): a server without usable TLS now is refused.
-    let mut pinned = config("s3cret");
+    // No login inside it.
+    let server = Server::start("anon-none", "TLSNone", None);
+    server.paint_root("#20c040");
+    let mut running = start(server.port, config("")).unwrap();
+    running.until("the desktop", |s| s.pixel(5, 5) == [0x20, 0xc0, 0x40, 0xff]).await;
+    running.session.stop.stop();
+    // A pinned endpoint (it spoke X509 before) never takes anonymous TLS.
+    let mut pinned = config("");
     pinned.require_tls = true;
-    let server = Server::start("anon-pinned", "TLSVnc,VncAuth", Some("s3cret"));
     let running = start(server.port, pinned).unwrap();
     assert!(matches!(running.session.finished.await, Err(VncError::TlsGone)));
-    drop(server);
-    // Anonymous TLS alone: said, not tried in the clear.
-    let server = Server::start("anon-only", "TLSVnc", Some("s3cret"));
-    let running = start(server.port, config("s3cret")).unwrap();
-    match running.session.finished.await {
-        Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt"), "{text}"),
-        other => panic!("{other:?}"),
-    }
 }
 
 /// TightVNC's own server (`ORYXIS_VNC_XTIGHTVNC`), the one that offers

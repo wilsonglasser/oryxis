@@ -6611,6 +6611,7 @@ dependencies = [
  "des",
  "flate2",
  "getrandom 0.4.3",
+ "hmac",
  "md-5",
  "num-bigint 0.4.8",
  "oryxis-desktop",
@@ -6624,6 +6625,7 @@ dependencies = [
  "tokio-rustls",
  "tracing",
  "x11rb 0.14.0",
+ "x25519-dalek",
  "zeroize",
  "zune-jpeg",
 ]
