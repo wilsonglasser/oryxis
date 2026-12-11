@@ -18,6 +18,7 @@ pub mod decode;
 mod input;
 mod session;
 mod start;
+mod tls;
 mod wire;
 
 pub use config::VncConfig;
@@ -49,6 +50,12 @@ pub enum VncError {
     /// viewers), with its reason.
     #[error("the server refused the connection: {0}")]
     Refused(String),
+    /// The server's VeNCrypt offers only what this client does not do (TLS
+    /// with no certificate, which rustls has no cipher for; Plain outside
+    /// TLS, which would send the password in the clear). [`start`] dials
+    /// again choosing another security type when the server has one.
+    #[error("the server's VeNCrypt offers only {0}, which this client does not use")]
+    NoUsableTls(String),
     /// The server refused the login (its reason, when it gave one).
     #[error("the server refused the login: {0}")]
     AuthFailed(String),

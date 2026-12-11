@@ -195,6 +195,9 @@ fn describe(error: &oryxis_vnc::VncError) -> String {
         E::AuthFailed(detail) => with("remote_desktop_error_login_refused", detail),
         E::Refused(detail) => with("remote_desktop_error_server_refused", detail),
         E::Unsupported(detail) => with("remote_desktop_error_unsupported", detail),
+        // Only when the server's other types are none either (the session
+        // chooses another type by itself first).
+        E::NoUsableTls(detail) => with("remote_desktop_error_unsupported", detail),
         E::Protocol(detail) => with("remote_desktop_error_protocol", detail),
         E::Transport(detail) => with("remote_desktop_error_transport", detail),
         E::Session(detail) => with("remote_desktop_error_session", detail),

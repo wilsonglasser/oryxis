@@ -56,19 +56,29 @@ where
                 let mut carry = Carry::default();
                 let mut row = 0u32;
                 let mut ever_up = false;
+                // The server's VeNCrypt had only TLS this client cannot do:
+                // the next connects choose another security type.
+                let mut avoid_vencrypt = false;
                 loop {
                     let connected = tokio::select! {
                         biased;
                         _ = &mut stop => return Err(VncError::Stopped),
                         connected = tokio::time::timeout(policy.attempt_timeout, async {
                             let (stream, _) = open().await.map_err(open_error)?;
-                            crate::connect(stream, &config, check.clone()).await
+                            crate::connect::connect_with(Box::new(stream), &config, check.clone(), avoid_vencrypt).await
                         }) => connected.unwrap_or_else(|_| {
                             Err(VncError::Transport(format!("no answer within {} s", policy.attempt_timeout.as_secs())))
                         }),
                     };
                     let connected = match connected {
                         Ok(connected) => connected,
+                        // Nothing sent yet but the choice of VeNCrypt: at
+                        // once, choosing another security type.
+                        Err(VncError::NoUsableTls(offered)) if !avoid_vencrypt => {
+                            tracing::info!(%offered, "vnc: the server's VeNCrypt has no usable subtype; choosing another type");
+                            avoid_vencrypt = true;
+                            continue;
+                        }
                         // The session's first connect is the user's: its
                         // failure is reported as it is, never retried.
                         Err(VncError::Transport(reason)) if ever_up && row < policy.attempts => {

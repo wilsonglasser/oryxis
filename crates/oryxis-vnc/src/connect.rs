@@ -81,6 +81,14 @@ impl Version {
 /// The security types this client implements, by their RFB number.
 const SECURITY_NONE: u8 = 1;
 const SECURITY_VNC_AUTH: u8 = 2;
+const SECURITY_VENCRYPT: u8 = 19;
+
+// VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones,
+// TLS with the server's certificate checked. Plain (256) outside TLS and
+// the anonymous-TLS ones (257 to 259) are never chosen.
+const X509_NONE: u32 = 260;
+const X509_VNC: u32 = 261;
+const X509_PLAIN: u32 = 262;
 
 /// Where the handshake stands, which is what decides whether a lost
 /// connection may be dialled again: before the login left nothing the
@@ -109,8 +117,17 @@ pub async fn connect<S>(stream: S, config: &VncConfig, check: CertificateCheck) 
 where
     S: VncStream,
 {
-    let _ = &check;
-    let mut stream: Box<dyn VncStream> = Box::new(stream);
+    connect_with(Box::new(stream), config, check, false).await
+}
+
+/// [`connect`], leaving VeNCrypt out of the choice when `avoid_vencrypt`
+/// (the server's offered only TLS this client cannot do, last time).
+pub(crate) async fn connect_with(
+    mut stream: Box<dyn VncStream>,
+    config: &VncConfig,
+    check: CertificateCheck,
+    avoid_vencrypt: bool,
+) -> Result<Connected, VncError> {
     let before = |e| io_error(Stage::BeforeLogin, e);
     let after = |e| io_error(Stage::AfterLogin, e);
 
@@ -133,7 +150,7 @@ where
         wire::bytes(&mut stream, usize::from(count)).await.map_err(before)?
     };
     let have_password = !config.password.is_empty();
-    let chosen = choose_security(&offered, have_password)?;
+    let chosen = choose_security(&offered, have_password, avoid_vencrypt)?;
     if version != Version::V3_3 {
         stream.write_u8(chosen).await.map_err(before)?;
     }
@@ -152,6 +169,9 @@ where
             stream.write_all(&response).await.map_err(before)?;
             security_result(&mut stream, version).await?;
         }
+        SECURITY_VENCRYPT => {
+            stream = vencrypt(stream, config, check).await?;
+        }
         other => unreachable!("security type {other} was chosen but has no arm"),
     }
 
@@ -169,13 +189,21 @@ where
 }
 
 /// The security type to ask for among the server's: the ones this client
-/// can do, the safest first (VNC Authentication over None when a password
-/// is known; None first when it is not, so a server offering both does not
+/// can do, the safest first (VeNCrypt, unless the last try found only TLS
+/// it cannot do; then VNC Authentication over None when a password is
+/// known, None first when it is not, so a server offering both does not
 /// ask for one). Nothing usable is said by name; a password that would be
 /// needed and is not known ends here, before anything is sent.
-fn choose_security(offered: &[u8], have_password: bool) -> Result<u8, VncError> {
-    let preference: &[u8] =
-        if have_password { &[SECURITY_VNC_AUTH, SECURITY_NONE] } else { &[SECURITY_NONE, SECURITY_VNC_AUTH] };
+fn choose_security(offered: &[u8], have_password: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
+    let mut preference: Vec<u8> = Vec::with_capacity(3);
+    if !avoid_vencrypt {
+        preference.push(SECURITY_VENCRYPT);
+    }
+    if have_password {
+        preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
+    } else {
+        preference.extend([SECURITY_NONE, SECURITY_VNC_AUTH]);
+    }
     match preference.iter().copied().find(|t| offered.contains(t)) {
         Some(SECURITY_VNC_AUTH) if !have_password => Err(VncError::PasswordNeeded),
         Some(chosen) => Ok(chosen),
@@ -183,6 +211,96 @@ fn choose_security(offered: &[u8], have_password: bool) -> Result<u8, VncError> 
             "the server offers only security types this client does not support ({})",
             offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", ")
         ))),
+    }
+}
+
+/// VeNCrypt (rfbproto 7.2.19): version 0.2, the subtype, then TLS with
+/// the server's certificate checked, and the login inside it. The stream
+/// after it is the TLS one.
+async fn vencrypt(
+    mut stream: Box<dyn VncStream>,
+    config: &VncConfig,
+    check: CertificateCheck,
+) -> Result<Box<dyn VncStream>, VncError> {
+    let before = |e| io_error(Stage::BeforeLogin, e);
+    let major = stream.read_u8().await.map_err(before)?;
+    let minor = stream.read_u8().await.map_err(before)?;
+    if (major, minor) < (0, 2) {
+        return Err(VncError::Unsupported(format!("VeNCrypt {major}.{minor}, which this client does not speak")));
+    }
+    stream.write_all(&[0, 2]).await.map_err(before)?;
+    if stream.read_u8().await.map_err(before)? != 0 {
+        return Err(VncError::Unsupported("the server refused VeNCrypt 0.2".into()));
+    }
+    let count = stream.read_u8().await.map_err(before)?;
+    let mut subtypes = Vec::with_capacity(usize::from(count));
+    for _ in 0..count {
+        subtypes.push(stream.read_u32().await.map_err(before)?);
+    }
+    let subtype = choose_subtype(&subtypes, !config.username.is_empty(), !config.password.is_empty())?;
+    stream.write_u32(subtype).await.map_err(before)?;
+    if stream.read_u8().await.map_err(before)? != 1 {
+        return Err(VncError::Refused("the server did not take the VeNCrypt subtype it offered".into()));
+    }
+    let mut stream = crate::tls::upgrade(stream, &config.server_name, check).await?;
+    match subtype {
+        X509_VNC => {
+            let mut challenge = [0u8; 16];
+            stream.read_exact(&mut challenge).await.map_err(before)?;
+            let response = vnc_auth_response(config.password.expose_secret(), &challenge);
+            stream.write_all(&response).await.map_err(before)?;
+        }
+        X509_PLAIN => {
+            let user = config.username.as_bytes();
+            let password = zeroize::Zeroizing::new(config.password.expose_secret().as_bytes().to_vec());
+            let mut login = zeroize::Zeroizing::new(Vec::with_capacity(8 + user.len() + password.len()));
+            login.extend_from_slice(&(user.len() as u32).to_be_bytes());
+            login.extend_from_slice(&(password.len() as u32).to_be_bytes());
+            login.extend_from_slice(user);
+            login.extend_from_slice(&password);
+            stream.write_all(&login).await.map_err(before)?;
+        }
+        _ => {}
+    }
+    // VeNCrypt answers every subtype with a result (it needs 3.7 or later,
+    // where the reason follows only from 3.8; servers send one anyway).
+    security_result(&mut stream, Version::V3_8).await?;
+    Ok(stream)
+}
+
+/// The subtype to ask for: Plain over X509 when a login name and password
+/// are known, VNC Authentication over X509 when a password is, X509 with
+/// no login otherwise; a password needed and not known, or nothing usable,
+/// said.
+fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool) -> Result<u32, VncError> {
+    let usable = |t: &u32| matches!(*t, X509_NONE | X509_VNC | X509_PLAIN);
+    if have_user && have_password && offered.contains(&X509_PLAIN) {
+        return Ok(X509_PLAIN);
+    }
+    if have_password && offered.contains(&X509_VNC) {
+        return Ok(X509_VNC);
+    }
+    if offered.contains(&X509_NONE) {
+        return Ok(X509_NONE);
+    }
+    if offered.iter().any(usable) {
+        return Err(VncError::PasswordNeeded);
+    }
+    Err(VncError::NoUsableTls(offered.iter().map(|t| subtype_name(*t)).collect::<Vec<_>>().join(", ")))
+}
+
+fn subtype_name(subtype: u32) -> String {
+    match subtype {
+        256 => "Plain without TLS".into(),
+        257 => "TLSNone".into(),
+        258 => "TLSVnc".into(),
+        259 => "TLSPlain".into(),
+        260 => "X509None".into(),
+        261 => "X509Vnc".into(),
+        262 => "X509Plain".into(),
+        263 => "TLSSASL".into(),
+        264 => "X509SASL".into(),
+        other => format!("subtype {other}"),
     }
 }
 
@@ -250,11 +368,27 @@ mod tests {
 
     #[test]
     fn the_security_type_is_this_clients_choice() {
-        assert_eq!(choose_security(&[1, 2], true).unwrap(), SECURITY_VNC_AUTH);
-        assert_eq!(choose_security(&[1, 2], false).unwrap(), SECURITY_NONE);
-        assert!(matches!(choose_security(&[2], false), Err(VncError::PasswordNeeded)));
-        match choose_security(&[19, 30], true) {
+        assert_eq!(choose_security(&[1, 2], true, false).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[1, 2], false, false).unwrap(), SECURITY_NONE);
+        assert!(matches!(choose_security(&[2], false, false), Err(VncError::PasswordNeeded)));
+        // VeNCrypt first, unless the last try found nothing usable in it.
+        assert_eq!(choose_security(&[2, 19], true, false).unwrap(), SECURITY_VENCRYPT);
+        assert_eq!(choose_security(&[2, 19], true, true).unwrap(), SECURITY_VNC_AUTH);
+        match choose_security(&[19, 30], true, true) {
             Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple"), "{text}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_vencrypt_subtype_is_an_x509_one_and_never_plain_in_the_clear() {
+        assert_eq!(choose_subtype(&[256, 260, 261, 262], true, true).unwrap(), X509_PLAIN);
+        assert_eq!(choose_subtype(&[256, 260, 261, 262], false, true).unwrap(), X509_VNC);
+        assert_eq!(choose_subtype(&[260, 261], false, false).unwrap(), X509_NONE);
+        assert!(matches!(choose_subtype(&[261], false, false), Err(VncError::PasswordNeeded)));
+        // Only Plain in the clear and anonymous TLS: nothing to use.
+        match choose_subtype(&[256, 258], true, true) {
+            Err(VncError::NoUsableTls(text)) => assert!(text.contains("TLSVnc") && text.contains("Plain"), "{text}"),
             other => panic!("{other:?}"),
         }
     }

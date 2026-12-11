@@ -341,6 +341,11 @@ struct Running {
 }
 
 fn start(port: u16, config: VncConfig) -> Result<Running, VncError> {
+    start_checked(port, config, Arc::new(|_| false))
+}
+
+/// [`start`] with a certificate decision.
+fn start_checked(port: u16, config: VncConfig, check: oryxis_vnc::CertificateCheck) -> Result<Running, VncError> {
     let surface = Arc::new(Mutex::new(Surface::new(1, 1)));
     let wake = Arc::new(AtomicBool::new(false));
     let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
@@ -350,7 +355,7 @@ fn start(port: u16, config: VncConfig) -> Result<Running, VncError> {
             Ok::<_, std::io::Error>((stream, SocketAddr::from(([127, 0, 0, 1], 0))))
         },
         config,
-        Arc::new(|_| false),
+        check,
         Arc::clone(&surface),
         events_tx,
         Arc::clone(&wake),
@@ -656,4 +661,99 @@ async fn picture_one_colour(port: u16, encodings: Vec<i32>, rgb: [u8; 3]) -> Arc
         .await;
     running.session.stop.stop();
     tally
+}
+
+/// A self-signed certificate for 127.0.0.1 made with `openssl`: the PEM
+/// files Xvnc takes, and its SHA-256 as a pin compares it.
+struct TestCertificate {
+    dir: tempdir::Dir,
+    sha256: String,
+}
+
+impl TestCertificate {
+    fn new(tag: &str) -> Self {
+        let dir = tempdir::Dir::new(&format!("cert-{tag}"));
+        let status = Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1"])
+            .args(["-addext", "subjectAltName=IP:127.0.0.1"])
+            .arg("-keyout")
+            .arg(dir.0.join("key.pem"))
+            .arg("-out")
+            .arg(dir.0.join("cert.pem"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("openssl");
+        assert!(status.success());
+        let der = Command::new("openssl")
+            .args(["x509", "-outform", "der", "-in"])
+            .arg(dir.0.join("cert.pem"))
+            .output()
+            .unwrap()
+            .stdout;
+        let sha256 = oryxis_vnc::ServerCertificate::from_der(&der).sha256;
+        Self { dir, sha256 }
+    }
+
+    fn args(&self) -> [String; 4] {
+        [
+            "-X509Cert".into(),
+            self.dir.0.join("cert.pem").display().to_string(),
+            "-X509Key".into(),
+            self.dir.0.join("key.pem").display().to_string(),
+        ]
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn vencrypt_checks_the_certificate_and_logs_in_inside_tls() {
+    let cert = TestCertificate::new("x509");
+    let args = cert.args();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let server = Server::start_with("x509none", "X509None", None, &args);
+    server.paint_root("#00a0ff");
+    // A certificate nobody vouches for: refused, carried for the question.
+    let running = start(server.port, config("")).unwrap();
+    match running.session.finished.await {
+        Err(VncError::CertificateRefused(seen)) => assert_eq!(seen.sha256, cert.sha256),
+        other => panic!("{other:?}"),
+    }
+    // Pinned: in.
+    let pin = cert.sha256.clone();
+    let mut running = start_checked(server.port, config(""), Arc::new(move |c| c.sha256 == pin)).unwrap();
+    running.until("the desktop over TLS", |s| s.pixel(5, 5) == [0x00, 0xa0, 0xff, 0xff]).await;
+    running.session.stop.stop();
+    drop(server);
+
+    // VNC Authentication inside the TLS.
+    let server = Server::start_with("x509vnc", "X509Vnc", Some("s3cret"), &args);
+    server.paint_root("#20c040");
+    let pin = cert.sha256.clone();
+    let mut running = start_checked(server.port, config("s3cret"), Arc::new(move |c| c.sha256 == pin)).unwrap();
+    running.until("the desktop", |s| s.pixel(5, 5) == [0x20, 0xc0, 0x40, 0xff]).await;
+    running.session.stop.stop();
+    let pin = cert.sha256.clone();
+    let running = start_checked(server.port, config("wrong"), Arc::new(move |c| c.sha256 == pin)).unwrap();
+    assert!(matches!(running.session.finished.await, Err(VncError::AuthFailed(_))));
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn a_vencrypt_of_anonymous_tls_only_falls_back_to_the_servers_other_type() {
+    // TigerVNC's own default: anonymous TLS, which rustls cannot do, beside
+    // plain VNC Authentication.
+    let server = Server::start("anon", "TLSVnc,VncAuth", Some("s3cret"));
+    server.paint_root("#ff8000");
+    let mut running = start(server.port, config("s3cret")).unwrap();
+    running.until("the desktop", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
+    running.session.stop.stop();
+    drop(server);
+    // Anonymous TLS alone: said, not tried in the clear.
+    let server = Server::start("anon-only", "TLSVnc", Some("s3cret"));
+    let running = start(server.port, config("s3cret")).unwrap();
+    match running.session.finished.await {
+        Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt"), "{text}"),
+        other => panic!("{other:?}"),
+    }
 }

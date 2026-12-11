@@ -36,7 +36,7 @@ impl ServerCertificate {
 pub type CertificateCheck = Arc<dyn Fn(&ServerCertificate) -> bool + Send + Sync>;
 
 /// The certificate the last check saw, for the refusal to report.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct SeenCertificate(Arc<Mutex<Option<ServerCertificate>>>);
 
 impl SeenCertificate {
