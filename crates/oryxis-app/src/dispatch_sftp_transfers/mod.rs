@@ -19,6 +19,7 @@ mod drops;
 mod queue;
 mod relay;
 mod single;
+mod vnc;
 
 use iced::Task;
 
@@ -216,6 +217,12 @@ impl Oryxis {
         } else {
             SftpPaneSide::Left
         };
+        // Server to server runs over two SFTP channels; a desktop's file
+        // transfer has none.
+        if self.cur_sftp().pane(from).vnc.is_some() || self.cur_sftp().pane(dest_side).vnc.is_some() {
+            self.sftp.pane_mut(from).notice = Some(crate::i18n::t("sftp_vnc_unsupported").to_string());
+            return Task::none();
+        }
         let (Some(src_client), Some(dst_client)) = (
             self.cur_sftp().pane(from).client.clone(),
             self.cur_sftp().pane(dest_side).client.clone(),

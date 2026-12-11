@@ -28,6 +28,8 @@ pub enum SftpMessage {
         String,
         Vec<oryxis_ssh::SftpEntry>,
     ),
+    /// A VNC session's file transfer serves this pane, labelled so.
+    VncMounted(crate::state::SftpPaneSide, String, crate::state::VncRemote),
     /// A remote pane operation (mount / listing) failed; `SftpPaneSide`
     /// names the pane whose error banner shows the message.
     RemoteError(crate::state::SftpPaneSide, String),

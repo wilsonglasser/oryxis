@@ -533,7 +533,13 @@ impl OsEventMessages for crate::app::Message {
         Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessRdpHost(label, password, via_ssh))
     }
     fn vnc_host(spec: VncHostSpec) -> Self {
-        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessVncHost(spec.label, spec.password, spec.open, spec.via_ssh))
+        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessVncHost(
+            spec.label,
+            spec.password,
+            spec.open,
+            spec.via_ssh,
+            spec.files,
+        ))
     }
 }
 
@@ -546,11 +552,15 @@ pub(crate) struct VncHostSpec {
     pub open: bool,
     /// `user@host:port` of an SSH host saved as its gateway.
     pub via_ssh: Option<String>,
+    /// A server with TightVNC's file transfer (`ORYXIS_VNC_TEST_TIGHTFT`,
+    /// asking for no password) instead of Xvnc.
+    pub files: bool,
 }
 
 /// `pane vnc host`'s arguments: `"Label"`, then optionally `no password`
-/// (the server asks for its password, none is stored: the dial asks) or
-/// `open` (the server asks for none), then optionally `via ssh
+/// (the server asks for its password, none is stored: the dial asks),
+/// `open` (the server asks for none) or `files` (a server with TightVNC's
+/// file transfer, asking for none), then optionally `via ssh
 /// "user@host:port"`. By default the server's password is stored.
 fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
     let after = args.trim_start().strip_prefix('"')?;
@@ -567,13 +577,14 @@ fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
         via_ssh = Some(target[..close].to_owned());
         rest = rest[..i].trim();
     }
-    let (password, open) = match rest {
-        "" => (Some(VNC_TEST_PASSWORD.to_owned()), false),
-        "no password" => (None, false),
-        "open" => (None, true),
+    let (password, open, files) = match rest {
+        "" => (Some(VNC_TEST_PASSWORD.to_owned()), false, false),
+        "no password" => (None, false, false),
+        "open" => (None, true, false),
+        "files" => (None, true, true),
         _ => return None,
     };
-    Some(VncHostSpec { label, password, open, via_ssh })
+    Some(VncHostSpec { label, password, open, via_ssh, files })
 }
 
 /// The password the VNC test server asks for (`pane vnc host`).
@@ -586,6 +597,44 @@ pub(crate) const VNC_TEST_COLOUR: &str = "#00a0ff";
 /// that kills it when its stdin closes, so it ends with the harness.
 static VNC_TEST_SERVERS: std::sync::Mutex<Vec<(std::process::Child, std::process::ChildStdin)>> =
     std::sync::Mutex::new(Vec::new());
+
+/// The file the VNC file transfer test server's root holds
+/// (`pane vnc host "Label" files`).
+pub(crate) const VNC_FILES_SEED: (&str, &str) = ("readme.txt", "hello from the desktop\n");
+
+/// Start the TightVNC file transfer test server (`ORYXIS_VNC_TEST_TIGHTFT`)
+/// on a port of its own, its root `vnc-files` inside the sandbox holding
+/// [`VNC_FILES_SEED`], asking for no password. Its port.
+pub(crate) fn vnc_files_test_server() -> Result<u16, String> {
+    let server = std::env::var("ORYXIS_VNC_TEST_TIGHTFT")
+        .map_err(|_| "pane vnc host files needs ORYXIS_VNC_TEST_TIGHTFT".to_string())?;
+    let root = oryxis_core::paths::data_dir().ok_or("no data directory for the server's root")?.path.join("vnc-files");
+    std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    std::fs::write(root.join(VNC_FILES_SEED.0), VNC_FILES_SEED.1).map_err(|e| format!("the seed file: {e}"))?;
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map_err(|e| format!("a free port: {e}"))?
+        .port();
+    let mut child = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(r#""$@" >/dev/null 2>&1 & pid=$!; read _; kill "$pid""#)
+        .arg("sh")
+        .arg(&server)
+        .args(["-rfbport", &port.to_string(), "-listen", "127.0.0.1", "-ftproot"])
+        .arg(&root)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("starting {server}: {e}"))?;
+    let stdin = child.stdin.take().ok_or("the file transfer test server has no stdin")?;
+    if let Ok(mut servers) = VNC_TEST_SERVERS.lock() {
+        servers.push((child, stdin));
+    }
+    let up = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+    });
+    if up { Ok(port) } else { Err(format!("{server} did not open port {port}")) }
+}
 
 /// Start TigerVNC's Xvnc (`ORYXIS_VNC_TEST_XVNC`) on a display and port
 /// of its own, asking for [`VNC_TEST_PASSWORD`] unless `open` (the password
@@ -1303,8 +1352,11 @@ where
             P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
         } else if let Some(args) = rest.strip_prefix("vnc host") {
             let spec = parse_vnc_host(args.trim())
-                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password or open, then optionally via ssh \"user@host:port\"".to_string())?;
-            if std::env::var_os("ORYXIS_VNC_TEST_XVNC").is_none() {
+                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password, open or files, then optionally via ssh \"user@host:port\"".to_string())?;
+            if spec.files && std::env::var_os("ORYXIS_VNC_TEST_TIGHTFT").is_none() {
+                return Err("pane vnc host files needs ORYXIS_VNC_TEST_TIGHTFT (crates/oryxis-vnc/tests/servers/tightft-server.c)".to_string());
+            }
+            if !spec.files && std::env::var_os("ORYXIS_VNC_TEST_XVNC").is_none() {
                 return Err("pane vnc host needs ORYXIS_VNC_TEST_XVNC (TigerVNC's Xvnc)".to_string());
             }
             P::Message::vnc_host(spec)

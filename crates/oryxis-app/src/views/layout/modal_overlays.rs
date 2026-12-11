@@ -495,6 +495,7 @@ impl Oryxis {
                 pane_dir: &pane_dir,
                 local_dir: &local_dir,
                 show_hidden,
+                vnc: self.cur_sftp().pane(row_menu.side).vnc.is_some(),
             },
         );
         let backdrop: Element<'_, Message> = MouseArea::new(

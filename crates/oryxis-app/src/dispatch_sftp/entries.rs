@@ -143,6 +143,29 @@ impl Oryxis {
                     // selection is single-pane), so route via the first
                     // target's side.
                     let side = remote_targets[0].side;
+                    // A desktop's files: a folder goes whole only where its
+                    // server removes it whole (else it must be empty).
+                    if let Some(vnc) = self.cur_sftp().pane(side).vnc.clone() {
+                        self.sftp.selected_rows.clear();
+                        let removed_paths: Vec<String> = remote_targets.iter().map(|t| t.path.clone()).collect();
+                        return Ok(Task::perform(
+                            async move {
+                                for tgt in remote_targets {
+                                    let done = if tgt.is_dir {
+                                        vnc.files.delete_tree(&tgt.path).await
+                                    } else {
+                                        vnc.files.delete(&tgt.path).await
+                                    };
+                                    done.map_err(|e| crate::sftp_helpers::vnc_error_text(&e))?;
+                                }
+                                Ok::<(), String>(())
+                            },
+                            move |r| match r {
+                                Ok(()) => Message::Sftp(SftpMessage::SftpEntriesRemoved(side, removed_paths.clone())),
+                                Err(e) => Message::Sftp(SftpMessage::SftpOpResult(side, e, true)),
+                            },
+                        ));
+                    }
                     let Some(client) = self.cur_sftp().pane(side).client.clone() else {
                         return Ok(Task::none());
                     };
@@ -266,6 +289,24 @@ impl Oryxis {
                     }
                     self.refresh_sftp_local(ne.side);
                 } else {
+                    // A desktop's files: folders only (no file transfer
+                    // there makes an empty file).
+                    if let Some(vnc) = self.cur_sftp().pane(ne.side).vnc.clone() {
+                        let side = ne.side;
+                        if ne.kind != crate::state::SftpEntryKind::Folder {
+                            self.sftp.pane_mut(side).notice = Some(crate::i18n::t("sftp_vnc_unsupported").to_string());
+                            return Ok(Task::none());
+                        }
+                        let reload_path = self.cur_sftp().pane(side).remote_path.clone();
+                        let target = format!("{}/{}", reload_path.trim_end_matches('/'), name);
+                        return Ok(Task::perform(
+                            async move { vnc.files.create_dir(&target).await.map_err(|e| crate::sftp_helpers::vnc_error_text(&e)) },
+                            move |result| match result {
+                                Ok(()) => Message::Sftp(SftpMessage::SftpNavigateRemote(side, reload_path.clone())),
+                                Err(e) => Message::Sftp(SftpMessage::SftpOpResult(side, e, true)),
+                            },
+                        ));
+                    }
                     let Some(client) = self.cur_sftp().pane(ne.side).client.clone() else {
                         return Ok(Task::none());
                     };

@@ -70,7 +70,8 @@ impl Oryxis {
                 if on_local_pane {
                     return Ok(Task::none());
                 }
-                if self.cur_sftp().pane(remote_side).client.is_none() {
+                let pane = self.cur_sftp().pane(remote_side);
+                if pane.client.is_none() && pane.vnc.is_none() {
                     self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());
                     return Ok(Task::none());
                 }

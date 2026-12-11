@@ -31,6 +31,14 @@ impl Oryxis {
                 if self.sftp_upload_blocked_by_zip(remote_side) {
                     return Ok(Task::none());
                 }
+                if let Some(vnc) = self.cur_sftp().pane(remote_side).vnc.clone() {
+                    let remote_dir = self
+                        .sftp
+                        .upload_dest_override
+                        .take()
+                        .unwrap_or_else(|| self.cur_sftp().pane(remote_side).remote_path.clone());
+                    return Ok(self.vnc_upload(vnc.files, remote_dir, vec![local_root], true, (owner, remote_side)));
+                }
                 let Some(client) = self.cur_sftp().pane(remote_side).client.clone() else {
                     self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());
                     return Ok(Task::none());
@@ -83,6 +91,14 @@ impl Oryxis {
                     remote_root.clone(),
                 )) {
                     return Ok(ask);
+                }
+                if let Some(vnc) = self.cur_sftp().pane(remote_side).vnc.clone() {
+                    let local_dir = self
+                        .sftp
+                        .download_dest_override
+                        .take()
+                        .unwrap_or_else(|| self.cur_sftp().pane(local_side).local_path.clone());
+                    return Ok(self.vnc_download(vnc.files, local_dir, vec![(remote_root, true)], true, (owner, remote_side)));
                 }
                 let Some(client) = self.cur_sftp().pane(remote_side).client.clone() else {
                     self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());
@@ -240,6 +256,14 @@ impl Oryxis {
                 if paths.is_empty() {
                     return Ok(Task::none());
                 }
+                if let Some(vnc) = self.cur_sftp().pane(remote_side).vnc.clone() {
+                    let remote_dir = self
+                        .sftp
+                        .upload_dest_override
+                        .take()
+                        .unwrap_or_else(|| self.cur_sftp().pane(remote_side).remote_path.clone());
+                    return Ok(self.vnc_upload(vnc.files, remote_dir, paths, false, (owner, remote_side)));
+                }
                 let Some(client) = self.cur_sftp().pane(remote_side).client.clone() else {
                     self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());
                     return Ok(Task::none());
@@ -355,6 +379,14 @@ impl Oryxis {
                     self.sftp_ask_download_dir(SftpMessage::SftpDownloadBatch(remote_items.clone()))
                 {
                     return Ok(ask);
+                }
+                if let Some(vnc) = self.cur_sftp().pane(remote_side).vnc.clone() {
+                    let local_dir = self
+                        .sftp
+                        .download_dest_override
+                        .take()
+                        .unwrap_or_else(|| self.cur_sftp().pane(local_side).local_path.clone());
+                    return Ok(self.vnc_download(vnc.files, local_dir, remote_items, false, (owner, remote_side)));
                 }
                 let Some(client) = self.cur_sftp().pane(remote_side).client.clone() else {
                     self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());

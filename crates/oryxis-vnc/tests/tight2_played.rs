@@ -265,7 +265,7 @@ async fn tightvnc_2s_file_transfer_runs_every_request_as_its_server_answers() {
         files.rename("/C:/made", "/C:/kept").await.unwrap();
         // A folder with something in it is not emptied from here (TightVNC
         // 2 lists a junction as a folder); emptied, it goes.
-        assert!(matches!(files.delete_tree("/C:/kept").await, Err(FileError::Refused(_))));
+        assert_eq!(files.delete_tree("/C:/kept").await, Err(FileError::FolderNotEmpty));
         files.delete("/C:/kept/inner.txt").await.unwrap();
         files.delete_tree("/C:/kept").await.unwrap();
         match files.create_dir("/C:/kept").await {

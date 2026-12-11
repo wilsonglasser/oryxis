@@ -221,6 +221,7 @@ impl Oryxis {
                     &pane.local_path,
                     pane.show_hidden,
                     pane.columns.visible,
+                    pane.vnc.is_some(),
                 ),
                 228.0,
                 48.0,

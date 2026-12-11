@@ -110,6 +110,24 @@ impl Oryxis {
                     return Ok(Task::batch(tasks));
                 }
                 let slot = pending_slot.unwrap_or(0);
+                // Over a VNC session's file transfer: its own apply step.
+                if let Some(link) = self.transfer_slot_mut(owner).and_then(|s| s.state.as_ref()).and_then(|t| t.vnc.clone()) {
+                    if let Some(t) = self.transfer_slot_mut(owner).and_then(|s| s.state.as_mut())
+                        && (slot as usize) < t.busy_slots.len()
+                    {
+                        t.busy_slots[slot as usize] = true;
+                    }
+                    let bytes_done = self.transfer_slot_mut(owner).map(|s| s.bytes_done.clone());
+                    let done = move |r: Result<(), String>| match r {
+                        Ok(()) => Message::Sftp(SftpMessage::SftpTransferItemDone(owner, slot)),
+                        Err(e) => Message::Sftp(SftpMessage::SftpTransferError(owner, e, slot)),
+                    };
+                    return Ok(if downloading {
+                        Task::perform(crate::sftp_vnc::apply_download_action(link, item, action, bytes_done), done)
+                    } else {
+                        Task::perform(crate::sftp_vnc::apply_upload_action(link, item, action, bytes_done), done)
+                    });
+                }
                 // Use the slot's own SFTP client for the apply
                 // step; the navigation client is only a fallback
                 // for a somehow-stale slot index. With neither,

@@ -408,8 +408,7 @@ impl Oryxis {
                 {
                     let pane = self.sftp.pane_mut(target);
                     pane.is_remote = false;
-                    pane.session = None;
-                    pane.client = None;
+                    pane.unmount_remote();
                     pane.host_label = None;
                     pane.remote_entries.clear();
                     pane.error = None;
@@ -426,6 +425,22 @@ impl Oryxis {
                 }
                 self.refresh_sftp_local(target);
             }
+            SftpMessage::VncMounted(side, label, remote) => {
+                let tab_label = label.clone();
+                self.sftp.pane_mut(side).mount_vnc(label, remote);
+                let owner_idx = match self.routing_sftp {
+                    Some(id) => self.sftp_tabs.iter().position(|t| t.id == id),
+                    None => self.active_sftp,
+                };
+                if let Some(t) = owner_idx.and_then(|i| self.sftp_tabs.get_mut(i)) {
+                    t.label = tab_label.clone();
+                }
+                self.push_sftp_log(
+                    crate::state::SftpLogLevel::Ok,
+                    format!("{} {}", crate::i18n::t("sftp_log_connected"), tab_label),
+                );
+                return Ok(Task::done(Message::Sftp(SftpMessage::SftpNavigateRemote(side, "/".into()))));
+            }
             SftpMessage::HostMounted(side, label, session, client, path, entries) => {
                 // Apply the user-configured op timeout to this fresh
                 // client so list_dir/read/write calls respect it.
@@ -438,6 +453,7 @@ impl Oryxis {
                 let entry_count = entries.len();
                 let path_for_log = path.clone();
                 let pane = self.sftp.pane_mut(side);
+                pane.unmount_remote();
                 pane.is_remote = true;
                 pane.host_label = Some(label);
                 pane.session = Some(session);
@@ -538,6 +554,21 @@ impl Oryxis {
                 self.sftp.pane_mut(side).notice = None;
             }
             SftpMessage::SftpRetryRemote(side) => {
+                // A desktop's files: its handle asked again from the
+                // desktop pane (a restart made a new one); never an SSH
+                // remount by label.
+                if let Some(vnc) = self.cur_sftp().pane(side).vnc.clone() {
+                    let fresh = self.pane_by_id(vnc.desktop).and_then(|p| p.desktop()?.files.clone());
+                    let Some(files) = fresh.filter(|f| f.protocol().is_some()) else {
+                        self.sftp.pane_mut(side).error = Some(crate::i18n::t("sftp_vnc_closed").to_string());
+                        return Ok(Task::none());
+                    };
+                    self.sftp.pane_mut(side).vnc = Some(crate::state::VncRemote { files, desktop: vnc.desktop });
+                    return Ok(Task::done(Message::Sftp(SftpMessage::SftpNavigateRemote(
+                        side,
+                        self.cur_sftp().pane(side).remote_path.clone(),
+                    ))));
+                }
                 // Three cases the retry button has to cover:
                 // 1. Session is mounted (client is Some) AND still
                 //    alive, just re-list the current path. Network

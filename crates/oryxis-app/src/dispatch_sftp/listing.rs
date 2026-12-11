@@ -49,9 +49,11 @@ impl Oryxis {
                     }
                     self.sftp.pane_mut(side).zip = None;
                 }
-                let client = match self.cur_sftp().pane(side).client.clone() {
-                    Some(c) => c,
-                    None => {
+                let pane = self.cur_sftp().pane(side);
+                let lister = match (pane.vnc.clone(), pane.client.clone()) {
+                    (Some(vnc), _) => crate::sftp_helpers::Lister::Vnc(vnc.files),
+                    (None, Some(c)) => crate::sftp_helpers::Lister::Sftp(c),
+                    (None, None) => {
                         // No client to load from: drop any cursor target
                         // queued for this side so a later successful load
                         // doesn't consume a stale one.
@@ -80,7 +82,7 @@ impl Oryxis {
                 }
                 let target = path.clone();
                 return Ok(Task::perform(
-                    async move { client.list_dir(&target).await.map_err(|e| e.to_string()) },
+                    async move { lister.list(&target).await },
                     move |result| match result {
                         Ok(entries) => Message::Sftp(SftpMessage::SftpRemoteLoaded(side, seq, path.clone(), entries)),
                         Err(e) => Message::Sftp(SftpMessage::RemoteError(side, e)),

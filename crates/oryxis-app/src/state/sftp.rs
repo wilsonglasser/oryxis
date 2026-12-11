@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// A remote pane served by a VNC session's file transfer: its handle, and
+/// the desktop pane it came from (a restarted desktop makes a new handle,
+/// asked from there again).
+#[derive(Clone)]
+pub(crate) struct VncRemote {
+    pub files: oryxis_vnc::VncFiles,
+    pub desktop: uuid::Uuid,
+}
+
+impl std::fmt::Debug for VncRemote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VncRemote").field("desktop", &self.desktop).field("protocol", &self.files.protocol()).finish()
+    }
+}
+
 /// Per-pane state for the SFTP browser. Each pane is either Local
 /// (`is_remote == false`, browsing the OS filesystem) or a mounted
 /// remote host (`is_remote == true`, browsing via SFTP). The two panes
@@ -18,6 +33,10 @@ pub(crate) struct PaneState {
     pub session: Option<Arc<SshSession>>,
     /// Active SFTP client (one channel per session).
     pub client: Option<SftpClient>,
+    /// Or the file transfer of a VNC session (never beside an SFTP
+    /// client: [`PaneState::mount_vnc`] and [`PaneState::unmount_remote`]
+    /// are the writers).
+    pub vnc: Option<VncRemote>,
     /// Label of the currently mounted host, shown in the breadcrumb.
     pub host_label: Option<String>,
     pub remote_path: String,
@@ -148,6 +167,34 @@ pub(crate) struct PaneState {
 }
 
 impl PaneState {
+    /// Drop whatever serves the remote side (SSH session and client, or a
+    /// VNC file transfer).
+    pub(crate) fn unmount_remote(&mut self) {
+        self.session = None;
+        self.client = None;
+        self.vnc = None;
+    }
+
+    /// Serve the remote side from a VNC session's file transfer.
+    pub(crate) fn mount_vnc(&mut self, label: String, remote: VncRemote) {
+        self.unmount_remote();
+        self.is_remote = true;
+        self.host_label = Some(label);
+        self.vnc = Some(remote);
+        self.remote_path = "/".into();
+        self.remote_entries.clear();
+        self.remote_loading = false;
+        self.error = None;
+        self.notice = None;
+        self.path_history.clear();
+        self.path_history_open = false;
+        self.zip = None;
+        self.archive_tools = None;
+        self.archive_busy = None;
+        // Archive work in flight belonged to the previous mount.
+        self.note_mounted();
+    }
+
     /// Record leaving `previous` for a new directory. Clears the forward
     /// stack, because branching off mid-history is a new future.
     pub fn push_nav(&mut self, previous: String) {
@@ -1098,6 +1145,9 @@ pub(crate) struct TransferState {
     /// so a failed move leaves the source untouched by construction
     /// (issue #115).
     pub move_sources: Option<Vec<TransferItem>>,
+    /// A transfer over a VNC session's file transfer (no SFTP clients
+    /// then, one slot), with its cancel flag.
+    pub vnc: Option<crate::sftp_vnc::VncLink>,
 }
 
 impl TransferState {
@@ -1132,6 +1182,21 @@ impl TransferState {
             paused: false,
             dir_slot: None,
             move_sources: None,
+            vnc: None,
+        }
+    }
+
+    /// A transfer over a VNC session's file transfer.
+    pub fn over_vnc(mut self, link: crate::sftp_vnc::VncLink) -> Self {
+        self.vnc = Some(link);
+        self
+    }
+
+    /// Stop the item in flight where it can be stopped (a VNC worker reads
+    /// the flag between chunks).
+    pub fn cancel_in_flight(&self) {
+        if let Some(link) = &self.vnc {
+            link.cancel.store(true, std::sync::atomic::Ordering::Release);
         }
     }
 

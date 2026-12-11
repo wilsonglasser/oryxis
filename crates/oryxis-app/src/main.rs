@@ -143,6 +143,7 @@ mod remote_desktop;
 mod session_redact;
 mod session_spool;
 mod sftp_helpers;
+mod sftp_vnc;
 mod sftp_methods;
 mod drag_out;
 mod window_ctx;

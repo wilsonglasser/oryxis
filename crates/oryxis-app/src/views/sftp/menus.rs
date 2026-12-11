@@ -58,6 +58,7 @@ pub(crate) fn actions_menu_card<'a>(
     local_path: &std::path::Path,
     show_hidden: bool,
     cols: crate::state::SftpColumns,
+    vnc: bool,
 ) -> Element<'a, Message> {
     use crate::state::SftpColumn;
     // Same directory-level actions as the cursor-anchored background menu,
@@ -73,7 +74,7 @@ pub(crate) fn actions_menu_card<'a>(
         local_dir_display = local_path.to_string_lossy().into_owned();
         &local_dir_display
     };
-    let dir_ctx = DirActionCtx { pane_dir, local_dir: local_path, show_hidden };
+    let dir_ctx = DirActionCtx { pane_dir, local_dir: local_path, show_hidden, vnc };
     // The `⋮` menu is mouse-only for now: take the elements, drop the
     // per-row messages the keyboard-navigable row menu records.
     for (_, it) in dir_action_items(side, is_remote, dir_ctx, true) {
@@ -183,6 +184,18 @@ pub(crate) struct DirActionCtx<'a> {
     pub pane_dir: &'a str,
     pub local_dir: &'a std::path::Path,
     pub show_hidden: bool,
+    /// The pane is a VNC session's files: no empty file, no link.
+    pub vnc: bool,
+}
+
+/// Whether the pane on `side` is a VNC session's files, and if so
+/// whether its protocol deletes and renames (`Some(true)`).
+pub(crate) fn vnc_pane(app: &crate::app::Oryxis, side: SftpPaneSide) -> Option<bool> {
+    app.cur_sftp()
+        .pane(side)
+        .vnc
+        .as_ref()
+        .map(|v| v.files.protocol().is_some_and(oryxis_vnc::FileProtocol::deletes_and_renames))
 }
 
 /// Archive-related context for the row menu, computed by the caller
@@ -224,6 +237,13 @@ pub(crate) fn row_context_menu_box<'a>(
     dir_ctx: DirActionCtx<'_>,
 ) -> Element<'a, Message> {
     let multi = selection_count_same_pane > 1;
+    // A VNC session's files: transfers, new folder, and rename / delete
+    // where its protocol has them; no archive, link, properties or
+    // duplicate (all ride SFTP or a shell), no relay (two SFTP channels).
+    let source_vnc = vnc_pane(app, menu.side);
+    let other_side = if menu.side == SftpPaneSide::Left { SftpPaneSide::Right } else { SftpPaneSide::Left };
+    let any_vnc = source_vnc.is_some() || vnc_pane(app, other_side).is_some();
+    let archive = if source_vnc.is_some() { RowArchiveCtx::default() } else { archive };
     let mut items = column![].spacing(2).padding(4);
     let accent = OryxisColors::t().accent;
     let secondary = OryxisColors::t().text_secondary;
@@ -360,7 +380,7 @@ pub(crate) fn row_context_menu_box<'a>(
                 secondary,
             ));
         }
-        if !multi && !menu.is_dir {
+        if !multi && !menu.is_dir && source_vnc.is_none() {
             for (msg, it) in open_family_items(menu, secondary) {
                 items = items.push(match msg {
                     Some(m) => sftp_menu_slot(app, m, it),
@@ -371,7 +391,7 @@ pub(crate) fn row_context_menu_box<'a>(
     } else if source_is_remote && other_is_remote {
         // Relay to the other (remote) host. Single-item only for now,
         // multi falls back to per-item relays via the row each.
-        if cross_pane_ready {
+        if cross_pane_ready && !any_vnc {
             let label = match &other_label {
                 Some(h) => t("relay_to_remote").replacen("{host}", h, 1),
                 None => t("relay_to_remote").replacen("{host}", t("the_other_host"), 1),
@@ -493,14 +513,23 @@ pub(crate) fn row_context_menu_box<'a>(
             secondary,
         ));
     }
-    if multi {
+    if multi && source_vnc.is_none() {
         items = items.push(slot(
             iced_fonts::lucide::copy(),
             t("duplicate_n_items").replacen("{n}", &selection_count_same_pane.to_string(), 1),
             Message::Sftp(SftpMessage::SftpDuplicateSelection),
             secondary,
         ));
-    } else {
+    } else if !multi && source_vnc.is_some() {
+        if source_vnc == Some(true) {
+            items = items.push(slot(
+                iced_fonts::lucide::pencil(),
+                t("rename").to_string(),
+                Message::Sftp(SftpMessage::SftpStartRename(menu.side, menu.path.clone())),
+                secondary,
+            ));
+        }
+    } else if !multi {
         let duplicate_msg = if menu.is_dir {
             Message::Sftp(SftpMessage::SftpDuplicateFolder(menu.side, menu.path.clone()))
         } else {
@@ -543,12 +572,9 @@ pub(crate) fn row_context_menu_box<'a>(
     } else {
         Message::Sftp(SftpMessage::SftpAskDelete(menu.side, menu.path.clone(), menu.is_dir))
     };
-    items = items.push(slot(
-        iced_fonts::lucide::trash(),
-        delete_label,
-        delete_msg,
-        danger,
-    ));
+    if source_vnc != Some(false) {
+        items = items.push(slot(iced_fonts::lucide::trash(), delete_label, delete_msg, danger));
+    }
 
     // Directory-level actions appended below the per-entry block, like
     // FileZilla's row menu (create folder/file + refresh act on the
@@ -608,7 +634,9 @@ pub(crate) fn initial_path_items<'a>(
     is_remote: bool,
     dir: &str,
 ) -> Vec<(Option<Message>, Element<'a, Message>)> {
-    if !is_remote {
+    // A desktop's files are opened from the desktop, never by a landing
+    // folder of the host's.
+    if !is_remote || app.cur_sftp().pane(side).vnc.is_some() {
         return Vec::new();
     }
     let Some(conn) = app
@@ -788,20 +816,15 @@ pub(crate) fn dir_action_items<'a>(
     let new_folder = Message::Sftp(SftpMessage::SftpStartNewEntry(side, SftpEntryKind::Folder));
     let new_file = Message::Sftp(SftpMessage::SftpStartNewEntry(side, SftpEntryKind::File));
     let new_link = Message::Sftp(SftpMessage::SftpStartNewLink(side, None));
-    let mut items: Vec<(Option<Message>, Element<'a, Message>)> = vec![
-        (
-            Some(new_folder.clone()),
-            menu_item(iced_fonts::lucide::folder_plus(), t("new_folder"), new_folder),
-        ),
-        (
-            Some(new_file.clone()),
-            menu_item(iced_fonts::lucide::file_plus(), t("new_file"), new_file),
-        ),
-        (
-            Some(new_link.clone()),
-            menu_item(iced_fonts::lucide::link(), t("new_symlink"), new_link),
-        ),
-    ];
+    let mut items: Vec<(Option<Message>, Element<'a, Message>)> = vec![(
+        Some(new_folder.clone()),
+        menu_item(iced_fonts::lucide::folder_plus(), t("new_folder"), new_folder),
+    )];
+    // A VNC server's file transfer makes no empty file and no link.
+    if !ctx.vnc {
+        items.push((Some(new_file.clone()), menu_item(iced_fonts::lucide::file_plus(), t("new_file"), new_file)));
+        items.push((Some(new_link.clone()), menu_item(iced_fonts::lucide::link(), t("new_symlink"), new_link)));
+    }
     if full {
         items.push((None, menu_separator()));
     }
@@ -891,8 +914,12 @@ pub(crate) fn row_context_menu_height(
     // Background menu: directory actions only. New folder + New file +
     // New symbolic link + Refresh + Copy path + Show hidden (6), plus
     // Open in File Manager on a local pane (7), plus ~2 thin separators.
+    let source_vnc = vnc_pane(app, menu.side);
+    let other_side = if menu.side == SftpPaneSide::Left { SftpPaneSide::Right } else { SftpPaneSide::Left };
+    let any_vnc = source_vnc.is_some() || vnc_pane(app, other_side).is_some();
     if menu.is_background {
-        let items = if source_is_remote { 6.0 } else { 7.0 };
+        // A VNC pane has no New file nor New symbolic link.
+        let items = if source_vnc.is_some() { 4.0 } else if source_is_remote { 6.0 } else { 7.0 };
         let separators = if source_is_remote { 1.0 } else { 2.0 };
         // Landing-folder rows (+ their own separator) when the pane's host
         // can carry one; counted from the same helper that builds them.
@@ -905,16 +932,22 @@ pub(crate) fn row_context_menu_height(
     // Always present: Copy path + Duplicate + Link to this + Rename +
     // Properties + Delete (single), or Copy N paths + Duplicate + Delete
     // (multi).
-    let mut count = if multi { 3.0 } else { 6.0 };
+    let mut count = match source_vnc {
+        // Copy path(s), and Rename (single) / Delete where it has them.
+        Some(true) => if multi { 2.0 } else { 3.0 },
+        Some(false) => 1.0,
+        None => if multi { 3.0 } else { 6.0 },
+    };
+    let archive = if source_vnc.is_some() { RowArchiveCtx::default() } else { archive };
     // Cross-pane action (Upload / Download / Relay) when the other pane
-    // is a ready destination.
-    if cross_pane_ready {
+    // is a ready destination; no relay to or from a VNC pane.
+    if cross_pane_ready && !(source_is_remote && other_is_remote && any_vnc) {
         count += 1.0;
     }
     // Edit-in-place / open-local for a single remote-source file, or a
     // single local file when uploading.
     if !multi && !menu.is_dir {
-        let editable = source_is_remote || other_is_remote;
+        let editable = (source_is_remote && source_vnc.is_none()) || (!source_is_remote && other_is_remote);
         if editable {
             count += 1.0;
         }
@@ -938,8 +971,9 @@ pub(crate) fn row_context_menu_height(
         count += 1.0;
     }
     // Appended directory actions (New folder + New file + New symbolic
-    // link + Refresh) plus their leading separator.
-    count += 4.0;
+    // link + Refresh; a VNC pane has New folder + Refresh) plus their
+    // leading separator.
+    count += if source_vnc.is_some() { 2.0 } else { 4.0 };
     // Landing-folder rows on a folder target, same helper as the builder.
     let mut extra_seps = 0.0;
     if menu.is_dir && !multi {

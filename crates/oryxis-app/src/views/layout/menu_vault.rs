@@ -1510,6 +1510,16 @@ impl Oryxis {
                 Message::RemoteDesktop(crate::app::RemoteDesktopMessage::SendCtrlAltDel(pane_id)),
                 OryxisColors::t().text_secondary,
             ));
+            // The server's files, when it has a file transfer this client
+            // speaks (VNC: UltraVNC's or TightVNC's).
+            if desktop.files.as_ref().is_some_and(|f| f.protocol().is_some()) {
+                rows.push(self.menu_item(
+                    iced_fonts::lucide::folder_open(),
+                    crate::i18n::t("remote_desktop_files"),
+                    Message::RemoteDesktop(crate::app::RemoteDesktopMessage::OpenDesktopFiles(pane_id)),
+                    OryxisColors::t().text_secondary,
+                ));
+            }
             // The machine's power, when its server takes requests (VNC's
             // xvp); each asks before it goes.
             if desktop.power {

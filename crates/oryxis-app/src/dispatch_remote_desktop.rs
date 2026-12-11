@@ -121,6 +121,22 @@ impl Oryxis {
                 self.answer_desktop_power(false);
                 Task::none()
             }
+            RemoteDesktopMessage::OpenDesktopFiles(pane_id) => {
+                self.overlay = None;
+                let found = self.pane_by_id(pane_id).and_then(|p| Some((p.label.clone(), p.desktop()?.files.clone()?)));
+                let Some((label, files)) = found.filter(|(_, files)| files.protocol().is_some()) else {
+                    self.set_toast(crate::i18n::t("sftp_vnc_unavailable").to_string());
+                    return Task::none();
+                };
+                // A two-pane tab, the desktop's server on its right.
+                self.open_new_sftp_tab();
+                let remote = crate::state::VncRemote { files, desktop: pane_id };
+                Task::done(Message::Sftp(crate::app::SftpMessage::VncMounted(
+                    crate::state::SftpPaneSide::Right,
+                    label,
+                    remote,
+                )))
+            }
             RemoteDesktopMessage::OpenInSystemClient(pane_id) => {
                 self.overlay = None;
                 let conn = self
@@ -139,8 +155,8 @@ impl Oryxis {
                 Task::none()
             }
             #[cfg(feature = "harness")]
-            RemoteDesktopMessage::HarnessVncHost(label, password, open, via_ssh) => {
-                self.harness_vnc_host(label, password.as_deref(), open, via_ssh.as_deref());
+            RemoteDesktopMessage::HarnessVncHost(label, password, open, via_ssh, files) => {
+                self.harness_vnc_host(label, password.as_deref(), open, via_ssh.as_deref(), files);
                 Task::none()
             }
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {

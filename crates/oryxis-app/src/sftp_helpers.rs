@@ -1069,6 +1069,65 @@ pub(crate) fn sort_local_entries(
     });
 }
 
+/// What lists a remote pane: its SFTP channel, or a VNC session's file
+/// transfer.
+pub(crate) enum Lister {
+    Sftp(oryxis_ssh::SftpClient),
+    Vnc(oryxis_vnc::VncFiles),
+}
+
+impl Lister {
+    pub(crate) async fn list(self, path: &str) -> Result<Vec<oryxis_ssh::SftpEntry>, String> {
+        match self {
+            Self::Sftp(client) => client.list_dir(path).await.map_err(|e| e.to_string()),
+            Self::Vnc(files) => files
+                .list(path)
+                .await
+                .map(|listing| listing.entries.into_iter().map(vnc_entry).collect())
+                .map_err(|e| vnc_error_text(&e)),
+        }
+    }
+}
+
+/// A VNC file transfer's entry as the browser's rows take it (nothing
+/// of a link, an owner or a mode: those servers say none of it).
+pub(crate) fn vnc_entry(entry: oryxis_vnc::RemoteEntry) -> oryxis_ssh::SftpEntry {
+    oryxis_ssh::SftpEntry {
+        name: entry.name,
+        is_dir: entry.is_dir,
+        is_symlink: false,
+        size: entry.size,
+        mtime: entry
+            .modified
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
+        permissions: None,
+        uid: None,
+        gid: None,
+        owner: None,
+        group: None,
+    }
+}
+
+/// What to say about a VNC file transfer's failure, in the user's
+/// language (a server's own refusal as it gave it).
+pub(crate) fn vnc_error_text(error: &oryxis_vnc::FileError) -> String {
+    use oryxis_vnc::FileError as E;
+    let t = crate::i18n::t;
+    match error {
+        E::Unavailable => t("sftp_vnc_unavailable").to_string(),
+        E::Denied => t("sftp_vnc_denied").to_string(),
+        E::Refused(why) if why.is_empty() => t("sftp_vnc_refused").to_string(),
+        E::Refused(why) => format!("{}: {why}", t("sftp_vnc_refused")),
+        E::Timeout => t("sftp_vnc_timeout").to_string(),
+        E::Closed => t("sftp_vnc_closed").to_string(),
+        E::Cancelled => t("sftp_vnc_cancelled").to_string(),
+        E::Unsupported => t("sftp_vnc_unsupported").to_string(),
+        E::NotInTree => t("sftp_vnc_not_in_tree").to_string(),
+        E::FolderNotEmpty => t("sftp_vnc_folder_not_empty").to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1289,3 +1348,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+

@@ -531,6 +531,11 @@ impl Oryxis {
             // A file inside a browsed archive has no "open": the listing is
             // virtual, and copying it out is the transfer.
             SftpFileDoubleClick::Open if self.cur_sftp().pane(side).zip.is_some() => Task::none(),
+            // A desktop's files open by coming over: there is no editing
+            // them in place (that watch rides SFTP).
+            SftpFileDoubleClick::Open if self.cur_sftp().pane(side).vnc.is_some() => {
+                self.sftp_transfer_entry(side, path, resolved_dir)
+            }
             SftpFileDoubleClick::Open if self.cur_sftp().pane(side).is_remote => {
                 Task::done(Message::Sftp(SftpMessage::SftpStartEdit(side, path)))
             }
@@ -559,7 +564,9 @@ impl Oryxis {
     /// entry decompressed first, which defeats the ranged-read model).
     fn sftp_zip_browsable(&self, side: crate::state::SftpPaneSide, path: &str) -> bool {
         use oryxis_archive::names::ArchiveKind;
+        // Browsing in place reads ranges over SFTP: not a desktop's files.
         self.cur_sftp().pane(side).zip.is_none()
+            && self.cur_sftp().pane(side).vnc.is_none()
             && matches!(
                 ArchiveKind::from_name(&crate::dispatch_sftp_archive::base_name(path)),
                 Some(ArchiveKind::Zip)
@@ -626,7 +633,7 @@ impl Oryxis {
         SftpCrossPane {
             other_side,
             other_is_remote: other.is_remote,
-            ready: !other.is_remote || other.client.is_some(),
+            ready: !other.is_remote || other.client.is_some() || other.vnc.is_some(),
         }
     }
 
@@ -1129,6 +1136,7 @@ impl Oryxis {
         };
         let backed = [&st.left, &st.right].into_iter().any(|side| {
             side.is_remote
+                && side.vnc.is_none()
                 && match &side.session {
                     Some(mounted) => std::sync::Arc::ptr_eq(mounted, own),
                     // The channel died, or is being remounted: the host
@@ -1226,6 +1234,11 @@ impl Oryxis {
             return Some(spec.clone());
         }
         let st = self.sftp_tab_state(idx)?;
+        // A desktop's files ride its session: nothing to reopen by
+        // itself (by label it would dial SSH at a VNC host).
+        if st.left.vnc.is_some() || st.right.vnc.is_some() {
+            return None;
+        }
         let pane_spec = |p: &crate::state::PaneState| -> crate::state::SftpPaneSpec {
             if p.is_remote {
                 p.host_label

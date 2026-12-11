@@ -107,6 +107,20 @@ impl Oryxis {
             self.refresh_sftp_local(rn.side);
             Task::none()
         } else {
+            if let Some(vnc) = self.cur_sftp().pane(rn.side).vnc.clone() {
+                let parent = parent_path(&rn.original_path);
+                let dest = format!("{}/{}", parent.trim_end_matches('/'), new_name);
+                let from = rn.original_path;
+                let side = rn.side;
+                let reload_path = self.cur_sftp().pane(side).remote_path.clone();
+                return Task::perform(
+                    async move { vnc.files.rename(&from, &dest).await.map_err(|e| crate::sftp_helpers::vnc_error_text(&e)) },
+                    move |result| match result {
+                        Ok(()) => Message::Sftp(SftpMessage::SftpRenamed(side, reload_path.clone(), new_name.clone())),
+                        Err(e) => Message::Sftp(SftpMessage::SftpOpResult(side, e, true)),
+                    },
+                );
+            }
             let Some(client) = self.cur_sftp().pane(rn.side).client.clone() else {
                 return Task::none();
             };
@@ -230,6 +244,7 @@ impl Oryxis {
                 .handle_sftp_archive(m)
                 .unwrap_or_else(crate::dispatch::unrouted),
             m @ (SftpMessage::HostMounted(..)
+            | SftpMessage::VncMounted(..)
             | SftpMessage::RemoteError(..)
             | SftpMessage::SftpSetInitialPath(..)
             | SftpMessage::SftpClearInitialPath(..)

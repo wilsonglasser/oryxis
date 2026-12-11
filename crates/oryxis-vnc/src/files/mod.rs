@@ -60,7 +60,7 @@ impl FileProtocol {
     /// The components of a path in the one model: `/` first, no `.` or
     /// `..`, no empty component inside, no backslash.
     fn components(path: &str) -> Result<Vec<&str>, FileError> {
-        let refused = || FileError::Refused(format!("not a path on the server: {path}"));
+        let refused = || FileError::NotInTree;
         let rest = path.strip_prefix('/').ok_or_else(refused)?;
         let rest = rest.strip_suffix('/').unwrap_or(rest);
         if rest.is_empty() {
@@ -88,7 +88,7 @@ impl FileProtocol {
         };
         let is_drive = drive.len() == 2 && drive.as_bytes()[0].is_ascii_alphabetic() && drive.as_bytes()[1] == b':';
         if !is_drive {
-            return Err(FileError::Refused(format!("not a path on one of the server's drives: {path}")));
+            return Err(FileError::NotInTree);
         }
         let mut wire = format!("{drive}\\");
         wire.push_str(&rest.join("\\"));
@@ -100,7 +100,7 @@ impl FileProtocol {
     fn wire_writable(self, path: &str) -> Result<String, FileError> {
         let depth = Self::components(path)?.len();
         let least = if self.has_drives() { 2 } else { 1 };
-        let top = || FileError::Refused("not a file or folder of the server".into());
+        let top = || FileError::NotInTree;
         if depth < least {
             return Err(top());
         }
@@ -151,6 +151,14 @@ pub enum FileError {
     /// The protocol has no such request (TightVNC 1.x: delete, rename).
     #[error("the server's file transfer cannot do that")]
     Unsupported,
+    /// Not a path of the server's tree (or one that cannot be written:
+    /// `/`, a drive itself). Refused here, never sent.
+    #[error("not a file or folder of the server")]
+    NotInTree,
+    /// A folder with something in it, on a server whose folders are
+    /// removed only empty from here.
+    #[error("the folder is not empty")]
+    FolderNotEmpty,
 }
 
 /// What a download delivers, in order: its bytes, then its end (with the
@@ -352,7 +360,7 @@ impl VncFiles {
     pub async fn delete_tree(&self, dir: &str) -> Result<(), FileError> {
         let protocol = self.protocol_now()?;
         if protocol != FileProtocol::UltraVnc && !self.list(dir).await?.entries.is_empty() {
-            return Err(FileError::Refused("this server removes only an empty folder".into()));
+            return Err(FileError::FolderNotEmpty);
         }
         self.delete(dir).await
     }

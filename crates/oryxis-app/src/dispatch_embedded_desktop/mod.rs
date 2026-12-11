@@ -544,9 +544,17 @@ impl Oryxis {
     /// `pane vnc host "Label"`: start a VNC test server and save a VNC host
     /// pointing at it, its password stored unless `password` is `None`.
     #[cfg(feature = "harness")]
-    pub(crate) fn harness_vnc_host(&mut self, label: String, password: Option<&str>, open: bool, via_ssh: Option<&str>) {
+    pub(crate) fn harness_vnc_host(
+        &mut self,
+        label: String,
+        password: Option<&str>,
+        open: bool,
+        via_ssh: Option<&str>,
+        files: bool,
+    ) {
         use oryxis_core::models::connection::ConnectionProtocol;
-        let port = match crate::harness::vnc_test_server(open) {
+        let started = if files { crate::harness::vnc_files_test_server() } else { crate::harness::vnc_test_server(open) };
+        let port = match started {
             Ok(port) => port,
             Err(error) => {
                 tracing::error!("pane vnc host: {error}");

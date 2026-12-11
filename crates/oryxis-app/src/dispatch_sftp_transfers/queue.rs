@@ -260,6 +260,29 @@ impl Oryxis {
                 let multi = transfer.total > 1;
                 // Shared live-byte counter the worker increments as chunks
                 // move; the tick subscription polls it for the bar.
+                // Over a VNC session's file transfer: its own workers.
+                if let Some(link) = transfer.vnc.clone()
+                    && matches!(kind, crate::state::TransferKind::Upload | crate::state::TransferKind::Download)
+                {
+                    let done = move |r: Result<TransferStepOutcome, String>| match r {
+                        Ok(TransferStepOutcome::Done) => Message::Sftp(SftpMessage::SftpTransferItemDone(owner, slot)),
+                        Ok(TransferStepOutcome::Conflict { prompt, item }) => {
+                            Message::Sftp(SftpMessage::SftpTransferConflict(owner, prompt, item, slot))
+                        }
+                        Err(e) => Message::Sftp(SftpMessage::SftpTransferError(owner, e, slot)),
+                    };
+                    return Ok(if kind == crate::state::TransferKind::Upload {
+                        Task::perform(
+                            crate::sftp_vnc::do_upload_item(link, item, overwrite_default, multi, Some(bytes_done)),
+                            done,
+                        )
+                    } else {
+                        Task::perform(
+                            crate::sftp_vnc::do_download_item(link, item, overwrite_default, multi, Some(bytes_done)),
+                            done,
+                        )
+                    });
+                }
                 match kind {
                     crate::state::TransferKind::Upload => {
                         let Some(client) = transfer.clients.get(slot as usize).cloned() else {
@@ -390,6 +413,9 @@ impl Oryxis {
                     Some(slot) => {
                         let k = slot.state.as_ref().map(|t| t.kind);
                         let d = slot.state.as_ref().and_then(|t| t.dest_side);
+                        if let Some(t) = &slot.state {
+                            t.cancel_in_flight();
+                        }
                         slot.state = None;
                         (k, d)
                     }
@@ -422,6 +448,9 @@ impl Oryxis {
                     Some(slot) => {
                         let k = slot.state.as_ref().map(|t| t.kind);
                         let d = slot.state.as_ref().and_then(|t| t.dest_side);
+                        if let Some(t) = &slot.state {
+                            t.cancel_in_flight();
+                        }
                         slot.state = None;
                         // Cancel stops the transfers, not one of them: the
                         // ones waiting behind it go too (the strip says

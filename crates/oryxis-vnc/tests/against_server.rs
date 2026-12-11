@@ -1558,7 +1558,7 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     // A folder with something in it is not emptied from here (a link to a
     // folder looks the same); an empty one goes.
     std::fs::write(dir.0.join("made/inner"), b"x").unwrap();
-    assert!(matches!(files.delete_tree(&format!("{here}/made")).await, Err(FileError::Refused(_))));
+    assert_eq!(files.delete_tree(&format!("{here}/made")).await, Err(FileError::FolderNotEmpty));
     assert!(dir.0.join("made/inner").is_file());
     std::fs::remove_file(dir.0.join("made/inner")).unwrap();
     files.delete_tree(&format!("{here}/made")).await.unwrap();
@@ -1566,9 +1566,9 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     // A folder that is not there cannot be read; a path off the drive is
     // never sent (libvncserver would read it under its home).
     assert!(matches!(files.list(&format!("{here}/nowhere")).await, Err(FileError::Refused(_))));
-    assert!(matches!(files.list("/home").await, Err(FileError::Refused(_))));
+    assert_eq!(files.list("/home").await.map(|l| l.path), Err(FileError::NotInTree));
     // Nothing is written onto a drive itself.
-    assert!(matches!(files.create_dir("/C:").await, Err(FileError::Refused(_))));
+    assert_eq!(files.create_dir("/C:").await, Err(FileError::NotInTree));
 
     // The desktop went on all along.
     assert!(futures_not_done(&mut running.session.finished).await);

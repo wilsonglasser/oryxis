@@ -64,6 +64,8 @@ pub enum RemoteDesktopMessage {
     /// Open the host of this desktop pane in the system's own client (the
     /// launcher), for what the embedded client cannot do yet.
     OpenInSystemClient(Uuid),
+    /// The desktop's files (its server's file transfer) in a two-pane tab.
+    OpenDesktopFiles(Uuid),
     /// Headless harness only (`pane rdp`): open an embedded session to the
     /// RDP test server (`ORYXIS_RDP_TEST_SERVER`), started by the app
     /// itself, beside the focused pane.
@@ -83,5 +85,5 @@ pub enum RemoteDesktopMessage {
     /// reached through an SSH host saved from `user@host:port` when one is
     /// given.
     #[cfg(feature = "harness")]
-    HarnessVncHost(String, Option<String>, bool, Option<String>),
+    HarnessVncHost(String, Option<String>, bool, Option<String>, bool),
 }
