@@ -5,7 +5,11 @@
 //! finite-field DH is not enabled, its ECDH one is), or
 //! `TLS_DH_anon_WITH_AES_128_CBC_SHA` / AES-256, what QEMU's takes (its
 //! priority adds only `+ANON-DH`, measured on QEMU 8.2), over a group of
-//! at least 2048 bits (CHOSEN, past Logjam). rustls leaves anonymous suites
+//! at least 2048 bits (CHOSEN, past Logjam). The hello offers RFC 7919's
+//! named groups (ffdhe2048 to ffdhe8192) beside X25519: QEMU 10 gives its
+//! anonymous credentials no group of their own, and GnuTLS then does DH
+//! only over a named group the client offers (with none, it finds no
+//! suite and closes); a server with a group of its own may still send it. rustls leaves anonymous suites
 //! and CBC out on purpose, so this is a small client of our own on the
 //! RustCrypto primitives the build already has: X25519 or the server's
 //! finite-field group (`num-bigint`) for the key exchange, the TLS 1.2 PRF
@@ -35,6 +39,9 @@ const SUITE_DH_AES256: u16 = 0x003A;
 const MIN_DH_BITS: u64 = 2048;
 const MAX_DH_BITS: u64 = 8192;
 const GROUP_X25519: u16 = 0x001D;
+/// RFC 7919's finite-field groups, ffdhe2048 to ffdhe8192: every one
+/// within [`MIN_DH_BITS`]..=[`MAX_DH_BITS`].
+const GROUPS_FFDHE: [u16; 5] = [0x0100, 0x0101, 0x0102, 0x0103, 0x0104];
 
 const CHANGE_CIPHER_SPEC: u8 = 20;
 const ALERT: u8 = 21;
@@ -270,8 +277,11 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
         extensions.extend_from_slice(&(data.len() as u16).to_be_bytes());
         extensions.extend_from_slice(data);
     };
-    let mut groups = 2u16.to_be_bytes().to_vec();
-    groups.extend_from_slice(&GROUP_X25519.to_be_bytes());
+    let offered: Vec<u16> = std::iter::once(GROUP_X25519).chain(GROUPS_FFDHE).collect();
+    let mut groups = ((offered.len() * 2) as u16).to_be_bytes().to_vec();
+    for group in offered {
+        groups.extend_from_slice(&group.to_be_bytes());
+    }
     extension(10, &groups); // supported_groups
     extension(11, &[1, 0]); // ec_point_formats: uncompressed
     extension(23, &[]); // extended_master_secret
@@ -603,5 +613,42 @@ mod tests {
         let last = body.len() - 1;
         body[last] ^= 1;
         assert!(theirs.open(APPLICATION_DATA, &body).is_err());
+    }
+
+    /// A GnuTLS anonymous server set up as QEMU 10's `tls-creds-anon` is
+    /// (`ORYXIS_VNC_ANON_DH_SERVER`: anonymous credentials with NO
+    /// finite-field group of their own, priority `NORMAL:+ANON-DH`; QEMU
+    /// 10 no longer generates DH parameters). GnuTLS then does anonymous
+    /// DH only over a named group the client offers (RFC 7919): the
+    /// handshake goes through, and a line comes back from its echo.
+    #[tokio::test]
+    #[ignore = "needs a GnuTLS anonymous server: ORYXIS_VNC_ANON_DH_SERVER"]
+    async fn an_anonymous_server_without_its_own_group_takes_a_named_one() {
+        let server = std::env::var_os("ORYXIS_VNC_ANON_DH_SERVER").expect("ORYXIS_VNC_ANON_DH_SERVER names the server");
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut child = tokio::process::Command::new(server)
+            .arg(port.to_string())
+            .stdout(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("the server starts");
+        let mut stream = None;
+        for _ in 0..100 {
+            if let Ok(s) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+                stream = Some(s);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let stream = stream.expect("gnutls-serv listens");
+        let mut tls = tokio::time::timeout(std::time::Duration::from_secs(10), upgrade(Box::new(stream)))
+            .await
+            .expect("the handshake ends")
+            .expect("the handshake goes through");
+        tls.write_all(b"hello over anonymous DH\n").await.unwrap();
+        let mut echo = vec![0u8; 24];
+        tokio::time::timeout(std::time::Duration::from_secs(5), tls.read_exact(&mut echo)).await.unwrap().unwrap();
+        assert_eq!(echo, b"hello over anonymous DH\n");
+        let _ = child.kill().await;
     }
 }
