@@ -87,6 +87,8 @@ const SECURITY_ARD: u8 = 30;
 /// UltraVNC's Windows account login (MSLogon II): a 64-bit
 /// Diffie-Hellman and DES. Weak; chosen only when the host names a user.
 const SECURITY_MSLOGON2: u8 = 113;
+/// SASL outside TLS (`sasl.rs`).
+const SECURITY_SASL: u8 = 20;
 /// VNC Authentication behind an xvp proxy, with a login name and the
 /// target machine said first (rfbproto 7.2.10).
 const SECURITY_XVP: u8 = 22;
@@ -101,6 +103,10 @@ const RA2_HANDSHAKE_ONLY: [u8; 2] = [130, 6];
 const X509_NONE: u32 = 260;
 const X509_VNC: u32 = 261;
 const X509_PLAIN: u32 = 262;
+/// VeNCrypt subtypes with a SASL login inside TLS: X509 (the certificate
+/// checked) and anonymous.
+const X509_SASL: u32 = 263;
+const TLS_SASL: u32 = 264;
 // The anonymous-TLS subtypes (TigerVNC server's default), through our own
 // TLS 1.2 client (`anon_tls`): no server authenticated, so after every
 // X509 one and never for a pinned endpoint.
@@ -113,12 +119,12 @@ const TLS_PLAIN: u32 = 259;
 /// server judges has been sent; after it, a retry could repeat a refused
 /// password, and servers blacklist an address after a few.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stage {
+pub(crate) enum Stage {
     BeforeLogin,
     AfterLogin,
 }
 
-fn io_error(stage: Stage, error: std::io::Error) -> VncError {
+pub(crate) fn io_error(stage: Stage, error: std::io::Error) -> VncError {
     match stage {
         Stage::BeforeLogin if crate::is_network_error(&error) => VncError::Transport(error.to_string()),
         Stage::BeforeLogin => VncError::Protocol(error.to_string()),
@@ -172,7 +178,7 @@ pub(crate) async fn connect_with(
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
             Some(chosen)
-            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2]
+            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2, SECURITY_SASL]
                 .contains(&chosen)
                 || crate::ra2::Variant::ALL.contains(&chosen) =>
         {
@@ -223,6 +229,10 @@ pub(crate) async fn connect_with(
             security_result(&mut stream, version).await?;
         }
         SECURITY_MSLOGON2 => ms_logon2(&mut stream, config).await.and(security_result(&mut stream, version).await)?,
+        SECURITY_SASL => {
+            crate::sasl::authenticate(&mut stream, config, false).await?;
+            security_result(&mut stream, version).await?;
+        }
         SECURITY_VNC_AUTH => {
             let mut challenge = [0u8; 16];
             stream.read_exact(&mut challenge).await.map_err(before)?;
@@ -305,9 +315,11 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
     if have_target {
         preference.push(SECURITY_XVP);
     }
-    // A Windows account (UltraVNC) when the host names a user: what the
-    // user asked for, before the server's own VNC password.
+    // A login with a user: SASL (QEMU; SCRAM keeps the password here),
+    // then UltraVNC's Windows account, before the server's own VNC
+    // password.
     if have_user {
+        preference.push(SECURITY_SASL);
         preference.push(SECURITY_MSLOGON2);
     }
     if have_password {
@@ -320,7 +332,8 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
     // every type that may not.
     let always_asks =
         |t: u8| {
-            [SECURITY_VNC_AUTH, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2].contains(&t) || crate::ra2::Variant::ALL.contains(&t)
+            [SECURITY_VNC_AUTH, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2, SECURITY_SASL].contains(&t)
+                || crate::ra2::Variant::ALL.contains(&t)
         };
     let usable: Vec<u8> = preference.iter().copied().filter(|t| offered.contains(t)).collect();
     let chosen = if have_password { usable.first().copied() } else { usable.iter().copied().find(|t| !always_asks(*t)).or(usable.first().copied()) };
@@ -330,7 +343,9 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
         // Apple's login is all a Mac offers, and the host names no user.
         // A Mac's or UltraVNC's account login is all the server offers,
         // and the host names no user.
-        None if offered.contains(&SECURITY_ARD) || offered.contains(&SECURITY_MSLOGON2) => Err(VncError::UsernameNeeded),
+        None if [SECURITY_ARD, SECURITY_MSLOGON2, SECURITY_SASL].iter().any(|t| offered.contains(t)) => {
+            Err(VncError::UsernameNeeded)
+        }
         // An xvp proxy, and the host names no machine behind it.
         None if offered.contains(&SECURITY_XVP) => Err(VncError::TargetNeeded),
         None => Err(VncError::Unsupported(format!(
@@ -372,7 +387,7 @@ async fn vencrypt(
     if stream.read_u8().await.map_err(before)? != 1 {
         return Err(VncError::Refused("the server did not take the VeNCrypt subtype it offered".into()));
     }
-    let mut stream = if matches!(subtype, TLS_NONE | TLS_VNC | TLS_PLAIN) {
+    let mut stream = if matches!(subtype, TLS_NONE | TLS_VNC | TLS_PLAIN | TLS_SASL) {
         crate::anon_tls::upgrade(stream).await?
     } else {
         crate::tls::upgrade(stream, &config.server_name, check).await?
@@ -384,6 +399,7 @@ async fn vencrypt(
             let response = vnc_auth_response(config.password.expose_secret(), &challenge);
             stream.write_all(&response).await.map_err(before)?;
         }
+        X509_SASL | TLS_SASL => crate::sasl::authenticate(&mut stream, config, true).await?,
         X509_PLAIN | TLS_PLAIN => {
             let user = config.username.as_bytes();
             let password = zeroize::Zeroizing::new(config.password.expose_secret().as_bytes().to_vec());
@@ -543,12 +559,17 @@ async fn read_capabilities(stream: &mut Box<dyn VncStream>) -> std::io::Result<V
 /// with a password, none otherwise; a password needed and not known, or
 /// nothing usable, said.
 fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool, pinned: bool) -> Result<u32, VncError> {
-    let mut families = vec![[X509_PLAIN, X509_VNC, X509_NONE]];
+    let mut families = vec![[X509_SASL, X509_PLAIN, X509_VNC, X509_NONE]];
     if !pinned {
-        families.push([TLS_PLAIN, TLS_VNC, TLS_NONE]);
+        families.push([TLS_SASL, TLS_PLAIN, TLS_VNC, TLS_NONE]);
     }
     let mut needs_password = false;
-    for [plain, vnc, none] in families {
+    for [sasl, plain, vnc, none] in families {
+        // A login with a user: SASL (SCRAM keeps the password here) before
+        // Plain (the password itself, inside TLS).
+        if have_user && have_password && offered.contains(&sasl) {
+            return Ok(sasl);
+        }
         if have_user && have_password && offered.contains(&plain) {
             return Ok(plain);
         }
@@ -558,7 +579,7 @@ fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool, pinned:
         if offered.contains(&none) {
             return Ok(none);
         }
-        needs_password |= offered.contains(&plain) || offered.contains(&vnc);
+        needs_password |= offered.contains(&sasl) || offered.contains(&plain) || offered.contains(&vnc);
     }
     if needs_password {
         return Err(VncError::PasswordNeeded);
@@ -575,8 +596,8 @@ fn subtype_name(subtype: u32) -> String {
         260 => "X509None".into(),
         261 => "X509Vnc".into(),
         262 => "X509Plain".into(),
-        263 => "TLSSASL".into(),
-        264 => "X509SASL".into(),
+        263 => "X509SASL".into(),
+        264 => "TLSSASL".into(),
         other => format!("subtype {other}"),
     }
 }

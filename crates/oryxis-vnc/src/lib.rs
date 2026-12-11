@@ -20,6 +20,7 @@ mod connect;
 pub mod decode;
 mod input;
 mod ra2;
+mod sasl;
 mod session;
 mod start;
 mod tls;

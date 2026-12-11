@@ -1288,6 +1288,11 @@ struct Qemu {
 
 impl Qemu {
     fn start() -> Self {
+        Self::start_with(&[], &[], ",audiodev=snd0")
+    }
+
+    /// QEMU with more arguments, more environment, and more VNC options.
+    fn start_with(args: &[&str], env: &[(&str, &std::ffi::OsStr)], vnc_options: &str) -> Self {
         let port = free_port();
         let mut command = Command::new(std::env::var_os("ORYXIS_VNC_QEMU").expect("ORYXIS_VNC_QEMU names qemu-system-x86_64"));
         if let Some(bios) = std::env::var_os("ORYXIS_VNC_QEMU_BIOS") {
@@ -1297,8 +1302,10 @@ impl Qemu {
         }
         command
             .args(["-nodefaults", "-vga", "std", "-m", "64", "-accel", "tcg", "-audiodev", "none,id=snd0"])
+            .args(args)
+            .envs(env.iter().copied())
             .arg("-vnc")
-            .arg(format!("127.0.0.1:{},audiodev=snd0", port - 5900))
+            .arg(format!("127.0.0.1:{}{vnc_options}", port - 5900))
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         let child = Reaped(command.spawn().expect("QEMU starts"));
@@ -1339,5 +1346,89 @@ async fn qemu_takes_the_sound_stream_asked_in_the_players_format() {
         tokio::time::timeout(Duration::from_millis(50), &mut running.session.finished).await.is_err(),
         "the session ended after the sound was asked for"
     );
+    running.session.stop.stop();
+}
+
+#[tokio::test]
+#[ignore = "needs QEMU and Cyrus SASL: ORYXIS_VNC_QEMU, ORYXIS_VNC_SASLPASSWD"]
+async fn qemu_logs_in_with_scram_inside_x509_tls() {
+    use std::io::Write as _;
+    // A SASL user database and QEMU's SASL configuration, SCRAM only.
+    let dir = tempdir::Dir::new("sasl");
+    let db = dir.0.join("passwd.db");
+    // The realm QEMU's SASL server looks the user up in is this machine's
+    // name, short or fully qualified depending on how its resolver answers,
+    // and possibly lowered: the user goes in each spelling.
+    let name = |args: &[&str]| String::from_utf8(Command::new("hostname").args(args).output().unwrap().stdout).unwrap().trim().to_owned();
+    let mut realms = vec![name(&[]), name(&["-f"])];
+    realms.extend(realms.clone().iter().map(|r| r.to_lowercase()));
+    realms.dedup();
+    for realm in realms {
+        let mut make = Command::new(std::env::var_os("ORYXIS_VNC_SASLPASSWD").expect("ORYXIS_VNC_SASLPASSWD names saslpasswd2"))
+            .args(["-p", "-a", "qemu", "-u", &realm, "-c", "-f"])
+            .arg(&db)
+            .arg("ana")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        make.stdin.take().unwrap().write_all(b"s3cret").unwrap();
+        assert!(make.wait().unwrap().success());
+    }
+    std::fs::write(dir.0.join("qemu.conf"), format!("mech_list: scram-sha-256 scram-sha-1\nauxprop_plugin: sasldb\nsasldb_path: {}\n", db.display())).unwrap();
+    // QEMU takes SCRAM (no SASL security layer) only inside X509 TLS: with
+    // anonymous TLS it asks a strength factor of 56 and lists nothing.
+    let creds = tempdir::Dir::new("qemu-creds");
+    let pin_of_server = qemu_x509_creds(&creds.0);
+    let object = format!("tls-creds-x509,id=tls0,endpoint=server,verify-peer=off,dir={}", creds.0.display());
+    let server = Qemu::start_with(&["-object", &object], &[("SASL_CONF_PATH", dir.0.as_os_str())], ",tls-creds=tls0,sasl=on");
+    let check: oryxis_vnc::CertificateCheck = Arc::new(move |c| c.sha256 == pin_of_server);
+    // The right password: in.
+    let mut login = config("s3cret");
+    login.username = "ana".into();
+    let mut running = start_checked(server.port, login, Arc::clone(&check)).unwrap();
+    running.until("the desktop", |s| s.width() > 1).await;
+    running.session.stop.stop();
+    // A wrong one: refused, never dialled again.
+    let mut wrong = config("nope");
+    wrong.username = "ana".into();
+    let running = start_checked(server.port, wrong, check).unwrap();
+    match running.session.finished.await {
+        Err(VncError::AuthFailed(_)) => {}
+        other => panic!("a wrong password ended as {other:?}"),
+    }
+}
+
+/// The folder QEMU's `tls-creds-x509` reads: a CA (`ca-cert.pem`) and a
+/// server certificate it signed (`server-cert.pem`, not a CA, for server
+/// authentication) with its key; QEMU refuses a self-signed server
+/// certificate that says it is a CA. The server certificate's SHA-256.
+fn qemu_x509_creds(dir: &std::path::Path) -> String {
+    let openssl = |args: &[&str]| {
+        let status = Command::new("openssl").args(args).current_dir(dir).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+        assert!(status.success(), "openssl {args:?}");
+    };
+    openssl(&["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Test CA", "-keyout", "ca-key.pem", "-out", "ca-cert.pem"]);
+    openssl(&["req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=127.0.0.1", "-keyout", "server-key.pem", "-out", "server.csr"]);
+    std::fs::write(
+        dir.join("server.ext"),
+        "basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\n",
+    )
+    .unwrap();
+    openssl(&[
+        "x509", "-req", "-in", "server.csr", "-CA", "ca-cert.pem", "-CAkey", "ca-key.pem", "-CAcreateserial", "-days", "2",
+        "-extfile", "server.ext", "-out", "server-cert.pem",
+    ]);
+    let der = Command::new("openssl").args(["x509", "-outform", "der", "-in"]).arg(dir.join("server-cert.pem")).output().unwrap().stdout;
+    oryxis_vnc::ServerCertificate::from_der(&der).sha256
+}
+
+#[tokio::test]
+#[ignore = "needs QEMU: ORYXIS_VNC_QEMU"]
+async fn qemus_anonymous_tls_is_finite_field_dh() {
+    // QEMU's anonymous TLS (GnuTLS "+ANON-DH") takes no ECDH: the session
+    // comes up over TLS_DH_anon (VeNCrypt TLSNone, no password).
+    let server = Qemu::start_with(&["-object", "tls-creds-anon,id=tls0,endpoint=server"], &[], ",tls-creds=tls0");
+    let mut running = start(server.port, config("")).unwrap();
+    running.until("the desktop", |s| s.width() > 1).await;
     running.session.stop.stop();
 }

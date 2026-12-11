@@ -1,12 +1,16 @@
-//! The anonymous TLS of VeNCrypt's TLSNone / TLSVnc / TLSPlain (the
-//! default of TigerVNC's server): TLS 1.2 with
-//! `TLS_ECDH_anon_WITH_AES_128_CBC_SHA` (or its AES-256 form), what the
-//! server's GnuTLS negotiates (measured on Xvnc 1.13: its anonymous
-//! finite-field DH is not enabled, its ECDH one is). rustls leaves both
-//! anonymous suites and CBC out on purpose, so this is a small client of
-//! our own on the RustCrypto primitives the build already has: X25519 for
-//! the key exchange, the TLS 1.2 PRF (HMAC-SHA256) with the extended master
-//! secret, AES-CBC with explicit IVs and HMAC-SHA1 per record.
+//! The anonymous TLS of VeNCrypt's TLSNone / TLSVnc / TLSPlain / TLSSASL
+//! (the default of TigerVNC's server, and QEMU's `tls-creds-anon`): TLS 1.2
+//! with `TLS_ECDH_anon_WITH_AES_128_CBC_SHA` (or its AES-256 form), what
+//! Xvnc's GnuTLS negotiates (measured on Xvnc 1.13: its anonymous
+//! finite-field DH is not enabled, its ECDH one is), or
+//! `TLS_DH_anon_WITH_AES_128_CBC_SHA` / AES-256, what QEMU's takes (its
+//! priority adds only `+ANON-DH`, measured on QEMU 8.2), over a group of
+//! at least 2048 bits (CHOSEN, past Logjam). rustls leaves anonymous suites
+//! and CBC out on purpose, so this is a small client of our own on the
+//! RustCrypto primitives the build already has: X25519 or the server's
+//! finite-field group (`num-bigint`) for the key exchange, the TLS 1.2 PRF
+//! (HMAC-SHA256) with the extended master secret, AES-CBC with explicit IVs
+//! and HMAC-SHA1 per record.
 //!
 //! Anonymous TLS authenticates no server: it keeps a passive listener out,
 //! not a man in the middle. VeNCrypt's X509 subtypes are chosen over it
@@ -25,6 +29,11 @@ use crate::{VncError, VncStream};
 const TLS12: [u8; 2] = [3, 3];
 const SUITE_AES128: u16 = 0xC018;
 const SUITE_AES256: u16 = 0xC019;
+const SUITE_DH_AES128: u16 = 0x0034;
+const SUITE_DH_AES256: u16 = 0x003A;
+/// The finite-field groups taken (bits of the prime).
+const MIN_DH_BITS: u64 = 2048;
+const MAX_DH_BITS: u64 = 8192;
 const GROUP_X25519: u16 = 0x001D;
 
 const CHANGE_CIPHER_SPEC: u8 = 20;
@@ -250,9 +259,10 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
     let mut hello = TLS12.to_vec();
     hello.extend_from_slice(&client_random);
     hello.push(0); // no session id
-    hello.extend_from_slice(&4u16.to_be_bytes());
-    hello.extend_from_slice(&SUITE_AES128.to_be_bytes());
-    hello.extend_from_slice(&SUITE_AES256.to_be_bytes());
+    hello.extend_from_slice(&8u16.to_be_bytes());
+    for suite in [SUITE_AES128, SUITE_AES256, SUITE_DH_AES128, SUITE_DH_AES256] {
+        hello.extend_from_slice(&suite.to_be_bytes());
+    }
     hello.extend_from_slice(&[1, 0]); // compression: null
     let mut extensions = Vec::new();
     let mut extension = |kind: u16, data: &[u8]| {
@@ -287,9 +297,11 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
     let session_len = usize::from(*body.get(34).ok_or_else(short)?);
     let at = 35 + session_len;
     let suite = u16::from_be_bytes(body.get(at..at + 2).ok_or_else(short)?.try_into().expect("2 bytes"));
-    let key_len = match suite {
-        SUITE_AES128 => 16,
-        SUITE_AES256 => 32,
+    let (key_len, finite_field) = match suite {
+        SUITE_AES128 => (16, false),
+        SUITE_AES256 => (32, false),
+        SUITE_DH_AES128 => (16, true),
+        SUITE_DH_AES256 => (32, true),
         other => return Err(tls_error(format!("cipher suite {other:#06x}, which this client did not offer"))),
     };
     // The extensions it answered: the extended master secret above all.
@@ -312,22 +324,7 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
         return Err(tls_error(format!("handshake message {kind} where the ServerKeyExchange belongs")));
     }
     transcript.extend_from_slice(&whole);
-    // ECParameters (named curve) and the server's point, unsigned.
-    if body.first() != Some(&3) {
-        return Err(tls_error("a key exchange that is not on a named curve"));
-    }
-    let group = u16::from_be_bytes(body.get(1..3).ok_or_else(|| tls_error("a key exchange too short"))?.try_into().expect("2 bytes"));
-    if group != GROUP_X25519 {
-        return Err(tls_error(format!("curve {group:#06x}, which this client did not offer")));
-    }
-    let point_len = usize::from(*body.get(3).ok_or_else(|| tls_error("a key exchange too short"))?);
-    let server_point: [u8; 32] = body
-        .get(4..4 + point_len)
-        .filter(|p| p.len() == 32)
-        .ok_or_else(|| tls_error("an X25519 point that is not 32 bytes"))?
-        .try_into()
-        .expect("32 bytes");
-
+    let agreement = if finite_field { dh_agreement(&body)? } else { ecdh_agreement(&body, &secret, &public)? };
     let (kind, _, whole) = reader.next(&mut stream).await?;
     if kind != 14 {
         return Err(tls_error(format!("handshake message {kind} where the ServerHelloDone belongs")));
@@ -335,20 +332,15 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
     transcript.extend_from_slice(&whole);
 
     // ClientKeyExchange, the keys, ChangeCipherSpec and Finished.
-    let mut exchange = vec![32u8];
-    exchange.extend_from_slice(&public);
+    let (exchange, premaster) = agreement;
     let exchange = handshake_message(16, &exchange);
     transcript.extend_from_slice(&exchange);
-    let premaster = zeroize::Zeroizing::new(x25519_dalek::x25519(*secret, server_point));
-    if premaster.iter().all(|b| *b == 0) {
-        return Err(tls_error("the server's point gives no shared secret"));
-    }
     let master = zeroize::Zeroizing::new(if extended_master_secret {
-        prf(&*premaster, b"extended master secret", &sha2::Sha256::digest(&transcript), 48)
+        prf(&premaster, b"extended master secret", &sha2::Sha256::digest(&transcript), 48)
     } else {
         let mut seed = client_random.to_vec();
         seed.extend_from_slice(&server_random);
-        prf(&*premaster, b"master secret", &seed, 48)
+        prf(&premaster, b"master secret", &seed, 48)
     });
     let mut seed = server_random.to_vec();
     seed.extend_from_slice(&client_random);
@@ -385,6 +377,70 @@ pub(crate) async fn upgrade(mut stream: Box<dyn VncStream>) -> Result<Box<dyn Vn
         return Err(tls_error("the server's Finished does not match"));
     }
     Ok(Box::new(AnonTlsStream { inner: stream, send, receive, incoming: Vec::new(), plain: Vec::new(), plain_at: 0, outgoing: Vec::new(), closed: false }))
+}
+
+/// An ECDH ServerKeyExchange (a named curve, X25519 only, and the server's
+/// point): this side's ClientKeyExchange body and the premaster secret.
+fn ecdh_agreement(body: &[u8], secret: &[u8; 32], public: &[u8; 32]) -> Result<(Vec<u8>, zeroize::Zeroizing<Vec<u8>>), VncError> {
+    if body.first() != Some(&3) {
+        return Err(tls_error("a key exchange that is not on a named curve"));
+    }
+    let group = u16::from_be_bytes(body.get(1..3).ok_or_else(|| tls_error("a key exchange too short"))?.try_into().expect("2 bytes"));
+    if group != GROUP_X25519 {
+        return Err(tls_error(format!("curve {group:#06x}, which this client did not offer")));
+    }
+    let point_len = usize::from(*body.get(3).ok_or_else(|| tls_error("a key exchange too short"))?);
+    let server_point: [u8; 32] = body
+        .get(4..4 + point_len)
+        .filter(|p| p.len() == 32)
+        .ok_or_else(|| tls_error("an X25519 point that is not 32 bytes"))?
+        .try_into()
+        .expect("32 bytes");
+    let premaster = zeroize::Zeroizing::new(x25519_dalek::x25519(*secret, server_point).to_vec());
+    if premaster.iter().all(|b| *b == 0) {
+        return Err(tls_error("the server's point gives no shared secret"));
+    }
+    let mut exchange = vec![32u8];
+    exchange.extend_from_slice(public);
+    Ok((exchange, premaster))
+}
+
+/// A finite-field DH ServerKeyExchange (the prime, the generator and the
+/// server's value, each with a 2-byte length): this side's
+/// ClientKeyExchange body and the premaster secret, its leading zeros
+/// stripped (RFC 5246 8.1.2).
+fn dh_agreement(body: &[u8]) -> Result<(Vec<u8>, zeroize::Zeroizing<Vec<u8>>), VncError> {
+    use num_bigint::BigUint;
+    let mut at = 0;
+    let mut take = || -> Result<BigUint, VncError> {
+        let len = usize::from(u16::from_be_bytes(
+            body.get(at..at + 2).ok_or_else(|| tls_error("a key exchange too short"))?.try_into().expect("2 bytes"),
+        ));
+        let value = body.get(at + 2..at + 2 + len).ok_or_else(|| tls_error("a key exchange too short"))?;
+        at += 2 + len;
+        Ok(BigUint::from_bytes_be(value))
+    };
+    let (p, g, ys) = (take()?, take()?, take()?);
+    if !(MIN_DH_BITS..=MAX_DH_BITS).contains(&p.bits()) {
+        return Err(tls_error(format!("a {}-bit DH group (this client takes {MIN_DH_BITS} to {MAX_DH_BITS})", p.bits())));
+    }
+    let one = BigUint::from(1u8);
+    let top = &p - &one;
+    if g <= one || g >= top || ys <= one || ys >= top {
+        return Err(tls_error("DH values out of range"));
+    }
+    // A 512-bit exponent: past twice the strength of any group taken.
+    let mut random = zeroize::Zeroizing::new([0u8; 64]);
+    getrandom::fill(&mut *random).map_err(|e| VncError::Session(format!("the random source: {e}")))?;
+    let x = BigUint::from_bytes_be(&*random);
+    let yc = g.modpow(&x, &p).to_bytes_be();
+    let z = ys.modpow(&x, &p);
+    if z <= one || z >= top {
+        return Err(tls_error("the server's DH value gives no usable shared secret"));
+    }
+    let mut exchange = (yc.len() as u16).to_be_bytes().to_vec();
+    exchange.extend_from_slice(&yc);
+    Ok((exchange, zeroize::Zeroizing::new(z.to_bytes_be())))
 }
 
 /// Application data over the anonymous TLS session.

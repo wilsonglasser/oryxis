@@ -27,6 +27,10 @@ lzo = "0.1"
 # QEMU's audio, played through the RDP session's player (cpal), as 16-bit
 # PCM blocks.
 ironrdp-rdpsnd = "0.11"
+# SASL's SCRAM (QEMU's login with a user): PBKDF2 and SASLprep.
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+stringprep = "0.1"
+base64 = { workspace = true }
 ironrdp-rdpsnd-native = { version = "0.8", default-features = false }
 # VeNCrypt's X509 subtypes: TLS on the workspace's provider (aws-lc-rs),
 # the platform's roots first, then the caller's certificate decision.

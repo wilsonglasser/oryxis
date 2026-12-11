@@ -6656,6 +6656,7 @@ name = "oryxis-vnc"
 version = "0.1.0"
 dependencies = [
  "aes 0.9.3",
+ "base64 0.23.1",
  "des",
  "flate2",
  "getrandom 0.4.3",
@@ -6668,12 +6669,14 @@ dependencies = [
  "md-5",
  "num-bigint 0.4.8",
  "oryxis-desktop",
+ "pbkdf2",
  "png",
  "rsa",
  "rustls",
  "rustls-platform-verifier",
  "sha1 0.11.0",
  "sha2 0.11.1",
+ "stringprep",
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
@@ -9254,6 +9257,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stringprep"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b4df3d392d81bd458a8a621b8bffbd2302a12ffe288a9d931670948749463b1"
+dependencies = [
+ "unicode-bidi",
+ "unicode-normalization",
+ "unicode-properties",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10128,6 +10142,21 @@ name = "unicode-linebreak"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
+name = "unicode-properties"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833"
 
 [[package]]
 name = "unicode-script"
