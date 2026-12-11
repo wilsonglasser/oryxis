@@ -183,8 +183,8 @@ pub enum SyncMessage {
     /// transport is active at a time and a per-transport tick would be
     /// four subscriptions racing to say the same thing.
     SnapshotTick,
-    /// An SFTP-sync round finished. `Ok` carries a short status summary;
+    /// An SFTP-sync round finished. `Ok` carries the records pulled;
     /// `Err` a human-readable failure. A failed round never overwrites
     /// the remote snapshot (see `dispatch_sftp_sync`).
-    SftpDone(Result<String, String>),
+    SftpDone(Result<usize, String>),
 }

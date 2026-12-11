@@ -52,7 +52,7 @@ impl Oryxis {
         ))
     }
 
-    fn editor_secrets_touched(&self) -> bool {
+    pub(super) fn editor_secrets_touched(&self) -> bool {
         let f = &self.vaults.cur().editor_form;
         f.password.touched()
             || f.proxy_password.touched()

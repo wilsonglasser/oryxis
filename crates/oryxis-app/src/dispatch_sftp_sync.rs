@@ -222,8 +222,7 @@ impl Oryxis {
                 Ok::<usize, String>(pulled)
             },
             |res| match res {
-                Ok(pulled) => Message::Sync(SyncMessage::SftpDone(Ok(t("sftp_sync_done")
-                    .replace("{n}", &pulled.to_string())))),
+                Ok(pulled) => Message::Sync(SyncMessage::SftpDone(Ok(pulled))),
                 Err(e) => Message::Sync(SyncMessage::SftpDone(Err(e))),
             },
         )

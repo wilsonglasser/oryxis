@@ -58,6 +58,13 @@ impl Oryxis {
         if self.vaults.cur().vault_ui.state != crate::state::VaultState::Unlocked {
             return;
         }
+        // Another process (`oryxis-mcp`) or a P2P round wrote the
+        // vault: it may have replaced a host's password or key
+        // reference. The reuse key excludes credentials, so the pool
+        // must not keep answering new tabs with a transport the OLD
+        // secret opened. A write that changed nothing else still costs
+        // only one handshake on the next tab.
+        self.forget_all_pooled_transports();
         let was_dirty = self.editor_autosave_dirty();
         // A typed Parent Group is an edit too, one the dirty signature
         // cannot see; the refill below would overwrite it.

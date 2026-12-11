@@ -225,6 +225,7 @@ impl Oryxis {
                     if let Some(vault) = &self.vaults.cur().store {
                         let _ = vault.delete_key(&id);
                         self.load_data_from_vault();
+                        self.forget_all_pooled_transports();
                         self.vaults.cur_mut().keys_ui.success = Some("Key deleted".into());
                     }
                 }
@@ -426,6 +427,10 @@ impl Oryxis {
                             text_editor::Content::new();
                         self.vaults.cur_mut().panels.key_panel = false;
                         self.load_data_from_vault();
+                        // The key's public line / certificate changed:
+                        // pooled transports authenticated with the old
+                        // material must not serve a new tab.
+                        self.forget_all_pooled_transports();
                     }
                     Err(e) => self.vaults.cur_mut().keys_ui.error = Some(e.to_string()),
                 }
@@ -525,6 +530,11 @@ impl Oryxis {
                             self.vaults.cur_mut().panels.key_panel = false;
                             self.vaults.cur_mut().keys_ui.import_form.editing_id = None;
                             self.load_data_from_vault();
+                            // New private key material (or a rotated
+                            // certificate): every host that uses this
+                            // key through a direct or identity reference
+                            // must dial again.
+                            self.forget_all_pooled_transports();
                         }
                         Err(e) => self.vaults.cur_mut().keys_ui.error = Some(e.to_string()),
                     }

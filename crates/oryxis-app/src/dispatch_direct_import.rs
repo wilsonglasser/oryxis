@@ -179,6 +179,10 @@ impl Oryxis {
         }
         ov.groups = groups;
         let (n_added, n_updated) = (added.len(), updated.len());
+        // Rows this batch overwrote: their pooled transports were built
+        // with credentials from the OLD row, so a later tab must dial
+        // fresh (the import may have replaced a password).
+        let updated_ids: Vec<Uuid> = updated.iter().map(|c| c.id).collect();
         ov.connections.extend(added);
         for conn in updated {
             if let Some(slot) = ov.connections.iter_mut().find(|c| c.id == conn.id) {
@@ -211,6 +215,9 @@ impl Oryxis {
             summary.push_str("; ");
             summary.push_str(&errors.join("; "));
             ov.ssh_config_import_status = Some(Err(summary.clone()));
+        }
+        for id in updated_ids {
+            self.forget_pooled_transports(id);
         }
         self.show_toast(summary)
     }

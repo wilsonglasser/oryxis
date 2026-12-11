@@ -86,6 +86,10 @@ impl Oryxis {
                         // rewrites the (now empty) certificate column.
                         let _ = vault.save_key(&key, None);
                         self.load_data_from_vault();
+                        // The certificate is auth material; the next tab
+                        // must renegotiate instead of riding the
+                        // transport that offered the old one.
+                        self.forget_all_pooled_transports();
                         self.vaults.cur_mut().keys_ui.success =
                             Some(crate::i18n::t("key_certificate_removed").into());
                     }

@@ -183,6 +183,10 @@ impl Oryxis {
                             self.vaults.cur_mut().proxy_identity_form.visible = false;
                             self.vaults.cur_mut().proxy_identity_form.error = None;
                             self.load_data_from_vault();
+                            // The proxy endpoint / password is auth
+                            // material for every host using this identity,
+                            // directly or through group defaults.
+                            self.forget_all_pooled_transports();
                         }
                         Err(e) => {
                             self.vaults.cur_mut().proxy_identity_form.error = Some(e.to_string());
@@ -194,6 +198,7 @@ impl Oryxis {
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.delete_proxy_identity(&id);
                     self.load_data_from_vault();
+                    self.forget_all_pooled_transports();
                 }
             }
             ProxyIdentityMessage::ProxySearchChanged(v) => self.nav.proxy_search = v,
