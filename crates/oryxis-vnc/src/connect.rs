@@ -23,8 +23,15 @@ pub struct Connected {
     pub(crate) apple: Option<crate::apple::Profile>,
     /// The server has UltraVNC's file transfer, and which server it is.
     pub(crate) ultra_files: Option<crate::files::ultra::Server>,
-    /// The server announced TightVNC 1.x's file transfer.
-    pub(crate) tight_files: bool,
+    /// The server announced TightVNC's file transfer, and which.
+    pub(crate) tight_files: Option<TightFiles>,
+}
+
+/// Which of TightVNC's file transfers a server announced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TightFiles {
+    V1,
+    V2,
 }
 
 impl Connected {
@@ -363,7 +370,7 @@ pub(crate) async fn connect_with(
         stream = records;
         profile = Some(crate::apple::Profile { clipboard_changed });
     }
-    let mut tight_files = false;
+    let mut tight_files = None;
     if tight_extensions {
         // The interaction capabilities (TightVNC's protocol): three counts
         // and padding, then 16 bytes per server message, client message
@@ -386,8 +393,17 @@ pub(crate) async fn connect_with(
         let has = |list: &[[u8; 16]], (code, vendor, name): &(u32, &[u8; 4], &[u8; 8])| {
             list.iter().any(|c| c[..4] == code.to_be_bytes() && &c[4..8] == *vendor && &c[8..] == *name)
         };
-        tight_files = crate::files::tight1::SERVER_CAPS.iter().all(|cap| has(&server, cap))
-            && crate::files::tight1::CLIENT_CAPS.iter().all(|cap| has(&client, cap));
+        tight_files = if crate::files::tight2::SERVER_CAPS.iter().all(|cap| has(&server, cap))
+            && crate::files::tight2::CLIENT_CAPS.iter().all(|cap| has(&client, cap))
+        {
+            Some(TightFiles::V2)
+        } else if crate::files::tight1::SERVER_CAPS.iter().all(|cap| has(&server, cap))
+            && crate::files::tight1::CLIENT_CAPS.iter().all(|cap| has(&client, cap))
+        {
+            Some(TightFiles::V1)
+        } else {
+            None
+        };
     }
     if !crate::decode::desktop_size_ok(width, height) {
         return Err(VncError::Protocol(format!("a {width}x{height} desktop")));

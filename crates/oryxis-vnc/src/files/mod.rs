@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use tokio::sync::{mpsc, oneshot};
 
 pub(crate) mod tight1;
+pub(crate) mod tight2;
 pub(crate) mod ultra;
 
 /// Which file transfer the server of the current connection speaks.
@@ -29,6 +30,9 @@ pub enum FileProtocol {
     /// TightVNC 1.x's, as TightVNC 1.3 for Windows serves it: Windows
     /// paths. No delete, no rename.
     TightWindows,
+    /// TightVNC 2.x's (TightVNC 2.8 for Windows): `/` lists the drives,
+    /// `/C:/Users/x` a folder on one.
+    Tight2,
 }
 
 impl FileProtocol {
@@ -36,13 +40,19 @@ impl FileProtocol {
     pub fn separator(self) -> char {
         match self {
             Self::Ultra | Self::TightWindows => '\\',
-            Self::TightUnix => '/',
+            Self::TightUnix | Self::Tight2 => '/',
         }
     }
 
     /// Whether the protocol has a delete and a rename.
     pub fn deletes_and_renames(self) -> bool {
-        self == Self::Ultra
+        matches!(self, Self::Ultra | Self::Tight2)
+    }
+
+    /// `name` inside the folder `dir`.
+    pub fn join(self, dir: &str, name: &str) -> String {
+        let separator = self.separator();
+        format!("{}{separator}{name}", dir.trim_end_matches(separator))
     }
 }
 
@@ -253,6 +263,24 @@ impl VncFiles {
         self.ask(|r| Job::Delete(path, r)).await
     }
 
+    /// A folder and everything in it, children first (TightVNC 2 and
+    /// libvncserver remove only an empty folder).
+    pub async fn delete_tree(&self, dir: &str) -> Result<(), FileError> {
+        let protocol = self.protocol().ok_or(FileError::Unavailable)?;
+        if !protocol.deletes_and_renames() {
+            return Err(FileError::Unsupported);
+        }
+        for entry in self.list(dir).await?.entries {
+            let path = protocol.join(dir, &entry.name);
+            if entry.is_dir {
+                Box::pin(self.delete_tree(&path)).await?;
+            } else {
+                self.delete(&path).await?;
+            }
+        }
+        self.delete(dir.trim_end_matches(protocol.separator())).await
+    }
+
     pub async fn rename(&self, from: &str, to: &str) -> Result<(), FileError> {
         let (from, to) = (from.to_owned(), to.to_owned());
         self.ask(|r| Job::Rename(from, to, r)).await
@@ -277,6 +305,7 @@ pub(crate) fn encode_protocol(protocol: Option<FileProtocol>) -> u8 {
         Some(FileProtocol::Ultra) => 1,
         Some(FileProtocol::TightUnix) => 2,
         Some(FileProtocol::TightWindows) => 3,
+        Some(FileProtocol::Tight2) => 4,
     }
 }
 
@@ -285,6 +314,7 @@ fn decode_protocol(value: u8) -> Option<FileProtocol> {
         1 => Some(FileProtocol::Ultra),
         2 => Some(FileProtocol::TightUnix),
         3 => Some(FileProtocol::TightWindows),
+        4 => Some(FileProtocol::Tight2),
         _ => None,
     }
 }
@@ -294,12 +324,14 @@ fn decode_protocol(value: u8) -> Option<FileProtocol> {
 pub(crate) enum Message {
     Ultra(ultra::Message),
     Tight1(tight1::Message),
+    Tight2(tight2::Message),
 }
 
 /// The file transfer of one connection, whichever protocol it speaks.
 pub(crate) enum Transfer {
     Ultra(ultra::Ultra),
     Tight1(tight1::Tight1),
+    Tight2(tight2::Tight2),
 }
 
 impl Transfer {
@@ -307,6 +339,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.job(job, out),
             Self::Tight1(t) => t.job(job, out),
+            Self::Tight2(t) => t.job(job, out),
         }
     }
 
@@ -314,6 +347,7 @@ impl Transfer {
         match (self, message) {
             (Self::Ultra(t), Message::Ultra(m)) => t.message(m, out),
             (Self::Tight1(t), Message::Tight1(m)) => t.message(m, out),
+            (Self::Tight2(t), Message::Tight2(m)) => t.message(m, out),
             _ => {}
         }
     }
@@ -322,6 +356,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.sending(),
             Self::Tight1(t) => t.sending(),
+            Self::Tight2(t) => t.sending(),
         }
     }
 
@@ -329,6 +364,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.next_bytes().await,
             Self::Tight1(t) => t.next_bytes().await,
+            Self::Tight2(t) => t.next_bytes().await,
         }
     }
 
@@ -336,6 +372,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.bytes(bytes, out),
             Self::Tight1(t) => t.bytes(bytes, out),
+            Self::Tight2(t) => t.bytes(bytes, out),
         }
     }
 
@@ -343,6 +380,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.deadline(),
             Self::Tight1(t) => t.deadline(),
+            Self::Tight2(t) => t.deadline(),
         }
     }
 
@@ -350,6 +388,7 @@ impl Transfer {
         match self {
             Self::Ultra(t) => t.tick(out),
             Self::Tight1(t) => t.tick(out),
+            Self::Tight2(t) => t.tick(out),
         }
     }
 }

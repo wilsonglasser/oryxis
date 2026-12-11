@@ -234,7 +234,11 @@ impl Ultra {
                 message(out, DIR_CONTENT_REQUEST, DRIVES_LIST, 0, &[]);
                 Running::Roots(reply)
             }
-            Job::List(path, reply) if !reply.is_closed() => {
+            Job::List(mut path, reply) if !reply.is_closed() => {
+                // A folder is asked for with its final backslash.
+                if !path.ends_with('\\') {
+                    path.push('\\');
+                }
                 let param = if self.version >= 4 { DIR_CONTENT | UNICODE } else { DIR_CONTENT };
                 message(out, DIR_CONTENT_REQUEST, param, 0, path.as_bytes());
                 Running::List { path: None, entries: Vec::new(), reply }
