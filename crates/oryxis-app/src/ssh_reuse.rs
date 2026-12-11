@@ -121,6 +121,39 @@ impl Oryxis {
         Some(transport)
     }
 
+    /// Evict every pooled connection and pending dial for a vault row.
+    ///
+    /// Called when a host save changes WHAT IT AUTHENTICATES WITH (a
+    /// password / proxy password / TOTP / target password, or the
+    /// identity, key, auth method or disk-key selection). None of those
+    /// are part of [`ReuseKey`] on purpose: a reused transport never
+    /// re-authenticates. Without this eviction the next tab would ride
+    /// the connection the OLD secret opened, so an edited (now wrong)
+    /// password would look like it never took effect and would only
+    /// surface after a restart, when the pool is empty.
+    ///
+    /// Live sessions are untouched. They own the transport, so removing
+    /// the pool's `Weak` only stops NEW tabs from joining them; the
+    /// sessions already on it keep running.
+    pub(crate) fn forget_pooled_transports(&mut self, origin: Uuid) {
+        forget_origin(&mut self.ssh_transport_pool, &mut self.pending_reuse_keys, origin);
+    }
+
+    /// Evict every pooled connection and pending dial.
+    ///
+    /// The blunt sibling of [`Self::forget_pooled_transports`], for a
+    /// save that can change the credentials of MANY hosts at once: an
+    /// identity / key / proxy-identity edit. A host can reach one
+    /// through group defaults, so "which hosts" is not a cheap
+    /// `conn.<field> == id` test. These are rare, user-driven acts, so
+    /// re-handshaking each host's next tab is a fair price for never
+    /// missing one. Already-open sessions keep their transport; only
+    /// NEW tabs are forced to re-authenticate.
+    pub(crate) fn forget_all_pooled_transports(&mut self) {
+        self.ssh_transport_pool.clear();
+        self.pending_reuse_keys.clear();
+    }
+
     /// Remember a freshly dialled connection so the next tab to the
     /// same host can ride it.
     pub(crate) fn remember_transport(&mut self, key: ReuseKey, session: &oryxis_ssh::SshSession) {
@@ -185,6 +218,21 @@ impl Oryxis {
             .and_then(|t| t.ssh())
             .is_some_and(|s| s.transport_owners() > 1)
     }
+}
+
+/// The retention rule behind [`Oryxis::forget_pooled_transports`],
+/// split out so "which entries belong to this row" is testable without
+/// an `Oryxis` and without a real transport.
+fn forget_origin(
+    pool: &mut TransportPool,
+    pending: &mut HashMap<Uuid, ReuseKey>,
+    origin: Uuid,
+) {
+    pool.retain(|key, _| key.origin != origin);
+    // An in-flight dial was keyed with the OLD credentials; dropping its
+    // pending key keeps `SshConnected` from parking that transport back
+    // into the pool, where the next tab would find it.
+    pending.retain(|_, key| key.origin != origin);
 }
 
 /// The pool's storage type, kept here next to the semantics it obeys.
@@ -264,7 +312,9 @@ mod tests {
 
     /// The proxy PASSWORD is not part of the route: it changes how a
     /// dial authenticates, never where it lands, so saving a new proxy
-    /// password must not orphan the live connection's pool entry.
+    /// password must not orphan the live connection's pool entry. (The
+    /// pool is evicted separately on a credential save, see
+    /// [`forget_origin`].)
     #[test]
     fn a_proxy_password_change_keeps_the_key() {
         let id = Uuid::new_v4();
@@ -282,6 +332,44 @@ mod tests {
         assert_eq!(
             ReuseKey::new(id, &with_pw(None)),
             ReuseKey::new(id, &with_pw(Some("s3cret")))
+        );
+    }
+
+    /// A credential save must drop only the edited row's entries: the
+    /// pool and the pending inbox both go, and a different row keeps
+    /// both.
+    #[test]
+    fn forgetting_a_row_drops_its_pool_and_pending_dials() {
+        let kept = Uuid::new_v4();
+        let evicted = Uuid::new_v4();
+        let mut pool: TransportPool = HashMap::new();
+        pool.insert(
+            ReuseKey::new(kept, &conn("a.example", 22, Some("u"))),
+            Weak::new(),
+        );
+        pool.insert(
+            ReuseKey::new(evicted, &conn("b.example", 22, Some("u"))),
+            Weak::new(),
+        );
+        let mut pending: HashMap<Uuid, ReuseKey> = HashMap::new();
+        pending.insert(
+            Uuid::new_v4(),
+            ReuseKey::new(kept, &conn("a.example", 22, Some("u"))),
+        );
+        pending.insert(
+            Uuid::new_v4(),
+            ReuseKey::new(evicted, &conn("b.example", 22, Some("u"))),
+        );
+
+        forget_origin(&mut pool, &mut pending, evicted);
+
+        assert!(
+            pool.keys().all(|k| k.origin == kept),
+            "another row's pool was dropped"
+        );
+        assert!(
+            pending.values().all(|k| k.origin == kept),
+            "another row's dial was dropped"
         );
     }
 }

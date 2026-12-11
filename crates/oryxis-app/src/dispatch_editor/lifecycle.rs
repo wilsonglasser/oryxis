@@ -539,6 +539,29 @@ impl Oryxis {
         let conn = self
             .connection_from_editor_form(groups)
             .map_err(PersistError::Invalid)?;
+        // What this save changes about AUTHENTICATION. The connection
+        // reuse key deliberately excludes credentials (a reused
+        // transport never re-authenticates), so the pool has to be told
+        // explicitly below; otherwise the next tab would ride the
+        // connection the OLD secret opened, and an edited password
+        // would only take effect after a restart, once the pool is
+        // empty. Captured before the write because the reload at the
+        // end replaces `connections` with the saved row.
+        let credentials_changed = self.editor_secrets_touched()
+            || self
+                .vaults
+                .cur()
+                .connections
+                .iter()
+                .find(|c| c.id == conn.id)
+                .is_some_and(|old| {
+                    old.identity_id != conn.identity_id
+                        || old.key_id != conn.key_id
+                        || old.auth_method != conn.auth_method
+                        || old.use_disk_key != conn.use_disk_key
+                        || old.identity_file != conn.identity_file
+                        || old.proxy_identity_id != conn.proxy_identity_id
+                });
         // Monitoring housekeeping, HERE rather than in the builder:
         // the auto-save dirty check builds the same `Connection` on
         // every editor-domain message, and a reset there wiped the
@@ -665,6 +688,9 @@ impl Oryxis {
         // a reconnect.
         let host_label = conn.label.clone();
         self.load_data_from_vault();
+        if credentials_changed {
+            self.forget_pooled_transports(conn.id);
+        }
         self.repaint_terminal_palettes_for_label(&host_label);
         // A NEW host's shortcut was held by the form until this save gave
         // the host its id (a saved host's is written as it is recorded).

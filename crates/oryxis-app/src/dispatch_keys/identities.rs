@@ -79,6 +79,11 @@ impl Oryxis {
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.save_identity(&identity, password);
                     self.load_data_from_vault();
+                    // An identity edit changes what every host that
+                    // resolves it authenticates with (inherited ones
+                    // included), so no pooled transport may keep
+                    // answering with the old password/key.
+                    self.forget_all_pooled_transports();
                 }
                 self.vaults.cur_mut().panels.identity_panel = false;
             }
@@ -113,6 +118,10 @@ impl Oryxis {
                     if let Some(vault) = &self.vaults.cur().store {
                         let _ = vault.delete_identity(&id);
                         self.load_data_from_vault();
+                        // Hosts that used this identity no longer
+                        // authenticate with it; drop any transport that
+                        // did.
+                        self.forget_all_pooled_transports();
                     }
                 }
                 self.vaults.cur_mut().identity_context_menu = None;

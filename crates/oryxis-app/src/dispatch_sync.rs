@@ -797,6 +797,13 @@ impl Oryxis {
                     // so the in-memory lists are stale until this.
                     self.load_data_from_vault();
                 }
+                if matches!(&result, Ok(pulled) if *pulled > 0) {
+                    // Pulled records may have replaced a password or a
+                    // key reference; no pooled transport may keep
+                    // answering with the OLD secret. A round that pulled
+                    // nothing changed nothing, so reuse survives it.
+                    self.forget_all_pooled_transports();
+                }
                 self.vaults.cur_mut().sync.webdav.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
                         .replace("{n}", &pulled.to_string())),
@@ -825,6 +832,11 @@ impl Oryxis {
                     // pulled is on disk and invisible until this
                     // reload. Same reason `SftpDone` does it.
                     self.load_data_from_vault();
+                }
+                if matches!(&result, Ok(pulled) if *pulled > 0) {
+                    // The peer's records may have replaced a password or
+                    // key; pooled transports carry the OLD secret.
+                    self.forget_all_pooled_transports();
                 }
                 self.vaults.cur_mut().sync.git.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
@@ -873,6 +885,11 @@ impl Oryxis {
                     // pulled is on disk and invisible until this
                     // reload. Same reason `SftpDone` does it.
                     self.load_data_from_vault();
+                }
+                if matches!(&result, Ok(pulled) if *pulled > 0) {
+                    // Same rule as the other snapshot transports: the
+                    // pulled records may carry a new password or key.
+                    self.forget_all_pooled_transports();
                 }
                 self.vaults.cur_mut().sync.folder.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
@@ -927,7 +944,16 @@ impl Oryxis {
                     // in-memory lists are stale: reload to reflect it.
                     self.load_data_from_vault();
                 }
-                self.vaults.cur_mut().sync.sftp.status = Some(result);
+                if matches!(&result, Ok(pulled) if *pulled > 0) {
+                    // Same rule as the other snapshot transports: the
+                    // pulled records may carry a new password or key.
+                    self.forget_all_pooled_transports();
+                }
+                self.vaults.cur_mut().sync.sftp.status = Some(match result {
+                    Ok(pulled) => Ok(crate::i18n::t("sftp_sync_done")
+                        .replace("{n}", &pulled.to_string())),
+                    Err(e) => Err(e),
+                });
             }
             SyncMessage::NowFinished(result) => {
                 self.vaults.cur_mut().sync.in_progress = false;
