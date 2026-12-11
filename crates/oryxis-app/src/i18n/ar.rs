@@ -918,6 +918,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "تذهب كل المفاتيح إلى سطح المكتب البعيد. يعيدها Ctrl+Alt+Enter.",
         "remote_desktop_pointer_click" => "يأخذ هذا الجهاز حركة الفأرة: انقر لتسليمه الفأرة.",
         "remote_desktop_pointer_held" => "الفأرة لدى الجهاز البعيد. يعيدها Ctrl+Alt+G.",
+        "remote_desktop_pointer_refused" => "لم يسمح هذا النظام بتسليم الفأرة إلى الجهاز البعيد.",
         "remote_desktop_login_title" => "تسجيل الدخول إلى سطح المكتب البعيد",
         "remote_desktop_password_for" => "كلمة المرور للحساب",
         "remote_desktop_no_password" => "لم تُدخَل كلمة مرور",

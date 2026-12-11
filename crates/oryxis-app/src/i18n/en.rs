@@ -2346,6 +2346,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "remote_desktop_capture_all" => "All keys go to the remote desktop. Ctrl+Alt+Enter gives them back.",
         "remote_desktop_pointer_click" => "This machine takes the mouse's movement: click to give it the mouse.",
         "remote_desktop_pointer_held" => "The mouse is the remote machine's. Ctrl+Alt+G gives it back.",
+        "remote_desktop_pointer_refused" => "This system would not hand the mouse to the remote machine.",
         "remote_desktop_login_title" => "Remote desktop login",
         "remote_desktop_password_for" => "Password for",
         "remote_desktop_no_password" => "No password was given",

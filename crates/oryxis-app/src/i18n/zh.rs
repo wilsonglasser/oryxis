@@ -2487,6 +2487,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "所有按键都发送到远程桌面。按 Ctrl+Alt+Enter 交还。",
         "remote_desktop_pointer_click" => "此机器接收鼠标的移动：点击即可将鼠标交给它。",
         "remote_desktop_pointer_held" => "鼠标已交给远程机器。按 Ctrl+Alt+G 取回。",
+        "remote_desktop_pointer_refused" => "此系统未允许将鼠标交给远程机器。",
         "remote_desktop_login_title" => "远程桌面登录",
         "remote_desktop_password_for" => "输入密码以登录",
         "remote_desktop_no_password" => "未提供密码",

@@ -2480,6 +2480,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Alle Tasten gehen an den Remotedesktop. Strg+Alt+Eingabe gibt sie zurück.",
         "remote_desktop_pointer_click" => "Diese Maschine nimmt die Bewegung der Maus: klicken, um ihr die Maus zu geben.",
         "remote_desktop_pointer_held" => "Die Maus gehört der entfernten Maschine. Strg+Alt+G gibt sie zurück.",
+        "remote_desktop_pointer_refused" => "Dieses System hat die Maus nicht an die entfernte Maschine übergeben.",
         "remote_desktop_login_title" => "Remotedesktop-Anmeldung",
         "remote_desktop_password_for" => "Passwort für",
         "remote_desktop_no_password" => "Es wurde kein Passwort angegeben",

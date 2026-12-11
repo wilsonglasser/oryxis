@@ -2345,6 +2345,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Všechny klávesy jdou do vzdálené plochy. Ctrl+Alt+Enter je vrátí.",
         "remote_desktop_pointer_click" => "Tento stroj přijímá pohyb myši: klikněte a předejte mu myš.",
         "remote_desktop_pointer_held" => "Myš patří vzdálenému stroji. Ctrl+Alt+G ji vrátí.",
+        "remote_desktop_pointer_refused" => "Tento systém nedovolil předat myš vzdálenému stroji.",
         "remote_desktop_login_title" => "Přihlášení ke vzdálené ploše",
         "remote_desktop_password_for" => "Heslo pro",
         "remote_desktop_no_password" => "Nebylo zadáno žádné heslo",

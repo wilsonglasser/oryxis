@@ -398,8 +398,11 @@ impl Oryxis {
                     && !modifiers.logo();
                 let capture_all = self.pane_by_id(target).and_then(|p| p.desktop()).is_some_and(|d| d.capture_all);
                 // Ctrl+Alt+G gives the held pointer back (the desktop has
-                // had Ctrl and Alt; their releases follow as usual).
-                if self.desktop_holds_pointer(target) && pointer::is_pointer_release_chord(key, physical_key, modifiers) {
+                // had Ctrl and Alt; their releases follow as usual). On a
+                // desktop taking movement it is the app's whether held or
+                // not: its OS repeats after the release would otherwise
+                // reach the machine as a bare G.
+                if self.desktop_takes_motion(target) && pointer::is_pointer_release_chord(key, physical_key, modifiers) {
                     return Some(self.release_desktop_pointer());
                 }
                 if toggle {

@@ -35,7 +35,7 @@ pub(super) fn is_pointer_release_chord(
 impl Oryxis {
     /// Whether this desktop pane may hold the pointer: up, taking
     /// movement, and not view only.
-    fn desktop_wants_motion(&self, pane_id: Uuid) -> bool {
+    pub(super) fn desktop_takes_motion(&self, pane_id: Uuid) -> bool {
         self.pane_by_id(pane_id).and_then(|p| p.desktop()).is_some_and(|d| {
             d.relative_pointer && !d.view_only && matches!(d.status, RemoteDesktopStatus::Connected { .. })
         })
@@ -45,7 +45,7 @@ impl Oryxis {
     /// the cursor. The click also focuses the pane; whether the desktop
     /// then has the keyboard is judged once the hold is answered.
     pub(crate) fn grab_desktop_pointer(&mut self, pane_id: Uuid) -> Task<Message> {
-        if self.pointer_grab.is_some() || !self.desktop_wants_motion(pane_id) {
+        if self.pointer_grab.is_some() || !self.desktop_takes_motion(pane_id) {
             return Task::none();
         }
         let Some(window) = self.window_of_pane(pane_id) else {
@@ -60,8 +60,9 @@ impl Oryxis {
     /// desktop lost its reach meanwhile (then it is let go at once).
     pub(crate) fn desktop_pointer_grabbed(&mut self, pane_id: Uuid, window: window::Id, held: bool) -> Task<Message> {
         if !held {
+            // Said, or the plate's "click" would seem to do nothing.
             tracing::warn!(%pane_id, "remote desktop: the window could not hold the pointer");
-            return Task::none();
+            return self.show_toast_secs(crate::i18n::t("remote_desktop_pointer_refused").to_string(), 6);
         }
         if self.pointer_grab.is_some_and(|(p, w)| p != pane_id || w != window) {
             // Another hold won meanwhile: this one is let go.
@@ -99,7 +100,7 @@ impl Oryxis {
         let Some((pane_id, window)) = self.pointer_grab else {
             return Task::none();
         };
-        let mut keep = self.desktop_wants_motion(pane_id) && self.window_of_pane(pane_id) == Some(window);
+        let mut keep = self.desktop_takes_motion(pane_id) && self.window_of_pane(pane_id) == Some(window);
         // The window whose values are in the fields: an extra one by its
         // context, else the resident one (`cur_window` is `None` there).
         let here = self.cur_window().or_else(crate::app::resident_window_id);

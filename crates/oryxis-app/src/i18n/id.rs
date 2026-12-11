@@ -2512,6 +2512,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Semua tombol dikirim ke desktop jarak jauh. Ctrl+Alt+Enter mengembalikannya.",
         "remote_desktop_pointer_click" => "Mesin ini menerima gerakan mouse: klik untuk memberikan mouse kepadanya.",
         "remote_desktop_pointer_held" => "Mouse ada pada mesin jarak jauh. Ctrl+Alt+G mengembalikannya.",
+        "remote_desktop_pointer_refused" => "Sistem ini tidak mengizinkan mouse diserahkan ke mesin jarak jauh.",
         "remote_desktop_login_title" => "Login desktop jarak jauh",
         "remote_desktop_password_for" => "Kata sandi untuk",
         "remote_desktop_no_password" => "Tidak ada kata sandi yang diberikan",

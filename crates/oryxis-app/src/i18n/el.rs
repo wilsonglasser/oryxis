@@ -2345,6 +2345,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Όλα τα πλήκτρα πηγαίνουν στην απομακρυσμένη επιφάνεια εργασίας. Το Ctrl+Alt+Enter τα επιστρέφει.",
         "remote_desktop_pointer_click" => "Αυτό το μηχάνημα δέχεται την κίνηση του ποντικιού: κάντε κλικ για να του δώσετε το ποντίκι.",
         "remote_desktop_pointer_held" => "Το ποντίκι ανήκει στο απομακρυσμένο μηχάνημα. Το Ctrl+Alt+G το επιστρέφει.",
+        "remote_desktop_pointer_refused" => "Αυτό το σύστημα δεν επέτρεψε να δοθεί το ποντίκι στο απομακρυσμένο μηχάνημα.",
         "remote_desktop_login_title" => "Σύνδεση στην απομακρυσμένη επιφάνεια εργασίας",
         "remote_desktop_password_for" => "Κωδικός για",
         "remote_desktop_no_password" => "Δεν δόθηκε κωδικός",

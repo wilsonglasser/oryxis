@@ -2346,6 +2346,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "ทุกปุ่มถูกส่งไปยังเดสก์ท็อประยะไกล กด Ctrl+Alt+Enter เพื่อคืนกลับ",
         "remote_desktop_pointer_click" => "เครื่องนี้รับการเคลื่อนที่ของเมาส์ คลิกเพื่อมอบเมาส์ให้เครื่องนี้",
         "remote_desktop_pointer_held" => "เมาส์อยู่กับเครื่องระยะไกล กด Ctrl+Alt+G เพื่อเอาคืน",
+        "remote_desktop_pointer_refused" => "ระบบนี้ไม่อนุญาตให้มอบเมาส์ให้เครื่องระยะไกล",
         "remote_desktop_login_title" => "เข้าสู่ระบบเดสก์ท็อประยะไกล",
         "remote_desktop_password_for" => "รหัสผ่านสำหรับ",
         "remote_desktop_no_password" => "ไม่ได้ระบุรหัสผ่าน",

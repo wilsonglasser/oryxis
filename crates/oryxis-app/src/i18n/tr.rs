@@ -2512,6 +2512,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Tüm tuşlar uzak masaüstüne gider. Ctrl+Alt+Enter onları geri verir.",
         "remote_desktop_pointer_click" => "Bu makine farenin hareketini alır: fareyi ona vermek için tıklayın.",
         "remote_desktop_pointer_held" => "Fare uzak makinede. Ctrl+Alt+G geri verir.",
+        "remote_desktop_pointer_refused" => "Bu sistem fareyi uzak makineye vermeye izin vermedi.",
         "remote_desktop_login_title" => "Uzak masaüstü oturum açma",
         "remote_desktop_password_for" => "Şu hesabın parolası:",
         "remote_desktop_no_password" => "Parola girilmedi",

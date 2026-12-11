@@ -2501,6 +2501,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "همه کلیدها به دسکتاپ راه دور می‌روند. Ctrl+Alt+Enter آن‌ها را برمی‌گرداند.",
         "remote_desktop_pointer_click" => "این دستگاه حرکت ماوس را می‌گیرد: برای سپردن ماوس به آن کلیک کنید.",
         "remote_desktop_pointer_held" => "ماوس در اختیار دستگاه راه دور است. Ctrl+Alt+G آن را برمی‌گرداند.",
+        "remote_desktop_pointer_refused" => "این سیستم اجازه نداد ماوس به دستگاه راه دور سپرده شود.",
         "remote_desktop_login_title" => "ورود به دسکتاپ راه دور",
         "remote_desktop_password_for" => "گذرواژه برای",
         "remote_desktop_no_password" => "گذرواژه‌ای وارد نشد",

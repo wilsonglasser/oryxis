@@ -2489,6 +2489,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "すべてのキーがリモートデスクトップに送られます。Ctrl+Alt+Enter で戻します。",
         "remote_desktop_pointer_click" => "このマシンはマウスの動きを受け取ります。クリックするとマウスを渡します。",
         "remote_desktop_pointer_held" => "マウスはリモートマシンが使用中です。Ctrl+Alt+G で戻ります。",
+        "remote_desktop_pointer_refused" => "このシステムではマウスをリモートマシンに渡せませんでした。",
         "remote_desktop_login_title" => "リモートデスクトップのログイン",
         "remote_desktop_password_for" => "次のアカウントのパスワード：",
         "remote_desktop_no_password" => "パスワードが入力されていません",

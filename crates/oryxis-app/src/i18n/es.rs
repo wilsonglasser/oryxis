@@ -2480,6 +2480,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_capture_all" => "Todas las teclas van al escritorio remoto. Ctrl+Alt+Enter las devuelve.",
         "remote_desktop_pointer_click" => "Esta máquina recibe el movimiento del ratón: haz clic para darle el ratón.",
         "remote_desktop_pointer_held" => "El ratón es de la máquina remota. Ctrl+Alt+G lo devuelve.",
+        "remote_desktop_pointer_refused" => "Este sistema no permitió entregar el ratón a la máquina remota.",
         "remote_desktop_login_title" => "Inicio de sesión del escritorio remoto",
         "remote_desktop_password_for" => "Contraseña para",
         "remote_desktop_no_password" => "No se indicó ninguna contraseña",
