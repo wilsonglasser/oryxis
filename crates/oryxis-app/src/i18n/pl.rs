@@ -2496,6 +2496,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "Zamknij panel",
         "pane_ended" => "Sesja zakończona",
         "remote_desktop_capture_all" => "Wszystkie klawisze trafiają do pulpitu zdalnego. Ctrl+Alt+Enter je oddaje.",
+        "remote_desktop_pointer_click" => "Ta maszyna przyjmuje ruch myszy: kliknij, aby oddać jej mysz.",
+        "remote_desktop_pointer_held" => "Mysz należy do zdalnej maszyny. Ctrl+Alt+G ją oddaje.",
         "remote_desktop_login_title" => "Logowanie do pulpitu zdalnego",
         "remote_desktop_password_for" => "Hasło dla",
         "remote_desktop_no_password" => "Nie podano hasła",

@@ -538,7 +538,7 @@ impl OsEventMessages for crate::app::Message {
             spec.password,
             spec.open,
             spec.via_ssh,
-            spec.files,
+            spec.server,
         ))
     }
 }
@@ -552,15 +552,28 @@ pub(crate) struct VncHostSpec {
     pub open: bool,
     /// `user@host:port` of an SSH host saved as its gateway.
     pub via_ssh: Option<String>,
-    /// A server with TightVNC's file transfer (`ORYXIS_VNC_TEST_TIGHTFT`,
-    /// asking for no password) instead of Xvnc.
-    pub files: bool,
+    /// Which test server it points at.
+    pub server: VncTestServer,
+}
+
+/// The VNC test servers `pane vnc host` can start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VncTestServer {
+    /// TigerVNC's Xvnc (`ORYXIS_VNC_TEST_XVNC`), the default.
+    Xvnc,
+    /// A server with TightVNC's file transfer (`ORYXIS_VNC_TEST_TIGHTFT`),
+    /// asking for no password: `files`.
+    Files,
+    /// A virtual machine with no tablet, its mouse relative (QEMU,
+    /// `ORYXIS_VNC_TEST_QEMU`), asking for no password: `machine`.
+    Machine,
 }
 
 /// `pane vnc host`'s arguments: `"Label"`, then optionally `no password`
 /// (the server asks for its password, none is stored: the dial asks),
-/// `open` (the server asks for none) or `files` (a server with TightVNC's
-/// file transfer, asking for none), then optionally `via ssh
+/// `open` (the server asks for none), `files` (a server with TightVNC's
+/// file transfer, asking for none) or `machine` (QEMU with a relative
+/// mouse, asking for none), then optionally `via ssh
 /// "user@host:port"`. By default the server's password is stored.
 fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
     let after = args.trim_start().strip_prefix('"')?;
@@ -577,14 +590,15 @@ fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
         via_ssh = Some(target[..close].to_owned());
         rest = rest[..i].trim();
     }
-    let (password, open, files) = match rest {
-        "" => (Some(VNC_TEST_PASSWORD.to_owned()), false, false),
-        "no password" => (None, false, false),
-        "open" => (None, true, false),
-        "files" => (None, true, true),
+    let (password, open, server) = match rest {
+        "" => (Some(VNC_TEST_PASSWORD.to_owned()), false, VncTestServer::Xvnc),
+        "no password" => (None, false, VncTestServer::Xvnc),
+        "open" => (None, true, VncTestServer::Xvnc),
+        "files" => (None, true, VncTestServer::Files),
+        "machine" => (None, true, VncTestServer::Machine),
         _ => return None,
     };
-    Some(VncHostSpec { label, password, open, via_ssh, files })
+    Some(VncHostSpec { label, password, open, via_ssh, server })
 }
 
 /// The password the VNC test server asks for (`pane vnc host`).
@@ -634,6 +648,45 @@ pub(crate) fn vnc_files_test_server() -> Result<u16, String> {
         std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
     });
     if up { Ok(port) } else { Err(format!("{server} did not open port {port}")) }
+}
+
+/// Start a virtual machine with no tablet (`ORYXIS_VNC_TEST_QEMU`; its
+/// firmware folders in `ORYXIS_VNC_TEST_QEMU_BIOS`, a path list, when
+/// they are not where QEMU looks): its only mouse is the PS/2 one, so it
+/// takes the pointer's movement. No guest runs; the BIOS draws its
+/// screen. Asking for no password. Its port.
+pub(crate) fn vnc_machine_test_server() -> Result<u16, String> {
+    let qemu = std::env::var("ORYXIS_VNC_TEST_QEMU")
+        .map_err(|_| "pane vnc host machine needs ORYXIS_VNC_TEST_QEMU".to_string())?;
+    let port = (5910..5990)
+        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+        .ok_or("no free VNC port for QEMU")?;
+    let mut command = std::process::Command::new("sh");
+    command
+        .arg("-c")
+        .arg(r#""$@" >/dev/null 2>&1 & pid=$!; read _; kill "$pid""#)
+        .arg("sh")
+        .arg(&qemu);
+    if let Some(bios) = std::env::var_os("ORYXIS_VNC_TEST_QEMU_BIOS") {
+        for dir in std::env::split_paths(&bios) {
+            command.arg("-L").arg(dir);
+        }
+    }
+    let mut child = command
+        .args(["-nodefaults", "-vga", "std", "-m", "64", "-accel", "tcg", "-display", "none", "-vnc"])
+        .arg(format!("127.0.0.1:{}", port - 5900))
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("starting {qemu}: {e}"))?;
+    let stdin = child.stdin.take().ok_or("QEMU's shell has no stdin")?;
+    if let Ok(mut servers) = VNC_TEST_SERVERS.lock() {
+        servers.push((child, stdin));
+    }
+    let up = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+    });
+    if up { Ok(port) } else { Err(format!("{qemu} did not open port {port}")) }
 }
 
 /// Start TigerVNC's Xvnc (`ORYXIS_VNC_TEST_XVNC`) on a display and port
@@ -1352,12 +1405,17 @@ where
             P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
         } else if let Some(args) = rest.strip_prefix("vnc host") {
             let spec = parse_vnc_host(args.trim())
-                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password, open or files, then optionally via ssh \"user@host:port\"".to_string())?;
-            if spec.files && std::env::var_os("ORYXIS_VNC_TEST_TIGHTFT").is_none() {
-                return Err("pane vnc host files needs ORYXIS_VNC_TEST_TIGHTFT (crates/oryxis-vnc/tests/servers/tightft-server.c)".to_string());
-            }
-            if !spec.files && std::env::var_os("ORYXIS_VNC_TEST_XVNC").is_none() {
-                return Err("pane vnc host needs ORYXIS_VNC_TEST_XVNC (TigerVNC's Xvnc)".to_string());
+                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password, open, files or machine, then optionally via ssh \"user@host:port\"".to_string())?;
+            let (variable, what) = match spec.server {
+                VncTestServer::Xvnc => ("ORYXIS_VNC_TEST_XVNC", "pane vnc host needs ORYXIS_VNC_TEST_XVNC (TigerVNC's Xvnc)"),
+                VncTestServer::Files => (
+                    "ORYXIS_VNC_TEST_TIGHTFT",
+                    "pane vnc host files needs ORYXIS_VNC_TEST_TIGHTFT (crates/oryxis-vnc/tests/servers/tightft-server.c)",
+                ),
+                VncTestServer::Machine => ("ORYXIS_VNC_TEST_QEMU", "pane vnc host machine needs ORYXIS_VNC_TEST_QEMU (qemu-system-x86_64)"),
+            };
+            if std::env::var_os(variable).is_none() {
+                return Err(what.to_string());
             }
             P::Message::vnc_host(spec)
         } else if rest == "rdp drop" {

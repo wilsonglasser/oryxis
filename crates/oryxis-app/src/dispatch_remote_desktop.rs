@@ -137,6 +137,10 @@ impl Oryxis {
                     remote,
                 )))
             }
+            RemoteDesktopMessage::GrabDesktopPointer(pane_id) => self.grab_desktop_pointer(pane_id),
+            RemoteDesktopMessage::DesktopPointerGrabbed(pane_id, window, held) => {
+                self.desktop_pointer_grabbed(pane_id, window, held)
+            }
             RemoteDesktopMessage::OpenInSystemClient(pane_id) => {
                 self.overlay = None;
                 let conn = self
@@ -155,8 +159,8 @@ impl Oryxis {
                 Task::none()
             }
             #[cfg(feature = "harness")]
-            RemoteDesktopMessage::HarnessVncHost(label, password, open, via_ssh, files) => {
-                self.harness_vnc_host(label, password.as_deref(), open, via_ssh.as_deref(), files);
+            RemoteDesktopMessage::HarnessVncHost(label, password, open, via_ssh, server) => {
+                self.harness_vnc_host(label, password.as_deref(), open, via_ssh.as_deref(), server);
                 Task::none()
             }
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {

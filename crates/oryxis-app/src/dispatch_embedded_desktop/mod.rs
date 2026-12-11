@@ -14,6 +14,7 @@ use crate::state::RemoteDesktopStatus;
 mod certificate;
 mod dial;
 mod gateway;
+mod pointer;
 pub(crate) mod power;
 mod transport;
 mod vnc;
@@ -89,6 +90,8 @@ impl Oryxis {
         match event {
             oryxis_rdp::RdpEvent::Connected { width, height } => {
                 desktop.status = RemoteDesktopStatus::Connected { width, height };
+                // A new connection says again what its pointer takes.
+                desktop.relative_pointer = false;
                 // Up: the password typed for it is not kept any longer.
                 desktop.forget_typed_passwords();
                 // The desktop can read and change a folder of this
@@ -126,6 +129,12 @@ impl Oryxis {
                 }
             }
             oryxis_rdp::RdpEvent::PowerControl => desktop.power = true,
+            // Movement or positions: a click holds the pointer for the
+            // former; the hold is let go by the housekeeping otherwise.
+            oryxis_rdp::RdpEvent::RelativePointer(relative) => {
+                tracing::info!(%pane_id, relative, "remote desktop: the machine's pointer");
+                desktop.relative_pointer = relative;
+            }
             oryxis_rdp::RdpEvent::Redirected { host, port } => {
                 tracing::info!(%pane_id, %host, port, "vnc: the server sent the session elsewhere");
             }
@@ -381,6 +390,11 @@ impl Oryxis {
                     && !modifiers.shift()
                     && !modifiers.logo();
                 let capture_all = self.pane_by_id(target).and_then(|p| p.desktop()).is_some_and(|d| d.capture_all);
+                // Ctrl+Alt+G gives the held pointer back (the desktop has
+                // had Ctrl and Alt; their releases follow as usual).
+                if self.desktop_holds_pointer(target) && pointer::is_pointer_release_chord(key, physical_key, modifiers) {
+                    return Some(self.release_desktop_pointer());
+                }
                 if toggle {
                     self.release_remote_desktop_keys();
                     if let Some(desktop) = self.pane_by_id_mut(target).and_then(|p| p.desktop_mut()) {
@@ -550,10 +564,15 @@ impl Oryxis {
         password: Option<&str>,
         open: bool,
         via_ssh: Option<&str>,
-        files: bool,
+        server: crate::harness::VncTestServer,
     ) {
+        use crate::harness::VncTestServer;
         use oryxis_core::models::connection::ConnectionProtocol;
-        let started = if files { crate::harness::vnc_files_test_server() } else { crate::harness::vnc_test_server(open) };
+        let started = match server {
+            VncTestServer::Xvnc => crate::harness::vnc_test_server(open),
+            VncTestServer::Files => crate::harness::vnc_files_test_server(),
+            VncTestServer::Machine => crate::harness::vnc_machine_test_server(),
+        };
         let port = match started {
             Ok(port) => port,
             Err(error) => {

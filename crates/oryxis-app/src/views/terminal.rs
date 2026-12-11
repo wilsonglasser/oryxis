@@ -735,12 +735,25 @@ impl Oryxis {
         // of the app changes with it, so no message (a full update) per
         // pointer move. Only once the session is up.
         let live = matches!(desktop.status, crate::state::RemoteDesktopStatus::Connected { .. });
+        // A machine taking the pointer's movement: a click holds the
+        // cursor for it (`dispatch_embedded_desktop/pointer.rs`).
+        let motion = live && desktop.relative_pointer && !desktop.view_only;
+        let held = motion && self.desktop_holds_pointer(pane.id);
+        let pointer = if motion {
+            crate::widgets::DesktopPointer::Motion {
+                held,
+                grab: Message::RemoteDesktop(crate::app::RemoteDesktopMessage::GrabDesktopPointer(pane.id)),
+            }
+        } else {
+            crate::widgets::DesktopPointer::Positions
+        };
         let view = crate::widgets::remote_desktop_view(
             &desktop.surface,
             &desktop.tiles,
             &desktop.wake,
             live.then_some(&desktop.input),
             self.cur_scale_factor(),
+            pointer,
         );
         let note: Option<String> = match &desktop.status {
             crate::state::RemoteDesktopStatus::Connecting => Some(t("connecting_status").to_string()),
@@ -809,6 +822,28 @@ impl Oryxis {
         } else {
             Space::new().boxed()
         };
+        // How the pointer reaches a machine taking movement: said at the
+        // foot of the pane, the way back always named. Always a slot, so
+        // the stack keeps its shape.
+        let pointer_note: Element<'a, Message> = if motion {
+            let colors = OryxisColors::t();
+            let said = if held { t("remote_desktop_pointer_held") } else { t("remote_desktop_pointer_click") };
+            container(
+                container(text(said).size(12).color(colors.text_primary))
+                    .padding([4, 10])
+                    .style(move |_: &iced::Theme| container::Style {
+                        background: Some(iced::Background::Color(colors.bg_surface)),
+                        border: iced::Border { radius: 6.0.into(), width: 1.0, color: colors.border },
+                        ..Default::default()
+                    }),
+            )
+            .center_x(Length::Fill)
+            .align_bottom(Length::Fill)
+            .padding(8)
+            .boxed()
+        } else {
+            Space::new().boxed()
+        };
         // The desktop's bell, when the bell setting flashes: a brief veil
         // over the picture. Always a slot, so the stack keeps its shape.
         let flash: Element<'a, Message> = if desktop.bell_flash {
@@ -830,6 +865,7 @@ impl Oryxis {
             .push(reconnecting)
             .push(ended)
             .push(capture)
+            .push(pointer_note)
             .boxed();
         crate::widgets::bounds_reporter(stack, pane.bounds.clone())
     }

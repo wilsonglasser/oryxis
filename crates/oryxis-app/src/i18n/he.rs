@@ -2343,6 +2343,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "סגירת החלונית",
         "pane_ended" => "ההפעלה הסתיימה",
         "remote_desktop_capture_all" => "כל המקשים נשלחים לשולחן העבודה המרוחק. Ctrl+Alt+Enter מחזיר אותם.",
+        "remote_desktop_pointer_click" => "המכונה הזו מקבלת את תנועת העכבר: לחצו כדי למסור לה את העכבר.",
+        "remote_desktop_pointer_held" => "העכבר אצל המכונה המרוחקת. Ctrl+Alt+G מחזיר אותו.",
         "remote_desktop_login_title" => "התחברות לשולחן העבודה המרוחק",
         "remote_desktop_password_for" => "סיסמה עבור",
         "remote_desktop_no_password" => "לא הוזנה סיסמה",

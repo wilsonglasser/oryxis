@@ -717,6 +717,14 @@ pub(crate) struct RemoteDesktopPane {
     /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
     /// and pane chords.
     pub capture_all: bool,
+    /// The desktop takes the pointer's MOVEMENT (a virtual machine with
+    /// a relative mouse, QEMU's Pointer Motion Change): a click holds the
+    /// local cursor (`Oryxis::pointer_grab`) and Ctrl+Alt+G lets it go.
+    /// Said again by every connection that is so.
+    pub relative_pointer: bool,
+    /// The host is view only (its `rd_options`, read at the dial): no
+    /// input goes, so the pointer is never held for it.
+    pub view_only: bool,
     /// The End key went down with Ctrl and Alt and was sent as Delete
     /// (mstsc's Ctrl+Alt+End): its release lets go of Delete.
     pub end_as_delete: bool,
@@ -867,6 +875,8 @@ impl RemoteDesktopPane {
             entra_login: Arc::new(Mutex::new(None)),
             accept_once: Vec::new(),
             capture_all: false,
+            relative_pointer: false,
+            view_only: false,
             end_as_delete: false,
             bell_flash: false,
             power: false,
@@ -915,6 +925,7 @@ impl RemoteDesktopPane {
         self.input = oryxis_rdp::RdpInputSender::detached();
         self.files = None;
         self.capture_all = false;
+        self.relative_pointer = false;
         self.accept_once.clear();
         if let Ok(mut surface) = self.surface.lock() {
             *surface = oryxis_rdp::RdpSurface::new(1, 1);

@@ -66,6 +66,11 @@ pub enum RemoteDesktopMessage {
     OpenInSystemClient(Uuid),
     /// The desktop's files (its server's file transfer) in a two-pane tab.
     OpenDesktopFiles(Uuid),
+    /// A click on a desktop that takes the pointer's movement: hold the
+    /// local cursor for it.
+    GrabDesktopPointer(Uuid),
+    /// The window answered the hold (whether the cursor is held now).
+    DesktopPointerGrabbed(Uuid, iced::window::Id, bool),
     /// Headless harness only (`pane rdp`): open an embedded session to the
     /// RDP test server (`ORYXIS_RDP_TEST_SERVER`), started by the app
     /// itself, beside the focused pane.
@@ -85,5 +90,5 @@ pub enum RemoteDesktopMessage {
     /// reached through an SSH host saved from `user@host:port` when one is
     /// given.
     #[cfg(feature = "harness")]
-    HarnessVncHost(String, Option<String>, bool, Option<String>, bool),
+    HarnessVncHost(String, Option<String>, bool, Option<String>, crate::harness::VncTestServer),
 }

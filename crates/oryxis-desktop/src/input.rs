@@ -22,6 +22,9 @@ pub enum DesktopInput {
     UnicodeReleased(char),
     /// The pointer moved to this desktop pixel.
     MouseMove { x: u16, y: u16 },
+    /// The pointing device moved by this much (raw units), for a desktop
+    /// that asked for relative motion ([`crate::DesktopEvent::RelativePointer`]).
+    MouseMotion { dx: i32, dy: i32 },
     MouseButton { button: MouseButton, pressed: bool },
     /// Wheel rotation, in RDP's units (120 = one notch; a session of
     /// another protocol converts). Positive

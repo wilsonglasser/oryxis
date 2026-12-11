@@ -2343,6 +2343,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "फलक बंद करें",
         "pane_ended" => "सत्र समाप्त हुआ",
         "remote_desktop_capture_all" => "सभी कुंजियाँ रिमोट डेस्कटॉप को जाती हैं। Ctrl+Alt+Enter उन्हें वापस करता है।",
+        "remote_desktop_pointer_click" => "यह मशीन माउस की गति लेती है: माउस उसे देने के लिए क्लिक करें।",
+        "remote_desktop_pointer_held" => "माउस दूरस्थ मशीन के पास है। Ctrl+Alt+G उसे वापस देता है।",
         "remote_desktop_login_title" => "रिमोट डेस्कटॉप लॉगिन",
         "remote_desktop_password_for" => "इस खाते का पासवर्ड:",
         "remote_desktop_no_password" => "कोई पासवर्ड नहीं दिया गया",

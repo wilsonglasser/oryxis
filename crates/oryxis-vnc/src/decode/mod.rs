@@ -69,6 +69,10 @@ pub const VMWARE_VM_STATE: i32 = 0x574d_566a;
 pub const DESKTOP_SIZE: i32 = -223;
 pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
+/// QEMU Pointer Motion Change: a rectangle whose x says the machine takes
+/// absolute positions (1) or relative motion (0, a mouse with no tablet):
+/// then a PointerEvent's x and y are the motion plus 0x7FFF.
+pub const QEMU_POINTER_TYPE_CHANGE: i32 = -257;
 /// QEMU streams the machine's sound (announced only when it plays here).
 pub const QEMU_AUDIO: i32 = -259;
 pub const DESKTOP_NAME: i32 = -307;
@@ -127,6 +131,7 @@ pub const ENCODINGS: &[i32] = &[
     EXTENDED_DESKTOP_SIZE,
     LAST_RECT,
     QEMU_EXTENDED_KEY,
+    QEMU_POINTER_TYPE_CHANGE,
     DESKTOP_NAME,
     XVP,
     CLIENT_REDIRECT,

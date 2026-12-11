@@ -2510,6 +2510,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "창 닫기",
         "pane_ended" => "세션 종료됨",
         "remote_desktop_capture_all" => "모든 키가 원격 데스크톱으로 전달됩니다. Ctrl+Alt+Enter로 되돌립니다.",
+        "remote_desktop_pointer_click" => "이 머신은 마우스의 움직임을 받습니다. 클릭하면 마우스를 넘겨줍니다.",
+        "remote_desktop_pointer_held" => "마우스가 원격 머신에 있습니다. Ctrl+Alt+G로 되돌립니다.",
         "remote_desktop_login_title" => "원격 데스크톱 로그인",
         "remote_desktop_password_for" => "다음 계정의 비밀번호:",
         "remote_desktop_no_password" => "비밀번호를 입력하지 않았습니다",

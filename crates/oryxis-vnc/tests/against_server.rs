@@ -1359,6 +1359,53 @@ async fn qemu_takes_the_sound_stream_asked_in_the_players_format() {
     running.session.stop.stop();
 }
 
+/// The lines of QEMU's trace log that name `event` so far.
+fn trace_lines(log: &std::path::Path, event: &str) -> Vec<String> {
+    std::fs::read_to_string(log).unwrap_or_default().lines().filter(|l| l.contains(event)).map(str::to_owned).collect()
+}
+
+#[tokio::test]
+#[ignore = "needs QEMU: ORYXIS_VNC_QEMU"]
+async fn a_machine_with_a_relative_mouse_gets_the_motion() {
+    // A PC with no tablet has only its PS/2 mouse: QEMU says the pointer is
+    // relative and reads a PointerEvent as motion from 0x7FFF.
+    let dir = tempdir::Dir::new("qemu-rel");
+    let log = dir.0.join("trace.log");
+    let log_arg = log.to_str().unwrap().to_owned();
+    let server = Qemu::start_with(&["-trace", "input_event_rel", "-D", &log_arg], &[], ",audiodev=snd0");
+    let mut running = start(server.port, config("")).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let event = tokio::time::timeout_at(deadline, running.events.recv()).await.expect("QEMU said nothing of its pointer");
+        if matches!(event, Some(DesktopEvent::RelativePointer(true))) {
+            break;
+        }
+    }
+    // A position would be a jump to it: never sent.
+    running.session.input.send(DesktopInput::MouseMove { x: 300, y: 200 });
+    running.session.input.send(DesktopInput::MouseMotion { dx: 7, dy: -4 });
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let lines = trace_lines(&log, "input_event_rel");
+        if lines.len() >= 2 {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "QEMU took no motion: {lines:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let lines = trace_lines(&log, "input_event_rel");
+    assert_eq!(lines.len(), 2, "one motion, and nothing for the position: {lines:?}");
+    assert!(lines[0].ends_with("axis x, value 7") && lines[1].ends_with("axis y, value -4"), "{lines:?}");
+    // A button moves nothing.
+    running.session.input.send(DesktopInput::MouseButton { button: oryxis_desktop::MouseButton::Left, pressed: true });
+    running.session.input.send(DesktopInput::MouseButton { button: oryxis_desktop::MouseButton::Left, pressed: false });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let lines = trace_lines(&log, "input_event_rel");
+    assert!(lines[2..].iter().all(|l| l.ends_with("value 0")), "a button moved the mouse: {lines:?}");
+    running.session.stop.stop();
+}
+
 #[tokio::test]
 #[ignore = "needs QEMU and Cyrus SASL: ORYXIS_VNC_QEMU, ORYXIS_VNC_SASLPASSWD"]
 async fn qemu_logs_in_with_scram_inside_x509_tls() {

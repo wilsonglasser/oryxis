@@ -70,8 +70,10 @@ impl Oryxis {
         let seq = desktop.seq;
         desktop.status = RemoteDesktopStatus::Connecting;
         desktop.clipboard = clipboard;
+        desktop.view_only = view_only;
         // Said again by the server on each connection that takes it.
         desktop.power = false;
+        desktop.relative_pointer = false;
         desktop.shared_folder = None;
         desktop.folder_announced = false;
         let accept_once = Arc::new(desktop.accept_once.clone());

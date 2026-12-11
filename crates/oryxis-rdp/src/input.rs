@@ -64,6 +64,8 @@ Some(match input {
         RdpInput::KeyReleased { code, extended, .. } => Operation::KeyReleased(Scancode::from_u8(extended, code)),
         RdpInput::UnicodePressed(c) => Operation::UnicodeKeyPressed(c),
         RdpInput::UnicodeReleased(c) => Operation::UnicodeKeyReleased(c),
+        // RDP has no relative pointer: a server never asks for motion.
+        RdpInput::MouseMotion { .. } => return None,
         RdpInput::MouseMove { x, y } => Operation::MouseMove(MousePosition {
             x: x.min(width.saturating_sub(1)),
             y: y.min(height.saturating_sub(1)),

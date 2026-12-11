@@ -2529,6 +2529,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "Fechar o painel",
         "pane_ended" => "Sessão encerrada",
         "remote_desktop_capture_all" => "Todas as teclas vão para a área de trabalho remota. Ctrl+Alt+Enter as devolve.",
+        "remote_desktop_pointer_click" => "Esta máquina recebe o movimento do mouse: clique para entregar o mouse a ela.",
+        "remote_desktop_pointer_held" => "O mouse está com a máquina remota. Ctrl+Alt+G o devolve.",
         "remote_desktop_login_title" => "Login da área de trabalho remota",
         "remote_desktop_password_for" => "Senha para",
         "remote_desktop_no_password" => "Nenhuma senha foi informada",

@@ -31,6 +31,10 @@ pub(crate) struct Caps {
     /// The Apple profile (3.889): Option goes as Meta, the right and middle
     /// buttons trade bits, the wheel goes as Apple's scroll message.
     pub apple: bool,
+    /// The machine takes the pointer's motion, not its position (QEMU's
+    /// Pointer Motion Change): a PointerEvent carries the motion plus
+    /// 0x7FFF, buttons and the wheel no motion at all.
+    pub relative: bool,
 }
 
 impl Caps {
@@ -44,6 +48,7 @@ impl Caps {
             leds: None,
             server_repeats: false,
             apple: false,
+            relative: false,
         }
     }
 }
@@ -87,6 +92,34 @@ fn qemu_key_event(out: &mut Vec<u8>, down: bool, keysym: u32, code: u8, extended
 /// takes it, every event then (a plain one would read as the side buttons
 /// let go); else back is button 8 and forward has no place.
 fn pointer_event(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, x: u16, y: u16) {
+    // A relative machine reads any position as motion from 0x7FFF: none.
+    let (x, y) = if caps.relative { (RELATIVE_ZERO, RELATIVE_ZERO) } else { (x, y) };
+    pointer_event_at(out, caps, mask, side, x, y);
+}
+
+/// The no-motion point of a relative pointer's coordinates.
+const RELATIVE_ZERO: u16 = 0x7FFF;
+
+/// Motion for a relative machine, as positions around [`RELATIVE_ZERO`]
+/// (a move past what one event holds goes as several).
+fn relative_motion(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, mut dx: i32, mut dy: i32) {
+    const MOST: i32 = i16::MAX as i32;
+    while dx != 0 || dy != 0 {
+        let (sx, sy) = (dx.clamp(-MOST, MOST), dy.clamp(-MOST, MOST));
+        pointer_event_at(
+            out,
+            caps,
+            mask,
+            side,
+            (i32::from(RELATIVE_ZERO) + sx) as u16,
+            (i32::from(RELATIVE_ZERO) + sy) as u16,
+        );
+        dx -= sx;
+        dy -= sy;
+    }
+}
+
+fn pointer_event_at(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, x: u16, y: u16) {
     if caps.apple {
         apple_pointer_event(out, mask, x, y);
         return;
@@ -239,7 +272,16 @@ impl Held {
             DesktopInput::MouseMove { x, y } => {
                 self.x = x.min(caps.width.saturating_sub(1));
                 self.y = y.min(caps.height.saturating_sub(1));
-                pointer_event(out, caps, self.buttons, self.side, self.x, self.y);
+                // A relative machine would read a position as a jump.
+                if !caps.relative {
+                    pointer_event(out, caps, self.buttons, self.side, self.x, self.y);
+                }
+            }
+            // Only a relative machine reads motion.
+            DesktopInput::MouseMotion { dx, dy } => {
+                if caps.relative {
+                    relative_motion(out, caps, self.buttons, self.side, dx, dy);
+                }
             }
             DesktopInput::MouseButton { button, pressed } => {
                 let (field, bit) = match button {
@@ -490,6 +532,34 @@ mod tests {
         out.clear();
         held.encode(DesktopInput::Wheel { vertical: false, units: 120 }, &mut caps, &mut out);
         assert_eq!(&out[6 + 8..6 + 12], &[0xff, 0xff, 0, 0]);
+    }
+
+    #[test]
+    fn a_relative_machine_gets_motion_around_0x7fff_and_never_a_position() {
+        let mut caps = caps(false);
+        caps.relative = true;
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        // A position is a jump to such a machine: not sent.
+        held.encode(DesktopInput::MouseMove { x: 10, y: 10 }, &mut caps, &mut out);
+        assert!(out.is_empty());
+        held.encode(DesktopInput::MouseMotion { dx: 5, dy: -3 }, &mut caps, &mut out);
+        assert_eq!(out, [5, 0, 0x80, 0x04, 0x7f, 0xfc]);
+        // Buttons move nothing.
+        out.clear();
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Left, pressed: true }, &mut caps, &mut out);
+        assert_eq!(out, [5, 1, 0x7f, 0xff, 0x7f, 0xff]);
+        // A move larger than one event holds goes as several.
+        out.clear();
+        held.encode(DesktopInput::MouseMotion { dx: 40_000, dy: 0 }, &mut caps, &mut out);
+        assert_eq!(out.len(), 12);
+        assert_eq!(&out[2..4], &0xFFFEu16.to_be_bytes());
+        assert_eq!(&out[8..10], &(0x7FFFu16 + (40_000 - 32_767) as u16).to_be_bytes());
+        // Back to positions: motion is not sent.
+        caps.relative = false;
+        out.clear();
+        held.encode(DesktopInput::MouseMotion { dx: 5, dy: 5 }, &mut caps, &mut out);
+        assert!(out.is_empty());
     }
 
     #[test]

@@ -36,6 +36,11 @@ pub enum DesktopEvent {
     /// The server sent the session to another endpoint (VNC's
     /// ClientRedirect); it is dialled there now, by the same route.
     Redirected { host: String, port: u16 },
+    /// The desktop wants the pointer's MOVEMENT, not its position (a
+    /// virtual machine whose mouse is relative: QEMU without a tablet), or
+    /// its position again. While relative the pane holds the local cursor
+    /// and sends [`crate::DesktopInput::MouseMotion`].
+    RelativePointer(bool),
 }
 
 /// How a session that ran ended.

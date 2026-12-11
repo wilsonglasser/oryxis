@@ -126,6 +126,18 @@ struct PointerState {
     /// has held still for `RESIZE_SETTLE` (a divider dragged across the
     /// pane is not one resize per frame).
     size_seen: Option<((u16, u16, u32), std::time::Instant)>,
+    /// The fraction of raw motion not sent yet (a desktop taking
+    /// movement gets whole units; some devices report fractions).
+    motion: (f32, f32),
+}
+
+/// What the desktop does with the pointer.
+pub(crate) enum DesktopPointer<Message> {
+    /// It takes positions (the usual).
+    Positions,
+    /// It takes movement: a click publishes `grab` (the app holds the
+    /// cursor), and while `held` the device's raw motion goes to it.
+    Motion { held: bool, grab: Message },
 }
 
 /// How long the pane's area holds still before the desktop is asked to
@@ -147,7 +159,7 @@ fn button_of(button: mouse::Button) -> Option<(RdpMouseButton, usize)> {
     })
 }
 
-struct RemoteDesktopView<'a> {
+struct RemoteDesktopView<'a, Message> {
     surface: &'a Arc<Mutex<RdpSurface>>,
     tiles: &'a TileCache,
     wake: &'a AtomicBool,
@@ -156,11 +168,49 @@ struct RemoteDesktopView<'a> {
     /// The window's scale factor: the desktop is asked for in physical
     /// pixels, and drawn one of its pixels on one of the screen's.
     density: f32,
+    pointer: DesktopPointer<Message>,
 }
 
-impl iced::advanced::widget::Meta for RemoteDesktopView<'_> {}
+impl<Message> iced::advanced::widget::Meta for RemoteDesktopView<'_, Message> {}
 
-impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
+/// The wheel's turn as the protocol's units (vertical, horizontal), the
+/// pixel remainder of a smooth scroll kept in `pixels`.
+fn wheel_units(delta: mouse::ScrollDelta, pixels: &mut f32) -> (f32, f32) {
+    let (dx, dy) = match delta {
+        mouse::ScrollDelta::Lines { x, y } => (x * 120.0, y * 120.0),
+        mouse::ScrollDelta::Pixels { x, y } => {
+            *pixels += y;
+            let notches = (*pixels / PIXELS_PER_NOTCH).trunc();
+            *pixels -= notches * PIXELS_PER_NOTCH;
+            (x / PIXELS_PER_NOTCH * 120.0, notches * 120.0)
+        }
+    };
+    // winit's x is the content moving right (it inverts Windows'
+    // WM_MOUSEHWHEEL); the protocol's is the wheel tilted right, as
+    // WM_MOUSEHWHEEL has it.
+    (dy, -dx)
+}
+
+fn send_wheel(send: &mut dyn FnMut(RdpInput), (dy, dx): (f32, f32)) {
+    if dy != 0.0 {
+        send(RdpInput::Wheel { vertical: true, units: dy.clamp(-32_000.0, 32_000.0) as i16 });
+    }
+    if dx.abs() >= 1.0 {
+        send(RdpInput::Wheel { vertical: false, units: dx.clamp(-32_000.0, 32_000.0) as i16 });
+    }
+}
+
+/// Raw motion as whole units, the fraction carried to the next event.
+fn whole_motion(carry: &mut (f32, f32), delta: iced::Vector) -> Option<(i32, i32)> {
+    carry.0 += delta.x;
+    carry.1 += delta.y;
+    let (dx, dy) = (carry.0.trunc(), carry.1.trunc());
+    carry.0 -= dx;
+    carry.1 -= dy;
+    (dx != 0.0 || dy != 0.0).then_some((dx as i32, dy as i32))
+}
+
+impl<Message: Clone> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<PointerState>()
     }
@@ -228,6 +278,49 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         let Some(input) = self.input else {
             return;
         };
+        // A desktop taking movement: nothing of the cursor's position
+        // goes, a click asks for the cursor to be held, and once held the
+        // device's motion, buttons and wheel are the desktop's.
+        if let DesktopPointer::Motion { held, grab } = &self.pointer {
+            let state = tree.state.downcast_mut::<PointerState>();
+            let mut send = |event| input.send(event);
+            if !*held {
+                if let mouse::Event::ButtonPressed(mouse::Button::Left) = event
+                    && cursor.is_over(layout.bounds())
+                {
+                    // Not captured: the press also focuses the pane.
+                    shell.publish(grab.clone());
+                }
+                return;
+            }
+            match event {
+                mouse::Event::Motion { delta } => {
+                    if let Some((dx, dy)) = whole_motion(&mut state.motion, *delta) {
+                        send(RdpInput::MouseMotion { dx, dy });
+                    }
+                }
+                mouse::Event::ButtonPressed(button) => {
+                    if let Some((button, slot)) = button_of(*button) {
+                        state.pressed[slot] = true;
+                        send(RdpInput::MouseButton { button, pressed: true });
+                    }
+                }
+                mouse::Event::ButtonReleased(button) => {
+                    if let Some((button, slot)) = button_of(*button)
+                        && state.pressed[slot]
+                    {
+                        state.pressed[slot] = false;
+                        send(RdpInput::MouseButton { button, pressed: false });
+                    }
+                }
+                mouse::Event::WheelScrolled { delta } => {
+                    send_wheel(&mut send, wheel_units(*delta, &mut state.wheel_pixels));
+                    shell.capture_event();
+                }
+                _ => {}
+            }
+            return;
+        }
         let (width, height) = match self.surface.lock() {
             Ok(surface) => (surface.width(), surface.height()),
             Err(_) => return,
@@ -272,25 +365,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
             }
             mouse::Event::WheelScrolled { delta } if over.is_some() => {
                 move_to(state, &mut send);
-                let (dx, dy) = match *delta {
-                    mouse::ScrollDelta::Lines { x, y } => (x * 120.0, y * 120.0),
-                    mouse::ScrollDelta::Pixels { x, y } => {
-                        state.wheel_pixels += y;
-                        let notches = (state.wheel_pixels / PIXELS_PER_NOTCH).trunc();
-                        state.wheel_pixels -= notches * PIXELS_PER_NOTCH;
-                        (x / PIXELS_PER_NOTCH * 120.0, notches * 120.0)
-                    }
-                };
-                // winit's x is the content moving right (it inverts
-                // Windows' WM_MOUSEHWHEEL); the protocol's is the wheel
-                // tilted right, as WM_MOUSEHWHEEL has it.
-                let dx = -dx;
-                if dy != 0.0 {
-                    send(RdpInput::Wheel { vertical: true, units: dy.clamp(-32_000.0, 32_000.0) as i16 });
-                }
-                if dx.abs() >= 1.0 {
-                    send(RdpInput::Wheel { vertical: false, units: dx.clamp(-32_000.0, 32_000.0) as i16 });
-                }
+                send_wheel(&mut send, wheel_units(*delta, &mut state.wheel_pixels));
                 shell.capture_event();
             }
             _ => {}
@@ -305,6 +380,10 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
         _viewport: &Rectangle,
         _renderer: &iced::Renderer,
     ) -> mouse::Interaction {
+        // Held for a desktop taking movement: no cursor of this machine.
+        if let DesktopPointer::Motion { held: true, .. } = self.pointer {
+            return mouse::Interaction::Hidden;
+        }
         let Ok(surface) = self.surface.lock() else {
             return mouse::Interaction::None;
         };
@@ -412,21 +491,31 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for RemoteDesktopView<'_> {
 
 /// The remote desktop of a pane; its mouse goes to `input` (`None` until
 /// the session is up). `density` is the window's scale factor.
-pub(crate) fn remote_desktop_view<'a, Message: 'a>(
+pub(crate) fn remote_desktop_view<'a, Message: Clone + 'a>(
     surface: &'a Arc<Mutex<RdpSurface>>,
     tiles: &'a TileCache,
     wake: &'a AtomicBool,
     input: Option<&'a RdpInputSender>,
     density: f32,
+    pointer: DesktopPointer<Message>,
 ) -> Element<'a, Message> {
     use iced::Widget as _;
-    RemoteDesktopView { surface, tiles, wake, input, density }.boxed()
+    RemoteDesktopView { surface, tiles, wake, input, density, pointer }.boxed()
 }
 
 #[cfg(test)]
 mod tests {
     use super::fit;
     use iced::Rectangle;
+
+    #[test]
+    fn raw_motion_goes_in_whole_units_and_keeps_the_fraction() {
+        let mut carry = (0.0, 0.0);
+        assert_eq!(super::whole_motion(&mut carry, iced::Vector::new(0.6, -0.4)), None);
+        assert_eq!(super::whole_motion(&mut carry, iced::Vector::new(0.6, -0.8)), Some((1, -1)));
+        assert_eq!(super::whole_motion(&mut carry, iced::Vector::new(3.0, 0.0)), Some((3, 0)));
+        assert!((carry.0 - 0.2).abs() < 1e-5 && (carry.1 + 0.2).abs() < 1e-5, "{carry:?}");
+    }
 
     #[test]
     fn a_point_maps_to_its_desktop_pixel_and_the_bars_to_none() {

@@ -155,6 +155,7 @@ jobs:
           ORYXIS_VNC_TEST_XVNC: /usr/bin/Xtigervnc
           ORYXIS_VNC_TEST_PASSWD: /usr/bin/tigervncpasswd
           ORYXIS_VNC_TEST_TIGHTFT: ${{ runner.temp }}/tightft-server
+          ORYXIS_VNC_TEST_QEMU: /usr/bin/qemu-system-x86_64
         run: |
           mkdir -p "$RUNNER_TEMP/e2e-rdp-home"
           target/debug/oryxis --harness-run crates/oryxis-app/tests/e2e-rdp --home "$RUNNER_TEMP/e2e-rdp-home"

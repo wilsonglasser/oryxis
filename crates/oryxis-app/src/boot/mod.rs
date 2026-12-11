@@ -463,6 +463,7 @@ impl Oryxis {
                 modifiers: keyboard::Modifiers::default(),
                 alt_sides: crate::key_encode::OptionSides::default(),
                 rdp_keys_to: None,
+                pointer_grab: None,
                 rdp_clip_synced: None,
                 openh264_status: Default::default(),
                 #[cfg(target_os = "windows")]

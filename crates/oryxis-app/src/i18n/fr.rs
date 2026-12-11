@@ -2527,6 +2527,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "Fermer le volet",
         "pane_ended" => "Session terminée",
         "remote_desktop_capture_all" => "Toutes les touches vont au bureau distant. Ctrl+Alt+Entrée les rend.",
+        "remote_desktop_pointer_click" => "Cette machine reçoit le mouvement de la souris : cliquez pour lui donner la souris.",
+        "remote_desktop_pointer_held" => "La souris appartient à la machine distante. Ctrl+Alt+G la rend.",
         "remote_desktop_login_title" => "Connexion au bureau à distance",
         "remote_desktop_password_for" => "Mot de passe pour",
         "remote_desktop_no_password" => "Aucun mot de passe n'a été fourni",

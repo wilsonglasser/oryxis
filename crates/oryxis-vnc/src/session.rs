@@ -76,6 +76,9 @@ enum News {
     /// Whether the server is libvncserver (it said its identity, or the
     /// first update came without it): TightVNC 1.x's dialect.
     Libvnc(bool),
+    /// The machine wants the pointer's motion (QEMU with no tablet), or
+    /// its position again.
+    RelativePointer(bool),
     /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
     Leds(u8),
     /// Who repeats a held key: this client (true) or the server.
@@ -332,6 +335,12 @@ pub(crate) async fn run(
                     let _ = events.send(DesktopEvent::PowerRefused);
                 }
                 Some(News::Leds(leds)) => caps.leds = Some(leds),
+                Some(News::RelativePointer(relative)) => {
+                    if caps.relative != relative {
+                        caps.relative = relative;
+                        let _ = events.send(DesktopEvent::RelativePointer(relative));
+                    }
+                }
                 Some(News::KeyRepeat { client }) => caps.server_repeats = !client,
                 Some(News::ClipboardAvailable(open)) => {
                     let reopened = open && !clipboard_open;
@@ -472,6 +481,7 @@ pub(crate) async fn run(
                         | DesktopInput::UnicodePressed(_)
                         | DesktopInput::UnicodeReleased(_)
                         | DesktopInput::MouseMove { .. }
+                        | DesktopInput::MouseMotion { .. }
                         | DesktopInput::MouseButton { .. }
                         | DesktopInput::Wheel { .. }
                         | DesktopInput::SyncLocks { .. }
@@ -816,6 +826,10 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             }
             decode::EXTENDED_MOUSE_BUTTONS => {
                 let _ = news.send(News::ExtendedButtons);
+            }
+            // The machine takes positions (x = 1) or motion (x = 0).
+            decode::QEMU_POINTER_TYPE_CHANGE => {
+                let _ = news.send(News::RelativePointer(x == 0));
             }
             decode::QEMU_LED_STATE => {
                 let leds = reader.read_u8().await.map_err(read_error)?;
@@ -1234,6 +1248,59 @@ mod tests {
             }
         }
         assert!(refused);
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn qemus_pointer_news_turns_positions_into_motion_and_back() {
+        let mut started = session_with((64, 32), H264Start::none()).await;
+        assert!(started.encodings.contains(&decode::QEMU_POINTER_TYPE_CHANGE));
+        // QEMU's rectangle, as it sends it: x says absolute (1) or not
+        // (0), the size is the desktop's (one past its edge at x = 1).
+        let news = |absolute: u16| {
+            let mut update = vec![0, 0, 0, 1];
+            for v in [absolute, 0, 64, 32] {
+                update.extend_from_slice(&v.to_be_bytes());
+            }
+            update.extend_from_slice(&decode::QEMU_POINTER_TYPE_CHANGE.to_be_bytes());
+            update
+        };
+        let heard = |events: &mut tokio::sync::mpsc::UnboundedReceiver<DesktopEvent>| {
+            let mut seen = None;
+            while let Ok(event) = events.try_recv() {
+                if let DesktopEvent::RelativePointer(relative) = event {
+                    seen = Some(relative);
+                }
+            }
+            seen
+        };
+        // Relative: a position is never sent, motion goes around 0x7FFF.
+        started.server.write_all(&news(0)).await.unwrap();
+        let mut request = [0u8; 10];
+        started.server.read_exact(&mut request).await.unwrap();
+        assert_eq!(request[0], 3);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(heard(&mut started.events), Some(true));
+        started.input.send(DesktopInput::MouseMove { x: 3, y: 3 }).unwrap();
+        started.input.send(DesktopInput::MouseMotion { dx: 2, dy: 1 }).unwrap();
+        let mut event = [0u8; 6];
+        started.server.read_exact(&mut event).await.unwrap();
+        assert_eq!(event, [5, 0, 0x80, 0x01, 0x80, 0x00]);
+        // Absolute again (the edge-overhanging rectangle does not end the
+        // session): positions go, motion does not.
+        started.server.write_all(&news(1)).await.unwrap();
+        started.server.read_exact(&mut request).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(heard(&mut started.events), Some(false));
+        started.input.send(DesktopInput::MouseMotion { dx: 2, dy: 1 }).unwrap();
+        started.input.send(DesktopInput::MouseMove { x: 3, y: 4 }).unwrap();
+        started.server.read_exact(&mut event).await.unwrap();
+        assert_eq!(event, [5, 0, 0, 3, 0, 4]);
+        // The same news twice is said once.
+        started.server.write_all(&news(1)).await.unwrap();
+        started.server.read_exact(&mut request).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(heard(&mut started.events), None);
         let _ = started.stop.send(());
     }
 

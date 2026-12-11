@@ -2510,6 +2510,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "Закрити панель",
         "pane_ended" => "Сеанс завершено",
         "remote_desktop_capture_all" => "Усі клавіші передаються віддаленій стільниці. Ctrl+Alt+Enter повертає їх.",
+        "remote_desktop_pointer_click" => "Ця машина приймає рух миші: клацніть, щоб віддати їй мишу.",
+        "remote_desktop_pointer_held" => "Миша у віддаленої машини. Ctrl+Alt+G поверне її.",
         "remote_desktop_login_title" => "Вхід до віддаленого робочого столу",
         "remote_desktop_password_for" => "Пароль для",
         "remote_desktop_no_password" => "Пароль не вказано",

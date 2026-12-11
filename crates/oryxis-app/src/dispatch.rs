@@ -222,6 +222,12 @@ impl Oryxis {
             clip if clip.units() == 0 => task,
             clip => Task::batch([task, clip]),
         };
+        // A held pointer (a desktop taking movement) is let go when that
+        // desktop no longer has the keyboard here.
+        let task = match self.remote_desktop_pointer_housekeeping() {
+            grab if grab.units() == 0 => task,
+            grab => Task::batch([task, grab]),
+        };
         // Same for a side panel this message opened.
         if !side_panel_before && self.side_panel_wanted_on(self.active_view) {
             self.panel_window = self.window_ctx.as_ref().map(|c| c.id);

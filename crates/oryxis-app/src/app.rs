@@ -847,6 +847,11 @@ pub struct Oryxis {
     /// (`dispatch_embedded_desktop.rs`), or a modifier would stay down on
     /// the server.
     pub(crate) rdp_keys_to: Option<uuid::Uuid>,
+    /// The desktop pane (and its window) holding the local cursor for a
+    /// relative pointer (`window::grab_cursor`); let go by Ctrl+Alt+G and
+    /// by anything that takes the desktop out of the keyboard's reach
+    /// (`remote_desktop_pointer_housekeeping`).
+    pub(crate) pointer_grab: Option<(uuid::Uuid, iced::window::Id)>,
     /// The desktop (window, pane, generation) this machine's clipboard was
     /// last handed to; a new one (or the same one after the keyboard was
     /// elsewhere) gets it read again (`remote_desktop_clipboard_sync`).

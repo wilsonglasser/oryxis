@@ -2510,6 +2510,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "pane_end_action_close" => "Đóng khung",
         "pane_ended" => "Phiên đã kết thúc",
         "remote_desktop_capture_all" => "Mọi phím được gửi tới màn hình từ xa. Ctrl+Alt+Enter trả chúng lại.",
+        "remote_desktop_pointer_click" => "Máy này nhận chuyển động của chuột: nhấp để trao chuột cho nó.",
+        "remote_desktop_pointer_held" => "Chuột đang thuộc về máy từ xa. Ctrl+Alt+G trả lại chuột.",
         "remote_desktop_login_title" => "Đăng nhập máy tính từ xa",
         "remote_desktop_password_for" => "Mật khẩu cho",
         "remote_desktop_no_password" => "Chưa nhập mật khẩu",
