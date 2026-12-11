@@ -111,6 +111,9 @@ impl Oryxis {
                 }
             }
             oryxis_rdp::RdpEvent::PowerControl => desktop.power = true,
+            oryxis_rdp::RdpEvent::Redirected { host, port } => {
+                tracing::info!(%pane_id, %host, port, "vnc: the server sent the session elsewhere");
+            }
             oryxis_rdp::RdpEvent::PowerRefused => {
                 return self.show_toast_secs(crate::i18n::t("remote_desktop_power_refused").to_string(), 6);
             }

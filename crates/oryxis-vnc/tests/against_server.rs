@@ -385,8 +385,11 @@ fn start_checked(port: u16, config: VncConfig, check: oryxis_vnc::CertificateChe
     let wake = Arc::new(AtomicBool::new(false));
     let (events_tx, events) = tokio::sync::mpsc::unbounded_channel();
     let session = oryxis_vnc::start(
-        move || async move {
-            let stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        move |target: Option<(String, u16)>| async move {
+            let stream = match target {
+                Some((host, at)) => tokio::net::TcpStream::connect((host.as_str(), at)).await?,
+                None => tokio::net::TcpStream::connect(("127.0.0.1", port)).await?,
+            };
             Ok::<_, std::io::Error>((stream, SocketAddr::from(([127, 0, 0, 1], 0))))
         },
         config,
@@ -1430,5 +1433,45 @@ async fn qemus_anonymous_tls_is_finite_field_dh() {
     let server = Qemu::start_with(&["-object", "tls-creds-anon,id=tls0,endpoint=server"], &[], ",tls-creds=tls0");
     let mut running = start(server.port, config("")).unwrap();
     running.until("the desktop", |s| s.width() > 1).await;
+    running.session.stop.stop();
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn a_server_can_send_the_session_to_another() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let target = Server::start("redirect-target", "None", None);
+    target.paint_root("#00a0ff");
+    // A server that takes the client in and sends it to the Xvnc.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let target_port = target.port;
+    tokio::spawn(async move {
+        let (mut client, _) = listener.accept().await.unwrap();
+        client.write_all(b"RFB 003.008\n").await.unwrap();
+        let mut banner = [0u8; 12];
+        client.read_exact(&mut banner).await.unwrap();
+        client.write_all(&[1, 1]).await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), 1);
+        client.write_all(&0u32.to_be_bytes()).await.unwrap();
+        client.read_u8().await.unwrap();
+        let mut init = vec![0, 8, 0, 8];
+        init.extend_from_slice(&[32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]);
+        init.extend_from_slice(&0u32.to_be_bytes());
+        client.write_all(&init).await.unwrap();
+        // The redirect: a zero rectangle, the port, the host, no subject.
+        let mut update = vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        update.extend_from_slice(&oryxis_vnc::decode::CLIENT_REDIRECT.to_be_bytes());
+        update.extend_from_slice(&target_port.to_be_bytes());
+        update.extend_from_slice(&9u32.to_be_bytes());
+        update.extend_from_slice(b"127.0.0.1");
+        update.extend_from_slice(&0u32.to_be_bytes());
+        client.write_all(&update).await.unwrap();
+        // Hold the connection until the client leaves.
+        let mut sink = Vec::new();
+        let _ = client.read_to_end(&mut sink).await;
+    });
+    let mut running = start(port, config("")).unwrap();
+    running.until("the redirect target's desktop", |s| s.width() == 640 && s.pixel(10, 10) == [0x00, 0xa0, 0xff, 0xff]).await;
     running.session.stop.stop();
 }

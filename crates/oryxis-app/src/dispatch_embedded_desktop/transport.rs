@@ -72,15 +72,30 @@ impl Opener {
     /// record for this client: the socket's own, or the unspecified
     /// address through a tunnel (the server sees no address of ours).
     pub(crate) fn open(&self) -> impl Future<Output = std::io::Result<(DesktopStream, SocketAddr)>> + Send + use<> {
+        self.open_at(None)
+    }
+
+    /// [`Self::open`], or a connection to `target` by the same route: a VNC
+    /// server's ClientRedirect sends the session to another host and port
+    /// (on the gateway's side of the route when there is one).
+    pub(crate) fn open_at(
+        &self,
+        target: Option<(String, u16)>,
+    ) -> impl Future<Output = std::io::Result<(DesktopStream, SocketAddr)>> + Send + use<> {
         let this = self.clone();
         async move {
-            match this {
-                Self::Direct { host, port } => {
+            match (this, target) {
+                (Self::Direct { host, port }, target) => {
+                    let (host, port) = target.unwrap_or((host, port));
                     let stream = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
                     let local = stream.local_addr()?;
                     Ok((Box::new(stream) as DesktopStream, local))
                 }
-                Self::Gateway { reopen, first } => {
+                (Self::Gateway { reopen, .. }, Some((host, port))) => {
+                    let tunnel = reopen.open_to(host, port).await?;
+                    Ok((Box::new(tunnel) as DesktopStream, SocketAddr::from(([0, 0, 0, 0], 0))))
+                }
+                (Self::Gateway { reopen, first }, None) => {
                     let first = first.lock().ok().and_then(|mut f| f.take());
                     let tunnel = match first {
                         Some(tunnel) => tunnel,

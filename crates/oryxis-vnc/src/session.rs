@@ -29,6 +29,8 @@ pub(crate) struct Carry {
 #[derive(Debug)]
 pub(crate) enum Ended {
     Stopped,
+    /// The server sent the session to this host and port (ClientRedirect).
+    Redirect { host: String, port: u16 },
 }
 
 /// What the reading task tells the session loop.
@@ -57,6 +59,8 @@ enum News {
     ExtendedButtons,
     /// The server rang its bell.
     Bell,
+    /// The server sends the session elsewhere.
+    Redirect { host: String, port: u16 },
     /// QEMU said it streams sound; then a stream began, a block of it,
     /// the stream ended.
     QemuAudio,
@@ -234,6 +238,7 @@ pub(crate) async fn run(
                 Some(News::Bell) => {
                     let _ = events.send(DesktopEvent::Bell);
                 }
+                Some(News::Redirect { host, port }) => return Ok(Ended::Redirect { host, port }),
                 Some(News::QemuAudio) => {
                     if wants_audio && player.is_none() {
                         let started = match &config.audio_tap {
@@ -758,6 +763,28 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             }
             decode::QEMU_AUDIO => {
                 let _ = news.send(News::QemuAudio);
+            }
+            // TigerVNC's layout (its Java viewer, the reference): the port,
+            // the host, and the X.509 subject the server expects there
+            // (read, not used: the reference does not either; the new
+            // endpoint's certificate is judged as its own). The rest of
+            // this update is not read: the connection is over.
+            decode::CLIENT_REDIRECT => {
+                if (x, y, w, h) != (0, 0, 0, 0) {
+                    return Err(VncError::Protocol("a ClientRedirect with a position or size".into()));
+                }
+                let port = reader.read_u16().await.map_err(read_error)?;
+                let host = wire::sized(reader, 255).await.map_err(read_error)?;
+                let _subject = wire::sized(reader, 4096).await.map_err(read_error)?;
+                let host = String::from_utf8(host).map_err(|_| VncError::Protocol("a ClientRedirect host that is not UTF-8".into()))?;
+                if host.trim().is_empty() || port == 0 {
+                    return Err(VncError::Protocol("a ClientRedirect without a host or port".into()));
+                }
+                let _ = news.send(News::Redirect { host, port });
+                // Nothing after it is read: the session ends this
+                // connection and aborts this task.
+                std::future::pending::<()>().await;
+                return Ok(drew);
             }
             decode::CLIPBOARD_AVAILABILITY => {
                 let available = reader.read_u8().await.map_err(read_error)?;

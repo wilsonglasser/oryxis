@@ -18,7 +18,12 @@ use crate::{VncConfig, VncError, VncSession, VncStream};
 ///
 /// `open` runs on the session's runtime (a tokio socket belongs to the
 /// reactor that made it) and answers the stream; the address is unused by
-/// RFB and kept for the same shape as RDP's `open`.
+/// RFB and kept for the same shape as RDP's `open`. It is handed `None`
+/// for the endpoint the session is for, or the host and port a server
+/// REDIRECTED the session to (ClientRedirect), reached by the same route;
+/// a certificate there reaches `check` with
+/// [`oryxis_desktop::ServerCertificate::redirected_to`] set, and so does
+/// one it refuses.
 /// [`DesktopEvent::Connected`] says the handshake finished;
 /// [`VncSession::finished`] says how it ended.
 ///
@@ -37,10 +42,11 @@ pub fn start<O, F, S>(
     wake_pending: Arc<AtomicBool>,
 ) -> Result<VncSession, VncError>
 where
-    O: FnMut() -> F + Send + 'static,
+    O: FnMut(Option<(String, u16)>) -> F + Send + 'static,
     F: std::future::Future<Output = std::io::Result<(S, SocketAddr)>>,
     S: VncStream,
 {
+    let mut config = config;
     let (done_tx, done) = oneshot::channel();
     let (stop_tx, mut stop) = oneshot::channel();
     let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -60,7 +66,24 @@ where
                 // the next connects choose another security type.
                 let mut avoid_vencrypt = false;
                 let h264 = oryxis_desktop::h264::decoders(config.openh264_library.as_deref());
+                // Where a server sent the session (ClientRedirect), and how
+                // many times in a row.
+                let mut target: Option<(String, u16)> = None;
+                let mut redirects = 0u32;
                 loop {
+                    // A certificate seen at a redirect target is that
+                    // endpoint's.
+                    let check = match &target {
+                        None => check.clone(),
+                        Some(at) => {
+                            let (check, at) = (check.clone(), at.clone());
+                            Arc::new(move |cert: &oryxis_desktop::ServerCertificate| {
+                                let mut cert = cert.clone();
+                                cert.redirected_to = Some(at.clone());
+                                check(&cert)
+                            }) as CertificateCheck
+                        }
+                    };
                     // An H.264 decoder starts while the connection is made
                     // (Media Foundation may take a while), off this thread.
                     let mut warm = crate::session::H264Start {
@@ -71,12 +94,20 @@ where
                         biased;
                         _ = &mut stop => return Err(VncError::Stopped),
                         connected = tokio::time::timeout(policy.attempt_timeout, async {
-                            let (stream, _) = open().await.map_err(open_error)?;
+                            let (stream, _) = open(target.clone()).await.map_err(open_error)?;
                             crate::connect::connect_with(Box::new(stream), &config, check.clone(), avoid_vencrypt).await
                         }) => connected.unwrap_or_else(|_| {
                             Err(VncError::Transport(format!("no answer within {} s", policy.attempt_timeout.as_secs())))
                         }),
                     };
+                    // A refused certificate is the redirect target's.
+                    let connected = connected.map_err(|error| match (error, &target) {
+                        (VncError::CertificateRefused(mut cert), Some(at)) => {
+                            cert.redirected_to = Some(at.clone());
+                            VncError::CertificateRefused(cert)
+                        }
+                        (error, _) => error,
+                    });
                     let connected = match connected {
                         Ok(connected) => connected,
                         // Nothing sent yet but the choice of VeNCrypt: at
@@ -116,6 +147,19 @@ where
                     .await;
                     match ended {
                         Ok(Ended::Stopped) => return Ok(SessionEnd::Stopped),
+                        // Dialled there at once, by the same route (CHOSEN:
+                        // at most 5 in a row, past which it is a loop).
+                        Ok(Ended::Redirect { host, port }) => {
+                            redirects += 1;
+                            if redirects > 5 {
+                                return Err(VncError::Protocol("the server redirected the session more than 5 times".into()));
+                            }
+                            tracing::info!(%host, port, "vnc: the server redirected the session");
+                            let _ = events.send(DesktopEvent::Redirected { host: host.clone(), port });
+                            config.server_name = host.clone();
+                            target = Some((host, port));
+                            continue;
+                        }
                         Err(VncError::Transport(reason)) => {
                             tracing::info!(%reason, "vnc: connection lost");
                             if up_since.elapsed() >= policy.stable_after {

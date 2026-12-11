@@ -74,6 +74,8 @@ pub const QEMU_AUDIO: i32 = -259;
 pub const DESKTOP_NAME: i32 = -307;
 /// The xvp extension: shut down, reboot or reset the machine.
 pub const XVP: i32 = -309;
+/// The server may send the session to another host and port.
+pub const CLIENT_REDIRECT: i32 = -311;
 pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
 /// The server pushes updates of an area without a request for each
 /// (EnableContinuousUpdates), and the fence that goes with it.
@@ -124,6 +126,7 @@ pub const ENCODINGS: &[i32] = &[
     QEMU_EXTENDED_KEY,
     DESKTOP_NAME,
     XVP,
+    CLIENT_REDIRECT,
     EXTENDED_CLIPBOARD,
     CONTINUOUS_UPDATES,
     FENCE,

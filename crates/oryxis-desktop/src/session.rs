@@ -33,6 +33,9 @@ pub enum DesktopEvent {
     PowerControl,
     /// The server could not do the power action it was asked.
     PowerRefused,
+    /// The server sent the session to another endpoint (VNC's
+    /// ClientRedirect); it is dialled there now, by the same route.
+    Redirected { host: String, port: u16 },
 }
 
 /// How a session that ran ended.

@@ -17,6 +17,11 @@ pub struct ServerCertificate {
     pub der: Vec<u8>,
     /// SHA-256 of `der`, lowercase hex: the fingerprint a pin compares.
     pub sha256: String,
+    /// The endpoint (host, port) the server REDIRECTED the session to, when
+    /// this certificate is that one's (VNC's ClientRedirect); `None` for
+    /// the endpoint the session was opened for. A pin and a question are
+    /// about that endpoint.
+    pub redirected_to: Option<(String, u16)>,
 }
 
 impl ServerCertificate {
@@ -24,7 +29,7 @@ impl ServerCertificate {
         use sha2::Digest as _;
         let digest = sha2::Sha256::digest(der);
         let sha256 = digest.iter().map(|b| format!("{b:02x}")).collect();
-        Self { der: der.to_vec(), sha256 }
+        Self { der: der.to_vec(), sha256, redirected_to: None }
     }
 }
 

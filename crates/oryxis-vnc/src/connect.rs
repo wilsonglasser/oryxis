@@ -107,6 +107,14 @@ const X509_PLAIN: u32 = 262;
 /// checked) and anonymous.
 const X509_SASL: u32 = 263;
 const TLS_SASL: u32 = 264;
+/// VeNCrypt's Ident: only the login name (no authentication: the server
+/// identifies the user, then usually redirects the session); without TLS,
+/// anonymous TLS, X509.
+const IDENT: u32 = 265;
+const TLS_IDENT: u32 = 266;
+const X509_IDENT: u32 = 267;
+/// A subtype that does not exist in a family (no-TLS has only Ident).
+const NO_SUBTYPE: u32 = 0;
 // The anonymous-TLS subtypes (TigerVNC server's default), through our own
 // TLS 1.2 client (`anon_tls`): no server authenticated, so after every
 // X509 one and never for a pinned endpoint.
@@ -387,10 +395,10 @@ async fn vencrypt(
     if stream.read_u8().await.map_err(before)? != 1 {
         return Err(VncError::Refused("the server did not take the VeNCrypt subtype it offered".into()));
     }
-    let mut stream = if matches!(subtype, TLS_NONE | TLS_VNC | TLS_PLAIN | TLS_SASL) {
-        crate::anon_tls::upgrade(stream).await?
-    } else {
-        crate::tls::upgrade(stream, &config.server_name, check).await?
+    let mut stream = match subtype {
+        TLS_NONE | TLS_VNC | TLS_PLAIN | TLS_SASL | TLS_IDENT => crate::anon_tls::upgrade(stream).await?,
+        IDENT => stream,
+        _ => crate::tls::upgrade(stream, &config.server_name, check).await?,
     };
     match subtype {
         X509_VNC | TLS_VNC => {
@@ -400,6 +408,12 @@ async fn vencrypt(
             stream.write_all(&response).await.map_err(before)?;
         }
         X509_SASL | TLS_SASL => crate::sasl::authenticate(&mut stream, config, true).await?,
+        IDENT | TLS_IDENT | X509_IDENT => {
+            let user = config.username.as_bytes();
+            let mut said = (user.len() as u32).to_be_bytes().to_vec();
+            said.extend_from_slice(user);
+            stream.write_all(&said).await.map_err(before)?;
+        }
         X509_PLAIN | TLS_PLAIN => {
             let user = config.username.as_bytes();
             let password = zeroize::Zeroizing::new(config.password.expose_secret().as_bytes().to_vec());
@@ -559,12 +573,14 @@ async fn read_capabilities(stream: &mut Box<dyn VncStream>) -> std::io::Result<V
 /// with a password, none otherwise; a password needed and not known, or
 /// nothing usable, said.
 fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool, pinned: bool) -> Result<u32, VncError> {
-    let mut families = vec![[X509_SASL, X509_PLAIN, X509_VNC, X509_NONE]];
+    let mut families = vec![[X509_SASL, X509_PLAIN, X509_IDENT, X509_VNC, X509_NONE]];
     if !pinned {
-        families.push([TLS_SASL, TLS_PLAIN, TLS_VNC, TLS_NONE]);
+        families.push([TLS_SASL, TLS_PLAIN, TLS_IDENT, TLS_VNC, TLS_NONE]);
+        // Ident sends no secret: it may go without TLS.
+        families.push([NO_SUBTYPE, NO_SUBTYPE, IDENT, NO_SUBTYPE, NO_SUBTYPE]);
     }
     let mut needs_password = false;
-    for [sasl, plain, vnc, none] in families {
+    for [sasl, plain, ident, vnc, none] in families {
         // A login with a user: SASL (SCRAM keeps the password here) before
         // Plain (the password itself, inside TLS).
         if have_user && have_password && offered.contains(&sasl) {
@@ -573,13 +589,21 @@ fn choose_subtype(offered: &[u32], have_user: bool, have_password: bool, pinned:
         if have_user && have_password && offered.contains(&plain) {
             return Ok(plain);
         }
+        // The login name alone, when that is what the host knows (or what
+        // the server takes besides a password it is not given).
+        if have_user && !have_password && offered.contains(&ident) {
+            return Ok(ident);
+        }
         if have_password && offered.contains(&vnc) {
             return Ok(vnc);
         }
-        if offered.contains(&none) {
+        if have_user && offered.contains(&ident) {
+            return Ok(ident);
+        }
+        if none != NO_SUBTYPE && offered.contains(&none) {
             return Ok(none);
         }
-        needs_password |= offered.contains(&sasl) || offered.contains(&plain) || offered.contains(&vnc);
+        needs_password |= [sasl, plain, vnc].iter().any(|t| *t != NO_SUBTYPE && offered.contains(t));
     }
     if needs_password {
         return Err(VncError::PasswordNeeded);
@@ -598,6 +622,9 @@ fn subtype_name(subtype: u32) -> String {
         262 => "X509Plain".into(),
         263 => "X509SASL".into(),
         264 => "TLSSASL".into(),
+        265 => "Ident".into(),
+        266 => "TLSIdent".into(),
+        267 => "X509Ident".into(),
         other => format!("subtype {other}"),
     }
 }
@@ -755,6 +782,20 @@ mod tests {
         let (a, b) = (0x1234_5678_9abc_def0u64 % p, 0x0fed_cba9_8765_4321u64 % p);
         assert_eq!(mod_pow(mod_pow(g, a, p), b, p), mod_pow(mod_pow(g, b, p), a, p));
         assert_eq!(mod_pow(3, 4, 7), 4);
+    }
+
+    #[test]
+    fn ident_goes_with_a_name_and_no_password_never_before_a_password_login() {
+        // A name, no password: Ident, TLS first.
+        assert_eq!(choose_subtype(&[265, 266, 261], true, false, false).unwrap(), TLS_IDENT);
+        assert_eq!(choose_subtype(&[265], true, false, false).unwrap(), IDENT);
+        // With a password, VNC Authentication over Ident.
+        assert_eq!(choose_subtype(&[266, 258], true, true, false).unwrap(), TLS_VNC);
+        // A pinned endpoint: X509 only.
+        assert!(choose_subtype(&[265, 266], true, false, true).is_err());
+        assert_eq!(choose_subtype(&[267], true, false, true).unwrap(), X509_IDENT);
+        // No name: never Ident.
+        assert!(choose_subtype(&[265], false, false, false).is_err());
     }
 
     #[test]

@@ -34,14 +34,18 @@ impl Oryxis {
             .rdp_certificates
             .iter()
             .any(|pin| pin.pins(&conn.hostname, conn.port, gateway_id, None));
-        let pins: Vec<String> = self
+        // Every pin of this route, by endpoint: a server may redirect the
+        // session (ClientRedirect), and the certificate there is that
+        // endpoint's.
+        let pins: Vec<oryxis_core::models::RdpCertificate> = self
             .vaults
             .cur()
             .rdp_certificates
             .iter()
-            .filter(|pin| pin.pins(&conn.hostname, conn.port, gateway_id, None))
-            .map(|pin| pin.sha256.clone())
+            .filter(|pin| pin.gateway_id == gateway_id && pin.rd_gateway.is_none())
+            .cloned()
             .collect();
+        let (pin_host, pin_port) = (conn.hostname.clone(), conn.port);
         let clipboard = conn.rd_options.clipboard_enabled();
         let xvp_target = conn.rd_options.xvp_target().unwrap_or_default().to_owned();
         let shared = conn.rd_options.shared();
@@ -73,8 +77,11 @@ impl Oryxis {
         let typed_password = Arc::clone(&desktop.typed_password);
         let surface = Arc::clone(&desktop.surface);
         let wake = Arc::clone(&desktop.wake);
-        let check: oryxis_vnc::CertificateCheck =
-            Arc::new(move |cert| pins.contains(&cert.sha256) || accept_once.contains(&cert.sha256));
+        let check: oryxis_vnc::CertificateCheck = Arc::new(move |cert| {
+            let (host, port) = cert.redirected_to.clone().unwrap_or((pin_host.clone(), pin_port));
+            accept_once.contains(&cert.sha256)
+                || pins.iter().any(|pin| pin.pins(&host, port, gateway_id, None) && pin.sha256 == cert.sha256)
+        });
         let host = conn.hostname.clone();
         let port = conn.port;
 
@@ -121,7 +128,7 @@ impl Oryxis {
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
                 let opener = opener.clone();
                 let started = oryxis_vnc::start(
-                    move || opener.open(),
+                    move |target| opener.open_at(target),
                     config,
                     check.clone(),
                     Arc::clone(&surface),

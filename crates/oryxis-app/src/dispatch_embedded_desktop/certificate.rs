@@ -79,7 +79,10 @@ impl Oryxis {
                 let gateway_id = if rd_gateway.is_some() { None } else { self.remote_desktop_gateway(&conn).map(|g| g.id) };
                 let entra = conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp
                     && conn.rd_options.login_mode() == oryxis_core::models::remote_desktop::RemoteLoginMode::Entra;
-                (conn.hostname, conn.port, gateway_id, rd_gateway, false, entra, cert.sha256.clone())
+                // A VNC server's redirect target: that endpoint's, by the
+                // same route.
+                let (hostname, port) = cert.redirected_to.clone().unwrap_or((conn.hostname, conn.port));
+                (hostname, port, gateway_id, rd_gateway, false, entra, cert.sha256.clone())
             }),
             DesktopEnd::GatewayCertificateRefused(cert) => self
                 .remote_desktop_conn_for(&origin)
