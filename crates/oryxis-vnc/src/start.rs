@@ -119,9 +119,9 @@ where
                             avoid.vencrypt = true;
                             continue;
                         }
-                        // Nothing sent past the version: as RFB 3.8.
-                        Err(VncError::AppleProfileUnavailable(offered)) if !avoid.apple => {
-                            tracing::info!(%offered, "vnc: the Mac's own profile has no SRP login; speaking RFB 3.8");
+                        // As RFB 3.8 (no login of the profile was refused).
+                        Err(VncError::AppleProfileUnavailable(why)) if !avoid.apple => {
+                            tracing::info!(%why, "vnc: the Mac's own profile cannot be used; speaking RFB 3.8");
                             avoid.apple = true;
                             continue;
                         }
@@ -147,6 +147,8 @@ where
                         Err(error) => return Err(error),
                     };
                     ever_up = true;
+                    // A later reconnect may meet the Mac's lost wake-up too.
+                    withheld_retried = false;
                     let (width, height) = connected.desktop_size();
                     let _ = events.send(DesktopEvent::Connected { width, height });
                     let up_since = tokio::time::Instant::now();

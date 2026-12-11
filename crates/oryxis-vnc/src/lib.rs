@@ -62,10 +62,11 @@ pub enum VncError {
     /// again choosing another security type when the server has one.
     #[error("the server's VeNCrypt offers only {0}, which this client does not use")]
     NoUsableTls(String),
-    /// A Mac answered in its own profile (3.889) without Apple's SRP login
-    /// among its security types (the ones it offers, named): nothing was
-    /// sent past the version. [`start`] dials again speaking RFB 3.8.
-    #[error("the Mac's own profile offers no SRP login (it offers {0})")]
+    /// A Mac's own profile (3.889) cannot be spoken: no SRP login among
+    /// its security types (nothing sent past the version), or, after the
+    /// login was taken, a ServerInit this client cannot follow. Said why.
+    /// [`start`] dials again speaking RFB 3.8.
+    #[error("the Mac's own profile cannot be used: {0}")]
     AppleProfileUnavailable(String),
     /// A Mac took the login and the ClientInit and sent no ServerInit
     /// (macOS 26.6.2 can lose the wake-up that serves it). [`start`] dials

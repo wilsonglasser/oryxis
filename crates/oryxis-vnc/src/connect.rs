@@ -191,9 +191,12 @@ pub(crate) async fn connect_with(
     stream.read_exact(&mut banner).await.map_err(before)?;
     let version = Version::parse(&banner)?;
     // A Mac speaking its own profile, and a host that logs in to it with
-    // an account: answered in that profile, whose login is SRP.
+    // an account: answered in that profile, whose login is SRP. Not for a
+    // pinned endpoint: SRP compares nothing against the pin, and the
+    // account name would go before `TlsGone` could refuse.
     let apple = &banner == APPLE_889
         && !avoid.apple
+        && !config.require_tls
         && !config.username.is_empty()
         && !config.password.is_empty()
         && config.security.as_ref().is_none_or(|only| only.contains(&SECURITY_APPLE_SRP));
@@ -218,9 +221,10 @@ pub(crate) async fn connect_with(
         // answers as RFB 3.8).
         _ if apple => {
             if !offered.contains(&SECURITY_APPLE_SRP) {
-                return Err(VncError::AppleProfileUnavailable(
-                    offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", "),
-                ));
+                return Err(VncError::AppleProfileUnavailable(format!(
+                    "no SRP login among {}",
+                    offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", ")
+                )));
             }
             SECURITY_APPLE_SRP
         }
@@ -241,9 +245,8 @@ pub(crate) async fn connect_with(
             avoid.vencrypt,
         )?,
     };
-    // A pinned server spoke an encrypted, authenticated type before (the
-    // Apple profile's session is encrypted, its server proved by SRP).
-    if config.require_tls && chosen != SECURITY_VENCRYPT && chosen != SECURITY_APPLE_SRP && !RA2_ENCRYPTED.contains(&chosen) {
+    // A pinned server spoke an encrypted, authenticated type before.
+    if config.require_tls && chosen != SECURITY_VENCRYPT && !RA2_ENCRYPTED.contains(&chosen) {
         return Err(VncError::TlsGone);
     }
     // The Tight security type adds the server's capability lists after
@@ -340,11 +343,13 @@ pub(crate) async fn connect_with(
         // bytes, a 32-bit set of flags and 16 more before the name itself.
         // Flag 4 asks the viewer to choose a session (another user at the
         // Mac's screen), which this client does not do.
+        // Either ends this connection after an accepted login: the next
+        // dial speaks RFB 3.8 (no refused password goes again).
         if raw_name.len() < 22 || raw_name[0] != 0 {
-            return Err(VncError::Protocol("a Mac's ServerInit without its profile's extension".into()));
+            return Err(VncError::AppleProfileUnavailable("a ServerInit without the profile's extension".into()));
         }
         if u32::from_be_bytes(raw_name[2..6].try_into().expect("4 bytes")) & 4 != 0 {
-            return Err(VncError::Unsupported("the Mac asks which of its sessions to join, which this client does not do".into()));
+            return Err(VncError::AppleProfileUnavailable("a choice of sessions, which this client does not make".into()));
         }
         name = wire::latin1_or_utf8(&raw_name[22..]);
         let (records, clipboard_changed) = crate::apple::start_records(stream, &key).await?;
@@ -1202,7 +1207,9 @@ mod tests {
             (banner, rest)
         });
         match connect(client, &mac_config("ana"), std::sync::Arc::new(|_| false)).await {
-            Err(VncError::AppleProfileUnavailable(offered)) => assert_eq!(offered, "Apple Remote Desktop, VNC Authentication"),
+            Err(VncError::AppleProfileUnavailable(why)) => {
+                assert_eq!(why, "no SRP login among Apple Remote Desktop, VNC Authentication")
+            }
             other => panic!("{other:?}"),
         }
         let (banner, rest) = mac.await.unwrap();

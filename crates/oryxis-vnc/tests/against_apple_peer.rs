@@ -298,10 +298,9 @@ async fn a_withheld_server_init_is_dialled_again_once() {
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn what_the_profile_refuses_ends_the_session() {
     // A wrong login, a Mac that cannot prove it holds the account, SRP
-    // parameters this client does not take, a session choice, a missing
-    // extension, records that do not check, renewed keys, a clear picture
-    // where the keys go.
-    let cases: [(&str, &str, &str); 14] = [
+    // parameters this client does not take, records that do not check,
+    // renewed keys, a clear picture where the keys go.
+    let cases: [(&str, &str, &str); 12] = [
         ("apple-reject", PASSWORD, "auth"),
         ("apple-sequence", "wrong", "auth"),
         ("apple-impersonator-proof", PASSWORD, "auth"),
@@ -311,8 +310,6 @@ async fn what_the_profile_refuses_ends_the_session() {
         ("apple-srp-public-modulus", PASSWORD, "protocol"),
         ("apple-srp-iterations-excessive", PASSWORD, "protocol"),
         ("apple-srp-options", PASSWORD, "protocol"),
-        ("apple-session-select", PASSWORD, "unsupported"),
-        ("apple-no-extension", PASSWORD, "protocol"),
         ("apple-invalid-digest", PASSWORD, "protocol"),
         ("apple-control-encryption", PASSWORD, "protocol"),
         ("apple-refuse", PASSWORD, "protocol"),
@@ -327,7 +324,6 @@ async fn what_the_profile_refuses_ends_the_session() {
             (kind, &ended),
             ("auth", Err(VncError::AuthFailed(_)))
                 | ("protocol", Err(VncError::Protocol(_)))
-                | ("unsupported", Err(VncError::Unsupported(_)))
         );
         assert!(matched, "{outcome} with {password:?}: {ended:?}, {report}");
         if outcome.starts_with("apple-srp-") {
@@ -352,5 +348,16 @@ async fn a_mac_without_the_srp_login_is_spoken_to_as_rfb_38() {
         let report = peer.report();
         clean(&report);
         assert_eq!(report["selector_received"], false, "{offers}: {report}");
+    }
+    // After the login: a ServerInit asking to choose a session, or one
+    // without the profile's extension. Closed with nothing more sent; the
+    // 3.8 dial after it finds the peer gone.
+    for outcome in ["apple-session-select", "apple-no-extension"] {
+        let peer = Peer::start("apple-mixed", outcome);
+        let running = start(peer.port, config(USER, PASSWORD));
+        assert!(running.end().await.is_err());
+        let report = peer.report();
+        logged_in(&report);
+        assert_eq!(report["unsupported_init_rejected"], true, "{outcome}: {report}");
     }
 }

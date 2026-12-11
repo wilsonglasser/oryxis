@@ -312,9 +312,11 @@ struct ReadState {
 }
 
 impl ReadState {
+    /// A new size: a new picture, nothing of it drawn yet.
     fn resize(&mut self, surface: &Arc<Mutex<Surface>>, width: u16, height: u16) {
         self.size = (width, height);
         self.picture = vec![0; usize::from(width) * usize::from(height) * 4];
+        self.mvs.reset_picture();
         if let Ok(mut s) = surface.lock() {
             s.resize(width, height);
         }
@@ -454,9 +456,11 @@ async fn display_info<R: AsyncRead + Unpin>(
     }
     let first = !std::mem::replace(&mut state.displays_seen, true);
     let resized = state.size != (width, height);
-    state.mvs.reset_picture();
     if resized {
         state.resize(surface, width, height);
+    } else {
+        // Another display at the same size is new pixels all the same.
+        state.mvs.reset_picture();
     }
     Ok(News::Display { first, resized, width, height })
 }
@@ -587,4 +591,23 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
     }
     let baseline = state.whole();
     Ok(News::UpdateDone { drew, baseline })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_size_is_a_picture_not_drawn_yet() {
+        let surface = Arc::new(Mutex::new(Surface::new(16, 8)));
+        let mut state = ReadState { size: (16, 8), picture: vec![0; 16 * 8 * 4], mvs: Mvs::new(), displays_seen: true };
+        state.mvs.mark_raw(16, 8, 0, 0, 16, 8).unwrap();
+        assert!(state.whole());
+        // Smaller: the old coverage does not answer for it.
+        state.resize(&surface, 8, 8);
+        assert!(!state.whole());
+        state.mvs.mark_raw(8, 8, 0, 0, 8, 8).unwrap();
+        assert!(state.whole());
+        assert_eq!(surface.lock().map(|s| (s.width(), s.height())).unwrap(), (8, 8));
+    }
 }
