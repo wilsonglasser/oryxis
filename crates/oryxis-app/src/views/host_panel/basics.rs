@@ -304,7 +304,9 @@ impl Oryxis {
                     .id(iced::widget::Id::new("editor-pick-protocol"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                     .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
-                    .width(120)
+                    // The card's whole width, like the fields above it: a
+                    // fixed one cut "Remote Desktop" in the open list.
+                    .width(Length::Fill)
                     .padding(10)
                     .style(crate::widgets::rounded_pick_list_style)
                     .boxed(),

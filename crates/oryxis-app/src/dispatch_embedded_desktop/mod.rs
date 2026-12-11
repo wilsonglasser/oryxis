@@ -591,7 +591,7 @@ impl Oryxis {
             }
         };
         crate::harness::remember_rdp_test_surface(Arc::clone(&desktop.surface));
-        desktop.attach(session.stop, session.input);
+        desktop.attach(crate::state::StartedSession { stop: session.stop, input: session.input, files: None });
         let pane = crate::state::Pane::remote_desktop(
             "RDP test desktop".to_string(),
             crate::state::PaneOrigin::Ephemeral,
