@@ -84,6 +84,9 @@ const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 const SECURITY_ARD: u8 = 30;
+/// UltraVNC's Windows account login (MSLogon II): a 64-bit
+/// Diffie-Hellman and DES. Weak; chosen only when the host names a user.
+const SECURITY_MSLOGON2: u8 = 113;
 /// VNC Authentication behind an xvp proxy, with a login name and the
 /// target machine said first (rfbproto 7.2.10).
 const SECURITY_XVP: u8 = 22;
@@ -169,7 +172,8 @@ pub(crate) async fn connect_with(
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
             Some(chosen)
-            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD, SECURITY_XVP].contains(&chosen)
+            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2]
+                .contains(&chosen)
                 || crate::ra2::Variant::ALL.contains(&chosen) =>
         {
             chosen
@@ -218,6 +222,7 @@ pub(crate) async fn connect_with(
             stream.write_all(&response).await.map_err(before)?;
             security_result(&mut stream, version).await?;
         }
+        SECURITY_MSLOGON2 => ms_logon2(&mut stream, config).await.and(security_result(&mut stream, version).await)?,
         SECURITY_VNC_AUTH => {
             let mut challenge = [0u8; 16];
             stream.read_exact(&mut challenge).await.map_err(before)?;
@@ -300,6 +305,11 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
     if have_target {
         preference.push(SECURITY_XVP);
     }
+    // A Windows account (UltraVNC) when the host names a user: what the
+    // user asked for, before the server's own VNC password.
+    if have_user {
+        preference.push(SECURITY_MSLOGON2);
+    }
     if have_password {
         preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
     } else {
@@ -309,14 +319,18 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
     // Without a password, a type that always asks for one comes after
     // every type that may not.
     let always_asks =
-        |t: u8| t == SECURITY_VNC_AUTH || t == SECURITY_ARD || t == SECURITY_XVP || crate::ra2::Variant::ALL.contains(&t);
+        |t: u8| {
+            [SECURITY_VNC_AUTH, SECURITY_ARD, SECURITY_XVP, SECURITY_MSLOGON2].contains(&t) || crate::ra2::Variant::ALL.contains(&t)
+        };
     let usable: Vec<u8> = preference.iter().copied().filter(|t| offered.contains(t)).collect();
     let chosen = if have_password { usable.first().copied() } else { usable.iter().copied().find(|t| !always_asks(*t)).or(usable.first().copied()) };
     match chosen {
         Some(t) if always_asks(t) && !have_password => Err(VncError::PasswordNeeded),
         Some(chosen) => Ok(chosen),
         // Apple's login is all a Mac offers, and the host names no user.
-        None if offered.contains(&SECURITY_ARD) => Err(VncError::UsernameNeeded),
+        // A Mac's or UltraVNC's account login is all the server offers,
+        // and the host names no user.
+        None if offered.contains(&SECURITY_ARD) || offered.contains(&SECURITY_MSLOGON2) => Err(VncError::UsernameNeeded),
         // An xvp proxy, and the host names no machine behind it.
         None if offered.contains(&SECURITY_XVP) => Err(VncError::TargetNeeded),
         None => Err(VncError::Unsupported(format!(
@@ -603,6 +617,72 @@ async fn security_result(stream: &mut Box<dyn VncStream>, version: Version) -> R
 /// VNC Authentication (RFC 6143 7.2.2): the challenge encrypted with DES,
 /// the key the password's first eight bytes with each byte's bits in
 /// reverse order (the quirk every server shares).
+/// MSLogon II (UltraVNC): the server's generator, modulus and public value
+/// (8 bytes each, big-endian), this side's public value back, then the
+/// login name (256 bytes) and password (64), NUL padded, each DES-CBC
+/// encrypted under the shared secret (its bits reversed as VNC
+/// Authentication takes a key, the secret itself as the IV), as UltraVNC
+/// and libvncclient do. The SecurityResult follows.
+async fn ms_logon2(stream: &mut Box<dyn VncStream>, config: &VncConfig) -> Result<(), VncError> {
+    let before = |e| io_error(Stage::BeforeLogin, e);
+    let generator = stream.read_u64().await.map_err(before)?;
+    let modulus = stream.read_u64().await.map_err(before)?;
+    let theirs = stream.read_u64().await.map_err(before)?;
+    if modulus < 3 || generator < 2 || generator >= modulus || theirs == 0 || theirs >= modulus {
+        return Err(VncError::Protocol("MSLogon II: parameters out of range".into()));
+    }
+    let (user, password) = (config.username.as_bytes(), config.password.expose_secret().as_bytes());
+    if user.len() > 255 || password.len() > 63 {
+        return Err(VncError::Unsupported("MSLogon II takes a login name of at most 255 bytes and a password of at most 63".into()));
+    }
+    let mut private = [0u8; 8];
+    getrandom::fill(&mut private).map_err(|e| VncError::Session(format!("random bytes: {e}")))?;
+    let private = u64::from_be_bytes(private) % (modulus - 2) + 1;
+    let ours = mod_pow(generator, private, modulus);
+    let key = mod_pow(theirs, private, modulus).to_be_bytes();
+    let mut fields = zeroize::Zeroizing::new(vec![0u8; 256 + 64]);
+    fields[..user.len()].copy_from_slice(user);
+    fields[256..256 + password.len()].copy_from_slice(password);
+    des_cbc_with_key_iv(&mut fields[..256], &key);
+    des_cbc_with_key_iv(&mut fields[256..], &key);
+    let mut out = ours.to_be_bytes().to_vec();
+    out.extend_from_slice(&fields);
+    stream.write_all(&out).await.map_err(before)?;
+    Ok(())
+}
+
+/// `base ^ exponent mod modulus` over 64-bit numbers.
+fn mod_pow(base: u64, mut exponent: u64, modulus: u64) -> u64 {
+    let m = u128::from(modulus);
+    let (mut result, mut base) = (1u128, u128::from(base) % m);
+    while exponent > 0 {
+        if exponent & 1 == 1 {
+            result = result * base % m;
+        }
+        base = base * base % m;
+        exponent >>= 1;
+    }
+    result as u64
+}
+
+/// UltraVNC's `EncryptBytes2`: DES-CBC over `data` (whole blocks), the
+/// key's bits reversed for DES, the key itself as the IV.
+fn des_cbc_with_key_iv(data: &mut [u8], key: &[u8; 8]) {
+    use des::cipher::{BlockCipherEncrypt as _, KeyInit as _};
+    let reversed = key.map(u8::reverse_bits);
+    let cipher = des::Des::new(&reversed.into());
+    let mut previous = *key;
+    for block in data.as_chunks_mut::<8>().0 {
+        for (b, p) in block.iter_mut().zip(previous) {
+            *b ^= p;
+        }
+        let mut array = (*block).into();
+        cipher.encrypt_block(&mut array);
+        *block = array.into();
+        previous = *block;
+    }
+}
+
 fn vnc_auth_response(password: &str, challenge: &[u8; 16]) -> [u8; 16] {
     use des::cipher::{BlockCipherEncrypt as _, KeyInit as _};
     let mut key = zeroize::Zeroizing::new([0u8; 8]);
@@ -625,6 +705,35 @@ mod tests {
 
     fn have(password: bool, user: bool) -> Have {
         Have { password, user, target: false }
+    }
+
+    #[test]
+    fn ultravncs_des_cbc_matches_openssls() {
+        // Made with `openssl enc -des-cbc -K <key, bits reversed> -iv <key>
+        // -nopad` over "ana" and "s3cret", NUL padded to 256 and 64 bytes.
+        let key = [0x13, 0x37, 0xc0, 0xff, 0xee, 0x42, 0x09, 0x81];
+        let mut user = [0u8; 256];
+        user[..3].copy_from_slice(b"ana");
+        des_cbc_with_key_iv(&mut user, &key);
+        assert_eq!(&user[..16], &[0x9f, 0x3b, 0xd7, 0xa0, 0x45, 0x8b, 0x17, 0xac, 0x96, 0x06, 0x3d, 0xca, 0xc0, 0x9d, 0xfb, 0x1d]);
+        assert_eq!(&user[248..], &[0x13, 0xc2, 0xb5, 0xd9, 0xfe, 0x89, 0xd9, 0xfe]);
+        let mut password = [0u8; 64];
+        password[..6].copy_from_slice(b"s3cret");
+        des_cbc_with_key_iv(&mut password, &key);
+        assert_eq!(&password[..8], &[0xc2, 0x8f, 0x56, 0x55, 0xb4, 0x51, 0x58, 0xd7]);
+        assert_eq!(&password[56..], &[0xca, 0xdd, 0xa0, 0x22, 0x10, 0x54, 0xeb, 0x7f]);
+    }
+
+    #[test]
+    fn mslogon2_is_chosen_with_a_user_and_its_dh_agrees() {
+        assert_eq!(choose_security(&[2, 113], have(true, true), false).unwrap(), SECURITY_MSLOGON2);
+        assert_eq!(choose_security(&[2, 113], have(true, false), false).unwrap(), SECURITY_VNC_AUTH);
+        assert!(matches!(choose_security(&[113], have(true, false), false), Err(VncError::UsernameNeeded)));
+        // Both sides of a 64-bit exchange reach the same secret.
+        let (p, g) = (0xffff_ffff_ffff_ffc5u64, 5u64);
+        let (a, b) = (0x1234_5678_9abc_def0u64 % p, 0x0fed_cba9_8765_4321u64 % p);
+        assert_eq!(mod_pow(mod_pow(g, a, p), b, p), mod_pow(mod_pow(g, b, p), a, p));
+        assert_eq!(mod_pow(3, 4, 7), 4);
     }
 
     #[test]
@@ -793,5 +902,59 @@ mod tests {
         let (lengths, said) = proxy.await.unwrap();
         assert_eq!(lengths, [3, 4]);
         assert_eq!(said, b"anavm-7");
+    }
+
+    #[tokio::test]
+    async fn the_mslogon2_login_carries_the_account_under_the_shared_secret() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (client, mut server) = tokio::io::duplex(1 << 16);
+        let config = VncConfig {
+            server_name: "ultravnc".into(),
+            username: "ana".into(),
+            xvp_target: String::new(),
+            password: oryxis_desktop::Password::new("s3cret"),
+            shared: true,
+            clipboard: true,
+            reconnect: Default::default(),
+            encodings: None,
+            security: None,
+            require_tls: false,
+            openh264_library: None,
+            quality: Default::default(),
+            view_only: false,
+            audio: false,
+            audio_tap: None,
+            tally: None,
+        };
+        let ultravnc = tokio::spawn(async move {
+            let (p, g, secret) = (0xffff_ffff_ffff_ffc5u64, 5u64, 0x1357_9bdf_2468_ace0u64);
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            let mut banner = [0u8; 12];
+            server.read_exact(&mut banner).await.unwrap();
+            server.write_all(&[2, 2, 113]).await.unwrap();
+            assert_eq!(server.read_u8().await.unwrap(), 113);
+            for value in [g, p, mod_pow(g, secret, p)] {
+                server.write_all(&value.to_be_bytes()).await.unwrap();
+            }
+            let theirs = server.read_u64().await.unwrap();
+            let key = mod_pow(theirs, secret, p).to_be_bytes();
+            let mut fields = vec![0u8; 320];
+            server.read_exact(&mut fields).await.unwrap();
+            let mut expected = vec![0u8; 320];
+            expected[..3].copy_from_slice(b"ana");
+            expected[256..262].copy_from_slice(b"s3cret");
+            des_cbc_with_key_iv(&mut expected[..256], &key);
+            des_cbc_with_key_iv(&mut expected[256..], &key);
+            assert_eq!(fields, expected);
+            server.write_all(&0u32.to_be_bytes()).await.unwrap();
+            server.read_u8().await.unwrap();
+            let mut init = vec![0, 4, 0, 2];
+            init.extend_from_slice(&[0; 16]);
+            init.extend_from_slice(&0u32.to_be_bytes());
+            server.write_all(&init).await.unwrap();
+        });
+        let connected = connect(client, &config, std::sync::Arc::new(|_| false)).await.unwrap();
+        assert_eq!(connected.desktop_size(), (4, 2));
+        ultravnc.await.unwrap();
     }
 }
