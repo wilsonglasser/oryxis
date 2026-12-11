@@ -40,8 +40,8 @@ enum News {
     /// The desktop is this size now (DesktopSize, ExtendedDesktopSize).
     Size { width: u16, height: u16 },
     /// ExtendedDesktopSize said the screen layout: the server takes
-    /// SetDesktopSize, for this screen.
-    Screen(u32),
+    /// SetDesktopSize; its first screen's id and flags.
+    Screen(u32, u32),
     QemuKeys,
     Clipboard(String),
     /// An Extended Clipboard message (the server takes UTF-8 text).
@@ -242,13 +242,13 @@ pub(crate) async fn run(
                         carry.wanted = None;
                     }
                 }
-                Some(News::Screen(id)) => {
-                    let first = caps.screen_id.is_none();
-                    caps.screen_id = Some(id);
+                Some(News::Screen(id, flags)) => {
+                    let first = caps.screen.is_none();
+                    caps.screen = Some((id, flags));
                     // A size the pane asked for before the server said it
                     // could take one.
                     if first && let Some((w, h)) = carry.wanted.filter(|w| *w != (caps.width, caps.height)) {
-                        input::set_desktop_size(&mut out, w, h, id);
+                        input::set_desktop_size(&mut out, w, h, (id, flags));
                     }
                 }
                 Some(News::QemuKeys) => caps.qemu_keys = true,
@@ -306,10 +306,10 @@ pub(crate) async fn run(
                     match input {
                         DesktopInput::Resize { width, height, .. } => {
                             carry.wanted = Some((width, height));
-                            if let Some(id) = caps.screen_id
+                            if let Some(screen) = caps.screen
                                 && (width, height) != (caps.width, caps.height)
                             {
-                                input::set_desktop_size(&mut out, width, height, id);
+                                input::set_desktop_size(&mut out, width, height, screen);
                             }
                         }
                         DesktopInput::LocalClipboard(text) => {
@@ -621,11 +621,13 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 // x is the reason, y the status; then the screens.
                 let screens = reader.read_u8().await.map_err(read_error)?;
                 wire::skip(reader, 3).await.map_err(read_error)?;
-                let mut first_id = None;
+                // Id, position and size, flags.
+                let mut first = None;
                 for _ in 0..screens {
                     let id = reader.read_u32().await.map_err(read_error)?;
-                    wire::skip(reader, 12).await.map_err(read_error)?;
-                    first_id.get_or_insert(id);
+                    wire::skip(reader, 8).await.map_err(read_error)?;
+                    let flags = reader.read_u32().await.map_err(read_error)?;
+                    first.get_or_insert((id, flags));
                 }
                 if y == 0 {
                     if !decode::desktop_size_ok(w, h) {
@@ -638,8 +640,8 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                         drew = true;
                     }
                 }
-                if let Some(id) = first_id {
-                    let _ = news.send(News::Screen(id));
+                if let Some((id, flags)) = first {
+                    let _ = news.send(News::Screen(id, flags));
                 }
             }
             decode::LAST_RECT => break,

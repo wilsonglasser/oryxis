@@ -15,9 +15,9 @@ const UNITS_PER_NOTCH: i32 = 120;
 pub(crate) struct Caps {
     /// The QEMU extended key event (the scan code beside the keysym).
     pub qemu_keys: bool,
-    /// The screen layout ExtendedDesktopSize reported: the server takes
-    /// SetDesktopSize. `None` until it has.
-    pub screen_id: Option<u32>,
+    /// The first screen of the layout ExtendedDesktopSize reported (its
+    /// id and flags): the server takes SetDesktopSize. `None` until it has.
+    pub screen: Option<(u32, u32)>,
     pub width: u16,
     pub height: u16,
     /// The server takes extended PointerEvents (ExtendedMouseButtons).
@@ -32,7 +32,7 @@ pub(crate) struct Caps {
 
 impl Caps {
     pub(crate) fn new(width: u16, height: u16) -> Self {
-        Self { qemu_keys: false, screen_id: None, width, height, extended_buttons: false, leds: None, server_repeats: false }
+        Self { qemu_keys: false, screen: None, width, height, extended_buttons: false, leds: None, server_repeats: false }
     }
 }
 
@@ -113,8 +113,10 @@ pub(crate) fn fence_answer(out: &mut Vec<u8>, flags: u32, payload: &[u8]) {
     out.extend_from_slice(payload);
 }
 
-/// SetDesktopSize (rfbproto 7.5.10) with one screen covering it.
-pub(crate) fn set_desktop_size(out: &mut Vec<u8>, width: u16, height: u16, screen_id: u32) {
+/// SetDesktopSize (rfbproto 7.5.10) with one screen covering it: the
+/// server's first screen (its id and flags kept), the others given up, as
+/// TigerVNC's viewer does for a window (a pane shows one picture).
+pub(crate) fn set_desktop_size(out: &mut Vec<u8>, width: u16, height: u16, (screen_id, flags): (u32, u32)) {
     out.extend_from_slice(&[251, 0]);
     out.extend_from_slice(&width.to_be_bytes());
     out.extend_from_slice(&height.to_be_bytes());
@@ -123,7 +125,7 @@ pub(crate) fn set_desktop_size(out: &mut Vec<u8>, width: u16, height: u16, scree
     out.extend_from_slice(&[0, 0, 0, 0]);
     out.extend_from_slice(&width.to_be_bytes());
     out.extend_from_slice(&height.to_be_bytes());
-    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&flags.to_be_bytes());
 }
 
 /// ClientCutText (RFC 6143 7.5.6): Latin-1 with LF line ends; a character
