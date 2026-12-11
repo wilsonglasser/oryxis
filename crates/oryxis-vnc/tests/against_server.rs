@@ -354,6 +354,7 @@ fn config(password: &str) -> VncConfig {
         xvp_target: String::new(),
         password: Password::new(password),
         shared: true,
+        apple_profile: true,
         clipboard: true,
         reconnect: ReconnectPolicy::default(),
         encodings: None,

@@ -2368,6 +2368,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "וידאו (H.264)",
         "remote_desktop_view_only" => "צפייה בלבד",
         "remote_desktop_shared_session" => "להשאיר צופים אחרים",
+        "remote_desktop_apple_mode" => "המצב הייעודי של Mac",
+        "remote_desktop_apple_mode_desc" => "ההתחברות וההפעלה המוצפנת של שיתוף מסך עצמו, עם משתמש וסיסמה. כבוי: ההתחברות הישנה של Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "יעד xvp",
         "remote_desktop_xvp_target_desc" => "המכונה שאליה מתחבר שרת proxy של xvp. השאירו ריק אלא אם השרת הוא כזה.",
         "remote_desktop_xvp_target_needed" => "השרת הזה הוא proxy של xvp ושואל לאיזו מכונה להתחבר: הגדירו את יעד ה-xvp בהגדרות המארח",

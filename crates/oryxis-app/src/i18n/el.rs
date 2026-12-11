@@ -2368,6 +2368,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Βίντεο (H.264)",
         "remote_desktop_view_only" => "Μόνο προβολή",
         "remote_desktop_shared_session" => "Να μείνουν οι άλλοι θεατές",
+        "remote_desktop_apple_mode" => "Ειδική λειτουργία Mac",
+        "remote_desktop_apple_mode_desc" => "Η δική της σύνδεση και κρυπτογραφημένη συνεδρία της Κοινής χρήσης οθόνης, με χρήστη και κωδικό. Ανενεργό: η παλαιότερη σύνδεση του Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "Στόχος xvp",
         "remote_desktop_xvp_target_desc" => "Το μηχάνημα στο οποίο σας συνδέει ένας διακομιστής μεσολάβησης xvp. Κενό εκτός αν ο διακομιστής είναι τέτοιος.",
         "remote_desktop_xvp_target_needed" => "Αυτός ο διακομιστής είναι διακομιστής μεσολάβησης xvp και ρωτά σε ποιο μηχάνημα να συνδεθεί: ορίστε τον στόχο xvp στις ρυθμίσεις του κεντρικού υπολογιστή",

@@ -136,6 +136,8 @@ pub enum EditorMessage {
     EditorToggleRdViewOnly,
     /// VNC: other viewers stay connected.
     EditorToggleRdShared,
+    /// VNC: a Mac is spoken to in Screen Sharing's own profile.
+    EditorToggleRdAppleMode,
     /// VNC: the machine an xvp proxy connects to, as typed.
     EditorRdXvpTargetChanged(String),
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also

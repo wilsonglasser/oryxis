@@ -2535,6 +2535,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "비디오 (H.264)",
         "remote_desktop_view_only" => "보기 전용",
         "remote_desktop_shared_session" => "다른 시청자 유지",
+        "remote_desktop_apple_mode" => "Mac 전용 모드",
+        "remote_desktop_apple_mode_desc" => "화면 공유 고유의 로그인과 암호화된 세션(사용자와 암호 필요). 끄면: 기존 Apple Remote Desktop 로그인.",
         "remote_desktop_xvp_target" => "xvp 대상",
         "remote_desktop_xvp_target_desc" => "xvp 프록시가 연결해 주는 머신. 서버가 xvp 프록시가 아니면 비워 두세요.",
         "remote_desktop_xvp_target_needed" => "이 서버는 xvp 프록시이며 연결할 머신을 묻습니다. 호스트 설정에서 xvp 대상을 지정하세요",

@@ -941,6 +941,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "فيديو (H.264)",
         "remote_desktop_view_only" => "عرض فقط",
         "remote_desktop_shared_session" => "إبقاء المشاهدين الآخرين",
+        "remote_desktop_apple_mode" => "وضع Mac الخاص",
+        "remote_desktop_apple_mode_desc" => "تسجيل الدخول والجلسة المشفّرة الخاصّان بمشاركة الشاشة، باسم مستخدم وكلمة مرور. عند الإيقاف: تسجيل الدخول الأقدم لـ Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "هدف xvp",
         "remote_desktop_xvp_target_desc" => "الجهاز الذي يوصلك إليه وكيل xvp. اتركه فارغًا ما لم يكن الخادم وكيلًا.",
         "remote_desktop_xvp_target_needed" => "هذا الخادم وكيل xvp ويسأل بأي جهاز يتصل: حدد هدف xvp في إعدادات المضيف",

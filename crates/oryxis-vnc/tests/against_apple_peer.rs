@@ -58,6 +58,7 @@ fn config(user: &str, password: &str) -> VncConfig {
         xvp_target: String::new(),
         password: Password::new(password),
         shared: true,
+        apple_profile: true,
         clipboard: true,
         // A session up that loses its peer ends: the peer serves once.
         reconnect: ReconnectPolicy { attempts: 0, attempt_timeout: Duration::from_secs(20), ..ReconnectPolicy::default() },

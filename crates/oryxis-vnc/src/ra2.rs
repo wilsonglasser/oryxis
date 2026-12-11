@@ -577,6 +577,7 @@ mod tests {
             xvp_target: String::new(),
             password: oryxis_desktop::Password::new("s3cret"),
             shared: true,
+            apple_profile: true,
             clipboard: true,
             reconnect: Default::default(),
             encodings: None,

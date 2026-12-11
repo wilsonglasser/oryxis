@@ -2535,6 +2535,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "Chỉ xem",
         "remote_desktop_shared_session" => "Giữ người xem khác",
+        "remote_desktop_apple_mode" => "Chế độ riêng của Mac",
+        "remote_desktop_apple_mode_desc" => "Đăng nhập và phiên mã hóa riêng của Chia sẻ màn hình, với người dùng và mật khẩu. Tắt: đăng nhập Apple Remote Desktop cũ hơn.",
         "remote_desktop_xvp_target" => "Đích xvp",
         "remote_desktop_xvp_target_desc" => "Máy mà proxy xvp kết nối bạn tới. Để trống trừ khi máy chủ là proxy xvp.",
         "remote_desktop_xvp_target_needed" => "Máy chủ này là proxy xvp và hỏi kết nối tới máy nào: hãy đặt đích xvp trong cài đặt của máy chủ",

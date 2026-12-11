@@ -2535,6 +2535,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "Yalnızca görüntüle",
         "remote_desktop_shared_session" => "Diğer izleyiciler kalsın",
+        "remote_desktop_apple_mode" => "Mac'in kendi modu",
+        "remote_desktop_apple_mode_desc" => "Ekran Paylaşımı'nın kendi oturum açma ve şifreli oturumu, kullanıcı ve parolayla. Kapalı: eski Apple Remote Desktop oturum açma.",
         "remote_desktop_xvp_target" => "xvp hedefi",
         "remote_desktop_xvp_target_desc" => "Bir xvp proxy'sinin sizi bağladığı makine. Sunucu böyle değilse boş bırakın.",
         "remote_desktop_xvp_target_needed" => "Bu sunucu bir xvp proxy'si ve hangi makineye bağlanılacağını soruyor: ana bilgisayarın ayarlarında xvp hedefini belirleyin",

@@ -49,6 +49,7 @@ impl Oryxis {
         let clipboard = conn.rd_options.clipboard_enabled();
         let xvp_target = conn.rd_options.xvp_target().unwrap_or_default().to_owned();
         let shared = conn.rd_options.shared();
+        let apple_profile = conn.rd_options.apple_mode();
         let view_only = conn.rd_options.view_only();
         // The machine's sound plays here (QEMU streams it) unless the host
         // says it plays there or nowhere.
@@ -112,6 +113,7 @@ impl Oryxis {
                     xvp_target: xvp_target.clone(),
                     password: password.clone(),
                     shared,
+                    apple_profile,
                     clipboard,
                     reconnect: oryxis_vnc::ReconnectPolicy::default(),
                     encodings: None,

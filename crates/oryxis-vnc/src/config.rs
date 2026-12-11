@@ -19,6 +19,11 @@ pub struct VncConfig {
     /// Let other viewers stay connected (RFB's shared flag). Off, the
     /// server may disconnect them.
     pub shared: bool,
+    /// Speak macOS Screen Sharing's own profile (3.889: its SRP login,
+    /// encrypted session and MVS) to a Mac that offers it, when a user and
+    /// a password are known. Off, a Mac is spoken to as RFB 3.8 (Apple
+    /// Remote Desktop's login, type 30).
+    pub apple_profile: bool,
     /// Share text on the clipboard with the desktop, both ways.
     pub clipboard: bool,
     /// How a session that was up dials again when the network drops it.

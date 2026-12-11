@@ -2368,6 +2368,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "Jen sledovat",
         "remote_desktop_shared_session" => "Ponechat ostatní diváky",
+        "remote_desktop_apple_mode" => "Vlastní režim Macu",
+        "remote_desktop_apple_mode_desc" => "Vlastní přihlášení a šifrovaná relace Sdílení obrazovky, s uživatelem a heslem. Vypnuto: starší přihlášení Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "Cíl xvp",
         "remote_desktop_xvp_target_desc" => "Počítač, ke kterému vás připojí proxy xvp. Nechte prázdné, pokud server proxy není.",
         "remote_desktop_xvp_target_needed" => "Tento server je proxy xvp a ptá se, ke kterému počítači se připojit: nastavte cíl xvp v nastavení hostitele",

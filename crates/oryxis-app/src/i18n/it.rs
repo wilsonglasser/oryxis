@@ -2503,6 +2503,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "Solo visualizzazione",
         "remote_desktop_shared_session" => "Lascia gli altri spettatori",
+        "remote_desktop_apple_mode" => "Modalità propria del Mac",
+        "remote_desktop_apple_mode_desc" => "L'accesso e la sessione cifrata propri di Condivisione schermo, con utente e password. Disattivato: il vecchio accesso di Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "Destinazione xvp",
         "remote_desktop_xvp_target_desc" => "La macchina a cui ti collega un proxy xvp. Vuoto, a meno che il server non lo sia.",
         "remote_desktop_xvp_target_needed" => "Questo server è un proxy xvp e chiede a quale macchina collegarsi: imposta la destinazione xvp nelle impostazioni dell'host",

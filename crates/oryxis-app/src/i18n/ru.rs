@@ -2503,6 +2503,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Видео (H.264)",
         "remote_desktop_view_only" => "Только просмотр",
         "remote_desktop_shared_session" => "Не отключать других зрителей",
+        "remote_desktop_apple_mode" => "Собственный режим Mac",
+        "remote_desktop_apple_mode_desc" => "Собственный вход и зашифрованный сеанс «Общего экрана», с пользователем и паролем. Выключено: прежний вход Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "Цель xvp",
         "remote_desktop_xvp_target_desc" => "Машина, к которой подключает прокси xvp. Оставьте пустым, если сервер не прокси.",
         "remote_desktop_xvp_target_needed" => "Этот сервер является прокси xvp и спрашивает, к какой машине подключиться: укажите цель xvp в настройках хоста",

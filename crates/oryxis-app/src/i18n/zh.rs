@@ -2510,6 +2510,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "视频 (H.264)",
         "remote_desktop_view_only" => "仅查看",
         "remote_desktop_shared_session" => "保留其他查看者",
+        "remote_desktop_apple_mode" => "Mac 专用模式",
+        "remote_desktop_apple_mode_desc" => "屏幕共享自己的登录和加密会话，需要用户名和密码。关闭时：使用较旧的 Apple Remote Desktop 登录。",
         "remote_desktop_xvp_target" => "xvp 目标",
         "remote_desktop_xvp_target_desc" => "xvp 代理为你连接的机器。除非服务器是 xvp 代理，否则留空。",
         "remote_desktop_xvp_target_needed" => "此服务器是 xvp 代理，询问要连接哪台机器：请在主机设置中填写 xvp 目标",

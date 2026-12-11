@@ -2554,6 +2554,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Vídeo (H.264)",
         "remote_desktop_view_only" => "Só visualizar",
         "remote_desktop_shared_session" => "Manter outros visualizadores",
+        "remote_desktop_apple_mode" => "Modo próprio do Mac",
+        "remote_desktop_apple_mode_desc" => "O login e a sessão cifrada do próprio Compartilhamento de Tela, com usuário e senha. Desligado: o login antigo do Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "Alvo xvp",
         "remote_desktop_xvp_target_desc" => "A máquina a que um proxy xvp conecta você. Vazio, a menos que o servidor seja um.",
         "remote_desktop_xvp_target_needed" => "Este servidor é um proxy xvp e pergunta a qual máquina conectar: defina o alvo xvp nas configurações do host",

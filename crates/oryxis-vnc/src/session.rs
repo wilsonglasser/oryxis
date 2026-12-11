@@ -896,6 +896,7 @@ mod tests {
                 xvp_target: String::new(),
                 password: oryxis_desktop::Password::new(""),
                 shared: true,
+                apple_profile: true,
                 clipboard: true,
                 reconnect: oryxis_desktop::ReconnectPolicy::default(),
                 encodings: None,

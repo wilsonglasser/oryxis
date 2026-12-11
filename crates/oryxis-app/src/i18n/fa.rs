@@ -2524,6 +2524,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "ویدئو (H.264)",
         "remote_desktop_view_only" => "فقط مشاهده",
         "remote_desktop_shared_session" => "ماندن بینندگان دیگر",
+        "remote_desktop_apple_mode" => "حالت مخصوص مک",
+        "remote_desktop_apple_mode_desc" => "ورود و نشست رمزگذاری‌شدهٔ خود اشتراک صفحه، با کاربر و گذرواژه. خاموش: ورود قدیمی‌تر Apple Remote Desktop.",
         "remote_desktop_xvp_target" => "مقصد xvp",
         "remote_desktop_xvp_target_desc" => "دستگاهی که پراکسی xvp شما را به آن وصل می‌کند. اگر سرور پراکسی xvp نیست خالی بماند.",
         "remote_desktop_xvp_target_needed" => "این سرور پراکسی xvp است و می‌پرسد به کدام دستگاه وصل شود: مقصد xvp را در تنظیمات میزبان وارد کنید",

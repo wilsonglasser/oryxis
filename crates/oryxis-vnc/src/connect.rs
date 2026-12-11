@@ -195,6 +195,7 @@ pub(crate) async fn connect_with(
     // pinned endpoint: SRP compares nothing against the pin, and the
     // account name would go before `TlsGone` could refuse.
     let apple = &banner == APPLE_889
+        && config.apple_profile
         && !avoid.apple
         && !config.require_tls
         && !config.username.is_empty()
@@ -1007,6 +1008,7 @@ mod tests {
             xvp_target: "vm-7".into(),
             password: oryxis_desktop::Password::new("s3cret"),
             shared: true,
+            apple_profile: true,
             clipboard: true,
             reconnect: Default::default(),
             encodings: None,
@@ -1060,6 +1062,7 @@ mod tests {
             xvp_target: String::new(),
             password: oryxis_desktop::Password::new("s3cret"),
             shared: true,
+            apple_profile: true,
             clipboard: true,
             reconnect: Default::default(),
             encodings: None,
@@ -1152,6 +1155,7 @@ mod tests {
             xvp_target: String::new(),
             password: oryxis_desktop::Password::new("s3cret"),
             shared: true,
+            apple_profile: true,
             clipboard: true,
             reconnect: Default::default(),
             encodings: None,
@@ -1218,9 +1222,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_host_without_an_account_or_avoiding_the_profile_answers_a_mac_as_rfb_38() {
+    async fn a_host_without_an_account_avoiding_the_profile_or_turning_it_off_answers_a_mac_as_rfb_38() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-        for (user, avoid) in [("", Avoid::default()), ("ana", Avoid { apple: true, ..Avoid::default() })] {
+        for (user, avoid, on) in [
+            ("", Avoid::default(), true),
+            ("ana", Avoid { apple: true, ..Avoid::default() }, true),
+            ("ana", Avoid::default(), false),
+        ] {
             let (client, mut server) = tokio::io::duplex(1 << 16);
             let mac = tokio::spawn(async move {
                 server.write_all(APPLE_889).await.unwrap();
@@ -1228,8 +1236,9 @@ mod tests {
                 server.read_exact(&mut banner).await.unwrap();
                 banner
             });
-            let _ = connect_with(Box::new(client), &mac_config(user), std::sync::Arc::new(|_| false), avoid).await;
-            assert_eq!(&mac.await.unwrap(), b"RFB 003.008\n", "user {user:?}");
+            let config = VncConfig { apple_profile: on, ..mac_config(user) };
+            let _ = connect_with(Box::new(client), &config, std::sync::Arc::new(|_| false), avoid).await;
+            assert_eq!(&mac.await.unwrap(), b"RFB 003.008\n", "user {user:?}, the profile {on}");
         }
     }
 }

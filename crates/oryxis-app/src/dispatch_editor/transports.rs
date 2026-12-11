@@ -92,6 +92,11 @@ impl Oryxis {
                 let on = options.shared();
                 options.set_shared(!on);
             }
+            EditorMessage::EditorToggleRdAppleMode => {
+                let options = &mut self.vaults.cur_mut().editor_form.rd_options;
+                let on = options.apple_mode();
+                options.set_apple_mode(!on);
+            }
             EditorMessage::EditorRdXvpTargetChanged(typed) => {
                 self.vaults.cur_mut().editor_form.rd_options.set_xvp_target(typed);
             }

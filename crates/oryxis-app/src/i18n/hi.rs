@@ -2368,6 +2368,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "वीडियो (H.264)",
         "remote_desktop_view_only" => "केवल देखें",
         "remote_desktop_shared_session" => "अन्य दर्शकों को रहने दें",
+        "remote_desktop_apple_mode" => "Mac का अपना मोड",
+        "remote_desktop_apple_mode_desc" => "स्क्रीन शेयरिंग का अपना लॉगिन और एन्क्रिप्टेड सत्र, उपयोगकर्ता और पासवर्ड के साथ। बंद: पुराना Apple Remote Desktop लॉगिन।",
         "remote_desktop_xvp_target" => "xvp लक्ष्य",
         "remote_desktop_xvp_target_desc" => "वह मशीन जिससे xvp प्रॉक्सी आपको जोड़ता है। सर्वर xvp प्रॉक्सी न हो तो खाली छोड़ें।",
         "remote_desktop_xvp_target_needed" => "यह सर्वर xvp प्रॉक्सी है और पूछता है कि किस मशीन से जुड़ना है: होस्ट की सेटिंग में xvp लक्ष्य सेट करें",

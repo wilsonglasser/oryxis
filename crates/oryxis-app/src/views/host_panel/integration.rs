@@ -518,8 +518,8 @@ impl Oryxis {
     }
 
     /// A VNC host's own rows: the picture asked for, the sound (QEMU
-    /// streams it: here, or not taken), view only, a shared session, and
-    /// the machine behind an xvp proxy.
+    /// streams it: here, or not taken), view only, a shared session, a
+    /// Mac's own mode, and the machine behind an xvp proxy.
     fn hp_vnc_rows<'a>(&'a self, audio: Element<'a, Message>) -> Element<'a, Message> {
         use oryxis_core::models::remote_desktop::RemoteQuality;
         let c = OryxisColors::t();
@@ -570,6 +570,20 @@ impl Oryxis {
                 super::basics::hp_toggle_button(options.shared(), shared_msg),
             ),
         );
+        let apple_msg = Message::Editor(EditorMessage::EditorToggleRdAppleMode);
+        let apple_mode = column![
+            self.panel_nav_slot(
+                crate::keynav::RowAction::activate(apple_msg.clone()),
+                8.0,
+                panel_option_row(
+                    iced_fonts::lucide::laptop(),
+                    t("remote_desktop_apple_mode"),
+                    super::basics::hp_toggle_button(options.apple_mode(), apple_msg),
+                ),
+            ),
+            text(t("remote_desktop_apple_mode_desc")).size(11).color(c.text_muted),
+        ]
+        .spacing(2);
         let target_input = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-vnc-xvp-target")),
             10.0,
@@ -598,6 +612,8 @@ impl Oryxis {
             view_only,
             Space::new().height(ROW_GAP),
             shared,
+            Space::new().height(ROW_GAP),
+            apple_mode,
             Space::new().height(ROW_GAP),
             target,
         ]

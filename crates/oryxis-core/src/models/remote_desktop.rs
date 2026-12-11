@@ -148,6 +148,11 @@ pub struct RemoteDesktopOptions {
     /// the default, on; only an off is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared: Option<bool>,
+    /// VNC: a Mac is spoken to in Screen Sharing's own profile (its SRP
+    /// login, encrypted session and picture encoding) when it offers it.
+    /// `None` is the default, on; only an off is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apple_mode: Option<bool>,
     /// VNC: the machine an xvp proxy connects to, as typed. `None` = none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xvp_target: Option<String>,
@@ -270,6 +275,16 @@ impl RemoteDesktopOptions {
         self.shared = (!on).then_some(false);
     }
 
+    /// Whether a Mac is spoken to in Screen Sharing's own profile (VNC).
+    pub fn apple_mode(&self) -> bool {
+        self.apple_mode.unwrap_or(true)
+    }
+
+    /// On (the default, stored as nothing) or off.
+    pub fn set_apple_mode(&mut self, on: bool) {
+        self.apple_mode = (!on).then_some(false);
+    }
+
     /// The xvp target, trimmed; `None` when there is none.
     pub fn xvp_target(&self) -> Option<&str> {
         self.xvp_target.as_deref().map(str::trim).filter(|t| !t.is_empty())
@@ -310,18 +325,21 @@ mod tests {
     fn the_vnc_options_store_only_what_differs_from_the_default() {
         let mut opts = RemoteDesktopOptions::default();
         assert_eq!((opts.quality(), opts.view_only(), opts.shared(), opts.xvp_target()), (RemoteQuality::Auto, false, true, None));
+        assert!(opts.apple_mode());
         opts.set_quality(RemoteQuality::Video);
         opts.set_view_only(true);
         opts.set_shared(false);
+        opts.set_apple_mode(false);
         opts.set_xvp_target(" vm-7 ".into());
         assert_eq!(opts.xvp_target(), Some("vm-7"));
         assert_eq!(
             serde_json::to_string(&opts).unwrap(),
-            r#"{"quality":"video","view_only":true,"shared":false,"xvp_target":" vm-7 "}"#
+            r#"{"quality":"video","view_only":true,"shared":false,"apple_mode":false,"xvp_target":" vm-7 "}"#
         );
         opts.set_quality(RemoteQuality::Auto);
         opts.set_view_only(false);
         opts.set_shared(true);
+        opts.set_apple_mode(true);
         opts.set_xvp_target("  ".into());
         assert!(opts.is_default());
         // A word a later build knows reads as automatic, and is kept.

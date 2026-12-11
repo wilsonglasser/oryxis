@@ -2535,6 +2535,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "Hanya lihat",
         "remote_desktop_shared_session" => "Biarkan penonton lain",
+        "remote_desktop_apple_mode" => "Mode khusus Mac",
+        "remote_desktop_apple_mode_desc" => "Login dan sesi terenkripsi milik Berbagi Layar sendiri, dengan pengguna dan kata sandi. Mati: login Apple Remote Desktop yang lama.",
         "remote_desktop_xvp_target" => "Target xvp",
         "remote_desktop_xvp_target_desc" => "Mesin yang dituju proxy xvp. Kosongkan kecuali servernya proxy xvp.",
         "remote_desktop_xvp_target_needed" => "Server ini proxy xvp dan menanyakan mesin mana yang dituju: atur target xvp di pengaturan host",

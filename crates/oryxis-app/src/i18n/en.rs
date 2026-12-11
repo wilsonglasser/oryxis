@@ -2369,6 +2369,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "remote_desktop_quality_video" => "Video (H.264)",
         "remote_desktop_view_only" => "View only",
         "remote_desktop_shared_session" => "Let other viewers stay",
+        "remote_desktop_apple_mode" => "Mac's own mode",
+        "remote_desktop_apple_mode_desc" => "Screen Sharing's own login and encrypted session, with a user and password. Off: the older Apple Remote Desktop login.",
         "remote_desktop_xvp_target" => "xvp target",
         "remote_desktop_xvp_target_desc" => "The machine an xvp proxy connects you to. Empty unless the server is one.",
         "remote_desktop_xvp_target_needed" => "This server is an xvp proxy and asks which machine to connect to: set the xvp target in the host's settings",

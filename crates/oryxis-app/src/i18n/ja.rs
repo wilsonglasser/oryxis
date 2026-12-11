@@ -2512,6 +2512,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "ビデオ (H.264)",
         "remote_desktop_view_only" => "表示のみ",
         "remote_desktop_shared_session" => "他の閲覧者を残す",
+        "remote_desktop_apple_mode" => "Mac 専用モード",
+        "remote_desktop_apple_mode_desc" => "画面共有独自のログインと暗号化セッション（ユーザー名とパスワードが必要）。オフ：従来の Apple Remote Desktop のログイン。",
         "remote_desktop_xvp_target" => "xvp ターゲット",
         "remote_desktop_xvp_target_desc" => "xvp プロキシが接続するマシン。サーバーが xvp プロキシでなければ空欄のまま。",
         "remote_desktop_xvp_target_needed" => "このサーバーは xvp プロキシで、接続先のマシンを求めています。ホストの設定で xvp ターゲットを指定してください",

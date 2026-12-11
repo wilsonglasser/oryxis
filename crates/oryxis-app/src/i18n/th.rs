@@ -2369,6 +2369,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_quality_video" => "วิดีโอ (H.264)",
         "remote_desktop_view_only" => "ดูอย่างเดียว",
         "remote_desktop_shared_session" => "ให้ผู้ชมคนอื่นอยู่ต่อ",
+        "remote_desktop_apple_mode" => "โหมดเฉพาะของ Mac",
+        "remote_desktop_apple_mode_desc" => "การเข้าสู่ระบบและเซสชันเข้ารหัสของการแชร์หน้าจอเอง ใช้ผู้ใช้และรหัสผ่าน ปิด: ใช้การเข้าสู่ระบบ Apple Remote Desktop แบบเก่า",
         "remote_desktop_xvp_target" => "เป้าหมาย xvp",
         "remote_desktop_xvp_target_desc" => "เครื่องที่พร็อกซี xvp เชื่อมคุณไป เว้นว่างไว้หากเซิร์ฟเวอร์ไม่ใช่พร็อกซี xvp",
         "remote_desktop_xvp_target_needed" => "เซิร์ฟเวอร์นี้เป็นพร็อกซี xvp และถามว่าจะเชื่อมต่อเครื่องใด: ตั้งค่าเป้าหมาย xvp ในการตั้งค่าของโฮสต์",

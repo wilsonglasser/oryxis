@@ -1161,6 +1161,7 @@ impl Oryxis {
                 | EditorMessage::EditorRdQualityChanged(..)
                 | EditorMessage::EditorToggleRdViewOnly
                 | EditorMessage::EditorToggleRdShared
+                | EditorMessage::EditorToggleRdAppleMode
                 | EditorMessage::EditorRdXvpTargetChanged(..)
             ) => self.handle_editor_transports(m),
             m @ (
