@@ -630,6 +630,8 @@ impl Oryxis {
             if self.pending_rdp_certificate.is_some() {
                 let _ = self.answer_rdp_certificate(false, false);
             }
+            // A power request still asked goes with the lock, unsent.
+            self.pending_desktop_power = None;
             self.pending_kbi_quick = None;
             // A parked identity/key switch must not fire a reconnect
             // behind the lock screen.

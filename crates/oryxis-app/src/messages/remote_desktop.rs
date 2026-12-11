@@ -54,6 +54,13 @@ pub enum RemoteDesktopMessage {
     /// Send Ctrl+Alt+Del to the desktop of this pane (the local OS keeps
     /// the real chord for itself).
     SendCtrlAltDel(Uuid),
+    /// Ask to shut down, reboot or reset the machine of this desktop pane
+    /// (VNC's xvp): raises its confirm.
+    DesktopPowerAsk(Uuid, oryxis_rdp::PowerAction),
+    /// The confirm's answers: send the request, or leave the machine be
+    /// (the default, Esc and the backdrop).
+    DesktopPowerConfirm,
+    DesktopPowerCancel,
     /// Open the host of this desktop pane in the system's own client (the
     /// launcher), for what the embedded client cannot do yet.
     OpenInSystemClient(Uuid),

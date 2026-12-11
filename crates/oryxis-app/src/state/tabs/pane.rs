@@ -736,6 +736,9 @@ pub(crate) struct RemoteDesktopPane {
     /// The desktop's bell is flashing it (the terminal's bell setting,
     /// Flash), cleared by `TerminalBellFlashEnd`.
     pub bell_flash: bool,
+    /// The server can shut down, reboot and reset the machine (VNC's xvp):
+    /// the pane's menu offers it. Cleared at each dial.
+    pub power: bool,
 }
 
 /// The certificate question a remote desktop dial stopped on: an
@@ -846,6 +849,7 @@ impl RemoteDesktopPane {
             accept_once: Vec::new(),
             capture_all: false,
             bell_flash: false,
+            power: false,
             clipboard: true,
             shared_folder: None,
             folder_announced: false,

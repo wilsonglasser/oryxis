@@ -79,6 +79,22 @@ impl Oryxis {
             EditorMessage::EditorRdKdcChanged(typed) => {
                 self.vaults.cur_mut().editor_form.rd_options.set_kdc(typed);
             }
+            EditorMessage::EditorRdQualityChanged(quality) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_quality(quality);
+            }
+            EditorMessage::EditorToggleRdViewOnly => {
+                let options = &mut self.vaults.cur_mut().editor_form.rd_options;
+                let on = options.view_only();
+                options.set_view_only(!on);
+            }
+            EditorMessage::EditorToggleRdShared => {
+                let options = &mut self.vaults.cur_mut().editor_form.rd_options;
+                let on = options.shared();
+                options.set_shared(!on);
+            }
+            EditorMessage::EditorRdXvpTargetChanged(typed) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_xvp_target(typed);
+            }
             EditorMessage::EditorRdAudioChanged(mode) => {
                 self.vaults.cur_mut().editor_form.rd_options.set_audio(mode);
             }

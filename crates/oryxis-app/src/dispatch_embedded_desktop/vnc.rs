@@ -43,7 +43,16 @@ impl Oryxis {
             .map(|pin| pin.sha256.clone())
             .collect();
         let clipboard = conn.rd_options.clipboard_enabled();
-        tracing::info!(%pane_id, "vnc: dialling the desktop");
+        let xvp_target = conn.rd_options.xvp_target().unwrap_or_default().to_owned();
+        let shared = conn.rd_options.shared();
+        let view_only = conn.rd_options.view_only();
+        let quality = match conn.rd_options.quality() {
+            oryxis_core::models::remote_desktop::RemoteQuality::Auto => oryxis_vnc::Quality::Auto,
+            oryxis_core::models::remote_desktop::RemoteQuality::Lossless => oryxis_vnc::Quality::Lossless,
+            oryxis_core::models::remote_desktop::RemoteQuality::Low => oryxis_vnc::Quality::Low,
+            oryxis_core::models::remote_desktop::RemoteQuality::Video => oryxis_vnc::Quality::Video,
+        };
+        tracing::info!(%pane_id, ?quality, view_only, shared, "vnc: dialling the desktop");
         let route = gateway.map(|gw| self.gateway_route(gw));
         let bridges = self.prompt_bridges();
 
@@ -53,6 +62,8 @@ impl Oryxis {
         let seq = desktop.seq;
         desktop.status = RemoteDesktopStatus::Connecting;
         desktop.clipboard = clipboard;
+        // Said again by the server on each connection that takes it.
+        desktop.power = false;
         desktop.shared_folder = None;
         desktop.folder_announced = false;
         let accept_once = Arc::new(desktop.accept_once.clone());
@@ -88,8 +99,9 @@ impl Oryxis {
                 let config = oryxis_vnc::VncConfig {
                     server_name: host.clone(),
                     username: username.clone(),
+                    xvp_target: xvp_target.clone(),
                     password: password.clone(),
-                    shared: true,
+                    shared,
                     clipboard,
                     reconnect: oryxis_vnc::ReconnectPolicy::default(),
                     encodings: None,
@@ -97,6 +109,8 @@ impl Oryxis {
                     require_tls: pinned,
                     // The same decoder the RDP graphics pipeline takes.
                     openh264_library: crate::openh264::library_if_ready(),
+                    quality,
+                    view_only,
                     tally: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -209,6 +223,7 @@ fn describe(error: &oryxis_vnc::VncError) -> String {
         E::Tls(detail) => with("remote_desktop_error_tls", detail),
         E::PasswordNeeded => t("remote_desktop_no_password").to_string(),
         E::UsernameNeeded => t("remote_desktop_username_needed").to_string(),
+        E::TargetNeeded => t("remote_desktop_xvp_target_needed").to_string(),
         E::AuthFailed(detail) => with("remote_desktop_error_login_refused", detail),
         E::Refused(detail) => with("remote_desktop_error_server_refused", detail),
         E::Unsupported(detail) => with("remote_desktop_error_unsupported", detail),

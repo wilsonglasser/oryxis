@@ -463,9 +463,9 @@ impl Oryxis {
     }
 
     /// The embedded client's per-host options: one row per thing shared
-    /// with the desktop. A VNC host has the clipboard only (RFB carries
-    /// no sound, drive or enterprise login); the RDP rows fill an
-    /// always-pushed slot after it.
+    /// with the desktop. The clipboard for both kinds; then, in one
+    /// always-pushed slot, RDP's rows (sound, drive, enterprise login) or
+    /// VNC's (picture, view only, shared, xvp target).
     fn hp_rdp_options(&self, rdp: bool) -> Element<'_, Message> {
         let options = &self.vaults.cur().editor_form.rd_options;
         let msg = Message::Editor(EditorMessage::EditorToggleRdClipboard);
@@ -510,11 +510,95 @@ impl Oryxis {
             column![Space::new().height(ROW_GAP), audio, Space::new().height(ROW_GAP), folder, Space::new().height(ROW_GAP), login]
                 .boxed()
         } else {
-            empty()
+            self.hp_vnc_rows()
         };
         container(column![clipboard, rdp_rows].width(Length::Fill))
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
+    }
+
+    /// A VNC host's own rows: the picture asked for, view only, a shared
+    /// session, and the machine behind an xvp proxy.
+    fn hp_vnc_rows(&self) -> Element<'_, Message> {
+        use oryxis_core::models::remote_desktop::RemoteQuality;
+        let c = OryxisColors::t();
+        let options = &self.vaults.cur().editor_form.rd_options;
+        let quality_label = |quality: &RemoteQuality| {
+            t(match quality {
+                RemoteQuality::Auto => "remote_desktop_quality_auto",
+                RemoteQuality::Lossless => "remote_desktop_quality_lossless",
+                RemoteQuality::Low => "remote_desktop_quality_low",
+                RemoteQuality::Video => "remote_desktop_quality_video",
+            })
+            .to_string()
+        };
+        let quality = panel_option_row(
+            iced_fonts::lucide::image(),
+            t("remote_desktop_quality"),
+            self.panel_nav_slot(
+                crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-vnc-quality")),
+                crate::widgets::INPUT_RADIUS,
+                pick_list(Some(options.quality()), RemoteQuality::ALL.to_vec(), quality_label)
+                    .on_select(|v| Message::Editor(EditorMessage::EditorRdQualityChanged(v)))
+                    .id(iced::widget::Id::new("editor-pick-vnc-quality"))
+                    .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                    .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                    .width(200)
+                    .padding(10)
+                    .style(crate::widgets::rounded_pick_list_style)
+                    .boxed(),
+            ),
+        );
+        let view_only_msg = Message::Editor(EditorMessage::EditorToggleRdViewOnly);
+        let view_only = self.panel_nav_slot(
+            crate::keynav::RowAction::activate(view_only_msg.clone()),
+            8.0,
+            panel_option_row(
+                iced_fonts::lucide::eye(),
+                t("remote_desktop_view_only"),
+                super::basics::hp_toggle_button(options.view_only(), view_only_msg),
+            ),
+        );
+        let shared_msg = Message::Editor(EditorMessage::EditorToggleRdShared);
+        let shared = self.panel_nav_slot(
+            crate::keynav::RowAction::activate(shared_msg.clone()),
+            8.0,
+            panel_option_row(
+                iced_fonts::lucide::users(),
+                t("remote_desktop_shared_session"),
+                super::basics::hp_toggle_button(options.shared(), shared_msg),
+            ),
+        );
+        let target_input = self.panel_nav_slot(
+            crate::keynav::RowAction::input(iced::widget::Id::new("editor-vnc-xvp-target")),
+            10.0,
+            // An example name, not a translatable string (the MAC row's rule).
+            text_input("vm-1", options.xvp_target.as_deref().unwrap_or_default())
+                .id(iced::widget::Id::new("editor-vnc-xvp-target"))
+                .on_input(|v| Message::Editor(EditorMessage::EditorRdXvpTargetChanged(v)))
+                .on_submit_maybe(self.hp_submit())
+                .padding(6)
+                .width(170)
+                .style(crate::widgets::rounded_input_style)
+                .align_x(dir_align_x())
+                .boxed(),
+        );
+        let target = column![
+            panel_option_row(iced_fonts::lucide::server(), t("remote_desktop_xvp_target"), target_input),
+            text(t("remote_desktop_xvp_target_desc")).size(11).color(c.text_muted),
+        ]
+        .spacing(2);
+        column![
+            Space::new().height(ROW_GAP),
+            quality,
+            Space::new().height(ROW_GAP),
+            view_only,
+            Space::new().height(ROW_GAP),
+            shared,
+            Space::new().height(ROW_GAP),
+            target,
+        ]
+        .boxed()
     }
 
     /// How the desktop is reached and the login checked: the Remote

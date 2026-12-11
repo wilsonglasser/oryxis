@@ -125,6 +125,9 @@ impl Oryxis {
                     // identically to the standalone cards.
                     | Modal::HostKey
                     | Modal::RdpCertificate
+                    // "Shut down this machine?": Cancel is the
+                    // default-ringed action.
+                    | Modal::RemoteDesktopPower
                     | Modal::ProxyCommand
                     // Security prompt: Deny is the default-ringed action.
                     | Modal::AgentConfirm

@@ -470,6 +470,9 @@ pub struct Oryxis {
     // (`Modal::RdpCertificate`): the dial stopped on it and the pane waits
     // in `Asking` for the answer, which redials.
     pub(crate) pending_rdp_certificate: Option<crate::state::RdpCertificateQuestion>,
+    /// A power request a desktop's menu asked, waiting for its confirm
+    /// (`Modal::RemoteDesktopPower`).
+    pub(crate) pending_desktop_power: Option<crate::dispatch_embedded_desktop::power::DesktopPowerAsk>,
     // Staging slot: each connect writes its host-key responder here at
     // start. It is *consumed* into `active_host_key_tx` the moment the
     // prompt is shown (see `SshHostKeyVerify`), so a second connect that

@@ -57,6 +57,11 @@ pub(crate) enum Modal {
     /// this device trusts for the endpoint. The same class as `HostKey`:
     /// blocks input, and Esc refuses.
     RdpCertificate,
+    /// "Shut down / reboot / reset this machine?" (`pending_desktop_power`):
+    /// the server of a VNC desktop takes xvp power requests and the menu
+    /// asked one. Blocks input (Enter answers the dialog, never the
+    /// desktop), Cancel is the default row, Esc cancels.
+    RemoteDesktopPower,
     /// Command-proxy approval prompt (`pending_proxy_command`): the dial
     /// is about to run a line from the vault as a local process. A
     /// security prompt of the same class as `HostKey`, and the more
@@ -199,6 +204,7 @@ impl Modal {
         Modal::KbiPrompt,
         Modal::HostKey,
         Modal::RdpCertificate,
+        Modal::RemoteDesktopPower,
         Modal::ProxyCommand,
         Modal::ThemeEditor,
         Modal::TerminalThemeGallery,
@@ -260,6 +266,9 @@ impl Modal {
         Modal::HostKey,
         // Same class: Esc refuses the desktop's certificate.
         Modal::RdpCertificate,
+        // Esc = leave the machine running (rendered in the same root
+        // chain, right after the certificate question).
+        Modal::RemoteDesktopPower,
         // Sibling security prompt: Esc refuses to run the command proxy
         // (safe default), and the refusal must reach the parked dial.
         Modal::ProxyCommand,
@@ -349,6 +358,7 @@ impl Modal {
             | Modal::KbiPrompt
             | Modal::HostKey
             | Modal::RdpCertificate
+            | Modal::RemoteDesktopPower
             | Modal::ProxyCommand
             | Modal::ThemeEditor
             | Modal::TerminalThemeGallery
@@ -411,6 +421,7 @@ mod tests {
                 | Modal::KbiPrompt
                 | Modal::HostKey
                 | Modal::RdpCertificate
+                | Modal::RemoteDesktopPower
                 | Modal::ProxyCommand
                 | Modal::ThemeEditor
                 | Modal::TerminalThemeGallery
@@ -446,7 +457,7 @@ mod tests {
                 | Modal::VaultDialog => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 48, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 49, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));

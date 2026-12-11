@@ -1158,6 +1158,10 @@ impl Oryxis {
                 | EditorMessage::EditorRdGatewayIdentityChanged(..)
                 | EditorMessage::EditorRdLoginModeChanged(..)
                 | EditorMessage::EditorRdKdcChanged(..)
+                | EditorMessage::EditorRdQualityChanged(..)
+                | EditorMessage::EditorToggleRdViewOnly
+                | EditorMessage::EditorToggleRdShared
+                | EditorMessage::EditorRdXvpTargetChanged(..)
             ) => self.handle_editor_transports(m),
             m @ (
                 EditorMessage::HostConfigThemeChanged(..)

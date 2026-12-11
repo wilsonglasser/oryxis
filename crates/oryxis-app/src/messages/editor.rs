@@ -130,6 +130,14 @@ pub enum EditorMessage {
     EditorRdLoginModeChanged(oryxis_core::models::remote_desktop::RemoteLoginMode),
     /// The KDC Kerberos asks, as typed (empty: found from the realm).
     EditorRdKdcChanged(String),
+    /// VNC: the picture asked of the server.
+    EditorRdQualityChanged(oryxis_core::models::remote_desktop::RemoteQuality),
+    /// VNC: keys and the mouse stay here.
+    EditorToggleRdViewOnly,
+    /// VNC: other viewers stay connected.
+    EditorToggleRdShared,
+    /// VNC: the machine an xvp proxy connects to, as typed.
+    EditorRdXvpTargetChanged(String),
     /// Host editor: Telnet over TLS (`telnets`). Turning it off also
     /// hides (and, on save, clears) the verification escape below it.
     EditorToggleTelnetTls,

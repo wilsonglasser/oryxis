@@ -91,6 +91,14 @@ impl Oryxis {
                 // certificate; the pane waits for the answer. No
                 // outside-click dismiss: the answer redials or ends it.
                 Some((self.view_rdp_certificate_modal(), None, 40.0))
+            } else if self.pending_desktop_power.is_some() {
+                // A power request a desktop's menu asked: the backdrop
+                // cancels, as Esc and the default row do.
+                Some((
+                    self.view_desktop_power_modal(),
+                    Some(Message::RemoteDesktop(crate::app::RemoteDesktopMessage::DesktopPowerCancel)),
+                    40.0,
+                ))
             } else if self.pending_host_key.is_some() && self.connecting.is_none() {
                 // Host-key prompt for a backgrounded action (a manually toggled
                 // port forward). No outside-click dismiss for the same reason.

@@ -71,6 +71,24 @@ impl RemoteLoginMode {
     pub const ALL: [Self; 3] = [Self::Ntlm, Self::Kerberos, Self::Entra];
 }
 
+/// What a VNC session asks the server's picture to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteQuality {
+    /// Tight first, JPEG where the server sees a photo.
+    #[default]
+    Auto,
+    /// Nothing lossy offered: no JPEG, no wavelets, no video.
+    Lossless,
+    /// Lower JPEG quality and the most compression, for a slow link.
+    Low,
+    /// H.264 first where this machine decodes it.
+    Video,
+}
+
+impl RemoteQuality {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Lossless, Self::Low, Self::Video];
+}
+
 /// Per-host options of a remote-desktop session (`Connection.rd_options`).
 ///
 /// The remote-desktop phases add their typed fields here
@@ -118,6 +136,21 @@ pub struct RemoteDesktopOptions {
     /// login's realm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kdc: Option<String>,
+    /// VNC: the picture asked for, as a word (`lossless`, `low`, `video`);
+    /// `None` = automatic. A word this build does not know reads as
+    /// automatic and is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    /// VNC: keys and the mouse stay here (`Some(true)`); only on is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_only: Option<bool>,
+    /// VNC: other viewers stay connected (RFB's shared flag). `None` is
+    /// the default, on; only an off is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+    /// VNC: the machine an xvp proxy connects to, as typed. `None` = none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xvp_target: Option<String>,
     /// Every key this build has no typed field for, kept as it arrived.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -194,6 +227,59 @@ impl RemoteDesktopOptions {
         Some(if kdc.contains("://") { kdc.to_owned() } else { format!("tcp://{kdc}") })
     }
 
+    /// The VNC picture asked for; a word this build does not know reads
+    /// as automatic.
+    pub fn quality(&self) -> RemoteQuality {
+        match self.quality.as_deref() {
+            Some("lossless") => RemoteQuality::Lossless,
+            Some("low") => RemoteQuality::Low,
+            Some("video") => RemoteQuality::Video,
+            _ => RemoteQuality::Auto,
+        }
+    }
+
+    /// Choose the VNC picture; automatic (the default) is stored as
+    /// nothing.
+    pub fn set_quality(&mut self, quality: RemoteQuality) {
+        self.quality = match quality {
+            RemoteQuality::Auto => None,
+            RemoteQuality::Lossless => Some("lossless".to_owned()),
+            RemoteQuality::Low => Some("low".to_owned()),
+            RemoteQuality::Video => Some("video".to_owned()),
+        };
+    }
+
+    /// Whether keys and the mouse stay here (VNC).
+    pub fn view_only(&self) -> bool {
+        self.view_only.unwrap_or(false)
+    }
+
+    /// View only or not; off is the default and is stored as nothing.
+    pub fn set_view_only(&mut self, on: bool) {
+        self.view_only = on.then_some(true);
+    }
+
+    /// Whether other viewers stay connected (VNC).
+    pub fn shared(&self) -> bool {
+        self.shared.unwrap_or(true)
+    }
+
+    /// Share the session or take it alone; shared is the default and is
+    /// stored as nothing.
+    pub fn set_shared(&mut self, on: bool) {
+        self.shared = (!on).then_some(false);
+    }
+
+    /// The xvp target, trimmed; `None` when there is none.
+    pub fn xvp_target(&self) -> Option<&str> {
+        self.xvp_target.as_deref().map(str::trim).filter(|t| !t.is_empty())
+    }
+
+    /// Set the xvp target as typed; an empty field is stored as nothing.
+    pub fn set_xvp_target(&mut self, typed: String) {
+        self.xvp_target = (!typed.trim().is_empty()).then_some(typed);
+    }
+
     /// Whether the clipboard is shared with the desktop.
     pub fn clipboard_enabled(&self) -> bool {
         self.clipboard.unwrap_or(true)
@@ -218,6 +304,30 @@ mod tests {
         let back: serde_json::Value = serde_json::to_value(&opts).unwrap();
         let original: serde_json::Value = serde_json::from_str(json).unwrap();
         assert_eq!(back, original);
+    }
+
+    #[test]
+    fn the_vnc_options_store_only_what_differs_from_the_default() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert_eq!((opts.quality(), opts.view_only(), opts.shared(), opts.xvp_target()), (RemoteQuality::Auto, false, true, None));
+        opts.set_quality(RemoteQuality::Video);
+        opts.set_view_only(true);
+        opts.set_shared(false);
+        opts.set_xvp_target(" vm-7 ".into());
+        assert_eq!(opts.xvp_target(), Some("vm-7"));
+        assert_eq!(
+            serde_json::to_string(&opts).unwrap(),
+            r#"{"quality":"video","view_only":true,"shared":false,"xvp_target":" vm-7 "}"#
+        );
+        opts.set_quality(RemoteQuality::Auto);
+        opts.set_view_only(false);
+        opts.set_shared(true);
+        opts.set_xvp_target("  ".into());
+        assert!(opts.is_default());
+        // A word a later build knows reads as automatic, and is kept.
+        let later: RemoteDesktopOptions = serde_json::from_str(r#"{"quality":"hdr"}"#).unwrap();
+        assert_eq!(later.quality(), RemoteQuality::Auto);
+        assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"quality":"hdr"}"#);
     }
 
     #[test]

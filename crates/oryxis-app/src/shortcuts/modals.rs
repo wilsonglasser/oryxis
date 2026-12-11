@@ -36,6 +36,7 @@ impl Oryxis {
             // gated separately by `connecting.is_none()` at the render site.
             Modal::HostKey => self.pending_host_key.is_some(),
             Modal::RdpCertificate => self.pending_rdp_certificate.is_some(),
+            Modal::RemoteDesktopPower => self.pending_desktop_power.is_some(),
             // Same shape as HostKey, and gated the same way at the
             // render site: the flag alone decides, the connect-progress
             // screen is what decides where it is drawn.
@@ -146,6 +147,8 @@ impl Oryxis {
             Modal::RdpCertificate => {
                 let _ = self.answer_rdp_certificate(false, false);
             }
+            // Esc leaves the machine running.
+            Modal::RemoteDesktopPower => self.pending_desktop_power = None,
             // Esc refuses to spawn the command proxy, the only safe
             // default when the answer runs a local process. Full mirror
             // of SshProxyCommandReject: the parked dial must receive the

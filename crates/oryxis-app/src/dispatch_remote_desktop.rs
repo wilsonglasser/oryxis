@@ -108,6 +108,19 @@ impl Oryxis {
                 self.send_ctrl_alt_del(pane_id);
                 Task::none()
             }
+            RemoteDesktopMessage::DesktopPowerAsk(pane_id, action) => {
+                self.overlay = None;
+                self.ask_desktop_power(pane_id, action);
+                Task::none()
+            }
+            RemoteDesktopMessage::DesktopPowerConfirm => {
+                self.answer_desktop_power(true);
+                Task::none()
+            }
+            RemoteDesktopMessage::DesktopPowerCancel => {
+                self.answer_desktop_power(false);
+                Task::none()
+            }
             RemoteDesktopMessage::OpenInSystemClient(pane_id) => {
                 self.overlay = None;
                 let conn = self

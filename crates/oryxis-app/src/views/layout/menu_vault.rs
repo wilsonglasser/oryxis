@@ -1510,6 +1510,18 @@ impl Oryxis {
                 Message::RemoteDesktop(crate::app::RemoteDesktopMessage::SendCtrlAltDel(pane_id)),
                 OryxisColors::t().text_secondary,
             ));
+            // The machine's power, when its server takes requests (VNC's
+            // xvp); each asks before it goes.
+            if desktop.power {
+                for action in [oryxis_rdp::PowerAction::Shutdown, oryxis_rdp::PowerAction::Reboot, oryxis_rdp::PowerAction::Reset] {
+                    rows.push(self.menu_item(
+                        iced_fonts::lucide::power(),
+                        crate::dispatch_embedded_desktop::power::power_label(action),
+                        Message::RemoteDesktop(crate::app::RemoteDesktopMessage::DesktopPowerAsk(pane_id, action)),
+                        OryxisColors::t().text_secondary,
+                    ));
+                }
+            }
         }
         if self.remote_desktop_conn_for(&pane.origin).is_some() {
             rows.push(self.menu_item(

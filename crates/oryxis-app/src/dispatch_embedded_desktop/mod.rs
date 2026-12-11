@@ -14,6 +14,7 @@ use crate::state::RemoteDesktopStatus;
 mod certificate;
 mod dial;
 mod gateway;
+pub(crate) mod power;
 mod transport;
 mod vnc;
 
@@ -108,6 +109,10 @@ impl Oryxis {
                 if desktop.clipboard {
                     return crate::dispatch_global::write_clipboard_text(text);
                 }
+            }
+            oryxis_rdp::RdpEvent::PowerControl => desktop.power = true,
+            oryxis_rdp::RdpEvent::PowerRefused => {
+                return self.show_toast_secs(crate::i18n::t("remote_desktop_power_refused").to_string(), 6);
             }
             // The desktop's bell does what the terminal's does.
             oryxis_rdp::RdpEvent::Bell => match bell_mode {
