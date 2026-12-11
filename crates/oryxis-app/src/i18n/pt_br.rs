@@ -2538,6 +2538,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "A área de trabalho remota recusou a conexão ou o login",
         "remote_desktop_error_redirected" => "O servidor enviou a conexão para outro host, o que ainda não é suportado",
         "remote_desktop_error_transport" => "A conexão com a área de trabalho remota foi perdida",
+        "remote_desktop_username_needed" => "Este servidor pede um nome de login: defina um nas configurações do host",
         "remote_desktop_error_login_refused" => "O servidor recusou o login",
         "remote_desktop_error_server_refused" => "O servidor recusou a conexão",
         "remote_desktop_error_unsupported" => "Este servidor pede algo que este cliente não suporta",

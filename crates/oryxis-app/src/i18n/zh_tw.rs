@@ -2494,6 +2494,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "遠端桌面拒絕了連線或登入",
         "remote_desktop_error_redirected" => "伺服器將連線轉送到另一台主機，目前尚不支援",
         "remote_desktop_error_transport" => "與遠端桌面的連線已中斷",
+        "remote_desktop_username_needed" => "此伺服器要求登入名稱：請在主機設定中填寫",
         "remote_desktop_error_login_refused" => "伺服器拒絕了登入",
         "remote_desktop_error_server_refused" => "伺服器拒絕了連線",
         "remote_desktop_error_unsupported" => "此伺服器要求本用戶端不支援的功能",

@@ -2353,6 +2353,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "remote_desktop_error_connect" => "The remote desktop refused the connection or the login",
         "remote_desktop_error_redirected" => "The server sent the connection to another host, which is not supported yet",
         "remote_desktop_error_transport" => "The connection to the remote desktop was lost",
+        "remote_desktop_username_needed" => "This server asks for a login name: set one in the host's settings",
         "remote_desktop_error_login_refused" => "The server refused the login",
         "remote_desktop_error_server_refused" => "The server refused the connection",
         "remote_desktop_error_unsupported" => "This server asks for something this client does not support",

@@ -2519,6 +2519,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "원격 데스크톱이 연결 또는 로그인을 거부했습니다",
         "remote_desktop_error_redirected" => "서버가 연결을 다른 호스트로 보냈습니다. 아직 지원되지 않습니다",
         "remote_desktop_error_transport" => "원격 데스크톱 연결이 끊어졌습니다",
+        "remote_desktop_username_needed" => "이 서버는 로그인 이름을 요구합니다. 호스트 설정에서 지정하세요",
         "remote_desktop_error_login_refused" => "서버가 로그인을 거부했습니다",
         "remote_desktop_error_server_refused" => "서버가 연결을 거부했습니다",
         "remote_desktop_error_unsupported" => "이 서버는 이 클라이언트가 지원하지 않는 것을 요구합니다",

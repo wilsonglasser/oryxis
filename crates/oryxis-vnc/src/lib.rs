@@ -56,6 +56,10 @@ pub enum VncError {
     /// again choosing another security type when the server has one.
     #[error("the server's VeNCrypt offers only {0}, which this client does not use")]
     NoUsableTls(String),
+    /// The server asks for a login name (Apple Remote Desktop logs in as a
+    /// macOS account) and the host has none.
+    #[error("the server asks for a login name")]
+    UsernameNeeded,
     /// The server refused the login (its reason, when it gave one).
     #[error("the server refused the login: {0}")]
     AuthFailed(String),

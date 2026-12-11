@@ -2496,6 +2496,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "リモートデスクトップが接続またはログインを拒否しました",
         "remote_desktop_error_redirected" => "サーバーが接続を別のホストに転送しました。これはまだサポートされていません",
         "remote_desktop_error_transport" => "リモートデスクトップへの接続が失われました",
+        "remote_desktop_username_needed" => "このサーバーはログイン名を求めています。ホストの設定で指定してください",
         "remote_desktop_error_login_refused" => "サーバーがログインを拒否しました",
         "remote_desktop_error_server_refused" => "サーバーが接続を拒否しました",
         "remote_desktop_error_unsupported" => "このサーバーは、このクライアントが対応していないものを要求しています",

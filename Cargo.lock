@@ -6607,8 +6607,12 @@ dependencies = [
 name = "oryxis-vnc"
 version = "0.1.0"
 dependencies = [
+ "aes 0.9.3",
  "des",
  "flate2",
+ "getrandom 0.4.3",
+ "md-5",
+ "num-bigint 0.4.8",
  "oryxis-desktop",
  "rustls",
  "rustls-platform-verifier",

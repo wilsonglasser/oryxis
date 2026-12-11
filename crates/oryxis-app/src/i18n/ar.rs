@@ -925,6 +925,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "رفض سطح المكتب البعيد الاتصال أو تسجيل الدخول",
         "remote_desktop_error_redirected" => "أرسل الخادم الاتصال إلى مضيف آخر، وهذا غير مدعوم بعد",
         "remote_desktop_error_transport" => "انقطع الاتصال بسطح المكتب البعيد",
+        "remote_desktop_username_needed" => "يطلب هذا الخادم اسم تسجيل دخول: حدده في إعدادات المضيف",
         "remote_desktop_error_login_refused" => "رفض الخادم تسجيل الدخول",
         "remote_desktop_error_server_refused" => "رفض الخادم الاتصال",
         "remote_desktop_error_unsupported" => "يطلب هذا الخادم شيئًا لا يدعمه هذا العميل",

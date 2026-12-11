@@ -2487,6 +2487,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "El escritorio remoto rechazó la conexión o el inicio de sesión",
         "remote_desktop_error_redirected" => "El servidor envió la conexión a otro host, algo que aún no se admite",
         "remote_desktop_error_transport" => "Se perdió la conexión con el escritorio remoto",
+        "remote_desktop_username_needed" => "Este servidor pide un nombre de usuario: indíquelo en la configuración del host",
         "remote_desktop_error_login_refused" => "El servidor rechazó el inicio de sesión",
         "remote_desktop_error_server_refused" => "El servidor rechazó la conexión",
         "remote_desktop_error_unsupported" => "Este servidor pide algo que este cliente no admite",

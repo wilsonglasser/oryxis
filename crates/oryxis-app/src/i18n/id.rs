@@ -2519,6 +2519,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Desktop jarak jauh menolak koneksi atau login",
         "remote_desktop_error_redirected" => "Server mengalihkan koneksi ke host lain, yang belum didukung",
         "remote_desktop_error_transport" => "Koneksi ke desktop jarak jauh terputus",
+        "remote_desktop_username_needed" => "Server ini meminta nama login: atur di pengaturan host",
         "remote_desktop_error_login_refused" => "Server menolak login",
         "remote_desktop_error_server_refused" => "Server menolak koneksi",
         "remote_desktop_error_unsupported" => "Server ini meminta sesuatu yang tidak didukung klien ini",

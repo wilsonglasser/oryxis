@@ -193,6 +193,7 @@ fn describe(error: &oryxis_vnc::VncError) -> String {
     match error {
         E::Tls(detail) => with("remote_desktop_error_tls", detail),
         E::PasswordNeeded => t("remote_desktop_no_password").to_string(),
+        E::UsernameNeeded => t("remote_desktop_username_needed").to_string(),
         E::AuthFailed(detail) => with("remote_desktop_error_login_refused", detail),
         E::Refused(detail) => with("remote_desktop_error_server_refused", detail),
         E::Unsupported(detail) => with("remote_desktop_error_unsupported", detail),

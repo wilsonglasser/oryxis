@@ -21,6 +21,12 @@ zune-jpeg = "0.5"
 rustls = { workspace = true }
 tokio-rustls = { workspace = true }
 rustls-platform-verifier = "0.7"
+# Apple Remote Desktop (type 30): Diffie-Hellman over the server's prime,
+# its secret's MD5 as an AES-128 key for the login.
+num-bigint = "0.4"
+md-5 = "0.11"
+aes = "0.9"
+getrandom = "0.4"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

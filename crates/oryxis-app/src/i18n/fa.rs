@@ -2508,6 +2508,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "دسکتاپ راه دور اتصال یا ورود را رد کرد",
         "remote_desktop_error_redirected" => "سرور اتصال را به میزبان دیگری فرستاد که هنوز پشتیبانی نمی‌شود",
         "remote_desktop_error_transport" => "اتصال به دسکتاپ راه دور قطع شد",
+        "remote_desktop_username_needed" => "این سرور نام کاربری می‌خواهد: آن را در تنظیمات میزبان وارد کنید",
         "remote_desktop_error_login_refused" => "سرور ورود را رد کرد",
         "remote_desktop_error_server_refused" => "سرور اتصال را رد کرد",
         "remote_desktop_error_unsupported" => "این سرور چیزی می‌خواهد که این کلاینت پشتیبانی نمی‌کند",

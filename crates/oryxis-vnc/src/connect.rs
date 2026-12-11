@@ -83,6 +83,7 @@ const SECURITY_NONE: u8 = 1;
 const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
+const SECURITY_ARD: u8 = 30;
 
 // VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones,
 // TLS with the server's certificate checked. Plain (256) outside TLS and
@@ -154,10 +155,10 @@ pub(crate) async fn connect_with(
     let chosen = match &config.security {
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
-            Some(chosen) if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT].contains(&chosen) => chosen,
+            Some(chosen) if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD].contains(&chosen) => chosen,
             _ => return Err(VncError::Unsupported(format!("the server offers none of the security types {only:?}"))),
         },
-        None => choose_security(&offered, have_password, avoid_vencrypt)?,
+        None => choose_security(&offered, have_password, !config.username.is_empty(), avoid_vencrypt)?,
     };
     // The Tight security type adds the server's capability lists after
     // ServerInit.
@@ -187,6 +188,7 @@ pub(crate) async fn connect_with(
             tight_security(&mut stream, config, version).await?;
             tight_extensions = true;
         }
+        SECURITY_ARD => apple_remote_desktop(&mut stream, config, version).await?,
         other => unreachable!("security type {other} was chosen but has no arm"),
     }
 
@@ -220,10 +222,15 @@ pub(crate) async fn connect_with(
 /// known, None first when it is not, so a server offering both does not
 /// ask for one). Nothing usable is said by name; a password that would be
 /// needed and is not known ends here, before anything is sent.
-fn choose_security(offered: &[u8], have_password: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
-    let mut preference: Vec<u8> = Vec::with_capacity(4);
+fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
+    let mut preference: Vec<u8> = Vec::with_capacity(5);
     if !avoid_vencrypt {
         preference.push(SECURITY_VENCRYPT);
+    }
+    // A macOS account login (Apple Remote Desktop) when the host names one:
+    // a Mac offers it beside a separate VNC password, if any.
+    if have_user {
+        preference.push(SECURITY_ARD);
     }
     if have_password {
         preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
@@ -234,8 +241,10 @@ fn choose_security(offered: &[u8], have_password: bool, avoid_vencrypt: bool) ->
     // offers nothing else.
     preference.push(SECURITY_TIGHT);
     match preference.iter().copied().find(|t| offered.contains(t)) {
-        Some(SECURITY_VNC_AUTH) if !have_password => Err(VncError::PasswordNeeded),
+        Some(SECURITY_VNC_AUTH | SECURITY_ARD) if !have_password => Err(VncError::PasswordNeeded),
         Some(chosen) => Ok(chosen),
+        // Apple's login is all a Mac offers, and the host names no user.
+        None if offered.contains(&SECURITY_ARD) => Err(VncError::UsernameNeeded),
         None => Err(VncError::Unsupported(format!(
             "the server offers only security types this client does not support ({})",
             offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", ")
@@ -295,6 +304,80 @@ async fn vencrypt(
     // where the reason follows only from 3.8; servers send one anyway).
     security_result(&mut stream, Version::V3_8).await?;
     Ok(stream)
+}
+
+/// Apple Remote Desktop (type 30, macOS Screen Sharing): Diffie-Hellman
+/// over the server's generator and prime, the shared secret's MD5 as an
+/// AES-128 key, and the login name and password (64 bytes each, NUL
+/// ended, the rest random) encrypted with it, sent with this side's
+/// public key.
+async fn apple_remote_desktop(stream: &mut Box<dyn VncStream>, config: &VncConfig, version: Version) -> Result<(), VncError> {
+    let before = |e| io_error(Stage::BeforeLogin, e);
+    let generator = stream.read_u16().await.map_err(before)?;
+    let key_len = usize::from(stream.read_u16().await.map_err(before)?);
+    if !(16..=1024).contains(&key_len) {
+        return Err(VncError::Protocol(format!("an Apple key of {key_len} bytes")));
+    }
+    let prime = wire::bytes(stream, key_len).await.map_err(before)?;
+    let server_public = wire::bytes(stream, key_len).await.map_err(before)?;
+    let (ciphertext, public) = ard_login(generator, &prime, &server_public, &config.username, config.password.expose_secret())?;
+    let mut message = ciphertext.to_vec();
+    message.extend_from_slice(&public);
+    stream.write_all(&message).await.map_err(before)?;
+    security_result(stream, version).await
+}
+
+/// The login message of Apple Remote Desktop: the encrypted 128 bytes and
+/// this side's public key, `prime.len()` bytes.
+fn ard_login(
+    generator: u16,
+    prime: &[u8],
+    server_public: &[u8],
+    username: &str,
+    password: &str,
+) -> Result<([u8; 128], Vec<u8>), VncError> {
+    use aes::cipher::{BlockCipherEncrypt as _, KeyInit as _};
+    use md5::Digest as _;
+    use num_bigint::BigUint;
+    if username.len() > 63 || password.len() > 63 {
+        return Err(VncError::Unsupported("Apple Remote Desktop takes a login name and password of at most 63 bytes".into()));
+    }
+    let random = |len: usize| -> Result<Vec<u8>, VncError> {
+        let mut bytes = vec![0u8; len];
+        getrandom::fill(&mut bytes).map_err(|e| VncError::Session(format!("the random source: {e}")))?;
+        Ok(bytes)
+    };
+    let p = BigUint::from_bytes_be(prime);
+    let one = BigUint::from(1u8);
+    if p <= one {
+        return Err(VncError::Protocol("an Apple prime that is not one".into()));
+    }
+    // A private exponent in [1, p - 1).
+    let private = BigUint::from_bytes_be(&random(prime.len())?) % (&p - &one);
+    let private = if private == BigUint::default() { one.clone() } else { private };
+    let public = BigUint::from(generator).modpow(&private, &p);
+    let secret = BigUint::from_bytes_be(server_public).modpow(&private, &p);
+    let pad = |n: &BigUint| {
+        let bytes = n.to_bytes_be();
+        let mut padded = vec![0u8; prime.len().saturating_sub(bytes.len())];
+        padded.extend_from_slice(&bytes);
+        padded
+    };
+    let secret = zeroize::Zeroizing::new(pad(&secret));
+    let key: [u8; 16] = md5::Md5::digest(&*secret).into();
+    let mut login = [0u8; 128];
+    login.copy_from_slice(&random(128)?);
+    login[..username.len()].copy_from_slice(username.as_bytes());
+    login[username.len()] = 0;
+    login[64..64 + password.len()].copy_from_slice(password.as_bytes());
+    login[64 + password.len()] = 0;
+    let cipher = aes::Aes128::new(&key.into());
+    for block in login.as_chunks_mut::<16>().0 {
+        let mut array = (*block).into();
+        cipher.encrypt_block(&mut array);
+        *block = array.into();
+    }
+    Ok((login, pad(&public)))
 }
 
 /// The Tight security type (TightVNC's, number 16): a tunnel (only "no
@@ -458,18 +541,58 @@ mod tests {
 
     #[test]
     fn the_security_type_is_this_clients_choice() {
-        assert_eq!(choose_security(&[1, 2], true, false).unwrap(), SECURITY_VNC_AUTH);
-        assert_eq!(choose_security(&[1, 2], false, false).unwrap(), SECURITY_NONE);
-        assert!(matches!(choose_security(&[2], false, false), Err(VncError::PasswordNeeded)));
+        assert_eq!(choose_security(&[1, 2], true, false, false).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[1, 2], false, false, false).unwrap(), SECURITY_NONE);
+        assert!(matches!(choose_security(&[2], false, false, false), Err(VncError::PasswordNeeded)));
         // VeNCrypt first, unless the last try found nothing usable in it.
-        assert_eq!(choose_security(&[2, 19], true, false).unwrap(), SECURITY_VENCRYPT);
-        assert_eq!(choose_security(&[2, 19], true, true).unwrap(), SECURITY_VNC_AUTH);
-        assert_eq!(choose_security(&[16], true, false).unwrap(), SECURITY_TIGHT);
-        assert_eq!(choose_security(&[2, 16], true, false).unwrap(), SECURITY_VNC_AUTH);
-        match choose_security(&[19, 30], true, true) {
-            Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple"), "{text}"),
+        assert_eq!(choose_security(&[2, 19], true, false, false).unwrap(), SECURITY_VENCRYPT);
+        assert_eq!(choose_security(&[2, 19], true, false, true).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[16], true, false, false).unwrap(), SECURITY_TIGHT);
+        assert_eq!(choose_security(&[2, 16], true, false, false).unwrap(), SECURITY_VNC_AUTH);
+        // A Mac: its account login when the host names a user, its VNC
+        // password otherwise, and a login name asked for when it offers
+        // nothing else.
+        assert_eq!(choose_security(&[30, 2], true, true, false).unwrap(), SECURITY_ARD);
+        assert_eq!(choose_security(&[30, 2], true, false, false).unwrap(), SECURITY_VNC_AUTH);
+        assert!(matches!(choose_security(&[30], true, false, false), Err(VncError::UsernameNeeded)));
+        assert!(matches!(choose_security(&[30], false, true, false), Err(VncError::PasswordNeeded)));
+        match choose_security(&[19, 35], true, false, true) {
+            Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple SRP"), "{text}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn an_apple_login_is_what_a_server_holding_its_side_of_the_secret_reads() {
+        use aes::cipher::{BlockCipherDecrypt as _, KeyInit as _};
+        use md5::Digest as _;
+        use num_bigint::BigUint;
+        // The server's half: a prime (2^127 - 1), generator 2, its private
+        // exponent and public key.
+        let p: BigUint = (BigUint::from(1u8) << 127usize) - BigUint::from(1u8);
+        let prime = p.to_bytes_be();
+        let server_private = BigUint::from(0x1234_5678_9abc_def0_u64);
+        let server_public = BigUint::from(2u8).modpow(&server_private, &p).to_bytes_be();
+        let mut padded_public = vec![0u8; prime.len() - server_public.len()];
+        padded_public.extend_from_slice(&server_public);
+        let (ciphertext, client_public) = ard_login(2, &prime, &padded_public, "alice", "s3cret").unwrap();
+        assert_eq!(client_public.len(), prime.len());
+        // The server derives the same secret from the client's public key.
+        let secret = BigUint::from_bytes_be(&client_public).modpow(&server_private, &p).to_bytes_be();
+        let mut padded_secret = vec![0u8; prime.len() - secret.len()];
+        padded_secret.extend_from_slice(&secret);
+        let key: [u8; 16] = md5::Md5::digest(&padded_secret).into();
+        let cipher = aes::Aes128::new(&key.into());
+        let mut plain = ciphertext;
+        for block in plain.as_chunks_mut::<16>().0 {
+            let mut array = (*block).into();
+            cipher.decrypt_block(&mut array);
+            *block = array.into();
+        }
+        assert_eq!(&plain[..6], b"alice\0");
+        assert_eq!(&plain[64..71], b"s3cret\0");
+        // Past 63 bytes the field cannot hold it.
+        assert!(ard_login(2, &prime, &padded_public, &"a".repeat(64), "x").is_err());
     }
 
     #[test]

@@ -2352,6 +2352,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Η απομακρυσμένη επιφάνεια εργασίας απέρριψε τη σύνδεση ή την είσοδο",
         "remote_desktop_error_redirected" => "Ο διακομιστής έστειλε τη σύνδεση σε άλλον host, κάτι που δεν υποστηρίζεται ακόμη",
         "remote_desktop_error_transport" => "Η σύνδεση με την απομακρυσμένη επιφάνεια εργασίας χάθηκε",
+        "remote_desktop_username_needed" => "Αυτός ο διακομιστής ζητά όνομα σύνδεσης: ορίστε ένα στις ρυθμίσεις του κεντρικού υπολογιστή",
         "remote_desktop_error_login_refused" => "Ο διακομιστής απέρριψε τη σύνδεση χρήστη",
         "remote_desktop_error_server_refused" => "Ο διακομιστής απέρριψε τη σύνδεση",
         "remote_desktop_error_unsupported" => "Αυτός ο διακομιστής ζητά κάτι που αυτό το πρόγραμμα-πελάτης δεν υποστηρίζει",

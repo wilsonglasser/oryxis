@@ -2353,6 +2353,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "เดสก์ท็อประยะไกลปฏิเสธการเชื่อมต่อหรือการเข้าสู่ระบบ",
         "remote_desktop_error_redirected" => "เซิร์ฟเวอร์ส่งการเชื่อมต่อไปยังโฮสต์อื่น ซึ่งยังไม่รองรับ",
         "remote_desktop_error_transport" => "การเชื่อมต่อกับเดสก์ท็อประยะไกลขาดหาย",
+        "remote_desktop_username_needed" => "เซิร์ฟเวอร์นี้ขอชื่อผู้ใช้: ตั้งค่าในการตั้งค่าของโฮสต์",
         "remote_desktop_error_login_refused" => "เซิร์ฟเวอร์ปฏิเสธการเข้าสู่ระบบ",
         "remote_desktop_error_server_refused" => "เซิร์ฟเวอร์ปฏิเสธการเชื่อมต่อ",
         "remote_desktop_error_unsupported" => "เซิร์ฟเวอร์นี้ขอสิ่งที่ไคลเอนต์นี้ไม่รองรับ",

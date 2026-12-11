@@ -2519,6 +2519,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Máy tính từ xa đã từ chối kết nối hoặc đăng nhập",
         "remote_desktop_error_redirected" => "Máy chủ đã chuyển kết nối sang một máy chủ khác, điều này chưa được hỗ trợ",
         "remote_desktop_error_transport" => "Mất kết nối tới máy tính từ xa",
+        "remote_desktop_username_needed" => "Máy chủ này yêu cầu tên đăng nhập: hãy đặt trong cài đặt của máy chủ",
         "remote_desktop_error_login_refused" => "Máy chủ đã từ chối đăng nhập",
         "remote_desktop_error_server_refused" => "Máy chủ đã từ chối kết nối",
         "remote_desktop_error_unsupported" => "Máy chủ này yêu cầu thứ mà máy khách này không hỗ trợ",

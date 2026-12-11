@@ -2487,6 +2487,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Il desktop remoto ha rifiutato la connessione o l'accesso",
         "remote_desktop_error_redirected" => "Il server ha inviato la connessione a un altro host, cosa non ancora supportata",
         "remote_desktop_error_transport" => "La connessione al desktop remoto è stata persa",
+        "remote_desktop_username_needed" => "Questo server chiede un nome utente: impostane uno nelle impostazioni dell'host",
         "remote_desktop_error_login_refused" => "Il server ha rifiutato l'accesso",
         "remote_desktop_error_server_refused" => "Il server ha rifiutato la connessione",
         "remote_desktop_error_unsupported" => "Questo server chiede qualcosa che questo client non supporta",
