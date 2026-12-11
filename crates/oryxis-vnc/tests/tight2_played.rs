@@ -96,6 +96,10 @@ async fn handshake(server: &mut DuplexStream) {
 /// The client's next file transfer request (its id and body), the RFB
 /// messages around it passed over.
 async fn request(server: &mut DuplexStream) -> (u32, Vec<u8>) {
+    tokio::time::timeout(Duration::from_secs(10), next_request(server)).await.expect("the client's next request in time")
+}
+
+async fn next_request(server: &mut DuplexStream) -> (u32, Vec<u8>) {
     loop {
         let kind = server.read_u8().await.unwrap();
         match kind {
@@ -228,12 +232,11 @@ async fn tightvnc_2s_file_transfer_runs_every_request_as_its_server_answers() {
     assert_eq!(files.protocol(), Some(FileProtocol::Tight2));
 
     let client_side = tokio::spawn(async move {
-        assert_eq!(files.roots().await.unwrap(), ["/"]);
         // The drives, then a folder on one.
         let drives = files.list("/").await.unwrap();
         assert_eq!(drives.entries.len(), 1);
         assert!(drives.entries[0].is_dir && drives.entries[0].name == "C:");
-        let folder = files.list(&FileProtocol::Tight2.join("/", "C:")).await.unwrap();
+        let folder = files.list("/C:").await.unwrap();
         assert_eq!(folder.path, "/C:");
         let file = &folder.entries[0];
         assert_eq!((file.name.as_str(), file.size, file.is_dir), ("ação.txt", 6, false));
@@ -260,7 +263,10 @@ async fn tightvnc_2s_file_transfer_runs_every_request_as_its_server_answers() {
 
         files.create_dir("/C:/made").await.unwrap();
         files.rename("/C:/made", "/C:/kept").await.unwrap();
-        // A folder: its children, then it.
+        // A folder with something in it is not emptied from here (TightVNC
+        // 2 lists a junction as a folder); emptied, it goes.
+        assert!(matches!(files.delete_tree("/C:/kept").await, Err(FileError::Refused(_))));
+        files.delete("/C:/kept/inner.txt").await.unwrap();
         files.delete_tree("/C:/kept").await.unwrap();
         match files.create_dir("/C:/kept").await {
             Err(FileError::Refused(why)) => assert_eq!(why, "Directory already exists"),
@@ -333,6 +339,10 @@ async fn tightvnc_2s_file_transfer_runs_every_request_as_its_server_answers() {
     server.write_all(&list_reply(&[("inner.txt", 1, 0, 0)])).await.unwrap();
     expect(request(&mut server).await, 0xFC00_0113, string("/C:/kept/inner.txt"));
     server.write_all(&reply(0xFC00_0114)).await.unwrap();
+    let mut list_kept = vec![0];
+    list_kept.extend_from_slice(&string("/C:/kept"));
+    expect(request(&mut server).await, 0xFC00_0102, list_kept);
+    server.write_all(&list_reply(&[])).await.unwrap();
     expect(request(&mut server).await, 0xFC00_0113, string("/C:/kept"));
     server.write_all(&reply(0xFC00_0114)).await.unwrap();
     expect(request(&mut server).await, 0xFC00_0111, string("/C:/kept"));

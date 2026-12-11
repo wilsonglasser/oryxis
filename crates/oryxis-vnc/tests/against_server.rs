@@ -1483,10 +1483,10 @@ async fn a_server_can_send_the_session_to_another() {
     running.session.stop.stop();
 }
 
-/// A local folder as libvncserver's UltraVNC file transfer names it: `C:`
-/// and the path with backslashes (it strips the drive and turns them back).
+/// A local folder as libvncserver's UltraVNC file transfer serves it: its
+/// tree is the drive `C:` (the one path model: `/C:/tmp/x`).
 fn ultra_path(path: &std::path::Path) -> String {
-    format!("C:{}", path.display().to_string().replace('/', "\\"))
+    format!("/C:{}", path.display())
 }
 
 #[tokio::test]
@@ -1512,11 +1512,14 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     let mut running = start(server.port, config("")).unwrap();
     running.until("the desktop", |s| s.width() == 640).await;
     let files = running.session.files.clone();
-    assert_eq!(files.protocol(), Some(FileProtocol::Ultra));
+    assert_eq!(files.protocol(), Some(FileProtocol::UltraLibvnc));
 
-    assert_eq!(files.roots().await.unwrap(), ["C:\\"]);
+    // `/` lists the drives; libvncserver has one.
+    let top = files.list("/").await.unwrap();
+    assert_eq!(top.entries.iter().map(|e| (e.name.as_str(), e.is_dir)).collect::<Vec<_>>(), [("C:", true)]);
     let here = ultra_path(&dir.0);
-    let listing = files.list(&format!("{here}\\")).await.unwrap();
+    let listing = files.list(&here).await.unwrap();
+    assert_eq!(listing.path, here);
     let mut names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size)).collect();
     names.sort();
     assert_eq!(names, [("big.bin", false, 300_000), ("hello.txt", false, 20), ("sub", true, 4096)]);
@@ -1524,11 +1527,11 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     assert!(modified.elapsed().unwrap() < Duration::from_secs(600), "{modified:?}");
 
     for (name, want) in [("hello.txt", &b"hello, file transfer"[..]), ("big.bin", &big[..])] {
-        let download = files.download(&format!("{here}\\{name}")).await.unwrap();
+        let download = files.download(&format!("{here}/{name}")).await.unwrap();
         assert_eq!(download.size, Some(want.len() as u64));
         assert_eq!(download_all(download).await.unwrap().0, want, "{name}");
     }
-    match files.download(&format!("{here}\\missing")).await {
+    match files.download(&format!("{here}/missing")).await {
         Err(FileError::Refused(_)) => {}
         other => panic!("{:?}", other.map(|d| d.size)),
     }
@@ -1536,7 +1539,7 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     // Up: in more than one packet, then closed there (no answer comes:
     // the file is waited for).
     let sent: Vec<u8> = (0..50_000u32).map(|i| (i * 7) as u8).collect();
-    let mut upload = files.upload(&format!("{here}\\up.bin"), sent.len() as u64, None).await.unwrap();
+    let mut upload = files.upload(&format!("{here}/up.bin"), sent.len() as u64, None).await.unwrap();
     for part in sent.chunks(20_000) {
         upload.send(part.to_vec()).await.unwrap();
     }
@@ -1547,15 +1550,25 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     });
     assert!(arrived, "the upload did not arrive whole");
 
-    files.create_dir(&format!("{here}\\made")).await.unwrap();
+    files.create_dir(&format!("{here}/made")).await.unwrap();
     assert!(dir.0.join("made").is_dir());
-    files.rename(&format!("{here}\\up.bin"), &format!("{here}\\moved.bin")).await.unwrap();
+    files.rename(&format!("{here}/up.bin"), &format!("{here}/moved.bin")).await.unwrap();
     assert!(dir.0.join("moved.bin").is_file() && !dir.0.join("up.bin").exists());
-    files.delete(&format!("{here}\\moved.bin")).await.unwrap();
-    files.delete(&format!("{here}\\made")).await.unwrap();
+    files.delete(&format!("{here}/moved.bin")).await.unwrap();
+    // A folder with something in it is not emptied from here (a link to a
+    // folder looks the same); an empty one goes.
+    std::fs::write(dir.0.join("made/inner"), b"x").unwrap();
+    assert!(matches!(files.delete_tree(&format!("{here}/made")).await, Err(FileError::Refused(_))));
+    assert!(dir.0.join("made/inner").is_file());
+    std::fs::remove_file(dir.0.join("made/inner")).unwrap();
+    files.delete_tree(&format!("{here}/made")).await.unwrap();
     assert!(!dir.0.join("moved.bin").exists() && !dir.0.join("made").exists());
-    // A folder that is not there cannot be read.
-    assert!(matches!(files.list(&format!("{here}\\nowhere\\")).await, Err(FileError::Refused(_))));
+    // A folder that is not there cannot be read; a path off the drive is
+    // never sent (libvncserver would read it under its home).
+    assert!(matches!(files.list(&format!("{here}/nowhere")).await, Err(FileError::Refused(_))));
+    assert!(matches!(files.list("/home").await, Err(FileError::Refused(_))));
+    // Nothing is written onto a drive itself.
+    assert!(matches!(files.create_dir("/C:").await, Err(FileError::Refused(_))));
 
     // The desktop went on all along.
     assert!(futures_not_done(&mut running.session.finished).await);
@@ -1632,7 +1645,6 @@ async fn tightvnc_file_transfer_lists_downloads_uploads_and_makes_folders() {
             assert!(std::time::Instant::now() < deadline, "{:?}", files.protocol());
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        assert_eq!(files.roots().await.unwrap(), ["/"]);
         let listing = files.list("/").await.unwrap();
         let mut names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size)).collect();
         names.sort();

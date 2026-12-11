@@ -19,40 +19,92 @@ pub(crate) mod tight2;
 pub(crate) mod ultra;
 
 /// Which file transfer the server of the current connection speaks.
+/// Whatever it is, [`VncFiles`] speaks ONE path model: `/`-separated from
+/// `/`; on a server with drives `/` lists them and `/C:/Users/x` is a
+/// folder on one (TightVNC 2's own model), translated here for the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileProtocol {
-    /// UltraVNC's (message 7): UltraVNC itself, or libvncserver (x11vnc
-    /// with `-ultrafilexfer`). Windows paths (`C:\dir\`).
-    Ultra,
-    /// TightVNC 1.x's, as libvncserver serves it: paths from `/` under the
-    /// server's file transfer root. No delete, no rename.
+    /// UltraVNC's (message 7) as UltraVNC itself serves it: it deletes a
+    /// folder whole.
+    UltraVnc,
+    /// UltraVNC's as libvncserver serves it (x11vnc's `-ultrafilexfer`):
+    /// its tree is `C:`, the server's `/`.
+    UltraLibvnc,
+    /// TightVNC 1.x's as libvncserver serves it: paths from `/` under the
+    /// server's file transfer root, no drives. No delete, no rename.
     TightUnix,
-    /// TightVNC 1.x's, as TightVNC 1.3 for Windows serves it: Windows
-    /// paths. No delete, no rename.
+    /// TightVNC 1.x's as TightVNC 1.3 for Windows serves it. No delete, no
+    /// rename.
     TightWindows,
-    /// TightVNC 2.x's (TightVNC 2.8 for Windows): `/` lists the drives,
-    /// `/C:/Users/x` a folder on one.
+    /// TightVNC 2.x's (TightVNC 2.8 for Windows).
     Tight2,
 }
 
 impl FileProtocol {
-    /// What joins a folder and a name.
-    pub fn separator(self) -> char {
-        match self {
-            Self::Ultra | Self::TightWindows => '\\',
-            Self::TightUnix | Self::Tight2 => '/',
-        }
-    }
-
     /// Whether the protocol has a delete and a rename.
     pub fn deletes_and_renames(self) -> bool {
-        matches!(self, Self::Ultra | Self::Tight2)
+        matches!(self, Self::UltraVnc | Self::UltraLibvnc | Self::Tight2)
     }
 
-    /// `name` inside the folder `dir`.
-    pub fn join(self, dir: &str, name: &str) -> String {
-        let separator = self.separator();
-        format!("{}{separator}{name}", dir.trim_end_matches(separator))
+    /// Whether `/` lists drives (and nothing can be written there or onto
+    /// a drive itself).
+    pub fn has_drives(self) -> bool {
+        !matches!(self, Self::TightUnix)
+    }
+
+    /// Whether the server's wire paths are Windows paths, translated here.
+    fn windows_wire(self) -> bool {
+        matches!(self, Self::UltraVnc | Self::UltraLibvnc | Self::TightWindows)
+    }
+
+    /// The components of a path in the one model: `/` first, no `.` or
+    /// `..`, no empty component inside, no backslash.
+    fn components(path: &str) -> Result<Vec<&str>, FileError> {
+        let refused = || FileError::Refused(format!("not a path on the server: {path}"));
+        let rest = path.strip_prefix('/').ok_or_else(refused)?;
+        let rest = rest.strip_suffix('/').unwrap_or(rest);
+        if rest.is_empty() {
+            return Ok(Vec::new());
+        }
+        let parts: Vec<&str> = rest.split('/').collect();
+        if parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\')) {
+            return Err(refused());
+        }
+        Ok(parts)
+    }
+
+    /// The path as the server takes it; `None` for the synthetic `/` of a
+    /// server with drives. A path whose first component is not a drive
+    /// there is refused HERE (libvncserver reads anything that does not
+    /// start with `C:` as under its home).
+    fn wire(self, path: &str) -> Result<Option<String>, FileError> {
+        let parts = Self::components(path)?;
+        // TightVNC 2 lists its drives at `/` itself.
+        if !self.windows_wire() {
+            return Ok(Some(format!("/{}", parts.join("/"))));
+        }
+        let Some((drive, rest)) = parts.split_first() else {
+            return Ok(None);
+        };
+        let is_drive = drive.len() == 2 && drive.as_bytes()[0].is_ascii_alphabetic() && drive.as_bytes()[1] == b':';
+        if !is_drive {
+            return Err(FileError::Refused(format!("not a path on one of the server's drives: {path}")));
+        }
+        let mut wire = format!("{drive}\\");
+        wire.push_str(&rest.join("\\"));
+        Ok(Some(wire))
+    }
+
+    /// The path, for a request that writes or reads a file: never `/` nor
+    /// a drive itself.
+    fn wire_writable(self, path: &str) -> Result<String, FileError> {
+        let depth = Self::components(path)?.len();
+        let least = if self.has_drives() { 2 } else { 1 };
+        let top = || FileError::Refused("not a file or folder of the server".into());
+        if depth < least {
+            return Err(top());
+        }
+        self.wire(path)?.ok_or_else(top)
     }
 }
 
@@ -121,11 +173,20 @@ pub struct Download {
 }
 
 /// An upload the server took: its bytes go through [`Upload::send`], then
-/// [`Upload::finish`]. Dropped unfinished, the transfer is abandoned
-/// (UltraVNC deletes the partial file).
+/// [`Upload::finish`], which says the end in so many words. Dropped (or
+/// cancelled) unfinished, the transfer is abandoned and the partial file
+/// removed where the server can: never closed as if it were whole.
 pub struct Upload {
-    data: Option<mpsc::Sender<Vec<u8>>>,
+    data: Option<mpsc::Sender<Part>>,
     done: oneshot::Receiver<Result<(), FileError>>,
+}
+
+/// What travels from an [`Upload`] to the session: its bytes, then its end.
+/// A channel that closes without the end is an abandoned upload.
+#[derive(Debug)]
+pub(crate) enum Part {
+    Bytes(Vec<u8>),
+    End,
 }
 
 impl Upload {
@@ -134,12 +195,15 @@ impl Upload {
         let Some(data) = &self.data else {
             return Err(FileError::Closed);
         };
-        data.send(bytes).await.map_err(|_| FileError::Closed)
+        data.send(Part::Bytes(bytes)).await.map_err(|_| FileError::Closed)
     }
 
     /// Every byte was sent: the file is closed there.
     pub async fn finish(mut self) -> Result<(), FileError> {
-        drop(self.data.take());
+        let Some(data) = self.data.take() else {
+            return Err(FileError::Closed);
+        };
+        data.send(Part::End).await.map_err(|_| FileError::Closed)?;
         (&mut self.done).await.unwrap_or(Err(FileError::Closed))
     }
 }
@@ -238,71 +302,94 @@ impl VncFiles {
         rx.await.unwrap_or(Err(FileError::Closed))
     }
 
-    /// Where the server's tree starts: its drives (`C:\\`) on Windows,
-    /// `/` under libvncserver's root.
-    pub async fn roots(&self) -> Result<Vec<String>, FileError> {
-        self.ask(Job::Roots).await
+    fn protocol_now(&self) -> Result<FileProtocol, FileError> {
+        self.protocol().ok_or(FileError::Unavailable)
     }
 
-    /// A folder's entries, the path in the protocol's form
-    /// ([`FileProtocol::separator`]).
+    /// A folder's entries. `/` of a server with drives lists them, as
+    /// folders named `C:`. The listing's path is the one asked.
     pub async fn list(&self, dir: &str) -> Result<Listing, FileError> {
-        let dir = dir.to_owned();
-        self.ask(|r| Job::List(dir, r)).await
+        let protocol = self.protocol_now()?;
+        let normal = normalise(dir)?;
+        let mut listing = match protocol.wire(dir)? {
+            None => {
+                let roots = self.ask(Job::Roots).await?;
+                let mut entries: Vec<RemoteEntry> = roots
+                    .iter()
+                    .filter_map(|root| root.get(..2).filter(|d| d.ends_with(':')).map(str::to_owned))
+                    .map(|name| RemoteEntry { name, is_dir: true, size: 0, modified: None })
+                    .collect();
+                entries.dedup_by(|a, b| a.name == b.name);
+                Listing { path: String::new(), entries }
+            }
+            Some(wire) => self.ask(|r| Job::List(wire, r)).await?,
+        };
+        listing.path = normal;
+        Ok(listing)
     }
 
     pub async fn create_dir(&self, path: &str) -> Result<(), FileError> {
-        let path = path.to_owned();
-        self.ask(|r| Job::CreateDir(path, r)).await
+        let wire = self.protocol_now()?.wire_writable(path)?;
+        self.ask(|r| Job::CreateDir(wire, r)).await
     }
 
-    /// A file, or a folder (UltraVNC removes it whole; libvncserver only
-    /// an empty one). [`FileError::Unsupported`] on TightVNC 1.x.
+    /// A file, or an EMPTY folder. [`FileError::Unsupported`] on TightVNC
+    /// 1.x.
     pub async fn delete(&self, path: &str) -> Result<(), FileError> {
-        let path = path.to_owned();
-        self.ask(|r| Job::Delete(path, r)).await
-    }
-
-    /// A folder and everything in it, children first (TightVNC 2 and
-    /// libvncserver remove only an empty folder).
-    pub async fn delete_tree(&self, dir: &str) -> Result<(), FileError> {
-        let protocol = self.protocol().ok_or(FileError::Unavailable)?;
+        let protocol = self.protocol_now()?;
         if !protocol.deletes_and_renames() {
             return Err(FileError::Unsupported);
         }
-        for entry in self.list(dir).await?.entries {
-            let path = protocol.join(dir, &entry.name);
-            if entry.is_dir {
-                Box::pin(self.delete_tree(&path)).await?;
-            } else {
-                self.delete(&path).await?;
-            }
+        let wire = protocol.wire_writable(path)?;
+        self.ask(|r| Job::Delete(wire, r)).await
+    }
+
+    /// A folder and what is in it: UltraVNC's own server removes it whole.
+    /// Anywhere else only an empty folder goes: those servers show a link
+    /// to a folder AS a folder (libvncserver follows links, TightVNC 2
+    /// lists a junction as a folder), so emptying one from here could empty
+    /// the folder it points to.
+    pub async fn delete_tree(&self, dir: &str) -> Result<(), FileError> {
+        let protocol = self.protocol_now()?;
+        if protocol != FileProtocol::UltraVnc && !self.list(dir).await?.entries.is_empty() {
+            return Err(FileError::Refused("this server removes only an empty folder".into()));
         }
-        self.delete(dir.trim_end_matches(protocol.separator())).await
+        self.delete(dir).await
     }
 
     pub async fn rename(&self, from: &str, to: &str) -> Result<(), FileError> {
-        let (from, to) = (from.to_owned(), to.to_owned());
+        let protocol = self.protocol_now()?;
+        if !protocol.deletes_and_renames() {
+            return Err(FileError::Unsupported);
+        }
+        let (from, to) = (protocol.wire_writable(from)?, protocol.wire_writable(to)?);
         self.ask(|r| Job::Rename(from, to, r)).await
     }
 
     pub async fn download(&self, path: &str) -> Result<Download, FileError> {
-        let path = path.to_owned();
-        self.ask(|r| Job::Download(path, r)).await
+        let wire = self.protocol_now()?.wire_writable(path)?;
+        self.ask(|r| Job::Download(wire, r)).await
     }
 
     /// Offer a file of `size` bytes at `path`; the server's answer opens
     /// the [`Upload`].
     pub async fn upload(&self, path: &str, size: u64, modified: Option<SystemTime>) -> Result<Upload, FileError> {
-        let path = path.to_owned();
-        self.ask(|started| Job::Upload { path, size, modified, started }).await
+        let wire = self.protocol_now()?.wire_writable(path)?;
+        self.ask(|started| Job::Upload { path: wire, size, modified, started }).await
     }
+}
+
+/// A path in the one model, without a final `/` (but `/` itself).
+fn normalise(path: &str) -> Result<String, FileError> {
+    let parts = FileProtocol::components(path)?;
+    Ok(format!("/{}", parts.join("/")))
 }
 
 pub(crate) fn encode_protocol(protocol: Option<FileProtocol>) -> u8 {
     match protocol {
         None => 0,
-        Some(FileProtocol::Ultra) => 1,
+        Some(FileProtocol::UltraVnc) => 1,
+        Some(FileProtocol::UltraLibvnc) => 5,
         Some(FileProtocol::TightUnix) => 2,
         Some(FileProtocol::TightWindows) => 3,
         Some(FileProtocol::Tight2) => 4,
@@ -311,7 +398,8 @@ pub(crate) fn encode_protocol(protocol: Option<FileProtocol>) -> u8 {
 
 fn decode_protocol(value: u8) -> Option<FileProtocol> {
     match value {
-        1 => Some(FileProtocol::Ultra),
+        1 => Some(FileProtocol::UltraVnc),
+        5 => Some(FileProtocol::UltraLibvnc),
         2 => Some(FileProtocol::TightUnix),
         3 => Some(FileProtocol::TightWindows),
         4 => Some(FileProtocol::Tight2),
@@ -360,7 +448,7 @@ impl Transfer {
         }
     }
 
-    pub(crate) async fn next_bytes(&mut self) -> Option<Vec<u8>> {
+    pub(crate) async fn next_bytes(&mut self) -> Option<Part> {
         match self {
             Self::Ultra(t) => t.next_bytes().await,
             Self::Tight1(t) => t.next_bytes().await,
@@ -368,7 +456,7 @@ impl Transfer {
         }
     }
 
-    pub(crate) fn bytes(&mut self, bytes: Option<Vec<u8>>, out: &mut Vec<u8>) {
+    pub(crate) fn bytes(&mut self, bytes: Option<Part>, out: &mut Vec<u8>) {
         match self {
             Self::Ultra(t) => t.bytes(bytes, out),
             Self::Tight1(t) => t.bytes(bytes, out),
@@ -448,6 +536,31 @@ pub(crate) fn parse_stamp(text: &str) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_path_model_translates_to_each_server_and_refuses_what_is_not_a_path() {
+        use FileProtocol::*;
+        assert_eq!(UltraLibvnc.wire("/"), Ok(None));
+        assert_eq!(UltraVnc.wire("/C:/Users/ana/").unwrap().unwrap(), "C:\\Users\\ana");
+        assert_eq!(TightWindows.wire("/D:").unwrap().unwrap(), "D:\\");
+        assert_eq!(Tight2.wire("/C:/x").unwrap().unwrap(), "/C:/x");
+        assert_eq!(Tight2.wire("/").unwrap().unwrap(), "/");
+        assert_eq!(TightUnix.wire("/").unwrap().unwrap(), "/");
+        assert_eq!(TightUnix.wire("/a/b/").unwrap().unwrap(), "/a/b");
+        // libvncserver would read these under its home: never sent.
+        for bad in ["/home/u", "/CC:/x", "C:/x", "relative"] {
+            assert!(UltraLibvnc.wire(bad).is_err(), "{bad}");
+        }
+        for bad in ["/a/../b", "/a/./b", "/a//b", "/a\\b"] {
+            assert!(TightUnix.wire(bad).is_err(), "{bad}");
+        }
+        // Nothing is written at the top, nor onto a drive.
+        assert!(UltraVnc.wire_writable("/C:").is_err());
+        assert!(Tight2.wire_writable("/C:").is_err());
+        assert!(TightUnix.wire_writable("/").is_err());
+        assert_eq!(TightUnix.wire_writable("/f").unwrap(), "/f");
+        assert_eq!(UltraVnc.wire_writable("/C:/f").unwrap(), "C:\\f");
+    }
 
     #[test]
     fn ultravnc_times_round_trip_in_utc() {

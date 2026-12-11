@@ -20,7 +20,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::{Chunk, Download, FileError, Job, Listing, RemoteEntry, Upload};
+use super::{Chunk, Download, FileError, Job, Listing, Part, RemoteEntry, Upload};
 
 /// Server messages.
 pub(crate) const LIST_DATA: u8 = 130;
@@ -179,7 +179,7 @@ enum Running {
     /// A folder was asked for and its parent listed: it is there or not.
     MadeDir { name: String, reply: oneshot::Sender<Result<(), FileError>> },
     Receiving(mpsc::UnboundedSender<Result<Chunk, FileError>>),
-    Sending { data: mpsc::Receiver<Vec<u8>>, done: oneshot::Sender<Result<(), FileError>> },
+    Sending { data: mpsc::Receiver<Part>, done: oneshot::Sender<Result<(), FileError>> },
 }
 
 /// The file transfer of one connection.
@@ -369,19 +369,19 @@ impl Tight1 {
         matches!(self.running, Some(Running::Sending { .. }))
     }
 
-    pub(crate) async fn next_bytes(&mut self) -> Option<Vec<u8>> {
+    pub(crate) async fn next_bytes(&mut self) -> Option<Part> {
         match &mut self.running {
             Some(Running::Sending { data, .. }) => data.recv().await,
             _ => std::future::pending().await,
         }
     }
 
-    pub(crate) fn bytes(&mut self, bytes: Option<Vec<u8>>, out: &mut Vec<u8>) {
+    pub(crate) fn bytes(&mut self, bytes: Option<Part>, out: &mut Vec<u8>) {
         let Some(Running::Sending { done, .. }) = &self.running else {
             return;
         };
         match bytes {
-            Some(bytes) if !done.is_closed() => {
+            Some(Part::Bytes(bytes)) if !done.is_closed() => {
                 for block in bytes.chunks(UPLOAD_BLOCK) {
                     out.extend_from_slice(&[UPLOAD_DATA, 0]);
                     out.extend_from_slice(&(block.len() as u16).to_be_bytes());
@@ -389,7 +389,7 @@ impl Tight1 {
                     out.extend_from_slice(block);
                 }
             }
-            None if !done.is_closed() => {
+            Some(Part::End) if !done.is_closed() => {
                 // The end, and the file's time: libvncserver reads it
                 // little-endian, TightVNC 1.3 big-endian.
                 let time = SystemTime::now()

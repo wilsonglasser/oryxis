@@ -132,8 +132,11 @@ pub(crate) async fn run(
     let Connected { stream, width, height, ultra_files, tight_files, .. } = connected;
     // The server's file transfer, said to the owner's handle while this
     // connection lives (before the surface shows the desktop).
-    let _published = files.publish(if ultra_files.is_some() {
-        Some(crate::files::FileProtocol::Ultra)
+    let _published = files.publish(if let Some(server) = ultra_files {
+        Some(match server {
+            crate::files::ultra::Server::UltraVnc => crate::files::FileProtocol::UltraVnc,
+            crate::files::ultra::Server::Other => crate::files::FileProtocol::UltraLibvnc,
+        })
     } else {
         match tight_files {
             Some(crate::connect::TightFiles::V1) => Some(crate::files::FileProtocol::TightUnix),
@@ -493,7 +496,7 @@ pub(crate) async fn run(
 }
 
 /// The owner's next bytes of the upload under way (pending without one).
-async fn next_upload_bytes(transfer: &mut Option<crate::files::Transfer>) -> Option<Vec<u8>> {
+async fn next_upload_bytes(transfer: &mut Option<crate::files::Transfer>) -> Option<crate::files::Part> {
     match transfer {
         Some(transfer) => transfer.next_bytes().await,
         None => std::future::pending().await,

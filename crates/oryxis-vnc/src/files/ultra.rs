@@ -27,7 +27,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::{Chunk, Download, FileError, Job, Listing, RemoteEntry, Upload};
+use super::{Chunk, Download, FileError, Job, Listing, Part, RemoteEntry, Upload};
 
 /// The message type, both ways.
 pub(crate) const MESSAGE: u8 = 7;
@@ -164,7 +164,7 @@ enum Running {
     Download(oneshot::Sender<Result<Download, FileError>>),
     Receiving(mpsc::UnboundedSender<Result<Chunk, FileError>>),
     Offered(oneshot::Sender<Result<Upload, FileError>>),
-    Sending { data: mpsc::Receiver<Vec<u8>>, done: oneshot::Sender<Result<(), FileError>> },
+    Sending { data: mpsc::Receiver<Part>, done: oneshot::Sender<Result<(), FileError>> },
 }
 
 /// The file transfer of one connection.
@@ -499,7 +499,7 @@ impl Ultra {
     }
 
     /// The owner's next bytes (`None`: no more), while [`Self::sending`].
-    pub(crate) async fn next_bytes(&mut self) -> Option<Vec<u8>> {
+    pub(crate) async fn next_bytes(&mut self) -> Option<Part> {
         match &mut self.running {
             Some(Running::Sending { data, .. }) => data.recv().await,
             _ => std::future::pending().await,
@@ -507,18 +507,18 @@ impl Ultra {
     }
 
     /// What [`Self::next_bytes`] answered: packets, or the end.
-    pub(crate) fn bytes(&mut self, bytes: Option<Vec<u8>>, out: &mut Vec<u8>) {
+    pub(crate) fn bytes(&mut self, bytes: Option<Part>, out: &mut Vec<u8>) {
         let Some(Running::Sending { done, .. }) = &self.running else {
             return;
         };
         match bytes {
-            Some(bytes) if !done.is_closed() => {
+            Some(Part::Bytes(bytes)) if !done.is_closed() => {
                 for packet in bytes.chunks(UPLOAD_PACKET) {
                     message(out, FILE_PACKET, 0, 0, packet);
                 }
             }
             // Every byte sent: the file is closed there (no answer comes).
-            None if !done.is_closed() => {
+            Some(Part::End) if !done.is_closed() => {
                 message(out, END_OF_FILE, 0, 0, &[]);
                 if let Some(Running::Sending { done, .. }) = self.running.take() {
                     let _ = done.send(Ok(()));
@@ -735,15 +735,15 @@ mod tests {
         ultra.message(Message { content: FILE_ACCEPT_HEADER, param: 0, size: 0, payload: vec![], size_high: None }, &mut out);
         let upload = rx.try_recv().unwrap().unwrap();
         assert!(ultra.sending());
-        ultra.bytes(Some(vec![1; 10_000]), &mut out);
+        ultra.bytes(Some(Part::Bytes(vec![1; 10_000])), &mut out);
         assert_eq!(out.len(), 12 + 8192 + 12 + (10_000 - 8192));
         assert_eq!(&out[8..12], &8192u32.to_be_bytes());
         out.clear();
-        drop(upload.data);
         let done = upload.done;
-        ultra.bytes(None, &mut out);
+        ultra.bytes(Some(Part::End), &mut out);
         assert_eq!(out, [7, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         drop(done);
+        drop(upload.data);
     }
 
     #[test]

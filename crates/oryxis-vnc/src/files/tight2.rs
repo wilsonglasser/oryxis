@@ -18,7 +18,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::{Chunk, Download, FileError, Job, Listing, RemoteEntry, Upload};
+use super::{Chunk, Download, FileError, Job, Listing, Part, RemoteEntry, Upload};
 
 /// The first byte of every message of the protocol, both ways.
 pub(crate) const PREFIX: u8 = 0xFC;
@@ -198,9 +198,11 @@ fn millis(time: SystemTime) -> u64 {
 
 struct Sending {
     path: String,
-    data: mpsc::Receiver<Vec<u8>>,
+    data: mpsc::Receiver<Part>,
     done: oneshot::Sender<Result<(), FileError>>,
     modified: Option<SystemTime>,
+    /// The owner went without saying the end: the file is removed.
+    abandoned: bool,
     /// Blocks waiting their turn.
     queue: VecDeque<Vec<u8>>,
     /// A block's reply is awaited.
@@ -361,6 +363,7 @@ impl Tight2 {
                     queue: VecDeque::new(),
                     awaiting: false,
                     finishing: false,
+                    abandoned: false,
                 })));
                 self.deadline = None;
             }
@@ -401,7 +404,7 @@ impl Tight2 {
             self.running = Some(Running::Uploading(sending));
             return;
         }
-        if sending.done.is_closed() {
+        if sending.abandoned || sending.done.is_closed() {
             id(out, REMOVE_REQUEST);
             put_string(out, &sending.path);
             self.ask(Running::Dropping);
@@ -431,20 +434,21 @@ impl Tight2 {
         matches!(&self.running, Some(Running::Uploading(s)) if !s.awaiting && s.queue.is_empty() && !s.finishing)
     }
 
-    pub(crate) async fn next_bytes(&mut self) -> Option<Vec<u8>> {
+    pub(crate) async fn next_bytes(&mut self) -> Option<Part> {
         match &mut self.running {
             Some(Running::Uploading(s)) => s.data.recv().await,
             _ => std::future::pending().await,
         }
     }
 
-    pub(crate) fn bytes(&mut self, bytes: Option<Vec<u8>>, out: &mut Vec<u8>) {
+    pub(crate) fn bytes(&mut self, bytes: Option<Part>, out: &mut Vec<u8>) {
         let Some(Running::Uploading(mut sending)) = self.running.take() else {
             return;
         };
         match bytes {
-            Some(bytes) => sending.queue.extend(bytes.chunks(BLOCK).map(<[u8]>::to_vec)),
-            None => sending.finishing = true,
+            Some(Part::Bytes(bytes)) => sending.queue.extend(bytes.chunks(BLOCK).map(<[u8]>::to_vec)),
+            Some(Part::End) => sending.finishing = true,
+            None => sending.abandoned = true,
         }
         self.pump(sending, out);
     }
