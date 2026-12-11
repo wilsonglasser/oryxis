@@ -17,6 +17,7 @@ pub(crate) mod rre;
 pub mod tight;
 pub(crate) mod trle;
 pub(crate) mod zlib;
+pub(crate) mod zywrle;
 
 /// SetPixelFormat's 16 bytes (RFC 6143 7.4).
 pub(crate) const PIXEL_FORMAT: [u8; 16] = [
@@ -39,6 +40,7 @@ pub const HEXTILE: i32 = 5;
 pub const ZLIB: i32 = 6;
 pub const TRLE: i32 = 15;
 pub const ZRLE: i32 = 16;
+pub const ZYWRLE: i32 = 17;
 pub const TIGHT: i32 = 7;
 pub const CORRE: i32 = 4;
 pub const ZLIBHEX: i32 = 8;
@@ -87,6 +89,7 @@ pub const ENCODINGS: &[i32] = &[
     TIGHT,
     TIGHT_PNG,
     ZRLE,
+    ZYWRLE,
     HEXTILE,
     ZLIBHEX,
     ZLIB,
@@ -156,6 +159,17 @@ pub(crate) const MAX_CURSOR_SIDE: u16 = 512;
 /// Whether a desktop size is one this client takes.
 pub(crate) fn desktop_size_ok(width: u16, height: u16) -> bool {
     (1..=MAX_DESKTOP_SIDE).contains(&width) && (1..=MAX_DESKTOP_SIDE).contains(&height)
+}
+
+/// The ZYWRLE level a server uses for these announced encodings: from the
+/// JPEG quality level among them as libvncserver maps it (0 to 2: 3, 3 to
+/// 5: 2, 6 to 9: 1), 1 with none.
+pub(crate) fn zywrle_level(encodings: &[i32]) -> u8 {
+    match encodings.iter().find(|e| (-32..=-23).contains(*e)).map(|e| e + 32) {
+        Some(0..=2) => 3,
+        Some(3..=5) => 2,
+        _ => 1,
+    }
 }
 
 /// Whether an encoding number carries pixels (a rectangle of the

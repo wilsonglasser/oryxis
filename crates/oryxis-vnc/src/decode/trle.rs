@@ -17,6 +17,12 @@ pub(crate) enum Flavour {
 }
 
 pub(crate) async fn decode<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, flavour: Flavour) -> std::io::Result<Rect> {
+    decode_with(reader, w, h, flavour, 0).await
+}
+
+/// The tiles of a rectangle; with a ZYWRLE `level`, a raw tile holds a
+/// whole tile of wavelet coefficients (any sub-encoding) to synthesize.
+async fn decode_with<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, flavour: Flavour, level: u8) -> std::io::Result<Rect> {
     let side = if flavour == Flavour::Trle { 16 } else { 64 };
     let mut rect = Rect::new(w, h);
     let mut palette: Vec<[u8; 3]> = Vec::new();
@@ -24,61 +30,98 @@ pub(crate) async fn decode<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16,
         for tx in (0..rect.w).step_by(side) {
             let (tw, th) = ((rect.w - tx).min(side), (rect.h - ty).min(side));
             let kind = reader.read_u8().await?;
-            match kind {
-                0 => {
-                    for y in 0..th {
-                        for x in 0..tw {
-                            let colour = cpixel(reader).await?;
-                            rect.set(tx + x, ty + y, colour);
-                        }
-                    }
+            if kind == 0 && level > 0 {
+                let mut coefficients = Rect::new(tw as u16, th as u16);
+                let inner = reader.read_u8().await?;
+                tile(reader, &mut coefficients, (0, 0, tw, th), inner, flavour, &mut palette).await?;
+                super::zywrle::synthesize(&mut coefficients.rgba, tw, th, level);
+                for y in 0..th {
+                    let from = y * tw * 4;
+                    let to = ((ty + y) * rect.w + tx) * 4;
+                    rect.rgba[to..to + tw * 4].copy_from_slice(&coefficients.rgba[from..from + tw * 4]);
                 }
-                1 => {
-                    let colour = cpixel(reader).await?;
-                    rect.fill(tx, ty, tw, th, colour);
-                }
-                2..=16 => {
-                    palette = read_palette(reader, usize::from(kind)).await?;
-                    packed(reader, &mut rect, (tx, ty, tw, th), &palette).await?;
-                }
-                127 if flavour == Flavour::Trle && !palette.is_empty() => {
-                    packed(reader, &mut rect, (tx, ty, tw, th), &palette).await?;
-                }
-                128 => {
-                    let mut done = 0;
-                    while done < tw * th {
-                        let colour = cpixel(reader).await?;
-                        let run = run_length(reader).await?;
-                        if done + run > tw * th {
-                            return Err(invalid("a run longer than its tile"));
-                        }
-                        for i in done..done + run {
-                            rect.set(tx + i % tw, ty + i / tw, colour);
-                        }
-                        done += run;
-                    }
-                }
-                129 if flavour == Flavour::Trle && !palette.is_empty() => {
-                    palette_rle(reader, &mut rect, (tx, ty, tw, th), &palette).await?;
-                }
-                130..=255 => {
-                    palette = read_palette(reader, usize::from(kind - 128)).await?;
-                    palette_rle(reader, &mut rect, (tx, ty, tw, th), &palette).await?;
-                }
-                other => return Err(invalid(format!("tile sub-encoding {other}"))),
+            } else {
+                tile(reader, &mut rect, (tx, ty, tw, th), kind, flavour, &mut palette).await?;
             }
         }
     }
     Ok(rect)
 }
 
+/// One tile of sub-encoding `kind` into `rect` at its place.
+async fn tile<R: AsyncRead + Unpin>(
+    reader: &mut R,
+    rect: &mut Rect,
+    (tx, ty, tw, th): (usize, usize, usize, usize),
+    kind: u8,
+    flavour: Flavour,
+    palette: &mut Vec<[u8; 3]>,
+) -> std::io::Result<()> {
+    match kind {
+        0 => {
+            for y in 0..th {
+                for x in 0..tw {
+                    let colour = cpixel(reader).await?;
+                    rect.set(tx + x, ty + y, colour);
+                }
+            }
+        }
+        1 => {
+            let colour = cpixel(reader).await?;
+            rect.fill(tx, ty, tw, th, colour);
+        }
+        2..=16 => {
+            *palette = read_palette(reader, usize::from(kind)).await?;
+            packed(reader, rect, (tx, ty, tw, th), palette).await?;
+        }
+        127 if flavour == Flavour::Trle && !palette.is_empty() => {
+            packed(reader, rect, (tx, ty, tw, th), palette).await?;
+        }
+        128 => {
+            let mut done = 0;
+            while done < tw * th {
+                let colour = cpixel(reader).await?;
+                let run = run_length(reader).await?;
+                if done + run > tw * th {
+                    return Err(invalid("a run longer than its tile"));
+                }
+                for i in done..done + run {
+                    rect.set(tx + i % tw, ty + i / tw, colour);
+                }
+                done += run;
+            }
+        }
+        129 if flavour == Flavour::Trle && !palette.is_empty() => {
+            palette_rle(reader, rect, (tx, ty, tw, th), palette).await?;
+        }
+        130..=255 => {
+            *palette = read_palette(reader, usize::from(kind - 128)).await?;
+            palette_rle(reader, rect, (tx, ty, tw, th), palette).await?;
+        }
+        other => return Err(invalid(format!("tile sub-encoding {other}"))),
+    }
+    Ok(())
+}
+
 /// ZRLE: a `u32` length, then that much of the connection's zlib stream
 /// holding the tiles.
 pub(crate) async fn zrle<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, stream: &mut Inflate) -> std::io::Result<Rect> {
+    zrle_with(reader, w, h, stream, 0).await
+}
+
+/// ZYWRLE (rfbproto 7.7.7): ZRLE whose raw tiles carry wavelet
+/// coefficients at `level` (from the JPEG quality the client announced),
+/// through the ZRLE stream.
+pub(crate) async fn zywrle<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, stream: &mut Inflate, level: u8) -> std::io::Result<Rect> {
+    zrle_with(reader, w, h, stream, level).await
+}
+
+async fn zrle_with<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, stream: &mut Inflate, level: u8) -> std::io::Result<Rect> {
     // The most a 64x64-tiled rectangle can take: four bytes a pixel (a
     // run of one per pixel) and each tile's header and palette.
     let pixels = usize::from(w) * usize::from(h);
-    let cap = pixels * 4 + pixels.div_ceil(64 * 64) * (1 + 127 * 3) + 1024;
+    // ZYWRLE adds a second header and palette inside each raw tile.
+    let cap = pixels * 4 + pixels.div_ceil(64 * 64) * 2 * (1 + 127 * 3) + 1024;
     let length = reader.read_u32().await? as usize;
     if length > cap {
         return Err(invalid(format!("{length} bytes of ZRLE for a {w}x{h} rectangle")));
@@ -86,7 +129,7 @@ pub(crate) async fn zrle<R: AsyncRead + Unpin>(reader: &mut R, w: u16, h: u16, s
     let compressed = crate::wire::bytes(reader, length).await?;
     let tiles = stream.chunk(&compressed, cap).map_err(invalid)?;
     let mut tiles = tiles.as_slice();
-    decode(&mut tiles, w, h, Flavour::Zrle).await
+    decode_with(&mut tiles, w, h, Flavour::Zrle, level).await
 }
 
 async fn read_palette<R: AsyncRead + Unpin>(reader: &mut R, size: usize) -> std::io::Result<Vec<[u8; 3]>> {

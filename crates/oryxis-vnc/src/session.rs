@@ -163,6 +163,7 @@ pub(crate) async fn run(
         (width, height),
         config.tally.clone(),
         contexts,
+        decode::zywrle_level(encodings),
         news_tx,
     )));
     // A full update is asked for after a size change; incremental ones
@@ -376,6 +377,7 @@ struct ReadState {
     zlibhex: decode::hextile::ZlibHex,
     jpeg: decode::jpeg::Tables,
     h264: decode::h264::Contexts,
+    zywrle_level: u8,
     /// The last pointer shape and whether the server shows it (VMware
     /// Cursor State hides and shows it again).
     pointer: oryxis_desktop::PointerShape,
@@ -389,6 +391,7 @@ async fn read_server<R: AsyncRead + Unpin>(
     size: (u16, u16),
     tally: Option<Arc<decode::Tally>>,
     h264: decode::h264::Contexts,
+    zywrle_level: u8,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
     let mut state = ReadState {
@@ -399,6 +402,7 @@ async fn read_server<R: AsyncRead + Unpin>(
         zlibhex: Default::default(),
         jpeg: Default::default(),
         h264,
+        zywrle_level,
         pointer: Default::default(),
         pointer_hidden: false,
         tally,
@@ -500,6 +504,8 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::ZLIB => Some(decode::zlib::decode(reader, w, h, &mut state.zlib).await),
             decode::TRLE => Some(decode::trle::decode(reader, w, h, decode::trle::Flavour::Trle).await),
             decode::ZRLE => Some(decode::trle::zrle(reader, w, h, &mut state.zrle).await),
+            // The ZRLE stream, shared (rfbproto: ZYWRLE is ZRLE's).
+            decode::ZYWRLE => Some(decode::trle::zywrle(reader, w, h, &mut state.zrle, state.zywrle_level).await),
             decode::CORRE => Some(decode::rre::decode_corre(reader, w, h).await),
             decode::ZLIBHEX => Some(decode::hextile::decode_zlibhex(reader, w, h, &mut state.zlibhex).await),
             decode::JPEG => Some(decode::jpeg::decode(reader, w, h, &mut state.jpeg).await),

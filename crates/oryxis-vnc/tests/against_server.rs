@@ -614,6 +614,18 @@ async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() 
     }
     // Tight PNG: this build of x11vnc sends none (it falls back); a unit
     // test decodes a real PNG rectangle.
+    // ZYWRLE (lossy wavelets inside ZRLE), which libvncserver uses only as
+    // the client's FIRST encoding, at the level the JPEG quality says.
+    for quality in [9, 5, 1] {
+        let encodings = vec![decode::ZYWRLE, decode::jpeg_quality(quality), decode::DESKTOP_SIZE];
+        let tally = picture_judged(server.port, encodings, |s, expected| {
+            let quarters = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|q| quarter_error(s, expected, q));
+            eprintln!("ZYWRLE quality {quality}: quarters {quarters:.2?}");
+            quarters[0] < 4.0 && quarters[2] < 12.0 && quarters[3] < 2.0
+        })
+        .await;
+        assert!(tally.get(decode::ZYWRLE) > 0, "x11vnc sent no ZYWRLE rectangle at quality {quality}");
+    }
     // libvncserver's Tight, lossless, at its top zlib level.
     let tally =
         picture_judged(server.port, vec![decode::TIGHT, decode::DESKTOP_SIZE, decode::compression_level(9)], exact).await;
@@ -684,6 +696,23 @@ fn exact(surface: &Surface, expected: &[u8]) -> bool {
 }
 
 /// The mean absolute difference per colour component.
+/// [`mean_error`] over one quarter of the picture: (0, 0) the gradient,
+/// (1, 0) the noise, (0, 1) the stripes, (1, 1) the flat field.
+fn quarter_error(surface: &Surface, expected: &[u8], (qx, qy): (usize, usize)) -> f64 {
+    let (w, h) = (WIDTH / 2, HEIGHT / 2);
+    let mut total = 0u64;
+    for y in qy * h..(qy + 1) * h {
+        for x in qx * w..(qx + 1) * w {
+            let at = (y * WIDTH + x) * 4;
+            let got = surface.pixel(x as u16, y as u16);
+            for c in 0..3 {
+                total += u64::from(got[c].abs_diff(expected[at + c]));
+            }
+        }
+    }
+    total as f64 / (w * h * 3) as f64
+}
+
 fn mean_error(surface: &Surface, expected: &[u8]) -> f64 {
     let mut total = 0u64;
     for y in 0..HEIGHT.min(surface.height() as usize) {
