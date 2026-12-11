@@ -72,7 +72,10 @@ enum News {
     XvpInit(u8),
     XvpFailed,
     /// A file transfer message (UltraVNC's 7).
-    Files(crate::files::ultra::Message),
+    Files(crate::files::Message),
+    /// Whether the server is libvncserver (it said its identity, or the
+    /// first update came without it): TightVNC 1.x's dialect.
+    Libvnc(bool),
     /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
     Leds(u8),
     /// Who repeats a held key: this client (true) or the server.
@@ -126,10 +129,16 @@ pub(crate) async fn run(
     let clipboard = config.clipboard;
     let encodings = config.encodings.as_deref();
     let Sink { surface, events, wake } = sink;
-    let Connected { stream, width, height, ultra_files, .. } = connected;
+    let Connected { stream, width, height, ultra_files, tight_files, .. } = connected;
     // The server's file transfer, said to the owner's handle while this
     // connection lives (before the surface shows the desktop).
-    let _published = files.publish(ultra_files.map(|_| crate::files::FileProtocol::Ultra));
+    let _published = files.publish(if ultra_files.is_some() {
+        Some(crate::files::FileProtocol::Ultra)
+    } else if tight_files {
+        Some(crate::files::FileProtocol::TightUnix)
+    } else {
+        None
+    });
     if let Ok(mut s) = surface.lock()
         && (s.width(), s.height()) != (width, height)
     {
@@ -179,6 +188,11 @@ pub(crate) async fn run(
             if ultra_files == Some(crate::files::ultra::Server::UltraVnc) {
                 list.push(crate::files::ultra::PROTOCOL_VERSION_ENCODING);
             }
+            // TightVNC 1.x's two servers differ on the wire: libvncserver
+            // says who it is.
+            if tight_files {
+                list.push(decode::SERVER_IDENTITY);
+            }
             default_encodings = list;
             &default_encodings
         }
@@ -202,10 +216,16 @@ pub(crate) async fn run(
         config.tally.clone(),
         contexts,
         decode::zywrle_level(encodings),
-        ultra_files,
+        (ultra_files, tight_files),
         news_tx,
     )));
-    let mut ultra = ultra_files.map(|_| crate::files::ultra::Ultra::new());
+    let mut transfer = if ultra_files.is_some() {
+        Some(crate::files::Transfer::Ultra(crate::files::ultra::Ultra::new()))
+    } else if tight_files {
+        Some(crate::files::Transfer::Tight1(crate::files::tight1::Tight1::new()))
+    } else {
+        None
+    };
     // A full update is asked for after a size change; incremental ones
     // otherwise.
     let mut full_next = false;
@@ -223,15 +243,25 @@ pub(crate) async fn run(
     let mut player: Option<crate::audio::Player> = None;
     loop {
         let mut out = Vec::new();
-        let uploading = ultra.as_ref().is_some_and(crate::files::ultra::Ultra::sending);
-        let files_deadline = ultra.as_ref().and_then(crate::files::ultra::Ultra::deadline);
+        let uploading = transfer.as_ref().is_some_and(crate::files::Transfer::sending);
+        let files_deadline = transfer.as_ref().and_then(crate::files::Transfer::deadline);
         tokio::select! {
             biased;
             _ = &mut *stop => return Ok(Ended::Stopped),
             news = news_rx.recv() => match news {
                 Some(News::Files(message)) => {
-                    if let Some(ultra) = &mut ultra {
-                        ultra.message(message, &mut out);
+                    if let Some(transfer) = &mut transfer {
+                        transfer.message(message, &mut out);
+                    }
+                }
+                Some(News::Libvnc(libvnc)) => {
+                    if let Some(crate::files::Transfer::Tight1(tight)) = &mut transfer {
+                        tight.set_unix(libvnc);
+                        _published.set(Some(if libvnc {
+                            crate::files::FileProtocol::TightUnix
+                        } else {
+                            crate::files::FileProtocol::TightWindows
+                        }));
                     }
                 }
                 Some(News::UpdateDone { drew }) => {
@@ -380,18 +410,18 @@ pub(crate) async fn run(
                     });
                 }
             },
-            Some(job) = files.jobs.recv() => match &mut ultra {
-                Some(ultra) => ultra.job(job, &mut out),
+            Some(job) = files.jobs.recv() => match &mut transfer {
+                Some(transfer) => transfer.job(job, &mut out),
                 None => job.fail(crate::files::FileError::Unavailable),
             },
-            bytes = next_upload_bytes(&mut ultra), if uploading => {
-                if let Some(ultra) = &mut ultra {
-                    ultra.bytes(bytes, &mut out);
+            bytes = next_upload_bytes(&mut transfer), if uploading => {
+                if let Some(transfer) = &mut transfer {
+                    transfer.bytes(bytes, &mut out);
                 }
             }
             _ = tokio::time::sleep_until(files_deadline.unwrap_or_else(tokio::time::Instant::now)), if files_deadline.is_some() => {
-                if let Some(ultra) = &mut ultra {
-                    ultra.tick(&mut out);
+                if let Some(transfer) = &mut transfer {
+                    transfer.tick(&mut out);
                 }
             }
             input = input_rx.recv() => {
@@ -459,9 +489,9 @@ pub(crate) async fn run(
 }
 
 /// The owner's next bytes of the upload under way (pending without one).
-async fn next_upload_bytes(ultra: &mut Option<crate::files::ultra::Ultra>) -> Option<Vec<u8>> {
-    match ultra {
-        Some(ultra) => ultra.next_bytes().await,
+async fn next_upload_bytes(transfer: &mut Option<crate::files::Transfer>) -> Option<Vec<u8>> {
+    match transfer {
+        Some(transfer) => transfer.next_bytes().await,
         None => std::future::pending().await,
     }
 }
@@ -510,6 +540,13 @@ struct ReadState {
     pointer: oryxis_desktop::PointerShape,
     pointer_hidden: bool,
     tally: Option<Arc<decode::Tally>>,
+    /// TightVNC 1.x's file transfer is on, and whether the server is
+    /// libvncserver (`None` until it said so, or two updates came without
+    /// its identity; libvncserver's dialect is assumed meanwhile).
+    tight_files: bool,
+    libvnc: Option<bool>,
+    /// Updates read so far.
+    updates: u32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -520,7 +557,7 @@ async fn read_server<R: AsyncRead + Unpin>(
     tally: Option<Arc<decode::Tally>>,
     h264: decode::h264::Contexts,
     zywrle_level: u8,
-    ultra_files: Option<crate::files::ultra::Server>,
+    (ultra_files, tight_files): (Option<crate::files::ultra::Server>, bool),
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
     let mut state = ReadState {
@@ -535,12 +572,23 @@ async fn read_server<R: AsyncRead + Unpin>(
         pointer: Default::default(),
         pointer_hidden: false,
         tally,
+        tight_files,
+        libvnc: None,
+        updates: 0,
     };
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
             0 => {
                 let drew = framebuffer_update(&mut reader, &surface, &mut state, &news).await?;
+                // libvncserver says who it is in the first update after our
+                // encodings (one may come before them): two without it, and
+                // it is TightVNC 1.3.
+                state.updates = state.updates.saturating_add(1);
+                if state.tight_files && state.libvnc.is_none() && state.updates >= 2 {
+                    state.libvnc = Some(false);
+                    let _ = news.send(News::Libvnc(false));
+                }
                 if news.send(News::UpdateDone { drew }).is_err() {
                     return Ok(());
                 }
@@ -628,7 +676,12 @@ async fn read_server<R: AsyncRead + Unpin>(
             }
             crate::files::ultra::MESSAGE if let Some(server) = ultra_files => {
                 let message = crate::files::ultra::read(&mut reader, server).await.map_err(read_error)?;
-                let _ = news.send(News::Files(message));
+                let _ = news.send(News::Files(crate::files::Message::Ultra(message)));
+            }
+            crate::files::tight1::LIST_DATA..=crate::files::tight1::DOWNLOAD_FAILED if tight_files => {
+                let libvnc = state.libvnc.unwrap_or(true);
+                let message = crate::files::tight1::read(&mut reader, kind, libvnc).await.map_err(read_error)?;
+                let _ = news.send(News::Files(crate::files::Message::Tight1(message)));
             }
             other => return Err(VncError::Protocol(format!("unknown server message {other}"))),
         }
@@ -848,6 +901,16 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::DESKTOP_NAME => {
                 let _ = wire::text(reader).await.map_err(read_error)?;
             }
+            // The text's length is the rectangle's width.
+            decode::SERVER_IDENTITY => {
+                let text = wire::bytes(reader, usize::from(w)).await.map_err(read_error)?;
+                let libvnc = text.windows(12).any(|t| t == b"LibVNCServer");
+                tracing::debug!(identity = %wire::latin1_or_utf8(&text), "vnc: the server's identity");
+                if state.tight_files && state.libvnc != Some(libvnc) {
+                    state.libvnc = Some(libvnc);
+                    let _ = news.send(News::Libvnc(libvnc));
+                }
+            }
             other => return Err(VncError::Protocol(format!("an encoding that was not asked for ({other})"))),
         }
     }
@@ -930,7 +993,7 @@ mod tests {
         configure: impl FnOnce(&mut crate::VncConfig) + Send + 'static,
     ) -> Started {
         let (client, mut server) = tokio::io::duplex(1 << 16);
-        let connected = Connected { stream: Box::new(client), width, height, name: String::new(), apple: None, ultra_files: None };
+        let connected = Connected { stream: Box::new(client), width, height, name: String::new(), apple: None, ultra_files: None, tight_files: false };
         let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = oneshot::channel();
         let surface = Arc::new(Mutex::new(Surface::new(width, height)));

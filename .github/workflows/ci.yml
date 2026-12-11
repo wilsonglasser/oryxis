@@ -102,7 +102,7 @@ jobs:
             libgtk-3-dev libwayland-dev libxkbcommon-dev libasound2-dev \
             tigervnc-standalone-server tigervnc-tools x11-xserver-utils \
             x11-utils x11vnc xvfb tightvncserver xfonts-base qemu-system-x86 \
-            sasl2-bin libsasl2-modules
+            sasl2-bin libsasl2-modules libvncserver-dev
 
       - name: Build the test server
         run: cargo build --locked --manifest-path crates/oryxis-rdp/test-server/Cargo.toml --target-dir target/rdp-test-server
@@ -123,6 +123,13 @@ jobs:
           ORYXIS_OPENH264_LIBRARY: ${{ runner.temp }}/libopenh264-2.7.0-linux64.8.so
         run: cargo test --locked -p oryxis-rdp -- --include-ignored
 
+      # TightVNC 1.x's file transfer: a few lines of C over libvncserver
+        # (the distribution's x11vnc is built without it).
+      - name: Build the TightVNC file transfer server
+        run: |
+          cc crates/oryxis-vnc/tests/servers/tightft-server.c -o "$RUNNER_TEMP/tightft-server" \
+            $(pkg-config --cflags --libs libvncserver)
+
       - name: Test the VNC client against Xvnc
         env:
           ORYXIS_VNC_XVNC: /usr/bin/Xtigervnc
@@ -132,6 +139,7 @@ jobs:
           ORYXIS_VNC_XTIGHTVNC: /usr/bin/Xtightvnc
           ORYXIS_VNC_QEMU: /usr/bin/qemu-system-x86_64
           ORYXIS_VNC_SASLPASSWD: /usr/sbin/saslpasswd2
+          ORYXIS_VNC_TIGHTFT: ${{ runner.temp }}/tightft-server
           ORYXIS_OPENH264_LIBRARY: ${{ runner.temp }}/libopenh264-2.7.0-linux64.8.so
         run: cargo test --locked -p oryxis-vnc -- --include-ignored --test-threads 1
 

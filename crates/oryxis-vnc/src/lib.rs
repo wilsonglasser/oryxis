@@ -36,7 +36,7 @@ pub use oryxis_desktop::{
 };
 pub use start::start;
 
-pub use files::{Download, FileError, FileProtocol, Listing, RemoteEntry, Upload, VncFiles};
+pub use files::{Chunk, Download, FileError, FileProtocol, Listing, RemoteEntry, Upload, VncFiles};
 
 /// A running VNC session (see [`start`]): RDP's handles, and its file
 /// transfer.

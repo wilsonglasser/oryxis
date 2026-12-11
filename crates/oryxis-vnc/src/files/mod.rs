@@ -1,5 +1,7 @@
 //! File transfer over a running VNC session: the servers' own protocols
-//! (UltraVNC's message 7, as UltraVNC and libvncserver serve it), driven
+//! (UltraVNC's message 7, as UltraVNC and libvncserver serve it; TightVNC
+//! 1.x's messages 130 to 136, announced through the Tight security type's
+//! capabilities, as libvncserver serves them), driven
 //! through [`VncFiles`], a handle the owner keeps beside the session. The
 //! requests travel to the session's loop, which writes them between the
 //! desktop's messages and routes the server's answers back; a server
@@ -12,14 +14,36 @@ use std::time::SystemTime;
 
 use tokio::sync::{mpsc, oneshot};
 
+pub(crate) mod tight1;
 pub(crate) mod ultra;
 
 /// Which file transfer the server of the current connection speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileProtocol {
     /// UltraVNC's (message 7): UltraVNC itself, or libvncserver (x11vnc
-    /// with `-ultrafilexfer`).
+    /// with `-ultrafilexfer`). Windows paths (`C:\dir\`).
     Ultra,
+    /// TightVNC 1.x's, as libvncserver serves it: paths from `/` under the
+    /// server's file transfer root. No delete, no rename.
+    TightUnix,
+    /// TightVNC 1.x's, as TightVNC 1.3 for Windows serves it: Windows
+    /// paths. No delete, no rename.
+    TightWindows,
+}
+
+impl FileProtocol {
+    /// What joins a folder and a name.
+    pub fn separator(self) -> char {
+        match self {
+            Self::Ultra | Self::TightWindows => '\\',
+            Self::TightUnix => '/',
+        }
+    }
+
+    /// Whether the protocol has a delete and a rename.
+    pub fn deletes_and_renames(self) -> bool {
+        self == Self::Ultra
+    }
 }
 
 /// One entry of a remote folder.
@@ -62,15 +86,28 @@ pub enum FileError {
     /// The caller cancelled it.
     #[error("cancelled")]
     Cancelled,
+    /// The protocol has no such request (TightVNC 1.x: delete, rename).
+    #[error("the server's file transfer cannot do that")]
+    Unsupported,
 }
 
-/// A download that started: its size and time as the server said them,
-/// then its bytes as they arrive. The last item is `Ok(None)` when the
-/// file came whole, an `Err` when it did not; dropping it cancels.
+/// What a download delivers, in order: its bytes, then its end (with the
+/// file's time where the protocol says it only then).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chunk {
+    Data(Vec<u8>),
+    End { modified: Option<SystemTime> },
+}
+
+/// A download that started: its size and time where the server said them
+/// first (UltraVNC), then its [`Chunk`]s as they arrive; the last item is
+/// [`Chunk::End`] when the file came whole, an `Err` when it did not (a
+/// channel that closes before either: the connection ended). Dropping it
+/// cancels.
 pub struct Download {
-    pub size: u64,
+    pub size: Option<u64>,
     pub modified: Option<SystemTime>,
-    pub chunks: mpsc::UnboundedReceiver<Result<Option<Vec<u8>>, FileError>>,
+    pub chunks: mpsc::UnboundedReceiver<Result<Chunk, FileError>>,
 }
 
 /// An upload the server took: its bytes go through [`Upload::send`], then
@@ -99,7 +136,7 @@ impl Upload {
 
 /// What the session's loop is asked.
 pub(crate) enum Job {
-    Drives(oneshot::Sender<Result<Vec<String>, FileError>>),
+    Roots(oneshot::Sender<Result<Vec<String>, FileError>>),
     List(String, oneshot::Sender<Result<Listing, FileError>>),
     CreateDir(String, oneshot::Sender<Result<(), FileError>>),
     Delete(String, oneshot::Sender<Result<(), FileError>>),
@@ -117,7 +154,7 @@ impl Job {
     /// Answer the job with `error`, whatever it asked.
     pub(crate) fn fail(self, error: FileError) {
         match self {
-            Self::Drives(r) => drop(r.send(Err(error))),
+            Self::Roots(r) => drop(r.send(Err(error))),
             Self::List(_, r) => drop(r.send(Err(error))),
             Self::CreateDir(_, r) | Self::Delete(_, r) | Self::Rename(_, _, r) => drop(r.send(Err(error))),
             Self::Download(_, r) => drop(r.send(Err(error))),
@@ -154,6 +191,13 @@ impl Link {
 /// While it lives, [`VncFiles::protocol`] says the connection's.
 pub(crate) struct Published(Arc<AtomicU8>);
 
+impl Published {
+    /// The connection turned out to speak another dialect.
+    pub(crate) fn set(&self, protocol: Option<FileProtocol>) {
+        self.0.store(encode_protocol(protocol), Ordering::Release);
+    }
+}
+
 impl Drop for Published {
     fn drop(&mut self) {
         self.0.store(0, Ordering::Release);
@@ -184,12 +228,14 @@ impl VncFiles {
         rx.await.unwrap_or(Err(FileError::Closed))
     }
 
-    /// The server's drives (`C:` and so on), the top of its tree.
-    pub async fn drives(&self) -> Result<Vec<String>, FileError> {
-        self.ask(Job::Drives).await
+    /// Where the server's tree starts: its drives (`C:\\`) on Windows,
+    /// `/` under libvncserver's root.
+    pub async fn roots(&self) -> Result<Vec<String>, FileError> {
+        self.ask(Job::Roots).await
     }
 
-    /// A folder's entries (a Windows path: `C:\Users\`).
+    /// A folder's entries, the path in the protocol's form
+    /// ([`FileProtocol::separator`]).
     pub async fn list(&self, dir: &str) -> Result<Listing, FileError> {
         let dir = dir.to_owned();
         self.ask(|r| Job::List(dir, r)).await
@@ -201,7 +247,7 @@ impl VncFiles {
     }
 
     /// A file, or a folder (UltraVNC removes it whole; libvncserver only
-    /// an empty one).
+    /// an empty one). [`FileError::Unsupported`] on TightVNC 1.x.
     pub async fn delete(&self, path: &str) -> Result<(), FileError> {
         let path = path.to_owned();
         self.ask(|r| Job::Delete(path, r)).await
@@ -229,13 +275,82 @@ pub(crate) fn encode_protocol(protocol: Option<FileProtocol>) -> u8 {
     match protocol {
         None => 0,
         Some(FileProtocol::Ultra) => 1,
+        Some(FileProtocol::TightUnix) => 2,
+        Some(FileProtocol::TightWindows) => 3,
     }
 }
 
 fn decode_protocol(value: u8) -> Option<FileProtocol> {
     match value {
         1 => Some(FileProtocol::Ultra),
+        2 => Some(FileProtocol::TightUnix),
+        3 => Some(FileProtocol::TightWindows),
         _ => None,
+    }
+}
+
+/// A message of a server's file transfer.
+#[derive(Debug)]
+pub(crate) enum Message {
+    Ultra(ultra::Message),
+    Tight1(tight1::Message),
+}
+
+/// The file transfer of one connection, whichever protocol it speaks.
+pub(crate) enum Transfer {
+    Ultra(ultra::Ultra),
+    Tight1(tight1::Tight1),
+}
+
+impl Transfer {
+    pub(crate) fn job(&mut self, job: Job, out: &mut Vec<u8>) {
+        match self {
+            Self::Ultra(t) => t.job(job, out),
+            Self::Tight1(t) => t.job(job, out),
+        }
+    }
+
+    pub(crate) fn message(&mut self, message: Message, out: &mut Vec<u8>) {
+        match (self, message) {
+            (Self::Ultra(t), Message::Ultra(m)) => t.message(m, out),
+            (Self::Tight1(t), Message::Tight1(m)) => t.message(m, out),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn sending(&self) -> bool {
+        match self {
+            Self::Ultra(t) => t.sending(),
+            Self::Tight1(t) => t.sending(),
+        }
+    }
+
+    pub(crate) async fn next_bytes(&mut self) -> Option<Vec<u8>> {
+        match self {
+            Self::Ultra(t) => t.next_bytes().await,
+            Self::Tight1(t) => t.next_bytes().await,
+        }
+    }
+
+    pub(crate) fn bytes(&mut self, bytes: Option<Vec<u8>>, out: &mut Vec<u8>) {
+        match self {
+            Self::Ultra(t) => t.bytes(bytes, out),
+            Self::Tight1(t) => t.bytes(bytes, out),
+        }
+    }
+
+    pub(crate) fn deadline(&self) -> Option<tokio::time::Instant> {
+        match self {
+            Self::Ultra(t) => t.deadline(),
+            Self::Tight1(t) => t.deadline(),
+        }
+    }
+
+    pub(crate) fn tick(&mut self, out: &mut Vec<u8>) {
+        match self {
+            Self::Ultra(t) => t.tick(out),
+            Self::Tight1(t) => t.tick(out),
+        }
     }
 }
 

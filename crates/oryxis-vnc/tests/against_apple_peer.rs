@@ -4,7 +4,9 @@
 //! https://github.com/sadiksaifi/remora, `Packages/RemoraKit/Tests/...`).
 //! The peer runs on macOS as published (CommonCrypto); a copy whose AES is
 //! `cryptography`'s runs here, named by `ORYXIS_VNC_APPLE_PEER`. Each case
-//! is one of the peer's outcomes; its JSON report says what it saw.
+//! is one of the peer's outcomes; its JSON report says what it saw. The
+//! peer is not in this repository (it is Remora's), so without the
+//! variable every case says so and passes.
 
 use std::io::{BufRead as _, BufReader};
 use std::net::SocketAddr;
@@ -21,6 +23,15 @@ struct Peer {
     child: Child,
     port: u16,
     lines: std::sync::mpsc::Receiver<String>,
+}
+
+/// The peer's path, or a note that the case did not run.
+fn peer_path() -> Option<String> {
+    let path = std::env::var("ORYXIS_VNC_APPLE_PEER").ok();
+    if path.is_none() {
+        eprintln!("ORYXIS_VNC_APPLE_PEER is not set: the Apple profile's peer cases did not run");
+    }
+    path
 }
 
 impl Peer {
@@ -141,6 +152,9 @@ const PASSWORD: &str = "fixture-password";
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn a_mac_session_logs_in_by_srp_draws_mvs_and_takes_input() {
+    if peer_path().is_none() {
+        return;
+    }
     let peer = Peer::start("apple-mixed", "apple-input");
     let mut running = start(peer.port, config(USER, PASSWORD));
     running.until("the connection", |e| matches!(e, DesktopEvent::Connected { .. }).then_some(())).await;
@@ -184,6 +198,9 @@ async fn a_mac_session_logs_in_by_srp_draws_mvs_and_takes_input() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn the_macs_pasteboard_crosses_both_ways() {
+    if peer_path().is_none() {
+        return;
+    }
     let peer = Peer::start("apple-mixed", "apple-clipboard");
     let mut running = start(peer.port, config(USER, PASSWORD));
     // The text flavor of an item whose first flavor is something else.
@@ -215,6 +232,9 @@ async fn the_macs_pasteboard_crosses_both_ways() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn a_pasteboard_change_during_the_key_exchange_is_fetched_after_it() {
+    if peer_path().is_none() {
+        return;
+    }
     let peer = Peer::start("apple-mixed", "apple-clipboard-early");
     let mut running = start(peer.port, config(USER, PASSWORD));
     let text = running
@@ -233,6 +253,9 @@ async fn a_pasteboard_change_during_the_key_exchange_is_fetched_after_it() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn pixels_never_sent_are_asked_for_whole_and_until_every_one_is_drawn() {
+    if peer_path().is_none() {
+        return;
+    }
     // A partial update first: the whole screen asked for.
     for outcome in ["apple-no-baseline", "apple-region-uninitialized"] {
         let peer = Peer::start("apple-mixed", outcome);
@@ -257,6 +280,9 @@ async fn pixels_never_sent_are_asked_for_whole_and_until_every_one_is_drawn() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn regions_matches_damage_and_a_new_size_draw() {
+    if peer_path().is_none() {
+        return;
+    }
     for outcome in ["apple-regions", "apple-damage", "apple-sequence"] {
         let peer = Peer::start("apple-mixed", outcome);
         let running = start(peer.port, config(USER, PASSWORD));
@@ -276,6 +302,9 @@ async fn regions_matches_damage_and_a_new_size_draw() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn a_withheld_server_init_is_dialled_again_once() {
+    if peer_path().is_none() {
+        return;
+    }
     let peer = Peer::start("apple-mixed", "apple-init-withheld");
     let running = start(peer.port, config(USER, PASSWORD));
     let report = peer.report();
@@ -298,6 +327,9 @@ async fn a_withheld_server_init_is_dialled_again_once() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn what_the_profile_refuses_ends_the_session() {
+    if peer_path().is_none() {
+        return;
+    }
     // A wrong login, a Mac that cannot prove it holds the account, SRP
     // parameters this client does not take, records that do not check,
     // renewed keys, a clear picture where the keys go.
@@ -340,6 +372,9 @@ async fn what_the_profile_refuses_ends_the_session() {
 #[tokio::test]
 #[ignore = "needs the Apple peer: ORYXIS_VNC_APPLE_PEER"]
 async fn a_mac_without_the_srp_login_is_spoken_to_as_rfb_38() {
+    if peer_path().is_none() {
+        return;
+    }
     for offers in ["ard-only", "apple-ard", "tls-ard", "none-only"] {
         let peer = Peer::start(offers, "apple-policy-reject");
         let running = start(peer.port, config(USER, PASSWORD));

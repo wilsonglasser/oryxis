@@ -23,6 +23,8 @@ pub struct Connected {
     pub(crate) apple: Option<crate::apple::Profile>,
     /// The server has UltraVNC's file transfer, and which server it is.
     pub(crate) ultra_files: Option<crate::files::ultra::Server>,
+    /// The server announced TightVNC 1.x's file transfer.
+    pub(crate) tight_files: bool,
 }
 
 impl Connected {
@@ -361,16 +363,31 @@ pub(crate) async fn connect_with(
         stream = records;
         profile = Some(crate::apple::Profile { clipboard_changed });
     }
+    let mut tight_files = false;
     if tight_extensions {
         // The interaction capabilities (TightVNC's protocol): three counts
         // and padding, then 16 bytes per server message, client message
-        // and encoding it knows. Not used: skipped.
+        // and encoding it knows. Read for the file transfer (every record
+        // of it must be there: libvncserver sends these counts with the
+        // records left unfilled when its file transfer is off).
         let server_messages = stream.read_u16().await.map_err(after)?;
         let client_messages = stream.read_u16().await.map_err(after)?;
         let encodings = stream.read_u16().await.map_err(after)?;
         wire::skip(&mut stream, 2).await.map_err(after)?;
-        let records = usize::from(server_messages) + usize::from(client_messages) + usize::from(encodings);
-        wire::skip(&mut stream, records * 16).await.map_err(after)?;
+        let mut server = Vec::with_capacity(usize::from(server_messages));
+        for _ in 0..server_messages {
+            server.push(capability(&mut stream).await.map_err(after)?);
+        }
+        let mut client = Vec::with_capacity(usize::from(client_messages));
+        for _ in 0..client_messages {
+            client.push(capability(&mut stream).await.map_err(after)?);
+        }
+        wire::skip(&mut stream, usize::from(encodings) * 16).await.map_err(after)?;
+        let has = |list: &[[u8; 16]], (code, vendor, name): &(u32, &[u8; 4], &[u8; 8])| {
+            list.iter().any(|c| c[..4] == code.to_be_bytes() && &c[4..8] == *vendor && &c[8..] == *name)
+        };
+        tight_files = crate::files::tight1::SERVER_CAPS.iter().all(|cap| has(&server, cap))
+            && crate::files::tight1::CLIENT_CAPS.iter().all(|cap| has(&client, cap));
     }
     if !crate::decode::desktop_size_ok(width, height) {
         return Err(VncError::Protocol(format!("a {width}x{height} desktop")));
@@ -387,7 +404,7 @@ pub(crate) async fn connect_with(
     } else {
         None
     };
-    Ok(Connected { stream, width, height, name, apple: profile, ultra_files })
+    Ok(Connected { stream, width, height, name, apple: profile, ultra_files, tight_files })
 }
 
 /// The security type to ask for among the server's: the ones this client
@@ -410,7 +427,8 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
     // Best first: the session encrypted with the server authenticated
     // (VeNCrypt's X509, RSA-AES), a Mac's account login when the host
     // names a user, the login encrypted (RSA-AES's handshake-only forms),
-    // then VNC Authentication and None, TightVNC's own last.
+    // then TightVNC's own (it wraps the next two), VNC Authentication
+    // and None.
     let mut preference: Vec<u8> = Vec::with_capacity(12);
     if !avoid_vencrypt {
         preference.push(SECURITY_VENCRYPT);
@@ -431,12 +449,14 @@ fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u
         preference.push(SECURITY_SASL);
         preference.push(SECURITY_MSLOGON2);
     }
+    // TightVNC's own type wraps the same two logins (no tunnel taken) and
+    // brings its capabilities (its file transfer): before them.
+    preference.push(SECURITY_TIGHT);
     if have_password {
         preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
     } else {
         preference.extend([SECURITY_NONE, SECURITY_VNC_AUTH]);
     }
-    preference.push(SECURITY_TIGHT);
     // Without a password, a type that always asks for one comes after
     // every type that may not.
     let always_asks =
@@ -651,6 +671,13 @@ async fn tight_security(stream: &mut Box<dyn VncStream>, config: &VncConfig, ver
         security_result(stream, version).await?;
     }
     Ok(())
+}
+
+/// One 16-byte Tight capability record (code, vendor, name).
+async fn capability(stream: &mut Box<dyn VncStream>) -> std::io::Result<[u8; 16]> {
+    let mut record = [0u8; 16];
+    stream.read_exact(&mut record).await?;
+    Ok(record)
 }
 
 /// A Tight capability list: a `u32` count, then 16 bytes each (code,
@@ -930,7 +957,8 @@ mod tests {
         assert_eq!(choose_security(&[2, 19], have(true, false), false).unwrap(), SECURITY_VENCRYPT);
         assert_eq!(choose_security(&[2, 19], have(true, false), true).unwrap(), SECURITY_VNC_AUTH);
         assert_eq!(choose_security(&[16], have(true, false), false).unwrap(), SECURITY_TIGHT);
-        assert_eq!(choose_security(&[2, 16], have(true, false), false).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[2, 16], have(true, false), false).unwrap(), SECURITY_TIGHT);
+        assert_eq!(choose_security(&[1, 16], have(false, false), false).unwrap(), SECURITY_TIGHT);
         // A Mac: its account login when the host names a user, its VNC
         // password otherwise, and a login name asked for when it offers
         // nothing else.

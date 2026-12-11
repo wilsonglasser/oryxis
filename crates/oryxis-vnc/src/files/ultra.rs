@@ -27,7 +27,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::{Download, FileError, Job, Listing, RemoteEntry, Upload};
+use super::{Chunk, Download, FileError, Job, Listing, RemoteEntry, Upload};
 
 /// The message type, both ways.
 pub(crate) const MESSAGE: u8 = 7;
@@ -157,12 +157,12 @@ enum Access {
 }
 
 enum Running {
-    Drives(oneshot::Sender<Result<Vec<String>, FileError>>),
+    Roots(oneshot::Sender<Result<Vec<String>, FileError>>),
     /// The folder's path once its first packet came.
     List { path: Option<String>, entries: Vec<RemoteEntry>, reply: oneshot::Sender<Result<Listing, FileError>> },
     Command { answer: u16, reply: oneshot::Sender<Result<(), FileError>> },
     Download(oneshot::Sender<Result<Download, FileError>>),
-    Receiving(mpsc::UnboundedSender<Result<Option<Vec<u8>>, FileError>>),
+    Receiving(mpsc::UnboundedSender<Result<Chunk, FileError>>),
     Offered(oneshot::Sender<Result<Upload, FileError>>),
     Sending { data: mpsc::Receiver<Vec<u8>>, done: oneshot::Sender<Result<(), FileError>> },
 }
@@ -230,9 +230,9 @@ impl Ultra {
     /// Write a request; false when its owner is gone already.
     fn start(&mut self, job: Job, out: &mut Vec<u8>) -> bool {
         let running = match job {
-            Job::Drives(reply) if !reply.is_closed() => {
+            Job::Roots(reply) if !reply.is_closed() => {
                 message(out, DIR_CONTENT_REQUEST, DRIVES_LIST, 0, &[]);
-                Running::Drives(reply)
+                Running::Roots(reply)
             }
             Job::List(path, reply) if !reply.is_closed() => {
                 let param = if self.version >= 4 { DIR_CONTENT | UNICODE } else { DIR_CONTENT };
@@ -333,7 +333,7 @@ impl Ultra {
                 if self.draining_until.take().is_some() {
                     self.next(out);
                 } else if let Some(Running::Receiving(chunks)) = &self.running {
-                    let _ = chunks.send(Ok(None));
+                    let _ = chunks.send(Ok(Chunk::End { modified: None }));
                     self.done(out);
                 }
             }
@@ -386,8 +386,8 @@ impl Ultra {
     fn dir_packet(&mut self, msg: Message, out: &mut Vec<u8>) {
         let kind = msg.param & !UNICODE;
         match &mut self.running {
-            Some(Running::Drives(_)) => {
-                let Some(Running::Drives(reply)) = self.running.take() else { unreachable!() };
+            Some(Running::Roots(_)) => {
+                let Some(Running::Roots(reply)) = self.running.take() else { unreachable!() };
                 let drives = if kind == DRIVES {
                     Ok(msg
                         .payload
@@ -395,7 +395,7 @@ impl Ultra {
                         .0
                         .iter()
                         .filter(|d| d[0].is_ascii_alphabetic() && d[1] == b':')
-                        .map(|d| format!("{}:", char::from(d[0])))
+                        .map(|d| format!("{}:\\", char::from(d[0])))
                         .collect())
                 } else {
                     Err(FileError::Refused("the server did not list its drives".into()))
@@ -447,7 +447,7 @@ impl Ultra {
             .and_then(|at| std::str::from_utf8(&msg.payload[at + 1..]).ok())
             .and_then(super::parse_stamp);
         let (chunks_tx, chunks) = mpsc::unbounded_channel();
-        if reply.send(Ok(Download { size, modified, chunks })).is_err() {
+        if reply.send(Ok(Download { size: Some(size), modified, chunks })).is_err() {
             message(out, FILE_HEADER, 0, REFUSED, &[]);
             self.done(out);
             return;
@@ -477,7 +477,7 @@ impl Ultra {
             }
         };
         let failed = data.is_err();
-        let gone = chunks.send(data.map(Some)).is_err();
+        let gone = chunks.send(data.map(Chunk::Data)).is_err();
         if failed || gone {
             // Cancelled here: told, and what is already on the way dropped.
             message(out, ABORT, ASK_ACCESS, 0, &[]);
@@ -557,7 +557,7 @@ impl Ultra {
             return;
         }
         match self.running.take() {
-            Some(Running::Drives(r)) => drop(r.send(Err(FileError::Timeout))),
+            Some(Running::Roots(r)) => drop(r.send(Err(FileError::Timeout))),
             Some(Running::List { reply, .. }) => drop(reply.send(Err(FileError::Timeout))),
             Some(Running::Command { reply, .. }) => drop(reply.send(Err(FileError::Timeout))),
             Some(Running::Download(r)) => drop(r.send(Err(FileError::Timeout))),
@@ -626,7 +626,7 @@ mod tests {
         let mut ultra = Ultra::new();
         let (tx, rx) = oneshot::channel();
         let mut out = Vec::new();
-        ultra.job(Job::Drives(tx), &mut out);
+        ultra.job(Job::Roots(tx), &mut out);
         // The permission asked first: AbortFileTransfer, parameter 3 LE.
         assert_eq!(out, [7, 7, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         out.clear();
@@ -676,7 +676,7 @@ mod tests {
         assert_eq!(out, [7, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         out.clear();
         ultra.message(Message { content: DIR_PACKET, param: DRIVES, size: 0, payload: b"C:l\0\0".to_vec(), size_high: None }, &mut out);
-        assert_eq!(drives.try_recv().unwrap().unwrap(), ["C:"]);
+        assert_eq!(drives.try_recv().unwrap().unwrap(), ["C:\\"]);
         let (tx, mut rx) = oneshot::channel();
         ultra.job(Job::List("C:\\home\\".into(), tx), &mut out);
         assert_eq!(&out[..12], &[7, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 8]);
@@ -747,12 +747,12 @@ mod tests {
         let mut ultra = Ultra::new();
         let mut out = Vec::new();
         let (tx, mut rx) = oneshot::channel();
-        ultra.job(Job::Drives(tx), &mut out);
+        ultra.job(Job::Roots(tx), &mut out);
         ultra.message(Message { content: FILE_TRANSFER_ACCESS, param: 0, size: REFUSED, payload: vec![], size_high: None }, &mut out);
         assert_eq!(rx.try_recv().unwrap(), Err(FileError::Denied));
         let (tx, mut rx) = oneshot::channel();
         out.clear();
-        ultra.job(Job::Drives(tx), &mut out);
+        ultra.job(Job::Roots(tx), &mut out);
         assert!(out.is_empty());
         assert_eq!(rx.try_recv().unwrap(), Err(FileError::Denied));
     }

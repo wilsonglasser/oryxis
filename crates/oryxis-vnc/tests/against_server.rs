@@ -1514,7 +1514,7 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     let files = running.session.files.clone();
     assert_eq!(files.protocol(), Some(FileProtocol::Ultra));
 
-    assert_eq!(files.drives().await.unwrap(), ["C:"]);
+    assert_eq!(files.roots().await.unwrap(), ["C:\\"]);
     let here = ultra_path(&dir.0);
     let listing = files.list(&format!("{here}\\")).await.unwrap();
     let mut names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size)).collect();
@@ -1524,17 +1524,9 @@ async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
     assert!(modified.elapsed().unwrap() < Duration::from_secs(600), "{modified:?}");
 
     for (name, want) in [("hello.txt", &b"hello, file transfer"[..]), ("big.bin", &big[..])] {
-        let mut download = files.download(&format!("{here}\\{name}")).await.unwrap();
-        assert_eq!(download.size, want.len() as u64);
-        let mut got = Vec::new();
-        loop {
-            match download.chunks.recv().await.expect("the download ends with its end") {
-                Ok(Some(chunk)) => got.extend_from_slice(&chunk),
-                Ok(None) => break,
-                Err(e) => panic!("{name}: {e}"),
-            }
-        }
-        assert_eq!(got, want, "{name}");
+        let download = files.download(&format!("{here}\\{name}")).await.unwrap();
+        assert_eq!(download.size, Some(want.len() as u64));
+        assert_eq!(download_all(download).await.unwrap().0, want, "{name}");
     }
     match files.download(&format!("{here}\\missing")).await {
         Err(FileError::Refused(_)) => {}
@@ -1575,4 +1567,104 @@ async fn futures_not_done(
     finished: &mut std::pin::Pin<Box<dyn std::future::Future<Output = Result<oryxis_vnc::SessionEnd, VncError>> + Send>>,
 ) -> bool {
     tokio::time::timeout(Duration::from_millis(100), finished.as_mut()).await.is_err()
+}
+
+/// A download's bytes and its end's time.
+async fn download_all(mut download: oryxis_vnc::Download) -> Result<(Vec<u8>, Option<std::time::SystemTime>), oryxis_vnc::FileError> {
+    let mut got = Vec::new();
+    loop {
+        match download.chunks.recv().await.expect("the download ends with its end")? {
+            oryxis_vnc::Chunk::Data(chunk) => got.extend_from_slice(&chunk),
+            oryxis_vnc::Chunk::End { modified } => return Ok((got, modified)),
+        }
+    }
+}
+
+/// A libvncserver server with TightVNC 1.x's file transfer on
+/// (`ORYXIS_VNC_TIGHTFT`: a few lines of C over libvncserver; Ubuntu's
+/// x11vnc is built without it), its root a folder of its own.
+struct TightFt {
+    _server: Reaped,
+    port: u16,
+    root: tempdir::Dir,
+}
+
+impl TightFt {
+    fn start(password: Option<&str>) -> Self {
+        let root = tempdir::Dir::new("tight-ft");
+        let port = free_port();
+        let mut command = Command::new(std::env::var_os("ORYXIS_VNC_TIGHTFT").expect("ORYXIS_VNC_TIGHTFT names the server"));
+        command.args(["-rfbport", &port.to_string(), "-ftproot"]).arg(&root.0);
+        if let Some(password) = password {
+            command.args(["-passwd", password]);
+        }
+        let server = Reaped(command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("the server starts"));
+        for _ in 0..200 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return Self { _server: server, port, root };
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("the TightVNC file transfer server did not open its port");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs the TightVNC file transfer server: ORYXIS_VNC_TIGHTFT"]
+async fn tightvnc_file_transfer_lists_downloads_uploads_and_makes_folders() {
+    use oryxis_vnc::{FileError, FileProtocol};
+    for password in [None, Some("s3cret")] {
+        let server = TightFt::start(password);
+        let root = &server.root.0;
+        std::fs::write(root.join("hello.txt"), b"hello, tight").unwrap();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        let big: Vec<u8> = (0..100_000u32).map(|i| (i * 31 + i / 7) as u8).collect();
+        std::fs::write(root.join("sub/big.bin"), &big).unwrap();
+
+        // Chosen through the Tight type (it wraps None and VNC
+        // Authentication), whose capabilities announce the transfer.
+        let mut running = start(server.port, config(password.unwrap_or(""))).unwrap();
+        running.until("the desktop", |s| s.width() == 64).await;
+        let files = running.session.files.clone();
+        // libvncserver says who it is in its first update.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while files.protocol() != Some(FileProtocol::TightUnix) {
+            assert!(std::time::Instant::now() < deadline, "{:?}", files.protocol());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(files.roots().await.unwrap(), ["/"]);
+        let listing = files.list("/").await.unwrap();
+        let mut names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size)).collect();
+        names.sort();
+        assert_eq!(names, [("hello.txt", false, 12), ("sub", true, 0)]);
+        assert!(listing.entries.iter().find(|e| e.name == "hello.txt").unwrap().modified.is_some());
+
+        let (bytes, modified) = download_all(files.download("/sub/big.bin").await.unwrap()).await.unwrap();
+        assert_eq!(bytes, big);
+        assert!(modified.unwrap().elapsed().unwrap() < Duration::from_secs(600));
+        let (bytes, _) = download_all(files.download("/hello.txt").await.unwrap()).await.unwrap();
+        assert_eq!(bytes, b"hello, tight");
+        // A failure carries libvncserver's extra byte: the session reads on.
+        match download_all(files.download("/missing").await.unwrap()).await {
+            Err(FileError::Refused(_)) => {}
+            other => panic!("{other:?}"),
+        }
+
+        let sent: Vec<u8> = (0..30_000u32).map(|i| (i * 13) as u8).collect();
+        let mut upload = files.upload("/sub/up.bin", sent.len() as u64, None).await.unwrap();
+        upload.send(sent.clone()).await.unwrap();
+        upload.finish().await.unwrap();
+        let arrived = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::read(root.join("sub/up.bin")).is_ok_and(|b| b == sent)
+        });
+        assert!(arrived, "the upload did not arrive whole");
+
+        files.create_dir("/sub/made").await.unwrap();
+        assert!(root.join("sub/made").is_dir());
+        assert_eq!(files.delete("/sub/up.bin").await, Err(FileError::Unsupported));
+        assert!(matches!(files.list("/nowhere").await, Err(FileError::Refused(_))));
+        assert!(futures_not_done(&mut running.session.finished).await);
+        running.session.stop.stop();
+    }
 }

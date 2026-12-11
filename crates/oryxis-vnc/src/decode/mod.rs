@@ -72,6 +72,9 @@ pub const QEMU_EXTENDED_KEY: i32 = -258;
 /// QEMU streams the machine's sound (announced only when it plays here).
 pub const QEMU_AUDIO: i32 = -259;
 pub const DESKTOP_NAME: i32 = -307;
+/// libvncserver's ServerIdentity: a rectangle whose width is the length of
+/// a NUL-ended text naming the server (`... (LibVNCServer x.y.z)`).
+pub const SERVER_IDENTITY: i32 = 0xFFFE_0003_u32 as i32;
 /// The xvp extension: shut down, reboot or reset the machine.
 pub const XVP: i32 = -309;
 /// The server may send the session to another host and port.
