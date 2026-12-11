@@ -24,6 +24,10 @@ h264-reader = "0.10"
 # UltraVNC's Ultra and UltraZip: LZO1X, decompressed in safe Rust with the
 # output bounded.
 lzo = "0.1"
+# QEMU's audio, played through the RDP session's player (cpal), as 16-bit
+# PCM blocks.
+ironrdp-rdpsnd = "0.11"
+ironrdp-rdpsnd-native = { version = "0.8", default-features = false }
 # VeNCrypt's X509 subtypes: TLS on the workspace's provider (aws-lc-rs),
 # the platform's roots first, then the caller's certificate decision.
 rustls = { workspace = true }

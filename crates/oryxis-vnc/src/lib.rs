@@ -13,6 +13,7 @@
 //! the desktop's out.
 
 mod anon_tls;
+mod audio;
 mod clipboard;
 mod config;
 mod connect;

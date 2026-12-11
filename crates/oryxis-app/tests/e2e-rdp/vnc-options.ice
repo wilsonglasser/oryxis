@@ -2,8 +2,9 @@ viewport: 1200x1500
 mode: Zen
 -----
 # A VNC host's own rows in the editor: the picture asked of the server,
-# view only, a shared session and the machine behind an xvp proxy, in
-# place of RDP's (no sound, drive or Windows login rows). A choice comes
+# the sound (QEMU streams it), view only, a shared session and the
+# machine behind an xvp proxy, in place of RDP's (no drive or Windows
+# login rows). A choice comes
 # back from the saved host when the editor is opened again.
 # Run by the `rdp` CI job, not the E2E shards: `pane vnc host` needs Xvnc.
 click "Skip"
@@ -20,7 +21,7 @@ expect "View only"
 expect "Let other viewers stay"
 expect "xvp target"
 expect "The machine an xvp proxy connects you to. Empty unless the server is one."
-absent "Sound"
+expect "Sound"
 absent "Share a folder"
 absent "Authentication"
 click "Automatic"

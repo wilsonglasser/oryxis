@@ -6662,6 +6662,8 @@ dependencies = [
  "h264-reader",
  "hmac",
  "image",
+ "ironrdp-rdpsnd",
+ "ironrdp-rdpsnd-native",
  "lzo",
  "md-5",
  "num-bigint 0.4.8",

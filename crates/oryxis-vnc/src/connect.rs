@@ -760,6 +760,8 @@ mod tests {
             openh264_library: None,
             quality: Default::default(),
             view_only: false,
+            audio: false,
+            audio_tap: None,
             tally: None,
         };
         let proxy = tokio::spawn(async move {

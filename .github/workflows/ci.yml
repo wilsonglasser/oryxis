@@ -101,7 +101,7 @@ jobs:
             build-essential pkg-config libssl-dev \
             libgtk-3-dev libwayland-dev libxkbcommon-dev libasound2-dev \
             tigervnc-standalone-server tigervnc-tools x11-xserver-utils \
-            x11-utils x11vnc xvfb tightvncserver xfonts-base
+            x11-utils x11vnc xvfb tightvncserver xfonts-base qemu-system-x86
 
       - name: Build the test server
         run: cargo build --locked --manifest-path crates/oryxis-rdp/test-server/Cargo.toml --target-dir target/rdp-test-server
@@ -129,6 +129,7 @@ jobs:
           ORYXIS_VNC_X11VNC: /usr/bin/x11vnc
           ORYXIS_VNC_XVFB: /usr/bin/Xvfb
           ORYXIS_VNC_XTIGHTVNC: /usr/bin/Xtightvnc
+          ORYXIS_VNC_QEMU: /usr/bin/qemu-system-x86_64
           ORYXIS_OPENH264_LIBRARY: ${{ runner.temp }}/libopenh264-2.7.0-linux64.8.so
         run: cargo test --locked -p oryxis-vnc -- --include-ignored --test-threads 1
 

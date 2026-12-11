@@ -465,7 +465,7 @@ impl Oryxis {
     /// The embedded client's per-host options: one row per thing shared
     /// with the desktop. The clipboard for both kinds; then, in one
     /// always-pushed slot, RDP's rows (sound, drive, enterprise login) or
-    /// VNC's (picture, view only, shared, xvp target).
+    /// VNC's (picture, sound, view only, shared, xvp target).
     fn hp_rdp_options(&self, rdp: bool) -> Element<'_, Message> {
         let options = &self.vaults.cur().editor_form.rd_options;
         let msg = Message::Editor(EditorMessage::EditorToggleRdClipboard);
@@ -510,16 +510,17 @@ impl Oryxis {
             column![Space::new().height(ROW_GAP), audio, Space::new().height(ROW_GAP), folder, Space::new().height(ROW_GAP), login]
                 .boxed()
         } else {
-            self.hp_vnc_rows()
+            self.hp_vnc_rows(audio)
         };
         container(column![clipboard, rdp_rows].width(Length::Fill))
             .padding(Padding { top: 4.0, right: 0.0, bottom: 0.0, left: 0.0 })
             .boxed()
     }
 
-    /// A VNC host's own rows: the picture asked for, view only, a shared
-    /// session, and the machine behind an xvp proxy.
-    fn hp_vnc_rows(&self) -> Element<'_, Message> {
+    /// A VNC host's own rows: the picture asked for, the sound (QEMU
+    /// streams it: here, or not taken), view only, a shared session, and
+    /// the machine behind an xvp proxy.
+    fn hp_vnc_rows<'a>(&'a self, audio: Element<'a, Message>) -> Element<'a, Message> {
         use oryxis_core::models::remote_desktop::RemoteQuality;
         let c = OryxisColors::t();
         let options = &self.vaults.cur().editor_form.rd_options;
@@ -591,6 +592,8 @@ impl Oryxis {
         column![
             Space::new().height(ROW_GAP),
             quality,
+            Space::new().height(ROW_GAP),
+            audio,
             Space::new().height(ROW_GAP),
             view_only,
             Space::new().height(ROW_GAP),

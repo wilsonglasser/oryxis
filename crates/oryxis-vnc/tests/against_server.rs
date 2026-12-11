@@ -362,6 +362,8 @@ fn config(password: &str) -> VncConfig {
         openh264_library: std::env::var_os("ORYXIS_OPENH264_LIBRARY").map(Into::into),
         quality: Default::default(),
         view_only: false,
+        audio: false,
+        audio_tap: None,
         tally: None,
     }
 }
@@ -1273,5 +1275,69 @@ async fn tightvnc_sends_its_pointer_as_an_x_cursor() {
     running.session.input.send(DesktopInput::MouseMove { x: 100, y: 100 });
     running.until("the pointer as a bitmap", |s| matches!(s.pointer(), PointerShape::Bitmap(_))).await;
     assert!(tally.get(decode::X_CURSOR) > 0);
+    running.session.stop.stop();
+}
+
+/// QEMU (`ORYXIS_VNC_QEMU`, extra BIOS folders in `ORYXIS_VNC_QEMU_BIOS`,
+/// colon-separated) running no guest past its BIOS, its VNC server on a
+/// free port with a silent audio backend for the VNC stream.
+struct Qemu {
+    _child: Reaped,
+    port: u16,
+}
+
+impl Qemu {
+    fn start() -> Self {
+        let port = free_port();
+        let mut command = Command::new(std::env::var_os("ORYXIS_VNC_QEMU").expect("ORYXIS_VNC_QEMU names qemu-system-x86_64"));
+        if let Some(bios) = std::env::var_os("ORYXIS_VNC_QEMU_BIOS") {
+            for dir in std::env::split_paths(&bios) {
+                command.arg("-L").arg(dir);
+            }
+        }
+        command
+            .args(["-nodefaults", "-vga", "std", "-m", "64", "-accel", "tcg", "-audiodev", "none,id=snd0"])
+            .arg("-vnc")
+            .arg(format!("127.0.0.1:{},audiodev=snd0", port - 5900))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let child = Reaped(command.spawn().expect("QEMU starts"));
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return Self { _child: child, port };
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("QEMU did not open its VNC port");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs QEMU: ORYXIS_VNC_QEMU"]
+async fn qemu_takes_the_sound_stream_asked_in_the_players_format() {
+    use oryxis_vnc::decode;
+    let server = Qemu::start();
+    let tally = Arc::new(decode::Tally::default());
+    let tap = Arc::new(Mutex::new(Vec::new()));
+    let mut asked = config("");
+    asked.tally = Some(Arc::clone(&tally));
+    asked.audio_tap = Some(Arc::clone(&tap));
+    let mut running = start(server.port, asked).unwrap();
+    running.until("the desktop", |s| s.width() > 0 && s.width() != 1).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tally.get(decode::QEMU_AUDIO) == 0 {
+        assert!(tokio::time::Instant::now() < deadline, "QEMU never said it streams sound: {tally:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Its lock keys and its keyboard by scan code came with it.
+    assert!(tally.get(decode::QEMU_LED_STATE) > 0 && tally.get(decode::QEMU_EXTENDED_KEY) > 0, "{tally:?}");
+    // The format and the start were taken: the session goes on.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    running.session.input.send(DesktopInput::MouseMove { x: 10, y: 10 });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut running.session.finished).await.is_err(),
+        "the session ended after the sound was asked for"
+    );
     running.session.stop.stop();
 }

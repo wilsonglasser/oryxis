@@ -46,6 +46,12 @@ pub struct VncConfig {
     /// Keys and the mouse are not sent (the clipboard follows its own
     /// switch, a power request is still sent when asked).
     pub view_only: bool,
+    /// Play the machine's sound here when the server streams it (QEMU's
+    /// audio).
+    pub audio: bool,
+    /// Keep the sound's samples here instead of playing them (tests).
+    /// `None` in the app.
+    pub audio_tap: Option<std::sync::Arc<std::sync::Mutex<Vec<u8>>>>,
     /// Count the rectangles read per encoding here (tests and
     /// diagnostics). `None` in the app.
     pub tally: Option<std::sync::Arc<crate::decode::Tally>>,

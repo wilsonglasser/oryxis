@@ -69,6 +69,8 @@ pub const VMWARE_VM_STATE: i32 = 0x574d_566a;
 pub const DESKTOP_SIZE: i32 = -223;
 pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
+/// QEMU streams the machine's sound (announced only when it plays here).
+pub const QEMU_AUDIO: i32 = -259;
 pub const DESKTOP_NAME: i32 = -307;
 /// The xvp extension: shut down, reboot or reset the machine.
 pub const XVP: i32 = -309;

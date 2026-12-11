@@ -57,6 +57,12 @@ enum News {
     ExtendedButtons,
     /// The server rang its bell.
     Bell,
+    /// QEMU said it streams sound; then a stream began, a block of it,
+    /// the stream ended.
+    QemuAudio,
+    AudioBegin,
+    Audio(Vec<u8>),
+    AudioEnd,
     /// xvp: the server takes power requests up to this version (INIT),
     /// or refused one (FAIL).
     XvpInit(u8),
@@ -143,11 +149,17 @@ pub(crate) async fn run(
     let mut out = Vec::with_capacity(64);
     out.extend_from_slice(&[0, 0, 0, 0]);
     out.extend_from_slice(&decode::PIXEL_FORMAT);
+    let wants_audio = config.audio || config.audio_tap.is_some();
     let default_encodings;
     let encodings = match encodings {
         Some(encodings) => encodings,
         None => {
-            default_encodings = decode::default_encodings(contexts.can_decode(), config.quality);
+            let mut list = decode::default_encodings(contexts.can_decode(), config.quality);
+            // QEMU's sound, only when it is to be played.
+            if wants_audio {
+                list.push(decode::QEMU_AUDIO);
+            }
+            default_encodings = list;
             &default_encodings
         }
     };
@@ -185,6 +197,8 @@ pub(crate) async fn run(
     let mut clipboard_open = true;
     // The server takes xvp power requests (it said XVP_INIT).
     let mut xvp = false;
+    // The sound's player, once QEMU said it streams it.
+    let mut player: Option<crate::audio::Player> = None;
     loop {
         let mut out = Vec::new();
         tokio::select! {
@@ -219,6 +233,27 @@ pub(crate) async fn run(
                 Some(News::ExtendedButtons) => caps.extended_buttons = true,
                 Some(News::Bell) => {
                     let _ = events.send(DesktopEvent::Bell);
+                }
+                Some(News::QemuAudio) => {
+                    if wants_audio && player.is_none() {
+                        let started = match &config.audio_tap {
+                            Some(tap) => crate::audio::Player::tap(Arc::clone(tap)),
+                            None => crate::audio::Player::device(),
+                        };
+                        started.start(&mut out);
+                        player = Some(started);
+                    }
+                }
+                Some(News::AudioBegin) => tracing::debug!("vnc: the machine's sound begins"),
+                Some(News::Audio(samples)) => {
+                    if let Some(player) = &mut player {
+                        player.play(&samples);
+                    }
+                }
+                Some(News::AudioEnd) => {
+                    if let Some(player) = &mut player {
+                        player.end();
+                    }
                 }
                 Some(News::XvpInit(version)) => {
                     if version >= 1 && !xvp {
@@ -466,6 +501,29 @@ async fn read_server<R: AsyncRead + Unpin>(
             2 => {
                 let _ = news.send(News::Bell);
             }
+            // QEMU's server message: only its audio submessage exists.
+            255 => {
+                let submessage = reader.read_u8().await.map_err(read_error)?;
+                if submessage != 1 {
+                    return Err(VncError::Protocol(format!("a QEMU server message of kind {submessage}")));
+                }
+                let operation = reader.read_u16().await.map_err(read_error)?;
+                let said = match operation {
+                    0 => News::AudioEnd,
+                    1 => News::AudioBegin,
+                    2 => {
+                        let length = reader.read_u32().await.map_err(read_error)?;
+                        // CHOSEN: 4 MiB, over a second of 8 channels at
+                        // 192 kHz in 16 bits.
+                        if length > 4 << 20 {
+                            return Err(VncError::Protocol(format!("{length} bytes of sound in one message")));
+                        }
+                        News::Audio(wire::bytes(&mut reader, length as usize).await.map_err(read_error)?)
+                    }
+                    other => return Err(VncError::Protocol(format!("QEMU audio operation {other}"))),
+                };
+                let _ = news.send(said);
+            }
             // xvp: padding, its version, the code (0 FAIL, 1 INIT).
             250 => {
                 let mut message = [0u8; 3];
@@ -698,6 +756,9 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::QEMU_EXTENDED_KEY => {
                 let _ = news.send(News::QemuKeys);
             }
+            decode::QEMU_AUDIO => {
+                let _ = news.send(News::QemuAudio);
+            }
             decode::CLIPBOARD_AVAILABILITY => {
                 let available = reader.read_u8().await.map_err(read_error)?;
                 if available <= 1 {
@@ -811,6 +872,8 @@ mod tests {
                 openh264_library: None,
                 quality: Default::default(),
                 view_only: false,
+                audio: false,
+                audio_tap: None,
                 tally: None,
             };
             configure(&mut config);
@@ -1027,6 +1090,37 @@ mod tests {
         let mut first = [0u8; 1];
         started.server.read_exact(&mut first).await.unwrap();
         assert_eq!(first[0], 6, "the first message is the clipboard's, no key or pointer before it");
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn qemus_sound_is_asked_in_the_players_format_and_played() {
+        let tap = Arc::new(Mutex::new(Vec::new()));
+        let played = Arc::clone(&tap);
+        let mut started = session_configured((64, 32), H264Start::none(), move |c| c.audio_tap = Some(played)).await;
+        assert!(started.encodings.contains(&decode::QEMU_AUDIO));
+        // QEMU's announce rectangle.
+        let mut update = vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        update.extend_from_slice(&decode::QEMU_AUDIO.to_be_bytes());
+        started.server.write_all(&update).await.unwrap();
+        // SetFormat (S16, stereo, 48 kHz) and Enable, as the rectangle is
+        // read; then the update's request.
+        let mut asked = [0u8; 14];
+        started.server.read_exact(&mut asked).await.unwrap();
+        assert_eq!(asked, [255, 1, 0, 2, 3, 2, 0, 0, 0xbb, 0x80, 255, 1, 0, 0]);
+        let mut request = [0u8; 10];
+        started.server.read_exact(&mut request).await.unwrap();
+        assert_eq!(request[0], 3);
+        // A stream: begin, a block, end.
+        let mut stream = vec![255, 1, 0, 1, 255, 1, 0, 2, 0, 0, 0, 4, 1, 2, 3, 4, 255, 1, 0, 0];
+        stream.extend_from_slice(&[2]);
+        started.server.write_all(&stream).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while tap.lock().unwrap().len() < 4 {
+            assert!(tokio::time::Instant::now() < deadline, "the block was not played");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(*tap.lock().unwrap(), [1, 2, 3, 4]);
         let _ = started.stop.send(());
     }
 }

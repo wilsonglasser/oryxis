@@ -46,6 +46,9 @@ impl Oryxis {
         let xvp_target = conn.rd_options.xvp_target().unwrap_or_default().to_owned();
         let shared = conn.rd_options.shared();
         let view_only = conn.rd_options.view_only();
+        // The machine's sound plays here (QEMU streams it) unless the host
+        // says it plays there or nowhere.
+        let audio = conn.rd_options.audio() == oryxis_core::models::remote_desktop::RemoteAudioMode::Here;
         let quality = match conn.rd_options.quality() {
             oryxis_core::models::remote_desktop::RemoteQuality::Auto => oryxis_vnc::Quality::Auto,
             oryxis_core::models::remote_desktop::RemoteQuality::Lossless => oryxis_vnc::Quality::Lossless,
@@ -111,6 +114,8 @@ impl Oryxis {
                     openh264_library: crate::openh264::library_if_ready(),
                     quality,
                     view_only,
+                    audio,
+                    audio_tap: None,
                     tally: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
