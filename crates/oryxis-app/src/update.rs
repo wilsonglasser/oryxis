@@ -68,6 +68,20 @@ pub fn build_channel() -> UpdateChannel {
     UpdateChannel::from_setting(env!("ORYXIS_CHANNEL"))
 }
 
+/// This build as it is quoted everywhere it shows (About, the status bar,
+/// the update check): the version, and on the nightly channel the commit,
+/// since every nightly between two releases carries the same version.
+pub(crate) fn build_label() -> String {
+    match build_channel() {
+        UpdateChannel::Nightly => format!(
+            "v{} nightly ({})",
+            env!("CARGO_PKG_VERSION"),
+            env!("ORYXIS_GIT_SHA").chars().take(7).collect::<String>(),
+        ),
+        UpdateChannel::Stable => format!("v{}", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 /// How an update is applied once downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateArtifact {

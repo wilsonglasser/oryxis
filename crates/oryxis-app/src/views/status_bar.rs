@@ -429,7 +429,7 @@ impl Oryxis {
         // clean.
         if self.vaults.cur().prefs.status_show_version {
             items.push(
-                text(concat!("Oryxis v", env!("CARGO_PKG_VERSION")))
+                text(format!("Oryxis {}", crate::update::build_label()))
                     .size(12)
                     .color(OryxisColors::t().text_muted)
                     .boxed(),

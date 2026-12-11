@@ -10,16 +10,7 @@ impl Oryxis {
         // Channel-aware build string: nightly builds append the
         // channel + short commit so a nightly user sees exactly what
         // they're running, not just the base version number.
-        let version_str = match crate::update::build_channel() {
-            crate::update::UpdateChannel::Nightly => format!(
-                "Oryxis v{} nightly ({})",
-                env!("CARGO_PKG_VERSION"),
-                env!("ORYXIS_GIT_SHA").chars().take(7).collect::<String>(),
-            ),
-            crate::update::UpdateChannel::Stable => {
-                format!("Oryxis v{}", env!("CARGO_PKG_VERSION"))
-            }
-        };
+        let version_str = format!("Oryxis {}", crate::update::build_label());
         // Logo beside the name + tagline, like the lock screen.
         let about_header = dir_row(vec![
             iced::widget::svg(self.logo_handle.clone())
@@ -264,11 +255,7 @@ impl Oryxis {
                         OryxisColors::t().warning,
                     ),
                     UpdateStatus::UpToDate => (
-                        format!(
-                            "{} ({})",
-                            t("update_check_up_to_date"),
-                            env!("CARGO_PKG_VERSION"),
-                        ),
+                        format!("{} ({})", t("update_check_up_to_date"), crate::update::build_label()),
                         OryxisColors::t().success,
                     ),
                     UpdateStatus::Failed(cause) => (
