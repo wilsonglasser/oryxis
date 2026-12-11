@@ -46,6 +46,8 @@ pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
 pub const DESKTOP_NAME: i32 = -307;
 pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
+/// The Extended Clipboard (UTF-8 text, notify / request / provide).
+pub const EXTENDED_CLIPBOARD: i32 = 0xC0A1_E5CE_u32 as i32;
 /// Tight's JPEG quality, 0 to 9 (`-32 + level`), and zlib level (`-256 +
 /// level`). A server sends JPEG only to a client that names a quality.
 pub const fn jpeg_quality(level: i32) -> i32 {
@@ -71,6 +73,7 @@ pub const ENCODINGS: &[i32] = &[
     LAST_RECT,
     QEMU_EXTENDED_KEY,
     DESKTOP_NAME,
+    EXTENDED_CLIPBOARD,
     // CHOSEN: TigerVNC's own defaults (quality 8, zlib level 2): JPEG only
     // where a server sees a photo-like area, text through palettes.
     jpeg_quality(8),

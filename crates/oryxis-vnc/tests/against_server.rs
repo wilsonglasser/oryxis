@@ -152,19 +152,23 @@ impl Server {
     }
 }
 
+/// An X connection to `display` through its abstract socket (the one
+/// Xvnc and Xvfb always open on Linux; WSL's /tmp/.X11-unix is read-only).
+fn x_connect(display: &str) -> x11rb::rust_connection::RustConnection {
+    use std::os::linux::net::SocketAddrExt as _;
+    let name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
+    let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+    let socket = std::os::unix::net::UnixStream::connect_addr(&address).expect("the X server's abstract socket");
+    let (stream, _) = x11rb::rust_connection::DefaultStream::from_unix_stream(socket).unwrap();
+    x11rb::rust_connection::RustConnection::connect_to_stream(stream, 0).expect("an X connection")
+}
+
 /// [`picture`] drawn on the root window of `display`.
 fn draw_picture_on(display: &str) {
     {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{ConnectionExt as _, CreateGCAux, ImageFormat};
-        // The abstract socket Xvnc always opens on Linux (the file one
-        // needs a writable /tmp/.X11-unix, which WSL's is not).
-        use std::os::linux::net::SocketAddrExt as _;
-        let name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
-        let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
-        let socket = std::os::unix::net::UnixStream::connect_addr(&address).expect("the X server's abstract socket");
-        let (stream, _) = x11rb::rust_connection::DefaultStream::from_unix_stream(socket).unwrap();
-        let conn = x11rb::rust_connection::RustConnection::connect_to_stream(stream, 0).expect("an X connection");
+        let conn = x_connect(display);
         let screen = 0;
         let root = conn.setup().roots[screen].root;
         let little = conn.setup().image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST;
@@ -836,4 +840,140 @@ async fn the_tight_security_type_logs_in_with_and_without_a_password() {
     open.security = Some(vec![16]);
     let mut running = start(server.port, open).unwrap();
     running.until("the desktop", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
+}
+
+/// The X clipboard (the CLIPBOARD selection) of a display, through x11rb.
+mod xclip {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xproto::{
+        AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent,
+        WindowClass,
+    };
+    use x11rb::wrapper::ConnectionExt as _;
+
+    fn atom(conn: &impl x11rb::connection::Connection, name: &str) -> u32 {
+        conn.intern_atom(false, name.as_bytes()).unwrap().reply().unwrap().atom
+    }
+
+    fn window(conn: &impl x11rb::connection::Connection) -> u32 {
+        let root = conn.setup().roots[0].root;
+        let window = conn.generate_id().unwrap();
+        conn.create_window(0, window, root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new())
+            .unwrap();
+        window
+    }
+
+    /// The clipboard's text as UTF-8, `None` when nobody holds it.
+    pub fn read(display: &str) -> Option<String> {
+        let conn = super::x_connect(display);
+        let window = window(&conn);
+        let (clipboard, utf8, property) = (atom(&conn, "CLIPBOARD"), atom(&conn, "UTF8_STRING"), atom(&conn, "ORYXIS_CLIP"));
+        conn.convert_selection(window, clipboard, utf8, property, x11rb::CURRENT_TIME).unwrap();
+        conn.flush().unwrap();
+        for _ in 0..100 {
+            if let Some(Event::SelectionNotify(notify)) = conn.poll_for_event().unwrap() {
+                if notify.property == u32::from(AtomEnum::NONE) {
+                    return None;
+                }
+                let value = conn.get_property(true, window, property, AtomEnum::ANY, 0, u32::MAX / 4).unwrap().reply().unwrap();
+                return Some(String::from_utf8_lossy(&value.value).into_owned());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        None
+    }
+
+    /// Hold the clipboard with `text`, answering every request, until
+    /// dropped.
+    pub struct Owner(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+
+    impl Drop for Owner {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+            if let Some(thread) = self.1.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    pub fn own(display: &str, text: &str) -> Owner {
+        let conn = super::x_connect(display);
+        let window = window(&conn);
+        let (clipboard, utf8, targets) = (atom(&conn, "CLIPBOARD"), atom(&conn, "UTF8_STRING"), atom(&conn, "TARGETS"));
+        conn.set_selection_owner(window, clipboard, x11rb::CURRENT_TIME).unwrap();
+        conn.flush().unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let done = Arc::clone(&stop);
+        let text = text.to_owned();
+        let thread = std::thread::spawn(move || {
+            while !done.load(Ordering::Acquire) {
+                let Some(event) = conn.poll_for_event().unwrap() else {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                };
+                let Event::SelectionRequest(request) = event else { continue };
+                let property = if request.target == utf8 {
+                    conn.change_property8(PropMode::REPLACE, request.requestor, request.property, utf8, text.as_bytes()).unwrap();
+                    request.property
+                } else if request.target == targets {
+                    conn.change_property32(PropMode::REPLACE, request.requestor, request.property, AtomEnum::ATOM, &[targets, utf8])
+                        .unwrap();
+                    request.property
+                } else {
+                    u32::from(AtomEnum::NONE)
+                };
+                let notify = SelectionNotifyEvent {
+                    response_type: SELECTION_NOTIFY_EVENT,
+                    sequence: 0,
+                    time: request.time,
+                    requestor: request.requestor,
+                    selection: request.selection,
+                    target: request.target,
+                    property,
+                };
+                conn.send_event(false, request.requestor, EventMask::NO_EVENT, notify).unwrap();
+                conn.flush().unwrap();
+            }
+        });
+        Owner(stop, Some(thread))
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn text_crosses_the_clipboard_both_ways_as_utf8() {
+    let server = Server::start("clipboard", "None", None);
+    let mut running = start(server.port, config("")).unwrap();
+    running.until("the desktop", |s| s.width() == 640).await;
+    // Give the server's clipboard capabilities time to arrive (they ride
+    // the first update).
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // This side's text, outside Latin-1: the desktop's clipboard has it.
+    let sent = "olá, мир ✓";
+    running.session.input.send(DesktopInput::LocalClipboard(sent.into()));
+    let mut seen = None;
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        seen = xclip::read(&server.display);
+        if seen.as_deref() == Some(sent) {
+            break;
+        }
+    }
+    assert_eq!(seen.as_deref(), Some(sent));
+    // The desktop's text comes back as an event.
+    let theirs = "de volta: ação ✓";
+    let _owner = xclip::own(&server.display, theirs);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout_at(deadline, running.events.recv()).await {
+            Ok(Some(DesktopEvent::RemoteClipboard(text))) if text == theirs => break,
+            Ok(Some(_)) => running.wake.store(false, std::sync::atomic::Ordering::Release),
+            other => panic!("the desktop's clipboard text did not arrive: {other:?}"),
+        }
+    }
 }

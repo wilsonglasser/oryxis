@@ -44,6 +44,8 @@ enum News {
     Screen(u32),
     QemuKeys,
     Clipboard(String),
+    /// An Extended Clipboard message (the server takes UTF-8 text).
+    Extended(crate::clipboard::Message),
 }
 
 /// Where a session's output goes: the surface it paints, the events it
@@ -103,6 +105,8 @@ pub(crate) async fn run(
     // A full update is asked for after a size change; incremental ones
     // otherwise.
     let mut full_next = false;
+    // The server's Extended Clipboard capabilities, once it said them.
+    let mut extended: Option<u32> = None;
     loop {
         let mut out = Vec::new();
         tokio::select! {
@@ -139,6 +143,35 @@ pub(crate) async fn run(
                         let _ = events.send(DesktopEvent::RemoteClipboard(text));
                     }
                 }
+                Some(News::Extended(message)) => {
+                    use crate::clipboard::Message;
+                    match message {
+                        Message::Caps(flags) => {
+                            extended = Some(flags);
+                            if clipboard {
+                                crate::clipboard::caps(&mut out, wire::MAX_CLIPBOARD);
+                                // What this side already holds, announced.
+                                if carry.clip_local.is_some() && flags & crate::clipboard::NOTIFY != 0 {
+                                    crate::clipboard::notify(&mut out, true);
+                                }
+                            }
+                        }
+                        Message::Notify { text: true } if clipboard => crate::clipboard::request(&mut out),
+                        Message::Notify { .. } => {}
+                        Message::Request { text: true } if clipboard => {
+                            crate::clipboard::provide(&mut out, carry.clip_local.as_deref().unwrap_or_default());
+                        }
+                        Message::Request { .. } => {}
+                        Message::Peek => crate::clipboard::notify(&mut out, clipboard && carry.clip_local.is_some()),
+                        Message::Provide(Some(text)) => {
+                            if clipboard && carry.clip_local.as_deref() != Some(text.as_str()) {
+                                carry.clip_remote = Some(text.clone());
+                                let _ = events.send(DesktopEvent::RemoteClipboard(text));
+                            }
+                        }
+                        Message::Provide(None) => {}
+                    }
+                }
                 None => {
                     return Err(match (&mut reader.0).await {
                         Ok(Err(error)) => error,
@@ -168,7 +201,15 @@ pub(crate) async fn run(
                             let echo = carry.clip_remote.as_deref() == Some(text.as_str());
                             let same = carry.clip_local.as_deref() == Some(text.as_str());
                             if clipboard && !echo && !same {
-                                input::cut_text(&mut out, &text);
+                                match extended {
+                                    // Announced; the server asks for it.
+                                    Some(flags) if flags & crate::clipboard::NOTIFY != 0 => {
+                                        crate::clipboard::notify(&mut out, true)
+                                    }
+                                    // Handed over at once.
+                                    Some(_) => crate::clipboard::provide(&mut out, &text),
+                                    None => input::cut_text(&mut out, &text),
+                                }
                             }
                             carry.clip_local = Some(text);
                         }
@@ -249,6 +290,8 @@ async fn read_server<R: AsyncRead + Unpin>(
             2 => {}
             // ServerCutText: Latin-1 text (a negative length is the
             // Extended Clipboard, not offered yet: skipped whole).
+            // ServerCutText: Latin-1 text, or (a negative length) an
+            // Extended Clipboard message.
             3 => {
                 wire::skip(&mut reader, 3).await.map_err(read_error)?;
                 let len = reader.read_i32().await.map_err(read_error)?;
@@ -260,6 +303,13 @@ async fn read_server<R: AsyncRead + Unpin>(
                 if len >= 0 {
                     let text: String = bytes.iter().map(|b| char::from(*b)).collect();
                     let _ = news.send(News::Clipboard(text));
+                } else {
+                    match crate::clipboard::parse(&bytes, wire::MAX_CLIPBOARD as usize) {
+                        Ok(message) => {
+                            let _ = news.send(News::Extended(message));
+                        }
+                        Err(what) => tracing::info!("vnc: an extended clipboard message was not read: {what}"),
+                    }
                 }
             }
             other => return Err(VncError::Protocol(format!("unknown server message {other}"))),

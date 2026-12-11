@@ -12,6 +12,7 @@
 //! No iced here, and no system clipboard: the app hands text in and takes
 //! the desktop's out.
 
+mod clipboard;
 mod config;
 mod connect;
 pub mod decode;
