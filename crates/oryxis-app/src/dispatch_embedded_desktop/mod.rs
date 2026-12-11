@@ -457,16 +457,7 @@ impl Oryxis {
         conn.rd_kind = oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp;
         conn.port = server.port;
         conn.username = Some(crate::harness::RDP_TEST_USER.into());
-        // The gateway: an SSH host saved from `user@host:port`, which
-        // logs in with whatever the agent offers (`Auto`).
-        let gateway = via_ssh.and_then(|target| {
-            let (user, endpoint) = target.split_once('@')?;
-            let (host, port) = endpoint.rsplit_once(':')?;
-            let mut gw = oryxis_core::models::Connection::new(format!("{label_of} gateway", label_of = conn.label), host);
-            gw.port = port.parse().ok()?;
-            gw.username = Some(user.to_owned());
-            Some(gw)
-        });
+        let gateway = via_ssh.and_then(|target| harness_gateway(&conn.label, target));
         if via_ssh.is_some() && gateway.is_none() {
             self.set_toast("pane rdp host: via ssh wants user@host:port".to_string());
             return;
@@ -488,7 +479,7 @@ impl Oryxis {
     /// `pane vnc host "Label"`: start a VNC test server and save a VNC host
     /// pointing at it, its password stored unless `password` is `None`.
     #[cfg(feature = "harness")]
-    pub(crate) fn harness_vnc_host(&mut self, label: String, password: Option<&str>, open: bool) {
+    pub(crate) fn harness_vnc_host(&mut self, label: String, password: Option<&str>, open: bool, via_ssh: Option<&str>) {
         use oryxis_core::models::connection::ConnectionProtocol;
         let port = match crate::harness::vnc_test_server(open) {
             Ok(port) => port,
@@ -502,7 +493,18 @@ impl Oryxis {
         conn.protocol = ConnectionProtocol::RemoteDesktop;
         conn.rd_kind = oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc;
         conn.port = port;
-        let saved = self.vaults.cur().store.as_ref().map(|store| store.save_connection(&conn, password));
+        let gateway = via_ssh.and_then(|target| harness_gateway(&conn.label, target));
+        if via_ssh.is_some() && gateway.is_none() {
+            self.set_toast("pane vnc host: via ssh wants user@host:port".to_string());
+            return;
+        }
+        conn.rd_gateway_id = gateway.as_ref().map(|gw| gw.id);
+        let saved = self.vaults.cur().store.as_ref().map(|store| {
+            if let Some(gw) = &gateway {
+                store.save_connection(gw, None)?;
+            }
+            store.save_connection(&conn, password)
+        });
         match saved {
             Some(Ok(())) => self.load_vault_entities(),
             Some(Err(error)) => self.set_toast(format!("pane vnc host: {error}")),
@@ -587,4 +589,17 @@ impl Oryxis {
 fn an_ssh_channel_stream_is_an_rdp_stream(stream: russh::ChannelStream<russh::client::Msg>) {
     fn runs_over<S: oryxis_rdp::RdpStream>(_: S) {}
     runs_over(stream);
+}
+
+/// `via ssh "user@host:port"` of the harness's desktop hosts: an SSH host
+/// saved as the gateway, logging in with whatever the agent offers
+/// (`Auto`).
+#[cfg(feature = "harness")]
+fn harness_gateway(label: &str, target: &str) -> Option<oryxis_core::models::Connection> {
+    let (user, endpoint) = target.split_once('@')?;
+    let (host, port) = endpoint.rsplit_once(':')?;
+    let mut gw = oryxis_core::models::Connection::new(format!("{label} gateway"), host);
+    gw.port = port.parse().ok()?;
+    gw.username = Some(user.to_owned());
+    Some(gw)
 }

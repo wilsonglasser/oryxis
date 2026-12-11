@@ -77,7 +77,8 @@ impl Oryxis {
                 // The desktop's own certificate, pinned by its route.
                 let rd_gateway = remote_desktop_rd_gateway_key(&conn);
                 let gateway_id = if rd_gateway.is_some() { None } else { self.remote_desktop_gateway(&conn).map(|g| g.id) };
-                let entra = conn.rd_options.login_mode() == oryxis_core::models::remote_desktop::RemoteLoginMode::Entra;
+                let entra = conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Rdp
+                    && conn.rd_options.login_mode() == oryxis_core::models::remote_desktop::RemoteLoginMode::Entra;
                 (conn.hostname, conn.port, gateway_id, rd_gateway, false, entra, cert.sha256.clone())
             }),
             DesktopEnd::GatewayCertificateRefused(cert) => self
@@ -381,6 +382,11 @@ fn fingerprint(hex: &str) -> String {
 
 /// The RD Gateway of a host in its pin-key form, when the host has one.
 pub(crate) fn remote_desktop_rd_gateway_key(conn: &oryxis_core::models::Connection) -> Option<String> {
+    // RDP's alone: a host switched to VNC with the field still set is
+    // reached without it (and pinned so).
+    if conn.rd_kind == oryxis_core::models::remote_desktop::RemoteDesktopKind::Vnc {
+        return None;
+    }
     conn.rd_options
         .rd_gateway_endpoint()
         .and_then(oryxis_core::models::rdp_certificate::rd_gateway_key)

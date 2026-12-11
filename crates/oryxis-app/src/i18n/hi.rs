@@ -2352,6 +2352,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "रिमोट डेस्कटॉप ने कनेक्शन या लॉगिन अस्वीकार कर दिया",
         "remote_desktop_error_redirected" => "सर्वर ने कनेक्शन किसी दूसरे होस्ट पर भेज दिया, जो अभी समर्थित नहीं है",
         "remote_desktop_error_transport" => "रिमोट डेस्कटॉप से कनेक्शन टूट गया",
+        "remote_desktop_error_tls_gone" => "यह डेस्कटॉप पहले TLS का उपयोग करता था और अब इसे नहीं देता: अस्वीकार किया गया",
         "remote_desktop_username_needed" => "यह सर्वर लॉगिन नाम माँगता है: होस्ट की सेटिंग में एक सेट करें",
         "remote_desktop_error_login_refused" => "सर्वर ने लॉगिन अस्वीकार कर दिया",
         "remote_desktop_error_server_refused" => "सर्वर ने कनेक्शन अस्वीकार कर दिया",

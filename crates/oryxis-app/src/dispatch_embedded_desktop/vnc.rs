@@ -16,12 +16,24 @@ impl Oryxis {
     /// Dial the VNC desktop of `conn` for the pane `pane_id` (already in
     /// `Connecting`, on the generation it holds).
     pub(crate) fn dial_vnc(&mut self, pane_id: Uuid, mut conn: Connection) -> Task<Message> {
+        // The login name is the HOST's own: it picks the security type (a
+        // Mac's account login, VeNCrypt's Plain), so a name a folder hands
+        // down for SSH must not turn a VNC password into an account login.
+        let username = conn.username.clone().unwrap_or_default().trim().to_owned();
         self.apply_group_inheritance(&mut conn);
         let stored_password = self.resolve_credentials(&conn).0.filter(|p| !p.is_empty());
-        let username = conn.username.clone().unwrap_or_default();
         let gateway = self.remote_desktop_gateway(&conn);
         let gateway_id = gateway.as_ref().map(|g| g.id);
         // A VeNCrypt certificate, pinned for this endpoint by its route.
+        // A pinned certificate means this endpoint spoke TLS before: a
+        // server that stops offering it is refused, not logged into in the
+        // clear.
+        let pinned = self
+            .vaults
+            .cur()
+            .rdp_certificates
+            .iter()
+            .any(|pin| pin.pins(&conn.hostname, conn.port, gateway_id, None));
         let pins: Vec<String> = self
             .vaults
             .cur()
@@ -82,6 +94,7 @@ impl Oryxis {
                     reconnect: oryxis_vnc::ReconnectPolicy::default(),
                     encodings: None,
                     security: None,
+                    require_tls: pinned,
                     tally: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -200,6 +213,7 @@ fn describe(error: &oryxis_vnc::VncError) -> String {
         // Only when the server's other types are none either (the session
         // chooses another type by itself first).
         E::NoUsableTls(detail) => with("remote_desktop_error_unsupported", detail),
+        E::TlsGone => t("remote_desktop_error_tls_gone").to_string(),
         E::Protocol(detail) => with("remote_desktop_error_protocol", detail),
         E::Transport(detail) => with("remote_desktop_error_transport", detail),
         E::Session(detail) => with("remote_desktop_error_session", detail),

@@ -2536,6 +2536,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Le bureau à distance a refusé la connexion ou l'identification",
         "remote_desktop_error_redirected" => "Le serveur a renvoyé la connexion vers un autre hôte, ce qui n'est pas encore pris en charge",
         "remote_desktop_error_transport" => "La connexion au bureau à distance a été perdue",
+        "remote_desktop_error_tls_gone" => "Ce bureau utilisait TLS et ne le propose plus : refusé",
         "remote_desktop_username_needed" => "Ce serveur demande un identifiant : indiquez-en un dans les réglages de l'hôte",
         "remote_desktop_error_login_refused" => "Le serveur a refusé les identifiants",
         "remote_desktop_error_server_refused" => "Le serveur a refusé la connexion",

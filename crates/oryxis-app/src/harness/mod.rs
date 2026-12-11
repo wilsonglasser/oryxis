@@ -510,7 +510,7 @@ pub trait OsEventMessages: Sized {
     fn blank_pane(label: String) -> Self;
     fn embedded_desktop() -> Self;
     fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self;
-    fn vnc_host(label: String, password: Option<String>, open: bool) -> Self;
+    fn vnc_host(spec: VncHostSpec) -> Self;
 }
 
 impl OsEventMessages for crate::app::Message {
@@ -532,8 +532,8 @@ impl OsEventMessages for crate::app::Message {
     fn rdp_host(label: String, password: Option<String>, via_ssh: Option<String>) -> Self {
         Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessRdpHost(label, password, via_ssh))
     }
-    fn vnc_host(label: String, password: Option<String>, open: bool) -> Self {
-        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessVncHost(label, password, open))
+    fn vnc_host(spec: VncHostSpec) -> Self {
+        Self::RemoteDesktop(crate::app::RemoteDesktopMessage::HarnessVncHost(spec.label, spec.password, spec.open, spec.via_ssh))
     }
 }
 
@@ -544,22 +544,36 @@ pub(crate) struct VncHostSpec {
     pub password: Option<String>,
     /// The server asks for no password at all.
     pub open: bool,
+    /// `user@host:port` of an SSH host saved as its gateway.
+    pub via_ssh: Option<String>,
 }
 
 /// `pane vnc host`'s arguments: `"Label"`, then optionally `no password`
 /// (the server asks for its password, none is stored: the dial asks) or
-/// `open` (the server asks for none). By default the server's password is
-/// stored.
+/// `open` (the server asks for none), then optionally `via ssh
+/// "user@host:port"`. By default the server's password is stored.
 fn parse_vnc_host(args: &str) -> Option<VncHostSpec> {
     let after = args.trim_start().strip_prefix('"')?;
     let end = after.find('"')?;
     let label = after[..end].to_owned();
-    match after[end + 1..].trim() {
-        "" => Some(VncHostSpec { label, password: Some(VNC_TEST_PASSWORD.to_owned()), open: false }),
-        "no password" => Some(VncHostSpec { label, password: None, open: false }),
-        "open" => Some(VncHostSpec { label, password: None, open: true }),
-        _ => None,
+    let mut rest = after[end + 1..].trim();
+    let mut via_ssh = None;
+    if let Some(i) = rest.find("via ssh") {
+        let target = rest[i + "via ssh".len()..].trim().strip_prefix('"')?;
+        let close = target.find('"')?;
+        if !target[close + 1..].trim().is_empty() {
+            return None;
+        }
+        via_ssh = Some(target[..close].to_owned());
+        rest = rest[..i].trim();
     }
+    let (password, open) = match rest {
+        "" => (Some(VNC_TEST_PASSWORD.to_owned()), false),
+        "no password" => (None, false),
+        "open" => (None, true),
+        _ => return None,
+    };
+    Some(VncHostSpec { label, password, open, via_ssh })
 }
 
 /// The password the VNC test server asks for (`pane vnc host`).
@@ -1289,11 +1303,11 @@ where
             P::Message::rdp_host(spec.label, spec.password, spec.via_ssh)
         } else if let Some(args) = rest.strip_prefix("vnc host") {
             let spec = parse_vnc_host(args.trim())
-                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password or open".to_string())?;
+                .ok_or_else(|| "pane vnc host wants a quoted label, then optionally no password or open, then optionally via ssh \"user@host:port\"".to_string())?;
             if std::env::var_os("ORYXIS_VNC_TEST_XVNC").is_none() {
                 return Err("pane vnc host needs ORYXIS_VNC_TEST_XVNC (TigerVNC's Xvnc)".to_string());
             }
-            P::Message::vnc_host(spec.label, spec.password, spec.open)
+            P::Message::vnc_host(spec)
         } else if rest == "rdp drop" {
             drop_rdp_test_connections()?;
             self.drain(program);

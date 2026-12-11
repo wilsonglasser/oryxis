@@ -160,6 +160,9 @@ pub(crate) async fn connect_with(
         },
         None => choose_security(&offered, have_password, !config.username.is_empty(), avoid_vencrypt)?,
     };
+    if config.require_tls && chosen != SECURITY_VENCRYPT {
+        return Err(VncError::TlsGone);
+    }
     // The Tight security type adds the server's capability lists after
     // ServerInit.
     let mut tight_extensions = false;
@@ -275,7 +278,11 @@ async fn vencrypt(
     for _ in 0..count {
         subtypes.push(stream.read_u32().await.map_err(before)?);
     }
-    let subtype = choose_subtype(&subtypes, !config.username.is_empty(), !config.password.is_empty())?;
+    let subtype = match choose_subtype(&subtypes, !config.username.is_empty(), !config.password.is_empty()) {
+        // Pinned: nothing else is chosen instead.
+        Err(VncError::NoUsableTls(_)) if config.require_tls => return Err(VncError::TlsGone),
+        other => other?,
+    };
     stream.write_u32(subtype).await.map_err(before)?;
     if stream.read_u8().await.map_err(before)? != 1 {
         return Err(VncError::Refused("the server did not take the VeNCrypt subtype it offered".into()));

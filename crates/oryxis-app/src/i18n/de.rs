@@ -2487,6 +2487,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Der Remotedesktop hat die Verbindung oder die Anmeldung abgelehnt",
         "remote_desktop_error_redirected" => "Der Server hat die Verbindung an einen anderen Host weitergeleitet, was noch nicht unterstützt wird",
         "remote_desktop_error_transport" => "Die Verbindung zum Remotedesktop wurde unterbrochen",
+        "remote_desktop_error_tls_gone" => "Dieser Desktop sprach zuvor TLS und bietet es nicht mehr an: abgelehnt",
         "remote_desktop_username_needed" => "Dieser Server verlangt einen Anmeldenamen: Legen Sie einen in den Einstellungen des Hosts fest",
         "remote_desktop_error_login_refused" => "Der Server hat die Anmeldung abgelehnt",
         "remote_desktop_error_server_refused" => "Der Server hat die Verbindung abgelehnt",

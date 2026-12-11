@@ -2487,6 +2487,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Удалённый рабочий стол отклонил подключение или вход",
         "remote_desktop_error_redirected" => "Сервер перенаправил подключение на другой хост, это пока не поддерживается",
         "remote_desktop_error_transport" => "Соединение с удалённым рабочим столом потеряно",
+        "remote_desktop_error_tls_gone" => "Этот рабочий стол раньше использовал TLS, а теперь его не предлагает: отклонено",
         "remote_desktop_username_needed" => "Этот сервер запрашивает имя для входа: укажите его в настройках хоста",
         "remote_desktop_error_login_refused" => "Сервер отклонил вход",
         "remote_desktop_error_server_refused" => "Сервер отклонил подключение",

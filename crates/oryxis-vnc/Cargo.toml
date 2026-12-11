@@ -30,7 +30,10 @@ getrandom = "0.4"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
-# Draws the many-colour picture the decoders are compared on, on the test
-# server's display (already in the build through winit).
+
+# The tests against real servers run on Linux (X servers, the abstract
+# socket): x11rb draws the many-colour picture the decoders are compared
+# on and reads the X clipboard (already in the build through winit).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 x11rb = "0.14"
 

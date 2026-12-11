@@ -24,6 +24,10 @@ pub struct VncConfig {
     /// order, instead of [`crate::decode::ENCODINGS`]: how a test makes a
     /// server use the one it checks. `None` in the app.
     pub encodings: Option<Vec<i32>>,
+    /// Refuse a server that offers no TLS this client can use: the caller
+    /// has pinned its certificate (it spoke TLS before), so its losing TLS
+    /// is a downgrade, not a choice. [`crate::VncError::TlsGone`].
+    pub require_tls: bool,
     /// Choose only among these security types, in this order (RFB
     /// numbers), instead of this client's own preference: how a test makes
     /// a server that offers several use the one it checks. `None` in the

@@ -2519,6 +2519,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Uzak masaüstü bağlantıyı veya oturum açmayı reddetti",
         "remote_desktop_error_redirected" => "Sunucu bağlantıyı başka bir sunucuya yönlendirdi; bu henüz desteklenmiyor",
         "remote_desktop_error_transport" => "Uzak masaüstü bağlantısı koptu",
+        "remote_desktop_error_tls_gone" => "Bu masaüstü daha önce TLS kullanıyordu ve artık sunmuyor: reddedildi",
         "remote_desktop_username_needed" => "Bu sunucu bir kullanıcı adı istiyor: ana bilgisayarın ayarlarında belirleyin",
         "remote_desktop_error_login_refused" => "Sunucu oturum açmayı reddetti",
         "remote_desktop_error_server_refused" => "Sunucu bağlantıyı reddetti",

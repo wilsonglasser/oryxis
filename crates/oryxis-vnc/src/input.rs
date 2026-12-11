@@ -121,12 +121,22 @@ impl Held {
     pub(crate) fn encode(&mut self, input: DesktopInput, caps: &Caps, out: &mut Vec<u8>) {
         match input {
             DesktopInput::KeyPressed { code, extended, keysym } | DesktopInput::KeyRepeated { code, extended, keysym } => {
+                // A key that types nothing a keysym names (a dead key: its
+                // composition arrives as the NEXT key's keysym, á for ´ then
+                // a) is not sent at all; its scan code alone would type the
+                // key's own character on the server's layout.
+                if keysym == 0 && !self.keys.contains_key(&(code, extended)) {
+                    return;
+                }
                 // A repeat sends the keysym its press did.
                 let keysym = *self.keys.entry((code, extended)).or_insert(keysym);
                 self.key(out, caps, true, keysym, code, extended);
             }
             DesktopInput::KeyReleased { code, extended, keysym } => {
-                let keysym = self.keys.remove(&(code, extended)).unwrap_or(keysym);
+                // Only what was pressed is let go of.
+                let Some(keysym) = self.keys.remove(&(code, extended)).or((keysym != 0).then_some(keysym)) else {
+                    return;
+                };
                 self.key(out, caps, false, keysym, code, extended);
             }
             DesktopInput::UnicodePressed(c) => key_event(out, true, char_keysym(c)),
@@ -194,6 +204,13 @@ impl Held {
     }
 }
 
+impl Held {
+    #[cfg(test)]
+    fn held(&self) -> usize {
+        self.keys.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +228,22 @@ mod tests {
         held.encode(DesktopInput::KeyPressed { code: 0x03, extended: false, keysym: 0x40 }, &caps(false), &mut out);
         held.encode(DesktopInput::KeyReleased { code: 0x03, extended: false, keysym: 0x32 }, &caps(false), &mut out);
         assert_eq!(out, [4, 1, 0, 0, 0, 0, 0, 0x40, 4, 0, 0, 0, 0, 0, 0, 0x40]);
+    }
+
+    #[test]
+    fn a_dead_key_sends_nothing_and_its_composition_goes_with_the_next() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        // ´ (ABNT2, scan code 0x1A, no keysym), then a typing á.
+        held.encode(DesktopInput::KeyPressed { code: 0x1a, extended: false, keysym: 0 }, &caps(true), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x1a, extended: false, keysym: 0 }, &caps(true), &mut out);
+        assert!(out.is_empty(), "the dead key itself goes nowhere");
+        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0xe1 }, &caps(true), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x1e, extended: false, keysym: 0x61 }, &caps(true), &mut out);
+        // Pressed and let go of as á (with a's scan code beside it).
+        assert_eq!(&out[4..8], &[0, 0, 0, 0xe1], "pressed as á");
+        assert_eq!(&out[16..20], &[0, 0, 0, 0xe1], "and let go of as á");
+        assert_eq!(held.held(), 0);
     }
 
     #[test]

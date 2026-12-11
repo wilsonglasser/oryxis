@@ -2352,6 +2352,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Vzdálená plocha odmítla připojení nebo přihlášení",
         "remote_desktop_error_redirected" => "Server předal připojení jinému hostiteli, což zatím není podporováno",
         "remote_desktop_error_transport" => "Připojení ke vzdálené ploše bylo ztraceno",
+        "remote_desktop_error_tls_gone" => "Tato plocha dříve používala TLS a už ho nenabízí: odmítnuto",
         "remote_desktop_username_needed" => "Tento server požaduje přihlašovací jméno: nastavte ho v nastavení hostitele",
         "remote_desktop_error_login_refused" => "Server odmítl přihlášení",
         "remote_desktop_error_server_refused" => "Server odmítl připojení",

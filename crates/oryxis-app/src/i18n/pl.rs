@@ -2505,6 +2505,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "Pulpit zdalny odrzucił połączenie lub logowanie",
         "remote_desktop_error_redirected" => "Serwer przekierował połączenie do innego hosta, co nie jest jeszcze obsługiwane",
         "remote_desktop_error_transport" => "Utracono połączenie z pulpitem zdalnym",
+        "remote_desktop_error_tls_gone" => "Ten pulpit używał wcześniej TLS i już go nie oferuje: odrzucono",
         "remote_desktop_username_needed" => "Ten serwer wymaga nazwy logowania: ustaw ją w ustawieniach hosta",
         "remote_desktop_error_login_refused" => "Serwer odrzucił logowanie",
         "remote_desktop_error_server_refused" => "Serwer odrzucił połączenie",

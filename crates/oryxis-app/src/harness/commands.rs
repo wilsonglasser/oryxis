@@ -27,7 +27,7 @@ harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (asser
               pane blank \"Label\" (a pane that is not a terminal, beside the focused one)
               pane rdp (an embedded RDP session to the test server, ORYXIS_RDP_TEST_SERVER)
               pane rdp host \"Label\" [password \"x\" | no password] [via ssh \"user@host:port\"] (save a Remote Desktop host at the test server)
-              pane vnc host \"Label\" [no password | open] (start a VNC test server, ORYXIS_VNC_TEST_XVNC, and save a VNC host at it)
+              pane vnc host \"Label\" [no password | open] [via ssh \"user@host:port\"] (start a VNC test server, ORYXIS_VNC_TEST_XVNC, and save a VNC host at it)
               pane rdp drop (the test server closes the connection it serves, as a network gone away)
               pane pixel (x, y) is #rrggbb / pane pixel any is #rrggbb (assert on that desktop)
               windows / window <n> (focus it) / window <n> at (x, y) (move it)

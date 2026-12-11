@@ -57,6 +57,11 @@ pub enum VncError {
     /// again choosing another security type when the server has one.
     #[error("the server's VeNCrypt offers only {0}, which this client does not use")]
     NoUsableTls(String),
+    /// The host's certificate is pinned (it spoke TLS before) and the
+    /// server no longer offers TLS this client can use: refused, nothing
+    /// sent.
+    #[error("this server spoke TLS before and no longer offers it")]
+    TlsGone,
     /// The server asks for a login name (Apple Remote Desktop logs in as a
     /// macOS account) and the host has none.
     #[error("the server asks for a login name")]

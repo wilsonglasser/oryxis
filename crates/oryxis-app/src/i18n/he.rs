@@ -2352,6 +2352,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "שולחן העבודה המרוחק דחה את החיבור או את ההתחברות",
         "remote_desktop_error_redirected" => "השרת העביר את החיבור למארח אחר, וזה עדיין לא נתמך",
         "remote_desktop_error_transport" => "החיבור לשולחן העבודה המרוחק אבד",
+        "remote_desktop_error_tls_gone" => "שולחן העבודה הזה השתמש ב-TLS ואינו מציע אותו עוד: נדחה",
         "remote_desktop_username_needed" => "השרת הזה מבקש שם התחברות: הגדירו אחד בהגדרות המארח",
         "remote_desktop_error_login_refused" => "השרת דחה את ההתחברות",
         "remote_desktop_error_server_refused" => "השרת דחה את החיבור",

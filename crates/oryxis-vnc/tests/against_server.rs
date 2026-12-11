@@ -1,3 +1,4 @@
+#![cfg(target_os = "linux")]
 //! The VNC client against a real server: TigerVNC's `Xvnc` (a whole X
 //! server with VNC built in), started per test on a display and port of its
 //! own. `ORYXIS_VNC_XVNC` names the binary (`Xtigervnc` / `Xvnc`);
@@ -157,8 +158,13 @@ impl Server {
 fn x_connect(display: &str) -> x11rb::rust_connection::RustConnection {
     use std::os::linux::net::SocketAddrExt as _;
     let name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
-    let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
-    let socket = std::os::unix::net::UnixStream::connect_addr(&address).expect("the X server's abstract socket");
+    // The path socket where /tmp/.X11-unix is writable (CI), else the
+    // abstract one.
+    let socket = std::os::unix::net::UnixStream::connect(&name).or_else(|_| {
+        let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+        std::os::unix::net::UnixStream::connect_addr(&address)
+    });
+    let socket = socket.expect("the X server's socket");
     let (stream, _) = x11rb::rust_connection::DefaultStream::from_unix_stream(socket).unwrap();
     x11rb::rust_connection::RustConnection::connect_to_stream(stream, 0).expect("an X connection")
 }
@@ -229,10 +235,11 @@ impl X11vnc {
                 .spawn()
                 .expect("Xvfb starts"),
         );
-        let abstract_name = format!("@/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
+        // Up when its socket is listed (path or abstract).
+        let socket_name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
         let up = (0..100).any(|_| {
             std::thread::sleep(Duration::from_millis(50));
-            std::fs::read_to_string("/proc/net/unix").is_ok_and(|t| t.contains(&abstract_name))
+            std::fs::read_to_string("/proc/net/unix").is_ok_and(|t| t.contains(&socket_name))
         });
         assert!(up, "Xvfb did not come up");
         let port = free_port();
@@ -334,6 +341,7 @@ fn config(password: &str) -> VncConfig {
         reconnect: ReconnectPolicy::default(),
         encodings: None,
         security: None,
+        require_tls: false,
         tally: None,
     }
 }
@@ -769,6 +777,13 @@ async fn a_vencrypt_of_anonymous_tls_only_falls_back_to_the_servers_other_type()
     running.until("the desktop", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
     running.session.stop.stop();
     drop(server);
+    // Pinned (TLS before): a server without usable TLS now is refused.
+    let mut pinned = config("s3cret");
+    pinned.require_tls = true;
+    let server = Server::start("anon-pinned", "TLSVnc,VncAuth", Some("s3cret"));
+    let running = start(server.port, pinned).unwrap();
+    assert!(matches!(running.session.finished.await, Err(VncError::TlsGone)));
+    drop(server);
     // Anonymous TLS alone: said, not tried in the clear.
     let server = Server::start("anon-only", "TLSVnc", Some("s3cret"));
     let running = start(server.port, config("s3cret")).unwrap();
@@ -990,5 +1005,43 @@ async fn text_crosses_the_clipboard_both_ways_as_utf8() {
             Ok(Some(_)) => running.wake.store(false, std::sync::atomic::Ordering::Release),
             other => panic!("the desktop's clipboard text did not arrive: {other:?}"),
         }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn a_dead_key_composition_types_only_its_character_on_a_default_server() {
+    // What the app sends on ABNT2 for ´ then a, to a default Xvnc (QEMU's
+    // key event announced, the keysym mapped): á, and nothing for the dead
+    // key's own scan code (which is [ on the server's US layout).
+    let server = Server::start("deadkey", "None", None);
+    let xev = server.xev();
+    let mut running = start(server.port, config("")).unwrap();
+    running.until("the desktop", |s| s.width() == 640).await;
+    let input = &running.session.input;
+    input.send(DesktopInput::MouseMove { x: 40, y: 40 });
+    input.send(DesktopInput::MouseButton { button: oryxis_vnc::MouseButton::Left, pressed: true });
+    input.send(DesktopInput::MouseButton { button: oryxis_vnc::MouseButton::Left, pressed: false });
+    assert!(xev.saw("ButtonRelease event").await, "the click: {}", xev.printed());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // A plain key first: Xvnc 1.13 installs a keysym its keymap lacks only
+    // once its keyboard has seen a key (measured: a first key of á comes
+    // as a key with no symbol).
+    input.send(DesktopInput::KeyPressed { code: 0x39, extended: false, keysym: 0x20 });
+    input.send(DesktopInput::KeyReleased { code: 0x39, extended: false, keysym: 0x20 });
+    assert!(xev.saw("(keysym 0x20, space)").await, "space: {}", xev.printed());
+    input.send(DesktopInput::KeyPressed { code: 0x1a, extended: false, keysym: 0 });
+    input.send(DesktopInput::KeyReleased { code: 0x1a, extended: false, keysym: 0 });
+    input.send(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0xe1 });
+    input.send(DesktopInput::KeyReleased { code: 0x1e, extended: false, keysym: 0x61 });
+    assert!(xev.saw("(keysym 0xe1, aacute)").await, "á: {}", xev.printed());
+    // ABNT2's own ç key (where US has ;): its character, not the position's.
+    input.send(DesktopInput::KeyPressed { code: 0x27, extended: false, keysym: 0xe7 });
+    input.send(DesktopInput::KeyReleased { code: 0x27, extended: false, keysym: 0xe7 });
+    assert!(xev.saw("(keysym 0xe7, ccedilla)").await, "ç: {}", xev.printed());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let printed = xev.printed();
+    for wrong in ["bracketleft", "(keysym 0x61, a)", "semicolon"] {
+        assert!(!printed.contains(wrong), "{wrong}: {printed}");
     }
 }

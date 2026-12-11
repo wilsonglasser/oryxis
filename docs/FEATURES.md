@@ -198,13 +198,19 @@ coming next, see the [Roadmap](../README.md#roadmap).
 
 ## Remote desktop (RDP / VNC)
 
-- **One click to a desktop.** An RDP or VNC host is a first-class card that
-  launches the OS-native client (`mstsc`, Microsoft Remote Desktop,
-  FreeRDP, Remmina, or your VNC viewer).
+- **The desktop in a tab.** An RDP or VNC host opens in a tab of its own,
+  through embedded clients: it splits, moves between windows and follows
+  the pane's size like any other tab. The OS-native client stays one menu
+  item away.
+- **RDP.** TLS with NLA (NTLM or Kerberos) or a Microsoft Entra ID
+  sign-in, a Remote Desktop Gateway, the clipboard, sound, a shared folder,
+  H.264, and a session that reconnects by itself.
+- **VNC.** VeNCrypt with a checked certificate, VNC Authentication, Apple
+  Remote Desktop's login, TightVNC's security type; Tight (with JPEG),
+  ZRLE, Hextile and the other common encodings; keys as your layout types
+  them; the clipboard in UTF-8.
 - **Through an SSH tunnel.** The card can reach the machine directly or
-  tunnel through an SSH host you pick as a gateway, an ephemeral `-L`
-  forward provisioned on demand, managed, and closed once the client
-  disconnects.
+  through an SSH host you pick as a gateway, with no local port opened.
 - Opt-in and hidden until enabled in Settings.
 
 ## Terminal

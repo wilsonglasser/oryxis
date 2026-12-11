@@ -2494,6 +2494,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "remote_desktop_error_connect" => "远程桌面拒绝了连接或登录",
         "remote_desktop_error_redirected" => "服务器将连接转到了另一台主机，目前尚不支持",
         "remote_desktop_error_transport" => "与远程桌面的连接已断开",
+        "remote_desktop_error_tls_gone" => "此桌面以前使用 TLS，现在不再提供：已拒绝",
         "remote_desktop_username_needed" => "此服务器要求登录名：请在主机设置中填写",
         "remote_desktop_error_login_refused" => "服务器拒绝了登录",
         "remote_desktop_error_server_refused" => "服务器拒绝了连接",

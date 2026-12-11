@@ -126,8 +126,8 @@ impl Oryxis {
                 Task::none()
             }
             #[cfg(feature = "harness")]
-            RemoteDesktopMessage::HarnessVncHost(label, password, open) => {
-                self.harness_vnc_host(label, password.as_deref(), open);
+            RemoteDesktopMessage::HarnessVncHost(label, password, open, via_ssh) => {
+                self.harness_vnc_host(label, password.as_deref(), open, via_ssh.as_deref());
                 Task::none()
             }
             RemoteDesktopMessage::StopRemoteDesktop(conn_id) => {
