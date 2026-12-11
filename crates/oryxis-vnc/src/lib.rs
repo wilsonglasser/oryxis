@@ -17,6 +17,7 @@ mod config;
 mod connect;
 pub mod decode;
 mod input;
+mod ra2;
 mod session;
 mod start;
 mod tls;

@@ -1045,3 +1045,36 @@ async fn a_dead_key_composition_types_only_its_character_on_a_default_server() {
         assert!(!printed.contains(wrong), "{wrong}: {printed}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn realvncs_rsa_aes_types_check_the_servers_key_and_log_in() {
+    // Xvnc offers the types with no key and closes when one is chosen: it
+    // gets one made with openssl.
+    let keys = tempdir::Dir::new("ra2-key");
+    let key_file = keys.0.join("rsa.pem");
+    let made = Command::new("openssl").args(["genrsa", "-out"]).arg(&key_file).arg("2048").stderr(Stdio::null()).status().unwrap();
+    assert!(made.success());
+    let key_arg = key_file.display().to_string();
+    for (name, number) in [("RA2", 5u8), ("RA2ne", 6), ("RA2_256", 129), ("RA2ne_256", 130)] {
+        let server = Server::start_with(&format!("ra2-{number}"), name, Some("s3cret"), &["-RSAKey", &key_arg]);
+        server.paint_root("#20c040");
+        // An unknown key: refused, carried for the question, nothing sent.
+        let running = start(server.port, config("s3cret")).unwrap();
+        let key = match running.session.finished.await {
+            Err(VncError::CertificateRefused(seen)) => seen.sha256,
+            other => panic!("{name}: {other:?}"),
+        };
+        // Pinned: in, the picture through the (encrypted) session.
+        let pin = key.clone();
+        let mut running = start_checked(server.port, config("s3cret"), Arc::new(move |c| c.sha256 == pin)).unwrap();
+        running.until(name, |s| s.pixel(5, 5) == [0x20, 0xc0, 0x40, 0xff]).await;
+        server.paint_root("#ff8000");
+        running.until("a repaint", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
+        running.session.stop.stop();
+        // A wrong password: refused.
+        let pin = key.clone();
+        let running = start_checked(server.port, config("wrong"), Arc::new(move |c| c.sha256 == pin)).unwrap();
+        assert!(matches!(running.session.finished.await, Err(VncError::AuthFailed(_))), "{name}");
+    }
+}

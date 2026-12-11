@@ -84,6 +84,10 @@ const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 const SECURITY_ARD: u8 = 30;
+// RealVNC's RSA-AES: the session encrypted (RA2_256, RA2, and their
+// two-step forms), or only the handshake (the "ne" ones).
+const RA2_ENCRYPTED: [u8; 4] = [129, 5, 133, 13];
+const RA2_HANDSHAKE_ONLY: [u8; 2] = [130, 6];
 
 // VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones,
 // TLS with the server's certificate checked. Plain (256) outside TLS and
@@ -155,12 +159,18 @@ pub(crate) async fn connect_with(
     let chosen = match &config.security {
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
-            Some(chosen) if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD].contains(&chosen) => chosen,
+            Some(chosen)
+            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD].contains(&chosen)
+                || crate::ra2::Variant::ALL.contains(&chosen) =>
+        {
+            chosen
+        }
             _ => return Err(VncError::Unsupported(format!("the server offers none of the security types {only:?}"))),
         },
         None => choose_security(&offered, have_password, !config.username.is_empty(), avoid_vencrypt)?,
     };
-    if config.require_tls && chosen != SECURITY_VENCRYPT {
+    // A pinned server spoke an encrypted, authenticated type before.
+    if config.require_tls && chosen != SECURITY_VENCRYPT && !RA2_ENCRYPTED.contains(&chosen) {
         return Err(VncError::TlsGone);
     }
     // The Tight security type adds the server's capability lists after
@@ -192,6 +202,12 @@ pub(crate) async fn connect_with(
             tight_extensions = true;
         }
         SECURITY_ARD => apple_remote_desktop(&mut stream, config, version).await?,
+        ra2 if crate::ra2::Variant::ALL.contains(&ra2) => {
+            stream = crate::ra2::handshake(stream, crate::ra2::Variant(ra2), config, check).await?;
+            // The result comes through the layer (encrypted, or not for
+            // the "ne" ones), with a reason as in 3.8.
+            security_result(&mut stream, Version::V3_8).await?;
+        }
         other => unreachable!("security type {other} was chosen but has no arm"),
     }
 
@@ -226,25 +242,32 @@ pub(crate) async fn connect_with(
 /// ask for one). Nothing usable is said by name; a password that would be
 /// needed and is not known ends here, before anything is sent.
 fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
-    let mut preference: Vec<u8> = Vec::with_capacity(5);
+    // Best first: the session encrypted with the server authenticated
+    // (VeNCrypt's X509, RSA-AES), a Mac's account login when the host
+    // names a user, the login encrypted (RSA-AES's handshake-only forms),
+    // then VNC Authentication and None, TightVNC's own last.
+    let mut preference: Vec<u8> = Vec::with_capacity(12);
     if !avoid_vencrypt {
         preference.push(SECURITY_VENCRYPT);
     }
-    // A macOS account login (Apple Remote Desktop) when the host names one:
-    // a Mac offers it beside a separate VNC password, if any.
+    preference.extend(RA2_ENCRYPTED);
     if have_user {
         preference.push(SECURITY_ARD);
     }
+    preference.extend(RA2_HANDSHAKE_ONLY);
     if have_password {
         preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
     } else {
         preference.extend([SECURITY_NONE, SECURITY_VNC_AUTH]);
     }
-    // TightVNC's own type last: it wraps the same two, for a server that
-    // offers nothing else.
     preference.push(SECURITY_TIGHT);
-    match preference.iter().copied().find(|t| offered.contains(t)) {
-        Some(SECURITY_VNC_AUTH | SECURITY_ARD) if !have_password => Err(VncError::PasswordNeeded),
+    // Without a password, a type that always asks for one comes after
+    // every type that may not.
+    let always_asks = |t: u8| t == SECURITY_VNC_AUTH || t == SECURITY_ARD || crate::ra2::Variant::ALL.contains(&t);
+    let usable: Vec<u8> = preference.iter().copied().filter(|t| offered.contains(t)).collect();
+    let chosen = if have_password { usable.first().copied() } else { usable.iter().copied().find(|t| !always_asks(*t)).or(usable.first().copied()) };
+    match chosen {
+        Some(t) if always_asks(t) && !have_password => Err(VncError::PasswordNeeded),
         Some(chosen) => Ok(chosen),
         // Apple's login is all a Mac offers, and the host names no user.
         None if offered.contains(&SECURITY_ARD) => Err(VncError::UsernameNeeded),
@@ -491,6 +514,10 @@ fn security_name(kind: u8) -> String {
         2 => "VNC Authentication".into(),
         5 => "RA2".into(),
         6 => "RA2ne".into(),
+        13 => "RA2r".into(),
+        129 => "RA2_256".into(),
+        130 => "RA2ne_256".into(),
+        133 => "RA2r_256".into(),
         16 => "Tight".into(),
         18 => "TLS".into(),
         19 => "VeNCrypt".into(),
@@ -563,6 +590,12 @@ mod tests {
         assert_eq!(choose_security(&[30, 2], true, false, false).unwrap(), SECURITY_VNC_AUTH);
         assert!(matches!(choose_security(&[30], true, false, false), Err(VncError::UsernameNeeded)));
         assert!(matches!(choose_security(&[30], false, true, false), Err(VncError::PasswordNeeded)));
+        // RealVNC's RSA-AES: the session-encrypting form over the rest;
+        // without a password, None where the server also offers it.
+        assert_eq!(choose_security(&[2, 6, 5], true, false, false).unwrap(), 5);
+        assert_eq!(choose_security(&[5, 129], true, false, false).unwrap(), 129);
+        assert_eq!(choose_security(&[1, 5], false, false, false).unwrap(), SECURITY_NONE);
+        assert!(matches!(choose_security(&[5], false, false, false), Err(VncError::PasswordNeeded)));
         match choose_security(&[19, 35], true, false, true) {
             Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple SRP"), "{text}"),
             other => panic!("{other:?}"),

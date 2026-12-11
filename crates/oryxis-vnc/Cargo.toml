@@ -26,7 +26,13 @@ rustls-platform-verifier = "0.7"
 num-bigint = "0.4"
 md-5 = "0.11"
 aes = "0.9"
-getrandom = "0.4"
+getrandom = { version = "0.4", features = ["sys_rng"] }
+# RealVNC's RSA-AES (RA2 and its variants): RSA key exchange with
+# PKCS#1 v1.5, SHA-1 / SHA-256 key derivation, AES-EAX built here on the
+# AES above (no EAX / CMAC crate in the build).
+rsa = { version = "0.10", default-features = false, features = ["std", "pkcs1v15"] }
+sha1 = "0.11"
+sha2 = "0.11"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
