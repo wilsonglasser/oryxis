@@ -46,6 +46,11 @@ enum News {
     Clipboard(String),
     /// An Extended Clipboard message (the server takes UTF-8 text).
     Extended(crate::clipboard::Message),
+    /// EndOfContinuousUpdates: the server takes them (first time), or it
+    /// stopped pushing.
+    EndOfContinuousUpdates,
+    /// A server fence: its flags and payload.
+    Fence { flags: u32, payload: Vec<u8> },
 }
 
 /// Where a session's output goes: the surface it paints, the events it
@@ -107,6 +112,9 @@ pub(crate) async fn run(
     let mut full_next = false;
     // The server's Extended Clipboard capabilities, once it said them.
     let mut extended: Option<u32> = None;
+    // The server pushes updates (continuous updates): no request per
+    // update then.
+    let mut continuous = false;
     loop {
         let mut out = Vec::new();
         tokio::select! {
@@ -117,7 +125,35 @@ pub(crate) async fn run(
                     if drew && !wake.swap(true, Ordering::AcqRel) {
                         let _ = events.send(DesktopEvent::Changed);
                     }
-                    input::update_request(&mut out, !std::mem::take(&mut full_next), caps.width, caps.height);
+                    if !continuous {
+                        input::update_request(&mut out, !std::mem::take(&mut full_next), caps.width, caps.height);
+                    } else if std::mem::take(&mut full_next) {
+                        // A new size: the whole of it, then pushed again.
+                        input::update_request(&mut out, false, caps.width, caps.height);
+                        input::continuous_updates(&mut out, true, caps.width, caps.height);
+                    }
+                }
+                Some(News::EndOfContinuousUpdates) => {
+                    if continuous {
+                        // The server stopped pushing: back to asking.
+                        continuous = false;
+                        input::update_request(&mut out, true, caps.width, caps.height);
+                    } else {
+                        continuous = true;
+                        if let Some(tally) = &config.tally {
+                            tally.count(decode::CONTINUOUS_UPDATES);
+                        }
+                        input::continuous_updates(&mut out, true, caps.width, caps.height);
+                    }
+                }
+                Some(News::Fence { flags, payload }) => {
+                    // Only a request is answered.
+                    if flags & 0x8000_0000 != 0 {
+                        if let Some(tally) = &config.tally {
+                            tally.count(decode::FENCE);
+                        }
+                        input::fence_answer(&mut out, flags, &payload);
+                    }
                 }
                 Some(News::Size { width, height }) => {
                     caps.width = width;
@@ -311,6 +347,21 @@ async fn read_server<R: AsyncRead + Unpin>(
                         Err(what) => tracing::info!("vnc: an extended clipboard message was not read: {what}"),
                     }
                 }
+            }
+            // EndOfContinuousUpdates.
+            150 => {
+                let _ = news.send(News::EndOfContinuousUpdates);
+            }
+            // ServerFence: flags and a payload of at most 64 bytes.
+            248 => {
+                wire::skip(&mut reader, 3).await.map_err(read_error)?;
+                let flags = reader.read_u32().await.map_err(read_error)?;
+                let len = reader.read_u8().await.map_err(read_error)?;
+                if len > 64 {
+                    return Err(VncError::Protocol(format!("a fence payload of {len} bytes")));
+                }
+                let payload = wire::bytes(&mut reader, usize::from(len)).await.map_err(read_error)?;
+                let _ = news.send(News::Fence { flags, payload });
             }
             other => return Err(VncError::Protocol(format!("unknown server message {other}"))),
         }

@@ -399,6 +399,21 @@ async fn a_server_with_no_password_shows_its_desktop() {
     server.paint_root("#ff8000");
     running.until("the repaint", |s| s.pixel(320, 240) == [0xff, 0x80, 0x00, 0xff]).await;
     running.session.stop.stop();
+
+    // Pushed by the server (continuous updates, with its fences answered):
+    // a repaint arrives with no request for it.
+    let tally = Arc::new(oryxis_vnc::decode::Tally::default());
+    let mut pushed = config("");
+    pushed.tally = Some(Arc::clone(&tally));
+    let mut running = start(server.port, pushed).unwrap();
+    running.until("the desktop", |s| s.pixel(320, 240) == [0xff, 0x80, 0x00, 0xff]).await;
+    for colour in ["#103050", "#f0e0d0", "#00a0ff"] {
+        server.paint_root(colour);
+        let want = u32::from_str_radix(&colour[1..], 16).unwrap().to_be_bytes();
+        running.until("a pushed repaint", |s| s.pixel(320, 240) == [want[1], want[2], want[3], 0xff]).await;
+    }
+    assert!(tally.get(oryxis_vnc::decode::CONTINUOUS_UPDATES) > 0, "Xvnc did not take continuous updates");
+    running.session.stop.stop();
     assert!(matches!(running.session.finished.await, Ok(SessionEnd::Stopped)));
 }
 

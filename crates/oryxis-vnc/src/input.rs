@@ -62,6 +62,25 @@ pub(crate) fn update_request(out: &mut Vec<u8>, incremental: bool, width: u16, h
     out.extend_from_slice(&height.to_be_bytes());
 }
 
+/// EnableContinuousUpdates (rfbproto 7.5.9) for the whole desktop, or
+/// off.
+pub(crate) fn continuous_updates(out: &mut Vec<u8>, enable: bool, width: u16, height: u16) {
+    out.extend_from_slice(&[150, u8::from(enable), 0, 0, 0, 0]);
+    out.extend_from_slice(&width.to_be_bytes());
+    out.extend_from_slice(&height.to_be_bytes());
+}
+
+/// ClientFence (rfbproto 7.5.12): the answer to a server's fence request,
+/// its payload echoed and only the flags this client honours (it handles
+/// every message in order, so BlockBefore, BlockAfter and SyncNext hold).
+pub(crate) fn fence_answer(out: &mut Vec<u8>, flags: u32, payload: &[u8]) {
+    const HONOURED: u32 = 0b111;
+    out.extend_from_slice(&[248, 0, 0, 0]);
+    out.extend_from_slice(&(flags & HONOURED).to_be_bytes());
+    out.push(payload.len() as u8);
+    out.extend_from_slice(payload);
+}
+
 /// SetDesktopSize (rfbproto 7.5.10) with one screen covering it.
 pub(crate) fn set_desktop_size(out: &mut Vec<u8>, width: u16, height: u16, screen_id: u32) {
     out.extend_from_slice(&[251, 0]);
