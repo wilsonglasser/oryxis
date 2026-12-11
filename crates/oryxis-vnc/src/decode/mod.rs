@@ -7,6 +7,7 @@
 
 
 
+pub(crate) mod h264;
 pub(crate) mod hextile;
 pub(crate) mod inflate;
 pub(crate) mod jpeg;
@@ -43,6 +44,8 @@ pub const CORRE: i32 = 4;
 pub const ZLIBHEX: i32 = 8;
 pub const JPEG: i32 = 21;
 pub const TIGHT_PNG: i32 = -260;
+/// Announced only when this machine has an H.264 decoder.
+pub const OPEN_H264: i32 = 50;
 // Pseudo-encodings.
 pub const CURSOR: i32 = -239;
 pub const X_CURSOR: i32 = -240;
@@ -153,6 +156,24 @@ pub(crate) const MAX_CURSOR_SIDE: u16 = 512;
 /// Whether a desktop size is one this client takes.
 pub(crate) fn desktop_size_ok(width: u16, height: u16) -> bool {
     (1..=MAX_DESKTOP_SIDE).contains(&width) && (1..=MAX_DESKTOP_SIDE).contains(&height)
+}
+
+/// Whether an encoding number carries pixels (a rectangle of the
+/// framebuffer), not a pseudo-rectangle: the small non-negative numbers
+/// (VMware's pseudo-encodings are positive too, `0x574d56xx`).
+pub(crate) fn is_pixel_encoding(encoding: i32) -> bool {
+    (0..=255).contains(&encoding)
+}
+
+/// The encodings announced by default: [`ENCODINGS`], with Open H.264
+/// right after Tight and Tight PNG when this machine can decode it
+/// (CHOSEN: a server that also does Tight keeps text lossless).
+pub(crate) fn default_encodings(h264: bool) -> Vec<i32> {
+    let mut list = ENCODINGS.to_vec();
+    if h264 && let Some(at) = list.iter().position(|&e| e == TIGHT_PNG) {
+        list.insert(at + 1, OPEN_H264);
+    }
+    list
 }
 
 /// Whether a rectangle lies whole inside a `width` x `height` framebuffer

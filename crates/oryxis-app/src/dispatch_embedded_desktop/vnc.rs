@@ -95,6 +95,8 @@ impl Oryxis {
                     encodings: None,
                     security: None,
                     require_tls: pinned,
+                    // The same decoder the RDP graphics pipeline takes.
+                    openh264_library: crate::openh264::library_if_ready(),
                     tally: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();

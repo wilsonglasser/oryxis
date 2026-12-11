@@ -581,6 +581,7 @@ mod tests {
             encodings: None,
             security: None,
             require_tls: false,
+            openh264_library: None,
             tally: None,
         };
         let variant = Variant(13);

@@ -1530,7 +1530,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "מצב לא מקוון",
         "openh264" => "וידאו H.264 בשולחנות עבודה מרוחקים",
-        "openh264_desc" => "מפענח את וידאו ה-H.264 ששרת Windows שולח, לשולחן עבודה מרוחק חלק וקל יותר. מוריד פעם אחת את ספריית OpenH264 של Cisco (כ-1MB) מ-Cisco; כיבוי מוחק אותה. מצב לא מקוון מונע את ההורדה.",
+        "openh264_desc" => "מפענח את וידאו ה-H.264 ששרת Windows או VNC שולח, לשולחן עבודה מרוחק חלק וקל יותר. מוריד פעם אחת את ספריית OpenH264 של Cisco (כ-1MB) מ-Cisco; כיבוי מוחק אותה. מצב לא מקוון מונע את ההורדה.",
         "openh264_license" => "רישיון הקובץ הבינארי של Cisco",
         "openh264_downloading" => "מוריד את המפענח מ-Cisco…",
         "openh264_offline" => "מצב לא מקוון פעיל: המפענח לא הורד",

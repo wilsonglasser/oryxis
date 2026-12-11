@@ -18,6 +18,9 @@ flate2 = "1"
 zune-jpeg = "0.5"
 # Tight PNG's rectangles (already in the build through the image crate).
 png = "0.18"
+# Open H.264: the SPS of each stream (its picture size, checked before the
+# decoder sees it, and the colour it declares).
+h264-reader = "0.10"
 # VeNCrypt's X509 subtypes: TLS on the workspace's provider (aws-lc-rs),
 # the platform's roots first, then the caller's certificate decision.
 rustls = { workspace = true }

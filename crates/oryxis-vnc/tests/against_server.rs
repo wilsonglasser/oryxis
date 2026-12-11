@@ -358,6 +358,7 @@ fn config(password: &str) -> VncConfig {
         encodings: None,
         security: None,
         require_tls: false,
+        openh264_library: std::env::var_os("ORYXIS_OPENH264_LIBRARY").map(Into::into),
         tally: None,
     }
 }

@@ -1291,7 +1291,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "离线模式",
         "openh264" => "远程桌面中的 H.264 视频",
-        "openh264_desc" => "解码 Windows 服务器发送的 H.264 视频，让远程桌面更流畅、占用更少。会从 Cisco 下载一次 Cisco 的 OpenH264 库（约 1 MB）；关闭后会删除它。离线模式下不会下载。",
+        "openh264_desc" => "解码 Windows 或 VNC 服务器发送的 H.264 视频，让远程桌面更流畅、占用更少。会从 Cisco 下载一次 Cisco 的 OpenH264 库（约 1 MB）；关闭后会删除它。离线模式下不会下载。",
         "openh264_license" => "Cisco 二进制文件许可",
         "openh264_downloading" => "正在从 Cisco 下载解码器…",
         "openh264_offline" => "离线模式已开启：未下载解码器",

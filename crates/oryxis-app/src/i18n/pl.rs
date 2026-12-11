@@ -1534,7 +1534,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Tryb offline",
         "openh264" => "Wideo H.264 na pulpitach zdalnych",
-        "openh264_desc" => "Dekoduje wideo H.264 wysyłane przez serwer Windows, by pulpit zdalny działał płynniej i lżej. Jednorazowo pobiera bibliotekę OpenH264 firmy Cisco (około 1 MB) z serwera Cisco; wyłączenie ją usuwa. Tryb offline blokuje pobieranie.",
+        "openh264_desc" => "Dekoduje wideo H.264 wysyłane przez serwer Windows lub VNC, by pulpit zdalny działał płynniej i lżej. Jednorazowo pobiera bibliotekę OpenH264 firmy Cisco (około 1 MB) z serwera Cisco; wyłączenie ją usuwa. Tryb offline blokuje pobieranie.",
         "openh264_license" => "Licencja pliku binarnego Cisco",
         "openh264_downloading" => "Pobieranie dekodera z Cisco…",
         "openh264_offline" => "Tryb offline jest włączony: dekoder nie został pobrany",

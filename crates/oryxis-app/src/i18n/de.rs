@@ -1278,7 +1278,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Offline-Modus",
         "openh264" => "H.264-Video in Remotedesktops",
-        "openh264_desc" => "Dekodiert das H.264-Video, das ein Windows-Server sendet, für flüssigere und sparsamere Remotedesktops. Lädt einmalig Ciscos OpenH264-Bibliothek (etwa 1 MB) von Cisco herunter; Ausschalten löscht sie. Der Offlinemodus verhindert den Download.",
+        "openh264_desc" => "Dekodiert das H.264-Video, das ein Windows- oder VNC-Server sendet, für flüssigere und sparsamere Remotedesktops. Lädt einmalig Ciscos OpenH264-Bibliothek (etwa 1 MB) von Cisco herunter; Ausschalten löscht sie. Der Offlinemodus verhindert den Download.",
         "openh264_license" => "Binärlizenz von Cisco",
         "openh264_downloading" => "Decoder wird von Cisco heruntergeladen…",
         "openh264_offline" => "Der Offlinemodus ist an: Der Decoder wurde nicht heruntergeladen",

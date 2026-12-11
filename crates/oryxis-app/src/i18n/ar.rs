@@ -1628,7 +1628,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "الوضع دون اتصال",
         "openh264" => "فيديو H.264 في أسطح المكتب البعيدة",
-        "openh264_desc" => "يفك ترميز فيديو H.264 الذي يرسله خادم Windows لأسطح مكتب بعيدة أكثر سلاسة وأخف. ينزّل مكتبة OpenH264 من Cisco (نحو 1 ميغابايت) مرة واحدة من Cisco؛ وإيقافه يحذفها. وضع عدم الاتصال يمنع التنزيل.",
+        "openh264_desc" => "يفك ترميز فيديو H.264 الذي يرسله خادم Windows أو VNC لأسطح مكتب بعيدة أكثر سلاسة وأخف. ينزّل مكتبة OpenH264 من Cisco (نحو 1 ميغابايت) مرة واحدة من Cisco؛ وإيقافه يحذفها. وضع عدم الاتصال يمنع التنزيل.",
         "openh264_license" => "ترخيص الملف الثنائي من Cisco",
         "openh264_downloading" => "جارٍ تنزيل وحدة فك الترميز من Cisco…",
         "openh264_offline" => "وضع عدم الاتصال مفعّل: لم يتم تنزيل وحدة فك الترميز",

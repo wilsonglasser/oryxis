@@ -129,6 +129,7 @@ jobs:
           ORYXIS_VNC_X11VNC: /usr/bin/x11vnc
           ORYXIS_VNC_XVFB: /usr/bin/Xvfb
           ORYXIS_VNC_XTIGHTVNC: /usr/bin/Xtightvnc
+          ORYXIS_OPENH264_LIBRARY: ${{ runner.temp }}/libopenh264-2.7.0-linux64.8.so
         run: cargo test --locked -p oryxis-vnc -- --include-ignored --test-threads 1
 
       # The same server, through the real app: `pane rdp` opens a session

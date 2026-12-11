@@ -1524,7 +1524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Chế độ ngoại tuyến",
         "openh264" => "Video H.264 trong màn hình từ xa",
-        "openh264_desc" => "Giải mã video H.264 do máy chủ Windows gửi để màn hình từ xa mượt và nhẹ hơn. Tải thư viện OpenH264 của Cisco (khoảng 1 MB) từ Cisco một lần; tắt sẽ xóa nó. Chế độ ngoại tuyến chặn việc tải.",
+        "openh264_desc" => "Giải mã video H.264 do máy chủ Windows hoặc VNC gửi để màn hình từ xa mượt và nhẹ hơn. Tải thư viện OpenH264 của Cisco (khoảng 1 MB) từ Cisco một lần; tắt sẽ xóa nó. Chế độ ngoại tuyến chặn việc tải.",
         "openh264_license" => "Giấy phép tệp nhị phân của Cisco",
         "openh264_downloading" => "Đang tải bộ giải mã từ Cisco…",
         "openh264_offline" => "Chế độ ngoại tuyến đang bật: chưa tải bộ giải mã",

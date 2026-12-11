@@ -1530,7 +1530,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Offline režim",
         "openh264" => "Video H.264 ve vzdálených plochách",
-        "openh264_desc" => "Dekóduje video H.264 ze serveru Windows, aby vzdálená plocha běžela plynuleji a úsporněji. Jednou stáhne knihovnu OpenH264 od Cisco (asi 1 MB) ze serveru Cisco; vypnutím se smaže. Režim offline stahování zakazuje.",
+        "openh264_desc" => "Dekóduje video H.264 ze serveru Windows nebo VNC, aby vzdálená plocha běžela plynuleji a úsporněji. Jednou stáhne knihovnu OpenH264 od Cisco (asi 1 MB) ze serveru Cisco; vypnutím se smaže. Režim offline stahování zakazuje.",
         "openh264_license" => "Licence binárního souboru Cisco",
         "openh264_downloading" => "Stahuje se dekodér od Cisco…",
         "openh264_offline" => "Režim offline je zapnutý: dekodér nebyl stažen",

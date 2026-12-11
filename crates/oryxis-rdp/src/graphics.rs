@@ -1,14 +1,10 @@
 //! The graphics pipeline ([MS-RDPEGFX]): the server sends the desktop as
 //! surfaces in modern codecs (RemoteFX, ClearCodec, planar, H.264)
 //! instead of bitmap updates. IronRDP's client decodes every codec but
-//! H.264 itself and composites into the session's image; H.264 needs a
-//! decoder this module picks:
-//!
-//! - Windows: the one Media Foundation ships (no download).
-//! - Linux and macOS: Cisco's OpenH264 binary, which the app downloads on
-//!   the user's request and hands in by path
-//!   ([`crate::RdpConfig::openh264_library`]); the `openh264` crate loads
-//!   only a file whose hash is one of Cisco's releases.
+//! H.264 itself and composites into the session's image; H.264 takes the
+//! decoder [`oryxis_desktop::h264::decoders`] picks (Media Foundation on
+//! Windows, Cisco's OpenH264 at [`crate::RdpConfig::openh264_library`]
+//! elsewhere).
 //!
 //! Without a decoder the pipeline still runs, without the H.264 capability
 //! sets (IronRDP leaves them out), so the server picks another codec.
@@ -43,36 +39,10 @@ pub(crate) fn pipeline(config: &crate::RdpConfig) -> GraphicsPipelineClient {
     GraphicsPipelineClient::new(Box::new(Notices), Some(first)).with_h264_decoder_factory(Box::new(move || factory()))
 }
 
-type Factory = std::sync::Arc<dyn Fn() -> Option<Box<dyn H264Decoder>> + Send + Sync>;
+type Factory = oryxis_desktop::h264::H264Factory;
 
-#[cfg(windows)]
-fn decoder_factory(_config: &crate::RdpConfig) -> Option<Factory> {
-    use ironrdp_egfx_native::{MediaFoundationH264Decoder, YuvMatrix};
-    // The pipeline takes the YUV planes and converts them itself; the
-    // matrix only serves a picture handed back as RGBA (what IronRDP's
-    // client sets for Media Foundation).
-    Some(std::sync::Arc::new(|| {
-        match MediaFoundationH264Decoder::new(YuvMatrix::Bt601Limited) {
-            Ok(decoder) => Some(Box::new(decoder) as Box<dyn H264Decoder>),
-            Err(error) => {
-                tracing::warn!(%error, "rdp: the Media Foundation H.264 decoder is not available");
-                None
-            }
-        }
-    }))
-}
-
-#[cfg(not(windows))]
 fn decoder_factory(config: &crate::RdpConfig) -> Option<Factory> {
-    use ironrdp_egfx::decode::{OpenH264Decoder, YuvMatrix};
-    let library = config.openh264_library.clone()?;
-    Some(std::sync::Arc::new(move || match OpenH264Decoder::from_library_path(&library) {
-        Ok(decoder) => Some(Box::new(decoder.with_yuv_matrix(YuvMatrix::Bt601Limited)) as Box<dyn H264Decoder>),
-        Err(error) => {
-            tracing::warn!(%error, library = %library.display(), "rdp: the OpenH264 decoder could not be loaded");
-            None
-        }
-    }))
+    oryxis_desktop::h264::decoders(config.openh264_library.as_deref())
 }
 
 /// A decoder another thread is creating; the pipeline waits for it when

@@ -33,6 +33,10 @@ pub struct VncConfig {
     /// a server that offers several use the one it checks. `None` in the
     /// app.
     pub security: Option<Vec<u8>>,
+    /// Cisco's OpenH264, for the Open H.264 encoding on Linux and macOS
+    /// (the file the app downloaded on the user's request); `None`, no
+    /// H.264 there. Windows decodes with Media Foundation regardless.
+    pub openh264_library: Option<std::path::PathBuf>,
     /// Count the rectangles read per encoding here (tests and
     /// diagnostics). `None` in the app.
     pub tally: Option<std::sync::Arc<crate::decode::Tally>>,

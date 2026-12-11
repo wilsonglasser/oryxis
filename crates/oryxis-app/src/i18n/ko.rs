@@ -1524,7 +1524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "오프라인 모드",
         "openh264" => "원격 데스크톱의 H.264 비디오",
-        "openh264_desc" => "Windows 서버가 보내는 H.264 비디오를 디코딩해 원격 데스크톱을 더 부드럽고 가볍게 합니다. Cisco의 OpenH264 라이브러리(약 1MB)를 Cisco에서 한 번 내려받으며, 끄면 삭제됩니다. 오프라인 모드에서는 내려받지 않습니다.",
+        "openh264_desc" => "Windows 또는 VNC 서버가 보내는 H.264 비디오를 디코딩해 원격 데스크톱을 더 부드럽고 가볍게 합니다. Cisco의 OpenH264 라이브러리(약 1MB)를 Cisco에서 한 번 내려받으며, 끄면 삭제됩니다. 오프라인 모드에서는 내려받지 않습니다.",
         "openh264_license" => "Cisco 바이너리 라이선스",
         "openh264_downloading" => "Cisco에서 디코더를 내려받는 중…",
         "openh264_offline" => "오프라인 모드가 켜져 있어 디코더를 내려받지 않았습니다",

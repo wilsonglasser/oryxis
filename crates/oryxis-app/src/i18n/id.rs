@@ -1524,7 +1524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Mode offline",
         "openh264" => "Video H.264 di desktop jarak jauh",
-        "openh264_desc" => "Mendekode video H.264 yang dikirim server Windows agar desktop jarak jauh lebih mulus dan ringan. Mengunduh pustaka OpenH264 milik Cisco (sekitar 1 MB) sekali dari Cisco; mematikannya menghapusnya. Mode offline mencegah unduhan.",
+        "openh264_desc" => "Mendekode video H.264 yang dikirim server Windows atau VNC agar desktop jarak jauh lebih mulus dan ringan. Mengunduh pustaka OpenH264 milik Cisco (sekitar 1 MB) sekali dari Cisco; mematikannya menghapusnya. Mode offline mencegah unduhan.",
         "openh264_license" => "Lisensi biner Cisco",
         "openh264_downloading" => "Mengunduh dekoder dari Cisco…",
         "openh264_offline" => "Mode offline aktif: dekoder tidak diunduh",

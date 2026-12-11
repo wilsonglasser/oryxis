@@ -61,6 +61,25 @@ enum News {
     KeyRepeat { client: bool },
 }
 
+/// The H.264 decoders a connection may use: how to make one, and one
+/// already starting.
+pub(crate) struct H264Start {
+    pub factory: Option<oryxis_desktop::h264::H264Factory>,
+    pub warm: Option<tokio::task::JoinHandle<Option<Box<dyn oryxis_desktop::h264::H264Decoder>>>>,
+}
+
+impl H264Start {
+    #[cfg(test)]
+    pub(crate) fn none() -> Self {
+        Self { factory: None, warm: None }
+    }
+}
+
+/// How long a decoder may take to start before the connection goes on
+/// without H.264 (past Media Foundation's own start limit, so it only
+/// bounds a start that never returns).
+const H264_START: std::time::Duration = std::time::Duration::from_secs(15);
+
 /// Where a session's output goes: the surface it paints, the events it
 /// sends, and the flag that keeps a burst of updates to one wake-up.
 pub(crate) struct Sink<'a> {
@@ -77,6 +96,7 @@ pub(crate) async fn run(
     stop: &mut oneshot::Receiver<()>,
     config: &crate::VncConfig,
     carry: &mut Carry,
+    h264: &mut H264Start,
 ) -> Result<Ended, VncError> {
     let clipboard = config.clipboard;
     let encodings = config.encodings.as_deref();
@@ -91,11 +111,40 @@ pub(crate) async fn run(
     let mut caps = Caps::new(width, height);
     let mut held = Held::default();
 
+    // H.264 is offered only with a decoder in hand (waited for, not
+    // blocking the session's thread).
+    let spare = match h264.warm.take() {
+        Some(warm) => tokio::select! {
+            biased;
+            _ = &mut *stop => return Ok(Ended::Stopped),
+            started = tokio::time::timeout(H264_START, warm) => match started {
+                Ok(Ok(decoder)) => decoder,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "vnc: starting the H.264 decoder failed");
+                    None
+                }
+                Err(_) => {
+                    tracing::warn!("vnc: the H.264 decoder did not start in time");
+                    None
+                }
+            },
+        },
+        None => None,
+    };
+    let contexts = decode::h264::Contexts::new(h264.factory.clone().filter(|_| spare.is_some()), spare);
+
     // Our pixel format, the encodings, and the whole screen.
     let mut out = Vec::with_capacity(64);
     out.extend_from_slice(&[0, 0, 0, 0]);
     out.extend_from_slice(&decode::PIXEL_FORMAT);
-    let encodings = encodings.unwrap_or(decode::ENCODINGS);
+    let default_encodings;
+    let encodings = match encodings {
+        Some(encodings) => encodings,
+        None => {
+            default_encodings = decode::default_encodings(contexts.can_decode());
+            &default_encodings
+        }
+    };
     out.extend_from_slice(&[2, 0]);
     out.extend_from_slice(&(encodings.len() as u16).to_be_bytes());
     for encoding in encodings {
@@ -113,6 +162,7 @@ pub(crate) async fn run(
         Arc::clone(surface),
         (width, height),
         config.tally.clone(),
+        contexts,
         news_tx,
     )));
     // A full update is asked for after a size change; incremental ones
@@ -325,6 +375,7 @@ struct ReadState {
     tight: decode::tight::Streams,
     zlibhex: decode::hextile::ZlibHex,
     jpeg: decode::jpeg::Tables,
+    h264: decode::h264::Contexts,
     /// The last pointer shape and whether the server shows it (VMware
     /// Cursor State hides and shows it again).
     pointer: oryxis_desktop::PointerShape,
@@ -337,6 +388,7 @@ async fn read_server<R: AsyncRead + Unpin>(
     surface: Arc<Mutex<Surface>>,
     size: (u16, u16),
     tally: Option<Arc<decode::Tally>>,
+    h264: decode::h264::Contexts,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
     let mut state = ReadState {
@@ -346,6 +398,7 @@ async fn read_server<R: AsyncRead + Unpin>(
         tight: Default::default(),
         zlibhex: Default::default(),
         jpeg: Default::default(),
+        h264,
         pointer: Default::default(),
         pointer_hidden: false,
         tally,
@@ -434,7 +487,7 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
         // A pixel rectangle lies whole inside the framebuffer: the
         // allocation for it is then bounded by the desktop's own size.
         let outside = || VncError::Protocol(format!("a {w}x{h} rectangle at {x},{y} outside the {fw}x{fh} desktop"));
-        let pixel_rect = encoding >= 0;
+        let pixel_rect = decode::is_pixel_encoding(encoding);
         if pixel_rect && !decode::inside(x, y, w, h, fw, fh) {
             return Err(outside());
         }
@@ -473,6 +526,13 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 let rgba = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
                 paint(surface, |s| s.write_rect(x, y, w, h, &rgba));
                 drew = true;
+            }
+            decode::OPEN_H264 => {
+                if let Some(picture) = state.h264.read(reader, (x, y, w, h), (fw, fh)).await.map_err(read_error)? {
+                    let (pw, ph) = (picture.w as u16, picture.h as u16);
+                    paint(surface, |s| s.write_rect(x, y, pw, ph, &picture.rgba));
+                    drew = true;
+                }
             }
             decode::COPY_RECT => {
                 let src_x = reader.read_u16().await.map_err(read_error)?;
@@ -623,12 +683,28 @@ mod tests {
     /// The session against a test playing the server, past its opening
     /// messages (pixel format, encodings, the first request).
     async fn session() -> (DuplexStream, UnboundedSender<DesktopInput>, oneshot::Sender<()>) {
+        let started = session_with((64, 32), H264Start::none()).await;
+        (started.server, started.input, started.stop)
+    }
+
+    /// A session against a test playing the server, past its opening
+    /// messages; what it announced, and the surface it paints.
+    struct Started {
+        server: DuplexStream,
+        input: UnboundedSender<DesktopInput>,
+        stop: oneshot::Sender<()>,
+        surface: Arc<Mutex<Surface>>,
+        encodings: Vec<i32>,
+    }
+
+    async fn session_with((width, height): (u16, u16), mut h264: H264Start) -> Started {
         let (client, mut server) = tokio::io::duplex(1 << 16);
-        let connected = Connected { stream: Box::new(client), width: 64, height: 32, name: String::new() };
+        let connected = Connected { stream: Box::new(client), width, height, name: String::new() };
         let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = oneshot::channel();
+        let surface = Arc::new(Mutex::new(Surface::new(width, height)));
+        let painted = Arc::clone(&surface);
         tokio::spawn(async move {
-            let surface = Arc::new(Mutex::new(Surface::new(64, 32)));
             let (events, _events_rx) = tokio::sync::mpsc::unbounded_channel();
             let wake = Arc::new(AtomicBool::new(false));
             let config = crate::VncConfig {
@@ -641,11 +717,12 @@ mod tests {
                 encodings: None,
                 security: None,
                 require_tls: false,
+                openh264_library: None,
                 tally: None,
             };
             let mut carry = Carry::default();
-            let sink = Sink { surface: &surface, events: &events, wake: &wake };
-            let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry).await;
+            let sink = Sink { surface: &painted, events: &events, wake: &wake };
+            let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry, &mut h264).await;
         });
         // SetPixelFormat (20), SetEncodings (4 + 4 each), the request (10).
         let mut head = [0u8; 24];
@@ -653,7 +730,8 @@ mod tests {
         let count = usize::from(u16::from_be_bytes([head[22], head[23]]));
         let mut rest = vec![0u8; count * 4 + 10];
         server.read_exact(&mut rest).await.unwrap();
-        (server, input_tx, stop_tx)
+        let encodings = rest[..count * 4].chunks(4).map(|e| i32::from_be_bytes([e[0], e[1], e[2], e[3]])).collect();
+        Started { server, input: input_tx, stop: stop_tx, surface, encodings }
     }
 
     /// Nothing from the client for a while (a text held back).
@@ -698,5 +776,79 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         availability(&mut server, true).await;
         silent(&mut server).await;
+    }
+
+    /// Open H.264 through Cisco's real decoder, on frames x264 made
+    /// (`tests/assets`): a 64x48 picture of four 32x24 blocks in MID tones
+    /// (saturated primaries clip to themselves under any matrix, so they
+    /// prove nothing), its YUV planes computed exactly (BT.709 full range,
+    /// and BT.601 limited) and encoded baseline at QP 2 with
+    ///
+    /// ```text
+    /// ffmpeg -f rawvideo -pix_fmt yuv420p -s 64x48 -i q709full.yuv \
+    ///   -c:v libx264 -profile:v baseline -preset veryslow -qp 2 \
+    ///   -x264-params scenecut=0 -g 50 \
+    ///   -colorspace bt709 -color_range pc -color_primaries bt709 -color_trc bt709 \
+    ///   -bsf:v h264_metadata=aud=remove q709full.h264
+    /// ```
+    ///
+    /// `q601limited.h264` the same tagged `bt470bg` / `tv` / `bt470bg` /
+    /// `smpte170m`; `two709full.h264` a flat grey frame then the blocks as
+    /// a P frame, glued in one message. Read in the wrong matrix the first
+    /// block is (200, 64, 33), not (200, 80, 40): the tolerance of 4 tells.
+    #[tokio::test]
+    #[ignore = "needs Cisco's OpenH264: ORYXIS_OPENH264_LIBRARY"]
+    async fn open_h264_pictures_decode_in_their_own_colour_cropped_to_their_rectangle() {
+        let library = std::path::PathBuf::from(std::env::var_os("ORYXIS_OPENH264_LIBRARY").expect("the OpenH264 library"));
+        let factory = oryxis_desktop::h264::decoders(Some(&library)).expect("a decoder factory");
+        let warm = {
+            let factory = Arc::clone(&factory);
+            tokio::task::spawn_blocking(move || factory())
+        };
+        let mut started = session_with((200, 64), H264Start { factory: Some(factory), warm: Some(warm) }).await;
+        // Announced right after Tight and Tight PNG.
+        let at = started.encodings.iter().position(|&e| e == decode::OPEN_H264).expect("H.264 announced");
+        assert_eq!(started.encodings[at - 1], decode::TIGHT_PNG);
+
+        let rect = |x: u16, w: u16, h: u16, data: &[u8]| {
+            let mut out = Vec::new();
+            for v in [x, 0, w, h] {
+                out.extend_from_slice(&v.to_be_bytes());
+            }
+            out.extend_from_slice(&decode::OPEN_H264.to_be_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            out.extend_from_slice(&0u32.to_be_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let mut update = vec![0, 0, 0, 3];
+        update.extend(rect(0, 64, 48, include_bytes!("../tests/assets/q709full.h264")));
+        update.extend(rect(64, 64, 48, include_bytes!("../tests/assets/q601limited.h264")));
+        // The two frames in one message, into a 40x30 rectangle: the P
+        // frame's picture, its top left only.
+        update.extend(rect(128, 40, 30, include_bytes!("../tests/assets/two709full.h264")));
+        started.server.write_all(&update).await.unwrap();
+        let mut request = [0u8; 10];
+        started.server.read_exact(&mut request).await.unwrap();
+
+        let surface = started.surface.lock().unwrap();
+        let near = |at: (u16, u16), want: [u8; 3]| {
+            let got = surface.pixel(at.0, at.1);
+            let close = (0..3).all(|i| got[i].abs_diff(want[i]) <= 4);
+            assert!(close, "at {at:?}: {got:?}, not near {want:?}");
+        };
+        for x in [0, 64] {
+            near((x + 16, 12), [200, 80, 40]);
+            near((x + 48, 12), [40, 160, 90]);
+            near((x + 16, 36), [60, 70, 180]);
+            near((x + 48, 36), [180, 180, 60]);
+        }
+        near((128 + 16, 12), [200, 80, 40]);
+        near((128 + 36, 12), [40, 160, 90]);
+        // Past the rectangle: untouched.
+        assert_eq!(surface.pixel(128 + 45, 12), Surface::new(1, 1).pixel(0, 0));
+        assert_eq!(surface.pixel(128 + 16, 40), Surface::new(1, 1).pixel(0, 0));
+        drop(surface);
+        let _ = started.stop.send(());
     }
 }

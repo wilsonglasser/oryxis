@@ -46,15 +46,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 getrandom = "0.4"
 
-# H.264: Cisco's OpenH264 loaded at run time from the file the app
-# downloaded (Cisco's patent license covers its own binaries only);
-# Media Foundation on Windows.
-[target.'cfg(not(windows))'.dependencies]
-ironrdp-egfx = { version = "0.5", features = ["openh264-libloading"] }
-
-[target.'cfg(windows)'.dependencies]
-ironrdp-egfx-native = "0.2"
-
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
 rustls = { workspace = true }

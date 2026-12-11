@@ -59,7 +59,14 @@ where
                 // The server's VeNCrypt had only TLS this client cannot do:
                 // the next connects choose another security type.
                 let mut avoid_vencrypt = false;
+                let h264 = oryxis_desktop::h264::decoders(config.openh264_library.as_deref());
                 loop {
+                    // An H.264 decoder starts while the connection is made
+                    // (Media Foundation may take a while), off this thread.
+                    let mut warm = crate::session::H264Start {
+                        factory: h264.clone(),
+                        warm: h264.clone().map(|factory| tokio::task::spawn_blocking(move || factory())),
+                    };
                     let connected = tokio::select! {
                         biased;
                         _ = &mut stop => return Err(VncError::Stopped),
@@ -104,6 +111,7 @@ where
                         &mut stop,
                         &config,
                         &mut carry,
+                        &mut warm,
                     )
                     .await;
                     match ended {

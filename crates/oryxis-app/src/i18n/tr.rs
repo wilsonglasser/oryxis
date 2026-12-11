@@ -1524,7 +1524,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         // Offline mode (Settings > Advanced, the onboarding, the offline bundle).
         "offline_mode" => "Çevrimdışı mod",
         "openh264" => "Uzak masaüstlerinde H.264 video",
-        "openh264_desc" => "Windows sunucusunun gönderdiği H.264 videoyu çözerek uzak masaüstünü daha akıcı ve hafif yapar. Cisco'nun OpenH264 kitaplığını (yaklaşık 1 MB) Cisco'dan bir kez indirir; kapatmak onu siler. Çevrimdışı mod indirmeyi engeller.",
+        "openh264_desc" => "Windows veya VNC sunucusunun gönderdiği H.264 videoyu çözerek uzak masaüstünü daha akıcı ve hafif yapar. Cisco'nun OpenH264 kitaplığını (yaklaşık 1 MB) Cisco'dan bir kez indirir; kapatmak onu siler. Çevrimdışı mod indirmeyi engeller.",
         "openh264_license" => "Cisco ikili dosya lisansı",
         "openh264_downloading" => "Kod çözücü Cisco'dan indiriliyor…",
         "openh264_offline" => "Çevrimdışı mod açık: kod çözücü indirilmedi",

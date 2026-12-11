@@ -7,3 +7,16 @@ edition = "2024"
 tokio = { workspace = true }
 sha2 = "0.11"
 zeroize = { workspace = true }
+tracing = { workspace = true }
+# The H.264 decoder interface (IronRDP's, which the RDP graphics pipeline
+# drives) and its two implementations.
+ironrdp-egfx = "0.5"
+
+# Cisco's OpenH264 loaded at run time from the file the app downloaded
+# (Cisco's patent license covers its own binaries only); Media Foundation
+# on Windows.
+[target.'cfg(not(windows))'.dependencies]
+ironrdp-egfx = { version = "0.5", features = ["openh264-libloading"] }
+
+[target.'cfg(windows)'.dependencies]
+ironrdp-egfx-native = "0.2"
