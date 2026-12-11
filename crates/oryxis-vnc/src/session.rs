@@ -51,6 +51,8 @@ enum News {
     EndOfContinuousUpdates,
     /// A server fence: its flags and payload.
     Fence { flags: u32, payload: Vec<u8> },
+    /// Whether the server can exchange clipboard data now.
+    ClipboardAvailable(bool),
 }
 
 /// Where a session's output goes: the surface it paints, the events it
@@ -115,6 +117,9 @@ pub(crate) async fn run(
     // The server pushes updates (continuous updates): no request per
     // update then.
     let mut continuous = false;
+    // The server said it cannot take clipboard data now: nothing is sent
+    // until it says it can (then the text this side holds is announced).
+    let mut clipboard_open = true;
     loop {
         let mut out = Vec::new();
         tokio::select! {
@@ -144,6 +149,17 @@ pub(crate) async fn run(
                             tally.count(decode::CONTINUOUS_UPDATES);
                         }
                         input::continuous_updates(&mut out, true, caps.width, caps.height);
+                    }
+                }
+                Some(News::ClipboardAvailable(open)) => {
+                    let reopened = open && !clipboard_open;
+                    clipboard_open = open;
+                    if reopened && clipboard && let Some(text) = carry.clip_local.clone() {
+                        match extended {
+                            Some(flags) if flags & crate::clipboard::NOTIFY != 0 => crate::clipboard::notify(&mut out, true),
+                            Some(_) => crate::clipboard::provide(&mut out, &text),
+                            None => input::cut_text(&mut out, &text),
+                        }
                     }
                 }
                 Some(News::Fence { flags, payload }) => {
@@ -236,7 +252,7 @@ pub(crate) async fn run(
                         DesktopInput::LocalClipboard(text) => {
                             let echo = carry.clip_remote.as_deref() == Some(text.as_str());
                             let same = carry.clip_local.as_deref() == Some(text.as_str());
-                            if clipboard && !echo && !same {
+                            if clipboard && clipboard_open && !echo && !same {
                                 match extended {
                                     // Announced; the server asks for it.
                                     Some(flags) if flags & crate::clipboard::NOTIFY != 0 => {
@@ -295,6 +311,8 @@ struct ReadState {
     zlib: decode::inflate::Inflate,
     zrle: decode::inflate::Inflate,
     tight: decode::tight::Streams,
+    zlibhex: decode::hextile::ZlibHex,
+    jpeg: decode::jpeg::Tables,
     tally: Option<Arc<decode::Tally>>,
 }
 
@@ -305,7 +323,15 @@ async fn read_server<R: AsyncRead + Unpin>(
     tally: Option<Arc<decode::Tally>>,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
-    let mut state = ReadState { size, zlib: Default::default(), zrle: Default::default(), tight: Default::default(), tally };
+    let mut state = ReadState {
+        size,
+        zlib: Default::default(),
+        zrle: Default::default(),
+        tight: Default::default(),
+        zlibhex: Default::default(),
+        jpeg: Default::default(),
+        tally,
+    };
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
@@ -403,7 +429,13 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::ZLIB => Some(decode::zlib::decode(reader, w, h, &mut state.zlib).await),
             decode::TRLE => Some(decode::trle::decode(reader, w, h, decode::trle::Flavour::Trle).await),
             decode::ZRLE => Some(decode::trle::zrle(reader, w, h, &mut state.zrle).await),
-            decode::TIGHT => Some(decode::tight::decode(reader, w, h, &mut state.tight).await.map(|(rect, kind)| {
+            decode::CORRE => Some(decode::rre::decode_corre(reader, w, h).await),
+            decode::ZLIBHEX => Some(decode::hextile::decode_zlibhex(reader, w, h, &mut state.zlibhex).await),
+            decode::JPEG => Some(decode::jpeg::decode(reader, w, h, &mut state.jpeg).await),
+            decode::TIGHT | decode::TIGHT_PNG => Some({
+                let flavour = if encoding == decode::TIGHT_PNG { decode::tight::Flavour::Png } else { decode::tight::Flavour::Tight };
+                decode::tight::decode(reader, w, h, &mut state.tight, flavour).await
+            }.map(|(rect, kind)| {
                 if let Some(tally) = &state.tally {
                     tally.count(kind);
                 }
@@ -480,6 +512,12 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
             decode::LAST_RECT => break,
             decode::QEMU_EXTENDED_KEY => {
                 let _ = news.send(News::QemuKeys);
+            }
+            decode::CLIPBOARD_AVAILABILITY => {
+                let available = reader.read_u8().await.map_err(read_error)?;
+                if available <= 1 {
+                    let _ = news.send(News::ClipboardAvailable(available == 1));
+                }
             }
             decode::DESKTOP_NAME => {
                 let _ = wire::text(reader).await.map_err(read_error)?;

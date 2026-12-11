@@ -157,6 +157,10 @@ impl Server {
 /// Xvnc and Xvfb always open on Linux; WSL's /tmp/.X11-unix is read-only).
 fn x_connect(display: &str) -> x11rb::rust_connection::RustConnection {
     use std::os::linux::net::SocketAddrExt as _;
+    // A display by host (Xtightvnc: X over TCP only).
+    if !display.starts_with(':') {
+        return x11rb::rust_connection::RustConnection::connect(Some(display)).expect("an X connection over TCP").0;
+    }
     let name = format!("/tmp/.X11-unix/X{}", display.trim_start_matches(':'));
     // The path socket where /tmp/.X11-unix is writable (CI), else the
     // abstract one.
@@ -171,6 +175,11 @@ fn x_connect(display: &str) -> x11rb::rust_connection::RustConnection {
 
 /// [`picture`] drawn on the root window of `display`.
 fn draw_picture_on(display: &str) {
+    draw_rgba_on(display, &picture());
+}
+
+/// A 640x480 RGBA image drawn on the root window of `display`.
+fn draw_rgba_on(display: &str, rgba: &[u8]) {
     {
         use x11rb::connection::Connection as _;
         use x11rb::protocol::xproto::{ConnectionExt as _, CreateGCAux, ImageFormat};
@@ -180,7 +189,6 @@ fn draw_picture_on(display: &str) {
         let little = conn.setup().image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST;
         let gc = conn.generate_id().unwrap();
         conn.create_gc(gc, root, &CreateGCAux::new()).unwrap();
-        let rgba = picture();
         // 32 bits a pixel at depth 24, in the server's byte order; a band of
         // rows per request (requests are capped near 256 KiB).
         for band in (0..HEIGHT).step_by(64) {
@@ -510,7 +518,9 @@ async fn keys_and_the_pointer_reach_the_desktop_as_keysyms_and_as_scan_codes() {
 async fn picture_through(port: u16, encoding: i32) -> u64 {
     let tally = Arc::new(oryxis_vnc::decode::Tally::default());
     let mut config = config("");
-    config.encodings = Some(vec![encoding, oryxis_vnc::decode::DESKTOP_SIZE]);
+    // The cursor apart (a server without it paints its cursor into the
+    // picture).
+    config.encodings = Some(vec![encoding, oryxis_vnc::decode::DESKTOP_SIZE, oryxis_vnc::decode::CURSOR]);
     config.tally = Some(Arc::clone(&tally));
     let expected = picture();
     let mut running = start(port, config).unwrap();
@@ -583,10 +593,18 @@ async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() 
     let server = X11vnc::start();
     // TRLE: no server here sends it (TigerVNC and libvncserver both do
     // not); its tiles are ZRLE's, and its palette reuse is a unit test.
-    for (name, encoding) in [("Raw", decode::RAW), ("Zlib", decode::ZLIB), ("Hextile", decode::HEXTILE), ("ZRLE", decode::ZRLE)] {
+    for (name, encoding) in [
+        ("Raw", decode::RAW),
+        ("Zlib", decode::ZLIB),
+        ("Hextile", decode::HEXTILE),
+        ("ZRLE", decode::ZRLE),
+        ("CoRRE", decode::CORRE),
+    ] {
         let read = picture_through(server.port, encoding).await;
         assert!(read > 0, "x11vnc sent no {name} rectangle: the decoder never ran");
     }
+    // Tight PNG: this build of x11vnc sends none (it falls back); a unit
+    // test decodes a real PNG rectangle.
     // libvncserver's Tight, lossless, at its top zlib level.
     let tally =
         picture_judged(server.port, vec![decode::TIGHT, decode::DESKTOP_SIZE, decode::compression_level(9)], exact).await;
@@ -597,15 +615,42 @@ async fn the_encodings_only_libvncserver_sends_decode_to_the_picture_as_drawn() 
     assert!(tally.get(decode::tight::PALETTE) + tally.get(decode::tight::COPY) > 0);
 }
 
+/// A smooth gradient over the whole desktop (Tight's gradient filter).
+fn gradient() -> Vec<u8> {
+    let mut rgba = vec![0u8; WIDTH * HEIGHT * 4];
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let at = (y * WIDTH + x) * 4;
+            rgba[at..at + 4].copy_from_slice(&[(x * 255 / WIDTH) as u8, (y * 255 / HEIGHT) as u8, ((x + y) * 255 / (WIDTH + HEIGHT)) as u8, 255]);
+        }
+    }
+    rgba
+}
+
+fn draw_gradient_on(display: &str) {
+    draw_rgba_on(display, &gradient());
+}
+
 /// The picture through these encodings, judged by `close` (how near the
 /// surface must come to the picture as drawn), and the tally of what was
 /// read on the way.
 async fn picture_judged(port: u16, encodings: Vec<i32>, close: impl Fn(&Surface, &[u8]) -> bool) -> Arc<oryxis_vnc::decode::Tally> {
+    picture_judged_against(port, encodings, picture(), close).await
+}
+
+/// [`picture_judged`] against another expected image.
+async fn picture_judged_against(
+    port: u16,
+    encodings: Vec<i32>,
+    expected: Vec<u8>,
+    close: impl Fn(&Surface, &[u8]) -> bool,
+) -> Arc<oryxis_vnc::decode::Tally> {
     let tally = Arc::new(oryxis_vnc::decode::Tally::default());
     let mut config = config("");
+    let mut encodings = encodings;
+    encodings.push(oryxis_vnc::decode::CURSOR);
     config.encodings = Some(encodings.clone());
     config.tally = Some(Arc::clone(&tally));
-    let expected = picture();
     let mut running = start(port, config).unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while !running.surface.lock().map(|s| s.width() as usize == WIDTH && close(&s, &expected)).unwrap_or(false) {
@@ -845,6 +890,35 @@ impl TightServer {
             .unwrap();
         assert!(status.success());
     }
+
+    fn draw_picture(&self) {
+        draw_picture_on(&format!("127.0.0.1:{}", self.display));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Xtightvnc: ORYXIS_VNC_XTIGHTVNC"]
+async fn the_encodings_tightvnc_sends_decode_to_the_picture_as_drawn() {
+    use oryxis_vnc::decode::{self, tight};
+    let server = TightServer::start("tight-encodings", None);
+    server.draw_picture();
+    // zlibhex: no server here sends it (TigerVNC, libvncserver and
+    // TightVNC 1.3 all leave it out); a unit test covers it.
+    for (name, encoding) in [("CoRRE", decode::CORRE), ("Zlib", decode::ZLIB), ("Hextile", decode::HEXTILE)] {
+        let read = picture_through(server.port, encoding).await;
+        assert!(read > 0, "Xtightvnc sent no {name} rectangle: the decoder never ran");
+    }
+    // Its Tight, lossless at the top zlib level, on a desktop that is one
+    // smooth gradient: the gradient filter.
+    draw_gradient_on(&format!("127.0.0.1:{}", server.display));
+    let tally = picture_judged_against(
+        server.port,
+        vec![decode::TIGHT, decode::DESKTOP_SIZE, decode::compression_level(9)],
+        gradient(),
+        exact,
+    )
+    .await;
+    assert!(tally.get(tight::GRADIENT) > 0, "Xtightvnc sent no gradient-filtered rectangle");
 }
 
 #[tokio::test]

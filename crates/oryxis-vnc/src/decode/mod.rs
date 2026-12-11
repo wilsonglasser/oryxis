@@ -11,6 +11,7 @@ use oryxis_desktop::{PointerShape, RemotePointer};
 
 pub(crate) mod hextile;
 pub(crate) mod inflate;
+pub(crate) mod jpeg;
 pub(crate) mod rect;
 pub(crate) mod rre;
 pub mod tight;
@@ -39,6 +40,10 @@ pub const ZLIB: i32 = 6;
 pub const TRLE: i32 = 15;
 pub const ZRLE: i32 = 16;
 pub const TIGHT: i32 = 7;
+pub const CORRE: i32 = 4;
+pub const ZLIBHEX: i32 = 8;
+pub const JPEG: i32 = 21;
+pub const TIGHT_PNG: i32 = -260;
 // Pseudo-encodings.
 pub const CURSOR: i32 = -239;
 pub const DESKTOP_SIZE: i32 = -223;
@@ -50,6 +55,14 @@ pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
 /// (EnableContinuousUpdates), and the fence that goes with it.
 pub const CONTINUOUS_UPDATES: i32 = -313;
 pub const FENCE: i32 = -312;
+/// Tight's basic compression may come without zlib (a loopback server).
+pub const TIGHT_WITHOUT_ZLIB: i32 = -317;
+/// The server says whether it can exchange clipboard data now.
+pub const CLIPBOARD_AVAILABILITY: i32 = -318;
+/// JPEG quality 0 to 100 (`-512 + quality`).
+pub const fn jpeg_fine_quality(quality: i32) -> i32 {
+    -512 + quality
+}
 /// The Extended Clipboard (UTF-8 text, notify / request / provide).
 pub const EXTENDED_CLIPBOARD: i32 = 0xC0A1_E5CE_u32 as i32;
 /// Tight's JPEG quality, 0 to 9 (`-32 + level`), and zlib level (`-256 +
@@ -65,10 +78,14 @@ pub const fn compression_level(level: i32) -> i32 {
 pub const ENCODINGS: &[i32] = &[
     COPY_RECT,
     TIGHT,
+    TIGHT_PNG,
     ZRLE,
     HEXTILE,
+    ZLIBHEX,
     ZLIB,
     TRLE,
+    JPEG,
+    CORRE,
     RRE,
     RAW,
     CURSOR,
@@ -80,9 +97,12 @@ pub const ENCODINGS: &[i32] = &[
     EXTENDED_CLIPBOARD,
     CONTINUOUS_UPDATES,
     FENCE,
+    TIGHT_WITHOUT_ZLIB,
+    CLIPBOARD_AVAILABILITY,
     // CHOSEN: TigerVNC's own defaults (quality 8, zlib level 2): JPEG only
     // where a server sees a photo-like area, text through palettes.
     jpeg_quality(8),
+    jpeg_fine_quality(80),
     compression_level(2),
 ];
 

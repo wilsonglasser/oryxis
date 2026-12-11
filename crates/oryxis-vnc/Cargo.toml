@@ -16,6 +16,8 @@ des = "0.9"
 flate2 = "1"
 # Tight's JPEG rectangles (already in the build through the image crate).
 zune-jpeg = "0.5"
+# Tight PNG's rectangles (already in the build through the image crate).
+png = "0.18"
 # VeNCrypt's X509 subtypes: TLS on the workspace's provider (aws-lc-rs),
 # the platform's roots first, then the caller's certificate decision.
 rustls = { workspace = true }
@@ -40,6 +42,9 @@ hmac = "0.13"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+# Makes the JPEG and PNG images the decoders are tested on (in the build
+# through the app).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 # The tests against real servers run on Linux (X servers, the abstract
 # socket): x11rb draws the many-colour picture the decoders are compared
