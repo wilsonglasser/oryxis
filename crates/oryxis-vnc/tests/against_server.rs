@@ -351,6 +351,7 @@ fn config(password: &str) -> VncConfig {
     VncConfig {
         server_name: "127.0.0.1".into(),
         username: String::new(),
+        xvp_target: String::new(),
         password: Password::new(password),
         shared: true,
         clipboard: true,
@@ -359,6 +360,8 @@ fn config(password: &str) -> VncConfig {
         security: None,
         require_tls: false,
         openh264_library: std::env::var_os("ORYXIS_OPENH264_LIBRARY").map(Into::into),
+        quality: Default::default(),
+        view_only: false,
         tally: None,
     }
 }

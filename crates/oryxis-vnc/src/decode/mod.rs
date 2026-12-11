@@ -70,6 +70,8 @@ pub const DESKTOP_SIZE: i32 = -223;
 pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
 pub const DESKTOP_NAME: i32 = -307;
+/// The xvp extension: shut down, reboot or reset the machine.
+pub const XVP: i32 = -309;
 pub const EXTENDED_DESKTOP_SIZE: i32 = -308;
 /// The server pushes updates of an area without a request for each
 /// (EnableContinuousUpdates), and the fence that goes with it.
@@ -119,6 +121,7 @@ pub const ENCODINGS: &[i32] = &[
     LAST_RECT,
     QEMU_EXTENDED_KEY,
     DESKTOP_NAME,
+    XVP,
     EXTENDED_CLIPBOARD,
     CONTINUOUS_UPDATES,
     FENCE,
@@ -190,13 +193,37 @@ pub(crate) fn is_pixel_encoding(encoding: i32) -> bool {
     (0..=255).contains(&encoding)
 }
 
-/// The encodings announced by default: [`ENCODINGS`], with Open H.264
-/// right after Tight and Tight PNG when this machine can decode it
-/// (CHOSEN: a server that also does Tight keeps text lossless).
-pub(crate) fn default_encodings(h264: bool) -> Vec<i32> {
+/// The encodings announced by default for `quality`: [`ENCODINGS`], with
+/// Open H.264 right after Tight and Tight PNG when this machine can decode
+/// it (CHOSEN: a server that also does Tight keeps text lossless), first
+/// for [`crate::Quality::Video`]; nothing lossy for
+/// [`crate::Quality::Lossless`]; JPEG quality 3 and zlib level 9 for
+/// [`crate::Quality::Low`].
+pub(crate) fn default_encodings(h264: bool, quality: crate::Quality) -> Vec<i32> {
+    use crate::Quality;
     let mut list = ENCODINGS.to_vec();
-    if h264 && let Some(at) = list.iter().position(|&e| e == TIGHT_PNG) {
-        list.insert(at + 1, OPEN_H264);
+    match quality {
+        Quality::Lossless => {
+            list.retain(|&e| !matches!(e, JPEG | ULTRA2 | ZYWRLE) && !(-32..=-23).contains(&e));
+            return list;
+        }
+        Quality::Low => {
+            for e in &mut list {
+                if (-32..=-23).contains(e) {
+                    *e = jpeg_quality(3);
+                } else if (-256..=-247).contains(e) {
+                    *e = compression_level(9);
+                }
+            }
+        }
+        Quality::Auto | Quality::Video => {}
+    }
+    if h264 {
+        if quality == Quality::Video {
+            list.insert(0, OPEN_H264);
+        } else if let Some(at) = list.iter().position(|&e| e == TIGHT_PNG) {
+            list.insert(at + 1, OPEN_H264);
+        }
     }
     list
 }
@@ -210,6 +237,27 @@ pub(crate) fn inside(x: u16, y: u16, w: u16, h: u16, width: u16, height: u16) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_quality_shapes_what_is_announced() {
+        use crate::Quality;
+        let auto = default_encodings(true, Quality::Auto);
+        let at = |list: &[i32], e: i32| list.iter().position(|&x| x == e);
+        assert_eq!(at(&auto, OPEN_H264), at(&auto, TIGHT_PNG).map(|i| i + 1));
+        assert!(auto.contains(&jpeg_quality(8)));
+        assert_eq!(default_encodings(false, Quality::Auto), ENCODINGS);
+        let video = default_encodings(true, Quality::Video);
+        assert_eq!(video[0], OPEN_H264);
+        assert_eq!(default_encodings(false, Quality::Video), ENCODINGS, "no decoder: automatic");
+        let lossless = default_encodings(true, Quality::Lossless);
+        for lossy in [OPEN_H264, JPEG, ULTRA2, ZYWRLE, jpeg_quality(8)] {
+            assert!(!lossless.contains(&lossy), "{lossy} announced for lossless");
+        }
+        assert!(lossless.contains(&TIGHT));
+        let low = default_encodings(false, Quality::Low);
+        assert!(low.contains(&jpeg_quality(3)) && low.contains(&compression_level(9)));
+        assert!(!low.contains(&jpeg_quality(8)));
+    }
 
     #[test]
     fn sizes_and_rectangles_are_held_to_what_was_announced() {

@@ -10,6 +10,9 @@ pub struct VncConfig {
     /// The login name, for the security types that take one (VeNCrypt
     /// Plain, Apple Remote Desktop). Empty: none.
     pub username: String,
+    /// The machine an xvp proxy connects to (its security type 22);
+    /// empty, none (that type is then not chosen).
+    pub xvp_target: String,
     /// The password; empty when none is known yet (a server that asks for
     /// one ends the connect with [`crate::VncError::PasswordNeeded`]).
     pub password: Password,
@@ -37,7 +40,29 @@ pub struct VncConfig {
     /// (the file the app downloaded on the user's request); `None`, no
     /// H.264 there. Windows decodes with Media Foundation regardless.
     pub openh264_library: Option<std::path::PathBuf>,
+    /// What the server's picture is asked to be (the encodings announced,
+    /// in order, and the JPEG quality).
+    pub quality: Quality,
+    /// Keys and the mouse are not sent (the clipboard follows its own
+    /// switch, a power request is still sent when asked).
+    pub view_only: bool,
     /// Count the rectangles read per encoding here (tests and
     /// diagnostics). `None` in the app.
     pub tally: Option<std::sync::Arc<crate::decode::Tally>>,
+}
+
+/// What the server's picture is asked to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Quality {
+    /// Tight first, JPEG at quality 8 where the server sees a photo, H.264
+    /// after Tight when this machine decodes it.
+    #[default]
+    Auto,
+    /// Nothing lossy announced: no JPEG quality (so Tight stays lossless),
+    /// no JPEG, Ultra2, ZYWRLE or H.264.
+    Lossless,
+    /// JPEG quality 3 and zlib level 9, for a slow link.
+    Low,
+    /// H.264 first where this machine decodes it, else automatic.
+    Video,
 }

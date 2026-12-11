@@ -574,6 +574,7 @@ mod tests {
         let config = VncConfig {
             server_name: "test".into(),
             username: String::new(),
+            xvp_target: String::new(),
             password: oryxis_desktop::Password::new("s3cret"),
             shared: true,
             clipboard: true,
@@ -582,6 +583,8 @@ mod tests {
             security: None,
             require_tls: false,
             openh264_library: None,
+            quality: Default::default(),
+            view_only: false,
             tally: None,
         };
         let variant = Variant(13);

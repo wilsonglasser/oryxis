@@ -57,6 +57,10 @@ enum News {
     ExtendedButtons,
     /// The server rang its bell.
     Bell,
+    /// xvp: the server takes power requests up to this version (INIT),
+    /// or refused one (FAIL).
+    XvpInit(u8),
+    XvpFailed,
     /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
     Leds(u8),
     /// Who repeats a held key: this client (true) or the server.
@@ -143,7 +147,7 @@ pub(crate) async fn run(
     let encodings = match encodings {
         Some(encodings) => encodings,
         None => {
-            default_encodings = decode::default_encodings(contexts.can_decode());
+            default_encodings = decode::default_encodings(contexts.can_decode(), config.quality);
             &default_encodings
         }
     };
@@ -179,6 +183,8 @@ pub(crate) async fn run(
     // The server said it cannot take clipboard data now: nothing is sent
     // until it says it can (then the text this side holds is announced).
     let mut clipboard_open = true;
+    // The server takes xvp power requests (it said XVP_INIT).
+    let mut xvp = false;
     loop {
         let mut out = Vec::new();
         tokio::select! {
@@ -213,6 +219,15 @@ pub(crate) async fn run(
                 Some(News::ExtendedButtons) => caps.extended_buttons = true,
                 Some(News::Bell) => {
                     let _ = events.send(DesktopEvent::Bell);
+                }
+                Some(News::XvpInit(version)) => {
+                    if version >= 1 && !xvp {
+                        xvp = true;
+                        let _ = events.send(DesktopEvent::PowerControl);
+                    }
+                }
+                Some(News::XvpFailed) => {
+                    let _ = events.send(DesktopEvent::PowerRefused);
                 }
                 Some(News::Leds(leds)) => caps.leds = Some(leds),
                 Some(News::KeyRepeat { client }) => caps.server_repeats = !client,
@@ -333,6 +348,26 @@ pub(crate) async fn run(
                             }
                             carry.clip_local = Some(text);
                         }
+                        // View only: what the keyboard and mouse do stays
+                        // here.
+                        DesktopInput::KeyPressed { .. }
+                        | DesktopInput::KeyReleased { .. }
+                        | DesktopInput::KeyRepeated { .. }
+                        | DesktopInput::UnicodePressed(_)
+                        | DesktopInput::UnicodeReleased(_)
+                        | DesktopInput::MouseMove { .. }
+                        | DesktopInput::MouseButton { .. }
+                        | DesktopInput::Wheel { .. }
+                        | DesktopInput::SyncLocks { .. }
+                        | DesktopInput::ReleaseAll
+                            if config.view_only => {}
+                        DesktopInput::Power(action) => {
+                            if xvp {
+                                input::xvp(&mut out, action);
+                            } else {
+                                tracing::warn!(?action, "vnc: a power request to a server that takes none");
+                            }
+                        }
                         other => held.encode(other, &mut caps, &mut out),
                     }
                 }
@@ -430,6 +465,15 @@ async fn read_server<R: AsyncRead + Unpin>(
             }
             2 => {
                 let _ = news.send(News::Bell);
+            }
+            // xvp: padding, its version, the code (0 FAIL, 1 INIT).
+            250 => {
+                let mut message = [0u8; 3];
+                reader.read_exact(&mut message).await.map_err(read_error)?;
+                let _ = news.send(match message[2] {
+                    1 => News::XvpInit(message[1]),
+                    _ => News::XvpFailed,
+                });
             }
             // ServerCutText: Latin-1 text (a negative length is the
             // Extended Clipboard, not offered yet: skipped whole).
@@ -735,7 +779,15 @@ mod tests {
         events: tokio::sync::mpsc::UnboundedReceiver<DesktopEvent>,
     }
 
-    async fn session_with((width, height): (u16, u16), mut h264: H264Start) -> Started {
+    async fn session_with(size: (u16, u16), h264: H264Start) -> Started {
+        session_configured(size, h264, |_| {}).await
+    }
+
+    async fn session_configured(
+        (width, height): (u16, u16),
+        mut h264: H264Start,
+        configure: impl FnOnce(&mut crate::VncConfig) + Send + 'static,
+    ) -> Started {
         let (client, mut server) = tokio::io::duplex(1 << 16);
         let connected = Connected { stream: Box::new(client), width, height, name: String::new() };
         let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -745,9 +797,10 @@ mod tests {
         let (events, events_rx) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(async move {
             let wake = Arc::new(AtomicBool::new(false));
-            let config = crate::VncConfig {
+            let mut config = crate::VncConfig {
                 server_name: String::new(),
                 username: String::new(),
+                xvp_target: String::new(),
                 password: oryxis_desktop::Password::new(""),
                 shared: true,
                 clipboard: true,
@@ -756,8 +809,11 @@ mod tests {
                 security: None,
                 require_tls: false,
                 openh264_library: None,
+                quality: Default::default(),
+                view_only: false,
                 tally: None,
             };
+            configure(&mut config);
             let mut carry = Carry::default();
             let sink = Sink { surface: &painted, events: &events, wake: &wake };
             let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry, &mut h264).await;
@@ -922,6 +978,55 @@ mod tests {
         })
         .await;
         assert_eq!(heard, Ok(true));
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn xvp_power_requests_go_once_the_server_takes_them() {
+        let mut started = session_with((64, 32), H264Start::none()).await;
+        assert!(started.encodings.contains(&decode::XVP));
+        // Asked before the server said it takes them: nothing sent.
+        started.input.send(DesktopInput::Power(oryxis_desktop::PowerAction::Reboot)).unwrap();
+        let mut byte = [0u8; 1];
+        assert!(tokio::time::timeout(Duration::from_millis(200), started.server.read(&mut byte)).await.is_err());
+        // XVP_INIT, version 1: the pane hears it can ask.
+        started.server.write_all(&[250, 0, 1, 1]).await.unwrap();
+        let mut heard = false;
+        while let Ok(Some(event)) = tokio::time::timeout(Duration::from_secs(5), started.events.recv()).await {
+            if event == DesktopEvent::PowerControl {
+                heard = true;
+                break;
+            }
+        }
+        assert!(heard);
+        started.input.send(DesktopInput::Power(oryxis_desktop::PowerAction::Reset)).unwrap();
+        let mut request = [0u8; 4];
+        started.server.read_exact(&mut request).await.unwrap();
+        assert_eq!(request, [250, 0, 1, 4]);
+        // XVP_FAIL: told to the pane.
+        started.server.write_all(&[250, 0, 1, 0]).await.unwrap();
+        let mut refused = false;
+        while let Ok(Some(event)) = tokio::time::timeout(Duration::from_secs(5), started.events.recv()).await {
+            if event == DesktopEvent::PowerRefused {
+                refused = true;
+                break;
+            }
+        }
+        assert!(refused);
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn view_only_keeps_the_keyboard_and_mouse_here() {
+        let mut started = session_configured((64, 32), H264Start::none(), |c| c.view_only = true).await;
+        started.input.send(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0x61 }).unwrap();
+        started.input.send(DesktopInput::MouseMove { x: 3, y: 3 }).unwrap();
+        started.input.send(DesktopInput::MouseButton { button: oryxis_desktop::MouseButton::Left, pressed: true }).unwrap();
+        // The clipboard still goes (its own switch).
+        started.input.send(DesktopInput::LocalClipboard("here".into())).unwrap();
+        let mut first = [0u8; 1];
+        started.server.read_exact(&mut first).await.unwrap();
+        assert_eq!(first[0], 6, "the first message is the clipboard's, no key or pointer before it");
         let _ = started.stop.send(());
     }
 }

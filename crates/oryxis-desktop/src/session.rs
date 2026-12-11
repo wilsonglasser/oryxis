@@ -28,6 +28,11 @@ pub enum DesktopEvent {
     Reconnecting { attempt: u32, of: u32 },
     /// The desktop rang its bell.
     Bell,
+    /// The server can shut down, reboot and reset the machine
+    /// ([`crate::DesktopInput::Power`]).
+    PowerControl,
+    /// The server could not do the power action it was asked.
+    PowerRefused,
 }
 
 /// How a session that ran ended.

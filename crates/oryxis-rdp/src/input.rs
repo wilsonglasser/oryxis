@@ -83,7 +83,9 @@ Some(match input {
         | RdpInput::ReleaseAll
         | RdpInput::SyncLocks { .. }
         | RdpInput::Resize { .. }
-        | RdpInput::LocalClipboard(_) => {
+        | RdpInput::LocalClipboard(_)
+        // RDP has no power control a client asks for.
+        | RdpInput::Power(_) => {
             return None;
         }
     })

@@ -44,6 +44,21 @@ pub enum DesktopInput {
     /// the desktop is about to get the keyboard: announced to the server
     /// unless it already has it. Not an input event on the wire.
     LocalClipboard(String),
+    /// Ask the server to shut down, reboot or reset the machine whose
+    /// desktop this is (VNC's xvp extension, once the server said it
+    /// takes it: [`crate::DesktopEvent::PowerControl`]).
+    Power(PowerAction),
+}
+
+/// What [`DesktopInput::Power`] asks of the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PowerAction {
+    /// A clean shutdown: its programs are asked to close.
+    Shutdown,
+    /// A clean reboot.
+    Reboot,
+    /// An abrupt reset, as the machine's reset button.
+    Reset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

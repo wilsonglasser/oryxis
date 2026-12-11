@@ -24,11 +24,11 @@ mod start;
 mod tls;
 mod wire;
 
-pub use config::VncConfig;
+pub use config::{Quality, VncConfig};
 pub use connect::{Connected, VncStream, connect};
 pub use oryxis_desktop::{
-    CertificateCheck, DesktopEvent, DesktopInput, InputSender, MouseButton, Password, PointerShape, ReconnectPolicy,
-    RemotePointer, ServerCertificate, SessionEnd, Stop, Surface,
+    CertificateCheck, DesktopEvent, DesktopInput, InputSender, MouseButton, Password, PointerShape, PowerAction,
+    ReconnectPolicy, RemotePointer, ServerCertificate, SessionEnd, Stop, Surface,
 };
 pub use start::start;
 
@@ -68,6 +68,10 @@ pub enum VncError {
     /// macOS account) and the host has none.
     #[error("the server asks for a login name")]
     UsernameNeeded,
+    /// The server is an xvp proxy, which asks which machine to connect
+    /// to, and the host names none.
+    #[error("the server asks which machine to connect to (an xvp target)")]
+    TargetNeeded,
     /// The server refused the login (its reason, when it gave one).
     #[error("the server refused the login: {0}")]
     AuthFailed(String),

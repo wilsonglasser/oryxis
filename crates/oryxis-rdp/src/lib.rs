@@ -29,7 +29,7 @@ mod start;
 // crate names them as it always has.
 pub use oryxis_desktop::{
     CertificateCheck, DesktopEvent as RdpEvent, DesktopInput as RdpInput, InputSender as RdpInputSender,
-    MouseButton as RdpMouseButton, Password, PointerShape, ReconnectPolicy, RemotePointer, SessionEnd, Stop as RdpStop,
+    MouseButton as RdpMouseButton, Password, PointerShape, PowerAction, ReconnectPolicy, RemotePointer, SessionEnd, Stop as RdpStop,
     Surface as RdpSurface, ServerCertificate, TILE,
 };
 /// A running RDP session (see [`start`]).

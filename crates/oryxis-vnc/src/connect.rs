@@ -84,6 +84,9 @@ const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 const SECURITY_ARD: u8 = 30;
+/// VNC Authentication behind an xvp proxy, with a login name and the
+/// target machine said first (rfbproto 7.2.10).
+const SECURITY_XVP: u8 = 22;
 // RealVNC's RSA-AES: the session encrypted (RA2_256, RA2, and their
 // two-step forms), or only the handshake (the "ne" ones).
 const RA2_ENCRYPTED: [u8; 4] = [129, 5, 133, 13];
@@ -166,14 +169,18 @@ pub(crate) async fn connect_with(
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
             Some(chosen)
-            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD].contains(&chosen)
+            if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT, SECURITY_ARD, SECURITY_XVP].contains(&chosen)
                 || crate::ra2::Variant::ALL.contains(&chosen) =>
         {
             chosen
         }
             _ => return Err(VncError::Unsupported(format!("the server offers none of the security types {only:?}"))),
         },
-        None => choose_security(&offered, have_password, !config.username.is_empty(), avoid_vencrypt)?,
+        None => choose_security(
+            &offered,
+            Have { password: have_password, user: !config.username.is_empty(), target: !config.xvp_target.is_empty() },
+            avoid_vencrypt,
+        )?,
     };
     // A pinned server spoke an encrypted, authenticated type before.
     if config.require_tls && chosen != SECURITY_VENCRYPT && !RA2_ENCRYPTED.contains(&chosen) {
@@ -192,6 +199,24 @@ pub(crate) async fn connect_with(
             if version == Version::V3_8 {
                 security_result(&mut stream, version).await?;
             }
+        }
+        SECURITY_XVP => {
+            // The login name and the machine wanted (rfbproto has the
+            // server send them; every client and proxy has the CLIENT
+            // send them, as noVNC does), then VNC Authentication.
+            let (user, target) = (config.username.as_bytes(), config.xvp_target.as_bytes());
+            let (Ok(user_len), Ok(target_len)) = (u8::try_from(user.len()), u8::try_from(target.len())) else {
+                return Err(VncError::Unsupported("an xvp login name or target longer than 255 bytes".into()));
+            };
+            let mut said = vec![user_len, target_len];
+            said.extend_from_slice(user);
+            said.extend_from_slice(target);
+            stream.write_all(&said).await.map_err(before)?;
+            let mut challenge = [0u8; 16];
+            stream.read_exact(&mut challenge).await.map_err(before)?;
+            let response = vnc_auth_response(config.password.expose_secret(), &challenge);
+            stream.write_all(&response).await.map_err(before)?;
+            security_result(&mut stream, version).await?;
         }
         SECURITY_VNC_AUTH => {
             let mut challenge = [0u8; 16];
@@ -247,7 +272,17 @@ pub(crate) async fn connect_with(
 /// known, None first when it is not, so a server offering both does not
 /// ask for one). Nothing usable is said by name; a password that would be
 /// needed and is not known ends here, before anything is sent.
-fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
+/// What the host knows of its login.
+#[derive(Debug, Clone, Copy)]
+struct Have {
+    password: bool,
+    user: bool,
+    /// An xvp target machine.
+    target: bool,
+}
+
+fn choose_security(offered: &[u8], have: Have, avoid_vencrypt: bool) -> Result<u8, VncError> {
+    let Have { password: have_password, user: have_user, target: have_target } = have;
     // Best first: the session encrypted with the server authenticated
     // (VeNCrypt's X509, RSA-AES), a Mac's account login when the host
     // names a user, the login encrypted (RSA-AES's handshake-only forms),
@@ -261,6 +296,10 @@ fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_v
         preference.push(SECURITY_ARD);
     }
     preference.extend(RA2_HANDSHAKE_ONLY);
+    // The host names a machine behind an xvp proxy: that login.
+    if have_target {
+        preference.push(SECURITY_XVP);
+    }
     if have_password {
         preference.extend([SECURITY_VNC_AUTH, SECURITY_NONE]);
     } else {
@@ -269,7 +308,8 @@ fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_v
     preference.push(SECURITY_TIGHT);
     // Without a password, a type that always asks for one comes after
     // every type that may not.
-    let always_asks = |t: u8| t == SECURITY_VNC_AUTH || t == SECURITY_ARD || crate::ra2::Variant::ALL.contains(&t);
+    let always_asks =
+        |t: u8| t == SECURITY_VNC_AUTH || t == SECURITY_ARD || t == SECURITY_XVP || crate::ra2::Variant::ALL.contains(&t);
     let usable: Vec<u8> = preference.iter().copied().filter(|t| offered.contains(t)).collect();
     let chosen = if have_password { usable.first().copied() } else { usable.iter().copied().find(|t| !always_asks(*t)).or(usable.first().copied()) };
     match chosen {
@@ -277,6 +317,8 @@ fn choose_security(offered: &[u8], have_password: bool, have_user: bool, avoid_v
         Some(chosen) => Ok(chosen),
         // Apple's login is all a Mac offers, and the host names no user.
         None if offered.contains(&SECURITY_ARD) => Err(VncError::UsernameNeeded),
+        // An xvp proxy, and the host names no machine behind it.
+        None if offered.contains(&SECURITY_XVP) => Err(VncError::TargetNeeded),
         None => Err(VncError::Unsupported(format!(
             "the server offers only security types this client does not support ({})",
             offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", ")
@@ -581,6 +623,22 @@ fn vnc_auth_response(password: &str, challenge: &[u8; 16]) -> [u8; 16] {
 mod tests {
     use super::*;
 
+    fn have(password: bool, user: bool) -> Have {
+        Have { password, user, target: false }
+    }
+
+    #[test]
+    fn an_xvp_proxy_is_logged_into_only_with_a_target() {
+        let with_target = Have { password: true, user: true, target: true };
+        assert_eq!(choose_security(&[2, 22], with_target, false).unwrap(), SECURITY_XVP);
+        assert_eq!(choose_security(&[2, 22], have(true, true), false).unwrap(), SECURITY_VNC_AUTH);
+        assert!(matches!(choose_security(&[22], have(true, true), false), Err(VncError::TargetNeeded)));
+        assert!(matches!(
+            choose_security(&[22], Have { password: false, user: true, target: true }, false),
+            Err(VncError::PasswordNeeded)
+        ));
+    }
+
     #[test]
     fn the_version_spoken_is_the_nearest_rfb_defines() {
         assert_eq!(Version::parse(b"RFB 003.008\n").unwrap(), Version::V3_8);
@@ -593,28 +651,28 @@ mod tests {
 
     #[test]
     fn the_security_type_is_this_clients_choice() {
-        assert_eq!(choose_security(&[1, 2], true, false, false).unwrap(), SECURITY_VNC_AUTH);
-        assert_eq!(choose_security(&[1, 2], false, false, false).unwrap(), SECURITY_NONE);
-        assert!(matches!(choose_security(&[2], false, false, false), Err(VncError::PasswordNeeded)));
+        assert_eq!(choose_security(&[1, 2], have(true, false), false).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[1, 2], have(false, false), false).unwrap(), SECURITY_NONE);
+        assert!(matches!(choose_security(&[2], have(false, false), false), Err(VncError::PasswordNeeded)));
         // VeNCrypt first, unless the last try found nothing usable in it.
-        assert_eq!(choose_security(&[2, 19], true, false, false).unwrap(), SECURITY_VENCRYPT);
-        assert_eq!(choose_security(&[2, 19], true, false, true).unwrap(), SECURITY_VNC_AUTH);
-        assert_eq!(choose_security(&[16], true, false, false).unwrap(), SECURITY_TIGHT);
-        assert_eq!(choose_security(&[2, 16], true, false, false).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[2, 19], have(true, false), false).unwrap(), SECURITY_VENCRYPT);
+        assert_eq!(choose_security(&[2, 19], have(true, false), true).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[16], have(true, false), false).unwrap(), SECURITY_TIGHT);
+        assert_eq!(choose_security(&[2, 16], have(true, false), false).unwrap(), SECURITY_VNC_AUTH);
         // A Mac: its account login when the host names a user, its VNC
         // password otherwise, and a login name asked for when it offers
         // nothing else.
-        assert_eq!(choose_security(&[30, 2], true, true, false).unwrap(), SECURITY_ARD);
-        assert_eq!(choose_security(&[30, 2], true, false, false).unwrap(), SECURITY_VNC_AUTH);
-        assert!(matches!(choose_security(&[30], true, false, false), Err(VncError::UsernameNeeded)));
-        assert!(matches!(choose_security(&[30], false, true, false), Err(VncError::PasswordNeeded)));
+        assert_eq!(choose_security(&[30, 2], have(true, true), false).unwrap(), SECURITY_ARD);
+        assert_eq!(choose_security(&[30, 2], have(true, false), false).unwrap(), SECURITY_VNC_AUTH);
+        assert!(matches!(choose_security(&[30], have(true, false), false), Err(VncError::UsernameNeeded)));
+        assert!(matches!(choose_security(&[30], have(false, true), false), Err(VncError::PasswordNeeded)));
         // RealVNC's RSA-AES: the session-encrypting form over the rest;
         // without a password, None where the server also offers it.
-        assert_eq!(choose_security(&[2, 6, 5], true, false, false).unwrap(), 5);
-        assert_eq!(choose_security(&[5, 129], true, false, false).unwrap(), 129);
-        assert_eq!(choose_security(&[1, 5], false, false, false).unwrap(), SECURITY_NONE);
-        assert!(matches!(choose_security(&[5], false, false, false), Err(VncError::PasswordNeeded)));
-        match choose_security(&[19, 35], true, false, true) {
+        assert_eq!(choose_security(&[2, 6, 5], have(true, false), false).unwrap(), 5);
+        assert_eq!(choose_security(&[5, 129], have(true, false), false).unwrap(), 129);
+        assert_eq!(choose_security(&[1, 5], have(false, false), false).unwrap(), SECURITY_NONE);
+        assert!(matches!(choose_security(&[5], have(false, false), false), Err(VncError::PasswordNeeded)));
+        match choose_security(&[19, 35], have(true, false), true) {
             Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple SRP"), "{text}"),
             other => panic!("{other:?}"),
         }
@@ -682,5 +740,56 @@ mod tests {
         let again = vnc_auth_response("password\u{0}ignored-past-eight", &challenge);
         assert_eq!(response, again, "only the first eight bytes count");
         assert_ne!(response, vnc_auth_response("passwore", &challenge));
+    }
+
+    #[tokio::test]
+    async fn the_xvp_login_says_the_user_and_the_target_then_answers_the_challenge() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (client, mut server) = tokio::io::duplex(1 << 16);
+        let config = VncConfig {
+            server_name: "proxy".into(),
+            username: "ana".into(),
+            xvp_target: "vm-7".into(),
+            password: oryxis_desktop::Password::new("s3cret"),
+            shared: true,
+            clipboard: true,
+            reconnect: Default::default(),
+            encodings: None,
+            security: None,
+            require_tls: false,
+            openh264_library: None,
+            quality: Default::default(),
+            view_only: false,
+            tally: None,
+        };
+        let proxy = tokio::spawn(async move {
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            let mut banner = [0u8; 12];
+            server.read_exact(&mut banner).await.unwrap();
+            server.write_all(&[2, 2, 22]).await.unwrap();
+            assert_eq!(server.read_u8().await.unwrap(), 22);
+            let mut lengths = [0u8; 2];
+            server.read_exact(&mut lengths).await.unwrap();
+            let mut said = vec![0u8; usize::from(lengths[0]) + usize::from(lengths[1])];
+            server.read_exact(&mut said).await.unwrap();
+            let challenge = [7u8; 16];
+            server.write_all(&challenge).await.unwrap();
+            let mut response = [0u8; 16];
+            server.read_exact(&mut response).await.unwrap();
+            assert_eq!(response, vnc_auth_response("s3cret", &challenge));
+            server.write_all(&0u32.to_be_bytes()).await.unwrap();
+            // ClientInit, then a 4x2 ServerInit with no name.
+            server.read_u8().await.unwrap();
+            let mut init = vec![0, 4, 0, 2];
+            init.extend_from_slice(&[0; 16]);
+            init.extend_from_slice(&0u32.to_be_bytes());
+            server.write_all(&init).await.unwrap();
+            (lengths, said)
+        });
+        let connected = connect(client, &config, std::sync::Arc::new(|_| false)).await.unwrap();
+        assert_eq!(connected.desktop_size(), (4, 2));
+        let (lengths, said) = proxy.await.unwrap();
+        assert_eq!(lengths, [3, 4]);
+        assert_eq!(said, b"anavm-7");
     }
 }

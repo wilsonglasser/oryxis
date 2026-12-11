@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use oryxis_desktop::{DesktopInput, MouseButton};
+use oryxis_desktop::{DesktopInput, MouseButton, PowerAction};
 
 /// RDP's wheel unit: 120 per notch (what the pane sends).
 const UNITS_PER_NOTCH: i32 = 120;
@@ -111,6 +111,17 @@ pub(crate) fn fence_answer(out: &mut Vec<u8>, flags: u32, payload: &[u8]) {
     out.extend_from_slice(&(flags & HONOURED).to_be_bytes());
     out.push(payload.len() as u8);
     out.extend_from_slice(payload);
+}
+
+/// An xvp request (rfbproto, xvp Client Message): version
+/// 1, the action's code.
+pub(crate) fn xvp(out: &mut Vec<u8>, action: PowerAction) {
+    let code = match action {
+        PowerAction::Shutdown => 2,
+        PowerAction::Reboot => 3,
+        PowerAction::Reset => 4,
+    };
+    out.extend_from_slice(&[250, 0, 1, code]);
 }
 
 /// SetDesktopSize (rfbproto 7.5.10) with one screen covering it: the
@@ -247,7 +258,8 @@ impl Held {
                 }
                 caps.leds = Some(local);
             }
-            DesktopInput::Resize { .. } | DesktopInput::LocalClipboard(_) => {}
+            // The session's, not wire input from here.
+            DesktopInput::Resize { .. } | DesktopInput::LocalClipboard(_) | DesktopInput::Power(_) => {}
         }
     }
 
