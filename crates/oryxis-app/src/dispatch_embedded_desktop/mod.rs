@@ -252,13 +252,20 @@ impl Oryxis {
     /// of the tab in front, connected, with nothing else owning the keys
     /// (a focused field, a modal, the sidebar ring).
     fn remote_desktop_key_target(&self, captured: bool) -> Option<Uuid> {
+        self.remote_desktop_key_target_where(captured, true)
+    }
+
+    /// [`Self::remote_desktop_key_target`], asking the pointer's position
+    /// (over the sidebar) only when `pointer` is set: a held pointer is
+    /// the desktop's wherever the cursor drifts.
+    fn remote_desktop_key_target_where(&self, captured: bool, pointer: bool) -> Option<Uuid> {
         if captured
             || self.any_modal_blocks_input()
             || self.keynav.sidebar_selected.is_some()
             || self.cur_view() != crate::state::View::Terminal
             // The same rule as the shell's: keys with the pointer over the
             // sidebar are the sidebar's.
-            || self.cursor_over_sidebar()
+            || (pointer && self.cursor_over_sidebar())
             // A chord recorder over the terminal view takes the next key.
             || self.vaults.cur().snippet_form.hotkey_capturing
             || self.vaults.cur().editor_form.hotkey_capturing

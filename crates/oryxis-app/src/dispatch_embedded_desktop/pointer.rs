@@ -72,11 +72,17 @@ impl Oryxis {
         self.remote_desktop_pointer_housekeeping()
     }
 
-    /// Let the held pointer go, if any.
+    /// Let the held pointer go, if any. The desktop is told to let go of
+    /// whatever it holds: a button down when the hold ends (Ctrl+Alt+G
+    /// mid-drag, a dialog arriving) would otherwise stay down there, and
+    /// the next hold would start as a drag.
     pub(crate) fn release_desktop_pointer(&mut self) -> Task<Message> {
         match self.pointer_grab.take() {
             Some((pane_id, window)) => {
                 tracing::debug!(%pane_id, "remote desktop: the pointer is let go");
+                if let Some(desktop) = self.pane_by_id(pane_id).and_then(|p| p.desktop()) {
+                    desktop.input.send(oryxis_rdp::RdpInput::ReleaseAll);
+                }
                 window::grab_cursor(window, false).discard()
             }
             None => Task::none(),
@@ -98,7 +104,10 @@ impl Oryxis {
         // context, else the resident one (`cur_window` is `None` there).
         let here = self.cur_window().or_else(crate::app::resident_window_id);
         if keep && here == Some(window) {
-            keep = self.cur_focused() && self.remote_desktop_key_target(false) == Some(pane_id);
+            // The cursor's own position is not asked (the key target's
+            // "pointer over the sidebar"): a confined cursor (X11) travels
+            // before it is put back, and is the desktop's meanwhile.
+            keep = self.cur_focused() && self.remote_desktop_key_target_where(false, false) == Some(pane_id);
         }
         if keep { Task::none() } else { self.release_desktop_pointer() }
     }

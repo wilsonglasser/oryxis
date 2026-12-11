@@ -285,11 +285,23 @@ impl<Message: Clone> Widget<Message, Theme, iced::Renderer> for RemoteDesktopVie
             let state = tree.state.downcast_mut::<PointerState>();
             let mut send = |event| input.send(event);
             if !*held {
-                if let mouse::Event::ButtonPressed(mouse::Button::Left) = event
-                    && cursor.is_over(layout.bounds())
-                {
-                    // Not captured: the press also focuses the pane.
-                    shell.publish(grab.clone());
+                match event {
+                    mouse::Event::ButtonPressed(mouse::Button::Left) if cursor.is_over(layout.bounds()) => {
+                        // Not captured: the press also focuses the pane.
+                        shell.publish(grab.clone());
+                    }
+                    // A button pressed while held and let go after the
+                    // hold ended (the app sent the desktop a release of
+                    // everything already): the release still goes.
+                    mouse::Event::ButtonReleased(button) => {
+                        if let Some((button, slot)) = button_of(*button)
+                            && state.pressed[slot]
+                        {
+                            state.pressed[slot] = false;
+                            send(RdpInput::MouseButton { button, pressed: false });
+                        }
+                    }
+                    _ => {}
                 }
                 return;
             }

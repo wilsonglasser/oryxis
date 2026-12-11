@@ -555,6 +555,10 @@ mod tests {
         assert_eq!(out.len(), 12);
         assert_eq!(&out[2..4], &0xFFFEu16.to_be_bytes());
         assert_eq!(&out[8..10], &(0x7FFFu16 + (40_000 - 32_767) as u16).to_be_bytes());
+        // The hold let go mid-drag: everything released, still at 0x7FFF.
+        out.clear();
+        held.encode(DesktopInput::ReleaseAll, &mut caps, &mut out);
+        assert_eq!(out, [5, 0, 0x7f, 0xff, 0x7f, 0xff]);
         // Back to positions: motion is not sent.
         caps.relative = false;
         out.clear();
