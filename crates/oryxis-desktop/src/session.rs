@@ -26,6 +26,8 @@ pub enum DesktopEvent {
     /// session is dialling again, `attempt` of at most `of`; the picture
     /// stays as it was. [`DesktopEvent::Connected`] follows when it is back.
     Reconnecting { attempt: u32, of: u32 },
+    /// The desktop rang its bell.
+    Bell,
 }
 
 /// How a session that ran ended.

@@ -627,14 +627,11 @@ impl Oryxis {
                 return self.tab_scroll_to_active();
             }
             TerminalMessage::TerminalBellFlashEnd(pane_id) => {
-                if let Some(pane) = self
-                    .tabs
-                    .iter_mut()
-                    .flat_map(|t| t.pane_grid.panes.values_mut())
-                    .find(|p| p.id == pane_id)
-                    .and_then(|p| p.term_mut())
-                {
-                    pane.bell_flash = false;
+                let pane = self.tabs.iter_mut().flat_map(|t| t.pane_grid.panes.values_mut()).find(|p| p.id == pane_id);
+                match pane.map(|p| &mut p.content) {
+                    Some(crate::state::PaneContent::Terminal(term)) => term.bell_flash = false,
+                    Some(crate::state::PaneContent::RemoteDesktop(desktop)) => desktop.bell_flash = false,
+                    Some(crate::state::PaneContent::Blank) | None => {}
                 }
             }
             TerminalMessage::TerminalLinkActivated(pane_id, url) => {

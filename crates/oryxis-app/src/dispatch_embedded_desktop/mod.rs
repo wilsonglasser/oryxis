@@ -62,6 +62,8 @@ impl Oryxis {
     }
 
     pub(crate) fn embedded_desktop_event(&mut self, pane_id: Uuid, seq: u64, event: oryxis_rdp::RdpEvent) -> Task<Message> {
+        // The pane's vault acts (a `ForPane` message): its bell setting.
+        let bell_mode = self.vaults.cur().prefs.bell_mode;
         let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) else {
             return Task::none();
         };
@@ -107,6 +109,17 @@ impl Oryxis {
                     return crate::dispatch_global::write_clipboard_text(text);
                 }
             }
+            // The desktop's bell does what the terminal's does.
+            oryxis_rdp::RdpEvent::Bell => match bell_mode {
+                crate::util::BellMode::Off => {}
+                crate::util::BellMode::Beep => crate::util::play_system_beep(),
+                crate::util::BellMode::Flash => {
+                    desktop.bell_flash = true;
+                    return Task::perform(tokio::time::sleep(std::time::Duration::from_millis(120)), move |_| {
+                        Message::Terminal(crate::app::TerminalMessage::TerminalBellFlashEnd(pane_id))
+                    });
+                }
+            },
         }
         Task::none()
     }

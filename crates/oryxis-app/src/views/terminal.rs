@@ -809,8 +809,23 @@ impl Oryxis {
         } else {
             Space::new().boxed()
         };
+        // The desktop's bell, when the bell setting flashes: a brief veil
+        // over the picture. Always a slot, so the stack keeps its shape.
+        let flash: Element<'a, Message> = if desktop.bell_flash {
+            container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|_: &iced::Theme| container::Style {
+                    background: Some(Background::Color(Color { a: 0.25, ..Color::WHITE })),
+                    ..Default::default()
+                })
+                .boxed()
+        } else {
+            Space::new().boxed()
+        };
         let stack = iced::widget::Stack::<Element<'_, Message>>::new()
             .push(view)
+            .push(flash)
             .push(note)
             .push(reconnecting)
             .push(ended)

@@ -733,6 +733,9 @@ pub(crate) struct RemoteDesktopPane {
     pub stop: Mutex<Option<oryxis_rdp::RdpStop>>,
     /// The tiles' images, kept between frames by the widget.
     pub tiles: crate::widgets::TileCache,
+    /// The desktop's bell is flashing it (the terminal's bell setting,
+    /// Flash), cleared by `TerminalBellFlashEnd`.
+    pub bell_flash: bool,
 }
 
 /// The certificate question a remote desktop dial stopped on: an
@@ -842,6 +845,7 @@ impl RemoteDesktopPane {
             entra_login: Arc::new(Mutex::new(None)),
             accept_once: Vec::new(),
             capture_all: false,
+            bell_flash: false,
             clipboard: true,
             shared_folder: None,
             folder_announced: false,

@@ -55,6 +55,8 @@ enum News {
     ClipboardAvailable(bool),
     /// The server takes extended PointerEvents.
     ExtendedButtons,
+    /// The server rang its bell.
+    Bell,
     /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
     Leds(u8),
     /// Who repeats a held key: this client (true) or the server.
@@ -209,6 +211,9 @@ pub(crate) async fn run(
                     }
                 }
                 Some(News::ExtendedButtons) => caps.extended_buttons = true,
+                Some(News::Bell) => {
+                    let _ = events.send(DesktopEvent::Bell);
+                }
                 Some(News::Leds(leds)) => caps.leds = Some(leds),
                 Some(News::KeyRepeat { client }) => caps.server_repeats = !client,
                 Some(News::ClipboardAvailable(open)) => {
@@ -423,8 +428,9 @@ async fn read_server<R: AsyncRead + Unpin>(
                 let count = reader.read_u16().await.map_err(read_error)?;
                 wire::skip(&mut reader, usize::from(count) * 6).await.map_err(read_error)?;
             }
-            // Bell.
-            2 => {}
+            2 => {
+                let _ = news.send(News::Bell);
+            }
             // ServerCutText: Latin-1 text (a negative length is the
             // Extended Clipboard, not offered yet: skipped whole).
             // ServerCutText: Latin-1 text, or (a negative length) an
@@ -726,6 +732,7 @@ mod tests {
         stop: oneshot::Sender<()>,
         surface: Arc<Mutex<Surface>>,
         encodings: Vec<i32>,
+        events: tokio::sync::mpsc::UnboundedReceiver<DesktopEvent>,
     }
 
     async fn session_with((width, height): (u16, u16), mut h264: H264Start) -> Started {
@@ -735,8 +742,8 @@ mod tests {
         let (stop_tx, mut stop_rx) = oneshot::channel();
         let surface = Arc::new(Mutex::new(Surface::new(width, height)));
         let painted = Arc::clone(&surface);
+        let (events, events_rx) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(async move {
-            let (events, _events_rx) = tokio::sync::mpsc::unbounded_channel();
             let wake = Arc::new(AtomicBool::new(false));
             let config = crate::VncConfig {
                 server_name: String::new(),
@@ -762,7 +769,7 @@ mod tests {
         let mut rest = vec![0u8; count * 4 + 10];
         server.read_exact(&mut rest).await.unwrap();
         let encodings = rest[..count * 4].chunks(4).map(|e| i32::from_be_bytes([e[0], e[1], e[2], e[3]])).collect();
-        Started { server, input: input_tx, stop: stop_tx, surface, encodings }
+        Started { server, input: input_tx, stop: stop_tx, surface, encodings, events: events_rx }
     }
 
     /// Nothing from the client for a while (a text held back).
@@ -897,6 +904,24 @@ mod tests {
         let mut keys = [0u8; 16];
         started.server.read_exact(&mut keys).await.unwrap();
         assert_eq!(keys, [4, 1, 0, 0, 0, 0, 0xff, 0xe5, 4, 0, 0, 0, 0, 0, 0xff, 0xe5]);
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn the_servers_bell_is_told_to_the_pane() {
+        let mut started = session_with((64, 32), H264Start::none()).await;
+        started.server.write_all(&[2]).await.unwrap();
+        let heard = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match started.events.recv().await {
+                    Some(DesktopEvent::Bell) => return true,
+                    Some(_) => {}
+                    None => return false,
+                }
+            }
+        })
+        .await;
+        assert_eq!(heard, Ok(true));
         let _ = started.stop.send(());
     }
 }
