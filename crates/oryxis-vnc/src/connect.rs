@@ -21,6 +21,8 @@ pub struct Connected {
     /// The connection speaks macOS Screen Sharing's own profile (3.889,
     /// `apple`): its session is `apple::session`'s.
     pub(crate) apple: Option<crate::apple::Profile>,
+    /// The server has UltraVNC's file transfer, and which server it is.
+    pub(crate) ultra_files: Option<crate::files::ultra::Server>,
 }
 
 impl Connected {
@@ -107,6 +109,8 @@ const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 const SECURITY_ARD: u8 = 30;
+/// UltraVNC's own type: never chosen, it only says the server is UltraVNC.
+const SECURITY_ULTRA: u8 = 17;
 /// Apple's SRP login (macOS Screen Sharing's own profile only).
 pub(crate) const SECURITY_APPLE_SRP: u8 = 36;
 /// UltraVNC's Windows account login (MSLogon II): a 64-bit
@@ -371,7 +375,19 @@ pub(crate) async fn connect_with(
     if !crate::decode::desktop_size_ok(width, height) {
         return Err(VncError::Protocol(format!("a {width}x{height} desktop")));
     }
-    Ok(Connected { stream, width, height, name, apple: profile })
+    // UltraVNC's file transfer has no capability: its servers say it with
+    // RFB 3.4 / 3.6 (libvncserver's `-rfbversion 3.6`, old UltraVNC) or
+    // by offering UltraVNC's own security type (17).
+    let ultra_files = if profile.is_some() {
+        None
+    } else if matches!(&banner[8..11], b"004" | b"006") {
+        Some(crate::files::ultra::Server::Other)
+    } else if version != Version::V3_3 && offered.contains(&SECURITY_ULTRA) {
+        Some(crate::files::ultra::Server::UltraVnc)
+    } else {
+        None
+    };
+    Ok(Connected { stream, width, height, name, apple: profile, ultra_files })
 }
 
 /// The security type to ask for among the server's: the ones this client

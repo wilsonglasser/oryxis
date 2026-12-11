@@ -71,6 +71,8 @@ enum News {
     /// or refused one (FAIL).
     XvpInit(u8),
     XvpFailed,
+    /// A file transfer message (UltraVNC's 7).
+    Files(crate::files::ultra::Message),
     /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
     Leds(u8),
     /// Who repeats a held key: this client (true) or the server.
@@ -105,6 +107,7 @@ pub(crate) struct Sink<'a> {
 }
 
 /// Run one connection until the owner stops it or it fails.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn run(
     connected: Connected,
     sink: Sink<'_>,
@@ -113,6 +116,7 @@ pub(crate) async fn run(
     config: &crate::VncConfig,
     carry: &mut Carry,
     h264: &mut H264Start,
+    files: &mut crate::files::Link,
 ) -> Result<Ended, VncError> {
     let mut connected = connected;
     // macOS Screen Sharing's own profile has a session of its own.
@@ -122,7 +126,10 @@ pub(crate) async fn run(
     let clipboard = config.clipboard;
     let encodings = config.encodings.as_deref();
     let Sink { surface, events, wake } = sink;
-    let Connected { stream, width, height, .. } = connected;
+    let Connected { stream, width, height, ultra_files, .. } = connected;
+    // The server's file transfer, said to the owner's handle while this
+    // connection lives (before the surface shows the desktop).
+    let _published = files.publish(ultra_files.map(|_| crate::files::FileProtocol::Ultra));
     if let Ok(mut s) = surface.lock()
         && (s.width(), s.height()) != (width, height)
     {
@@ -168,6 +175,10 @@ pub(crate) async fn run(
             if wants_audio {
                 list.push(decode::QEMU_AUDIO);
             }
+            // UltraVNC then says its file transfer version (UTF-8 names).
+            if ultra_files == Some(crate::files::ultra::Server::UltraVnc) {
+                list.push(crate::files::ultra::PROTOCOL_VERSION_ENCODING);
+            }
             default_encodings = list;
             &default_encodings
         }
@@ -191,8 +202,10 @@ pub(crate) async fn run(
         config.tally.clone(),
         contexts,
         decode::zywrle_level(encodings),
+        ultra_files,
         news_tx,
     )));
+    let mut ultra = ultra_files.map(|_| crate::files::ultra::Ultra::new());
     // A full update is asked for after a size change; incremental ones
     // otherwise.
     let mut full_next = false;
@@ -210,10 +223,17 @@ pub(crate) async fn run(
     let mut player: Option<crate::audio::Player> = None;
     loop {
         let mut out = Vec::new();
+        let uploading = ultra.as_ref().is_some_and(crate::files::ultra::Ultra::sending);
+        let files_deadline = ultra.as_ref().and_then(crate::files::ultra::Ultra::deadline);
         tokio::select! {
             biased;
             _ = &mut *stop => return Ok(Ended::Stopped),
             news = news_rx.recv() => match news {
+                Some(News::Files(message)) => {
+                    if let Some(ultra) = &mut ultra {
+                        ultra.message(message, &mut out);
+                    }
+                }
                 Some(News::UpdateDone { drew }) => {
                     if drew && !wake.swap(true, Ordering::AcqRel) {
                         let _ = events.send(DesktopEvent::Changed);
@@ -360,6 +380,20 @@ pub(crate) async fn run(
                     });
                 }
             },
+            Some(job) = files.jobs.recv() => match &mut ultra {
+                Some(ultra) => ultra.job(job, &mut out),
+                None => job.fail(crate::files::FileError::Unavailable),
+            },
+            bytes = next_upload_bytes(&mut ultra), if uploading => {
+                if let Some(ultra) = &mut ultra {
+                    ultra.bytes(bytes, &mut out);
+                }
+            }
+            _ = tokio::time::sleep_until(files_deadline.unwrap_or_else(tokio::time::Instant::now)), if files_deadline.is_some() => {
+                if let Some(ultra) = &mut ultra {
+                    ultra.tick(&mut out);
+                }
+            }
             input = input_rx.recv() => {
                 // The pane is gone.
                 let Some(first) = input else { return Ok(Ended::Stopped) };
@@ -424,6 +458,14 @@ pub(crate) async fn run(
     }
 }
 
+/// The owner's next bytes of the upload under way (pending without one).
+async fn next_upload_bytes(ultra: &mut Option<crate::files::ultra::Ultra>) -> Option<Vec<u8>> {
+    match ultra {
+        Some(ultra) => ultra.next_bytes().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The reading task, aborted however the connection's run ends (a write
 /// error included), so it never outlives the connection holding the old
 /// stream and the surface.
@@ -470,6 +512,7 @@ struct ReadState {
     tally: Option<Arc<decode::Tally>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn read_server<R: AsyncRead + Unpin>(
     mut reader: R,
     surface: Arc<Mutex<Surface>>,
@@ -477,6 +520,7 @@ async fn read_server<R: AsyncRead + Unpin>(
     tally: Option<Arc<decode::Tally>>,
     h264: decode::h264::Contexts,
     zywrle_level: u8,
+    ultra_files: Option<crate::files::ultra::Server>,
     news: UnboundedSender<News>,
 ) -> Result<(), VncError> {
     let mut state = ReadState {
@@ -581,6 +625,10 @@ async fn read_server<R: AsyncRead + Unpin>(
                 }
                 let payload = wire::bytes(&mut reader, usize::from(len)).await.map_err(read_error)?;
                 let _ = news.send(News::Fence { flags, payload });
+            }
+            crate::files::ultra::MESSAGE if let Some(server) = ultra_files => {
+                let message = crate::files::ultra::read(&mut reader, server).await.map_err(read_error)?;
+                let _ = news.send(News::Files(message));
             }
             other => return Err(VncError::Protocol(format!("unknown server message {other}"))),
         }
@@ -882,7 +930,7 @@ mod tests {
         configure: impl FnOnce(&mut crate::VncConfig) + Send + 'static,
     ) -> Started {
         let (client, mut server) = tokio::io::duplex(1 << 16);
-        let connected = Connected { stream: Box::new(client), width, height, name: String::new(), apple: None };
+        let connected = Connected { stream: Box::new(client), width, height, name: String::new(), apple: None, ultra_files: None };
         let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = oneshot::channel();
         let surface = Arc::new(Mutex::new(Surface::new(width, height)));
@@ -912,7 +960,8 @@ mod tests {
             configure(&mut config);
             let mut carry = Carry::default();
             let sink = Sink { surface: &painted, events: &events, wake: &wake };
-            let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry, &mut h264).await;
+            let (_files, mut link) = crate::files::Link::new();
+            let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry, &mut h264, &mut link).await;
         });
         // SetPixelFormat (20), SetEncodings (4 + 4 each), the request (10).
         let mut head = [0u8; 24];

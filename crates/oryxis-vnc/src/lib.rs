@@ -17,6 +17,7 @@ mod apple;
 mod audio;
 mod clipboard;
 mod config;
+mod files;
 mod connect;
 pub mod decode;
 mod input;
@@ -35,8 +36,16 @@ pub use oryxis_desktop::{
 };
 pub use start::start;
 
-/// A running VNC session (see [`start`]).
-pub type VncSession = oryxis_desktop::Session<VncError>;
+pub use files::{Download, FileError, FileProtocol, Listing, RemoteEntry, Upload, VncFiles};
+
+/// A running VNC session (see [`start`]): RDP's handles, and its file
+/// transfer.
+pub struct VncSession {
+    pub stop: oryxis_desktop::Stop,
+    pub input: oryxis_desktop::InputSender,
+    pub finished: std::pin::Pin<Box<dyn std::future::Future<Output = Result<SessionEnd, VncError>> + Send>>,
+    pub files: VncFiles,
+}
 
 /// Why a session could not be opened or stopped running.
 #[derive(Debug, thiserror::Error)]

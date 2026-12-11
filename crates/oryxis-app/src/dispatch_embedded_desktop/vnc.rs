@@ -137,7 +137,7 @@ impl Oryxis {
                     events_tx,
                     Arc::clone(&wake),
                 );
-                let oryxis_vnc::VncSession { stop, input, mut finished } = match started {
+                let oryxis_vnc::VncSession { stop, input, mut finished, files } = match started {
                     Ok(session) => session,
                     Err(error) => {
                         let _ = sender.send(ended(end_of(Err(error)))).await;
@@ -148,7 +148,7 @@ impl Oryxis {
                     .send(Message::RemoteDesktop(RemoteDesktopMessage::EmbeddedDesktopStarted(
                         pane_id,
                         seq,
-                        DesktopSessionSlot::new(stop, input),
+                        DesktopSessionSlot::vnc(stop, input, files),
                     )))
                     .await;
                 let end = loop {

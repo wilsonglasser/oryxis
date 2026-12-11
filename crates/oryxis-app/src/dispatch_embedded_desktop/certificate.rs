@@ -26,8 +26,8 @@ impl Oryxis {
         if desktop.seq != seq {
             return;
         }
-        if let Some((stop, input)) = slot.take() {
-            desktop.attach(stop, input);
+        if let Some(started) = slot.take() {
+            desktop.attach(started);
             // `pane pixel` reads the last desktop that came up.
             #[cfg(feature = "harness")]
             crate::harness::remember_rdp_test_surface(std::sync::Arc::clone(&desktop.surface));

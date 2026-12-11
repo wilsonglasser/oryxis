@@ -242,6 +242,11 @@ impl X11vnc {
     /// Xvfb at 640x480x24 with [`picture`] drawn, x11vnc serving it (its
     /// own cursor kept out of the picture).
     fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    /// [`Self::start`] with more of x11vnc's options.
+    fn start_with(extra: &[&str]) -> Self {
         let display = format!(":{}", free_display());
         let xvfb = Reaped(
             Command::new(std::env::var_os("ORYXIS_VNC_XVFB").expect("ORYXIS_VNC_XVFB names Xvfb"))
@@ -261,6 +266,7 @@ impl X11vnc {
         let port = free_port();
         let vnc = Reaped(Command::new(std::env::var_os("ORYXIS_VNC_X11VNC").expect("ORYXIS_VNC_X11VNC names x11vnc"))
             .args(["-display", &display, "-rfbport", &port.to_string(), "-localhost", "-nopw", "-forever", "-shared", "-norc", "-quiet", "-noxdamage", "-nocursor"])
+            .args(extra)
             // A desktop session's Wayland variables make x11vnc refuse
             // the X display it was given.
             .env_remove("WAYLAND_DISPLAY")
@@ -1475,4 +1481,98 @@ async fn a_server_can_send_the_session_to_another() {
     let mut running = start(port, config("")).unwrap();
     running.until("the redirect target's desktop", |s| s.width() == 640 && s.pixel(10, 10) == [0x00, 0xa0, 0xff, 0xff]).await;
     running.session.stop.stop();
+}
+
+/// A local folder as libvncserver's UltraVNC file transfer names it: `C:`
+/// and the path with backslashes (it strips the drive and turns them back).
+fn ultra_path(path: &std::path::Path) -> String {
+    format!("C:{}", path.display().to_string().replace('/', "\\"))
+}
+
+#[tokio::test]
+#[ignore = "needs x11vnc and Xvfb: ORYXIS_VNC_X11VNC, ORYXIS_VNC_XVFB"]
+async fn ultravnc_file_transfer_lists_downloads_uploads_and_manages_files() {
+    use oryxis_vnc::{FileError, FileProtocol};
+    let dir = tempdir::Dir::new("ultra-ft");
+    std::fs::write(dir.0.join("hello.txt"), b"hello, file transfer").unwrap();
+    std::fs::create_dir(dir.0.join("sub")).unwrap();
+    // Larger than a packet, half of it compressible (libvncserver zips a
+    // packet only when that makes it smaller).
+    let mut big = vec![0u8; 300_000];
+    let mut seed = 0x1234_5678_u32;
+    for b in big.iter_mut().take(150_000) {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *b = seed as u8;
+    }
+    std::fs::write(dir.0.join("big.bin"), &big).unwrap();
+
+    let server = X11vnc::start_with(&["-ultrafilexfer"]);
+    let mut running = start(server.port, config("")).unwrap();
+    running.until("the desktop", |s| s.width() == 640).await;
+    let files = running.session.files.clone();
+    assert_eq!(files.protocol(), Some(FileProtocol::Ultra));
+
+    assert_eq!(files.drives().await.unwrap(), ["C:"]);
+    let here = ultra_path(&dir.0);
+    let listing = files.list(&format!("{here}\\")).await.unwrap();
+    let mut names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.is_dir, e.size)).collect();
+    names.sort();
+    assert_eq!(names, [("big.bin", false, 300_000), ("hello.txt", false, 20), ("sub", true, 4096)]);
+    let modified = listing.entries.iter().find(|e| e.name == "hello.txt").unwrap().modified.unwrap();
+    assert!(modified.elapsed().unwrap() < Duration::from_secs(600), "{modified:?}");
+
+    for (name, want) in [("hello.txt", &b"hello, file transfer"[..]), ("big.bin", &big[..])] {
+        let mut download = files.download(&format!("{here}\\{name}")).await.unwrap();
+        assert_eq!(download.size, want.len() as u64);
+        let mut got = Vec::new();
+        loop {
+            match download.chunks.recv().await.expect("the download ends with its end") {
+                Ok(Some(chunk)) => got.extend_from_slice(&chunk),
+                Ok(None) => break,
+                Err(e) => panic!("{name}: {e}"),
+            }
+        }
+        assert_eq!(got, want, "{name}");
+    }
+    match files.download(&format!("{here}\\missing")).await {
+        Err(FileError::Refused(_)) => {}
+        other => panic!("{:?}", other.map(|d| d.size)),
+    }
+
+    // Up: in more than one packet, then closed there (no answer comes:
+    // the file is waited for).
+    let sent: Vec<u8> = (0..50_000u32).map(|i| (i * 7) as u8).collect();
+    let mut upload = files.upload(&format!("{here}\\up.bin"), sent.len() as u64, None).await.unwrap();
+    for part in sent.chunks(20_000) {
+        upload.send(part.to_vec()).await.unwrap();
+    }
+    upload.finish().await.unwrap();
+    let arrived = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        std::fs::read(dir.0.join("up.bin")).is_ok_and(|b| b == sent)
+    });
+    assert!(arrived, "the upload did not arrive whole");
+
+    files.create_dir(&format!("{here}\\made")).await.unwrap();
+    assert!(dir.0.join("made").is_dir());
+    files.rename(&format!("{here}\\up.bin"), &format!("{here}\\moved.bin")).await.unwrap();
+    assert!(dir.0.join("moved.bin").is_file() && !dir.0.join("up.bin").exists());
+    files.delete(&format!("{here}\\moved.bin")).await.unwrap();
+    files.delete(&format!("{here}\\made")).await.unwrap();
+    assert!(!dir.0.join("moved.bin").exists() && !dir.0.join("made").exists());
+    // A folder that is not there cannot be read.
+    assert!(matches!(files.list(&format!("{here}\\nowhere\\")).await, Err(FileError::Refused(_))));
+
+    // The desktop went on all along.
+    assert!(futures_not_done(&mut running.session.finished).await);
+    running.session.stop.stop();
+}
+
+/// Whether a session has not ended (polled once).
+async fn futures_not_done(
+    finished: &mut std::pin::Pin<Box<dyn std::future::Future<Output = Result<oryxis_vnc::SessionEnd, VncError>> + Send>>,
+) -> bool {
+    tokio::time::timeout(Duration::from_millis(100), finished.as_mut()).await.is_err()
 }

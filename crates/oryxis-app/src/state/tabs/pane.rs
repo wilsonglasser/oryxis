@@ -739,6 +739,9 @@ pub(crate) struct RemoteDesktopPane {
     /// The server can shut down, reboot and reset the machine (VNC's xvp):
     /// the pane's menu offers it. Cleared at each dial.
     pub power: bool,
+    /// A VNC session's file transfer (asked what its connection speaks
+    /// whenever it is needed); `None` for RDP and while dialling.
+    pub files: Option<oryxis_vnc::VncFiles>,
 }
 
 /// The certificate question a remote desktop dial stopped on: an
@@ -793,14 +796,27 @@ pub(crate) enum DesktopEnd {
 /// untaken (the pane went first), the stop drops with it, which ends the
 /// session.
 #[derive(Clone, Default)]
-pub(crate) struct DesktopSessionSlot(Arc<Mutex<Option<(oryxis_rdp::RdpStop, oryxis_rdp::RdpInputSender)>>>);
+pub(crate) struct DesktopSessionSlot(Arc<Mutex<Option<StartedSession>>>);
+
+/// What a session that started hands its pane.
+pub(crate) struct StartedSession {
+    pub stop: oryxis_rdp::RdpStop,
+    pub input: oryxis_rdp::RdpInputSender,
+    /// A VNC session's file transfer.
+    pub files: Option<oryxis_vnc::VncFiles>,
+}
 
 impl DesktopSessionSlot {
     pub fn new(stop: oryxis_rdp::RdpStop, input: oryxis_rdp::RdpInputSender) -> Self {
-        Self(Arc::new(Mutex::new(Some((stop, input)))))
+        Self(Arc::new(Mutex::new(Some(StartedSession { stop, input, files: None }))))
     }
 
-    pub fn take(&self) -> Option<(oryxis_rdp::RdpStop, oryxis_rdp::RdpInputSender)> {
+    /// A VNC session, with its file transfer.
+    pub fn vnc(stop: oryxis_rdp::RdpStop, input: oryxis_rdp::RdpInputSender, files: oryxis_vnc::VncFiles) -> Self {
+        Self(Arc::new(Mutex::new(Some(StartedSession { stop, input, files: Some(files) }))))
+    }
+
+    pub fn take(&self) -> Option<StartedSession> {
         self.0.lock().ok().and_then(|mut slot| slot.take())
     }
 }
@@ -850,6 +866,7 @@ impl RemoteDesktopPane {
             capture_all: false,
             bell_flash: false,
             power: false,
+            files: None,
             clipboard: true,
             shared_folder: None,
             folder_announced: false,
@@ -859,13 +876,14 @@ impl RemoteDesktopPane {
     }
 
     /// The session started for this pane: its stop and its input.
-    pub fn attach(&mut self, stop: oryxis_rdp::RdpStop, input: oryxis_rdp::RdpInputSender) {
+    pub fn attach(&mut self, started: StartedSession) {
         if let Ok(mut slot) = self.stop.lock()
-            && let Some(old) = slot.replace(stop)
+            && let Some(old) = slot.replace(started.stop)
         {
             old.stop();
         }
-        self.input = input;
+        self.input = started.input;
+        self.files = started.files;
         self.dial_task = None;
     }
 
@@ -891,6 +909,7 @@ impl RemoteDesktopPane {
         self.seq = self.seq.wrapping_add(1);
         self.status = RemoteDesktopStatus::Connecting;
         self.input = oryxis_rdp::RdpInputSender::detached();
+        self.files = None;
         self.capture_all = false;
         self.accept_once.clear();
         if let Ok(mut surface) = self.surface.lock() {

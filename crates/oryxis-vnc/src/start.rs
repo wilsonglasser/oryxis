@@ -50,6 +50,7 @@ where
     let (done_tx, done) = oneshot::channel();
     let (stop_tx, mut stop) = oneshot::channel();
     let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (files, mut files_link) = crate::files::Link::new();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -161,6 +162,7 @@ where
                         &config,
                         &mut carry,
                         &mut warm,
+                        &mut files_link,
                     )
                     .await;
                     match ended {
@@ -203,7 +205,7 @@ where
         done.await
             .unwrap_or_else(|_| Err(VncError::Session("the session thread ended without a result".into())))
     });
-    Ok(VncSession { stop: Stop::new(stop_tx), input: InputSender::new(input_tx), finished })
+    Ok(VncSession { stop: Stop::new(stop_tx), input: InputSender::new(input_tx), finished, files })
 }
 
 async fn wait_or_stop(every: std::time::Duration, stop: &mut oneshot::Receiver<()>) -> bool {

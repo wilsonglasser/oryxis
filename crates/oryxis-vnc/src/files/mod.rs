@@ -1,0 +1,309 @@
+//! File transfer over a running VNC session: the servers' own protocols
+//! (UltraVNC's message 7, as UltraVNC and libvncserver serve it), driven
+//! through [`VncFiles`], a handle the owner keeps beside the session. The
+//! requests travel to the session's loop, which writes them between the
+//! desktop's messages and routes the server's answers back; a server
+//! serves one request at a time and its answers carry no identifier, so
+//! the loop runs them one after another.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::SystemTime;
+
+use tokio::sync::{mpsc, oneshot};
+
+pub(crate) mod ultra;
+
+/// Which file transfer the server of the current connection speaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileProtocol {
+    /// UltraVNC's (message 7): UltraVNC itself, or libvncserver (x11vnc
+    /// with `-ultrafilexfer`).
+    Ultra,
+}
+
+/// One entry of a remote folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteEntry {
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    /// The last write, when the server said it.
+    pub modified: Option<SystemTime>,
+}
+
+/// A remote folder: its path as the server names it, and its entries
+/// (`.` and `..` left out).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub path: String,
+    pub entries: Vec<RemoteEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FileError {
+    /// No connection is up, or its server has no file transfer this
+    /// client speaks.
+    #[error("the server offers no file transfer")]
+    Unavailable,
+    /// The server refused file transfer to this viewer (turned off, or
+    /// the session is view-only there).
+    #[error("the server does not allow file transfer")]
+    Denied,
+    /// The server refused this request.
+    #[error("{0}")]
+    Refused(String),
+    /// The server did not answer in time.
+    #[error("the server did not answer")]
+    Timeout,
+    /// The connection ended (or was replaced) before the request did.
+    #[error("the connection ended")]
+    Closed,
+    /// The caller cancelled it.
+    #[error("cancelled")]
+    Cancelled,
+}
+
+/// A download that started: its size and time as the server said them,
+/// then its bytes as they arrive. The last item is `Ok(None)` when the
+/// file came whole, an `Err` when it did not; dropping it cancels.
+pub struct Download {
+    pub size: u64,
+    pub modified: Option<SystemTime>,
+    pub chunks: mpsc::UnboundedReceiver<Result<Option<Vec<u8>>, FileError>>,
+}
+
+/// An upload the server took: its bytes go through [`Upload::send`], then
+/// [`Upload::finish`]. Dropped unfinished, the transfer is abandoned
+/// (UltraVNC deletes the partial file).
+pub struct Upload {
+    data: Option<mpsc::Sender<Vec<u8>>>,
+    done: oneshot::Receiver<Result<(), FileError>>,
+}
+
+impl Upload {
+    /// Hand the next bytes over (waits while the session is behind).
+    pub async fn send(&mut self, bytes: Vec<u8>) -> Result<(), FileError> {
+        let Some(data) = &self.data else {
+            return Err(FileError::Closed);
+        };
+        data.send(bytes).await.map_err(|_| FileError::Closed)
+    }
+
+    /// Every byte was sent: the file is closed there.
+    pub async fn finish(mut self) -> Result<(), FileError> {
+        drop(self.data.take());
+        (&mut self.done).await.unwrap_or(Err(FileError::Closed))
+    }
+}
+
+/// What the session's loop is asked.
+pub(crate) enum Job {
+    Drives(oneshot::Sender<Result<Vec<String>, FileError>>),
+    List(String, oneshot::Sender<Result<Listing, FileError>>),
+    CreateDir(String, oneshot::Sender<Result<(), FileError>>),
+    Delete(String, oneshot::Sender<Result<(), FileError>>),
+    Rename(String, String, oneshot::Sender<Result<(), FileError>>),
+    Download(String, oneshot::Sender<Result<Download, FileError>>),
+    Upload {
+        path: String,
+        size: u64,
+        modified: Option<SystemTime>,
+        started: oneshot::Sender<Result<Upload, FileError>>,
+    },
+}
+
+impl Job {
+    /// Answer the job with `error`, whatever it asked.
+    pub(crate) fn fail(self, error: FileError) {
+        match self {
+            Self::Drives(r) => drop(r.send(Err(error))),
+            Self::List(_, r) => drop(r.send(Err(error))),
+            Self::CreateDir(_, r) | Self::Delete(_, r) | Self::Rename(_, _, r) => drop(r.send(Err(error))),
+            Self::Download(_, r) => drop(r.send(Err(error))),
+            Self::Upload { started, .. } => drop(started.send(Err(error))),
+        }
+    }
+}
+
+/// The session's end of [`VncFiles`]: the requests, and where the
+/// connection up says what it speaks.
+pub(crate) struct Link {
+    pub jobs: mpsc::UnboundedReceiver<Job>,
+    protocol: Arc<AtomicU8>,
+    /// Kept so `jobs` never reads as closed while the owner's handles are
+    /// all dropped.
+    _keep: mpsc::UnboundedSender<Job>,
+}
+
+impl Link {
+    /// The owner's handle and the session's end.
+    pub(crate) fn new() -> (VncFiles, Self) {
+        let (tx, jobs) = mpsc::unbounded_channel();
+        let protocol = Arc::new(AtomicU8::new(0));
+        (VncFiles { jobs: tx.clone(), protocol: Arc::clone(&protocol) }, Self { jobs, protocol, _keep: tx })
+    }
+
+    /// Say what the connection up speaks, until the guard drops.
+    pub(crate) fn publish(&self, protocol: Option<FileProtocol>) -> Published {
+        self.protocol.store(encode_protocol(protocol), Ordering::Release);
+        Published(Arc::clone(&self.protocol))
+    }
+}
+
+/// While it lives, [`VncFiles::protocol`] says the connection's.
+pub(crate) struct Published(Arc<AtomicU8>);
+
+impl Drop for Published {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::Release);
+    }
+}
+
+/// The file transfer of a session: cheap to clone, usable from any
+/// runtime. Every call fails with [`FileError::Unavailable`] while no
+/// connection with a file transfer is up.
+#[derive(Clone)]
+pub struct VncFiles {
+    jobs: mpsc::UnboundedSender<Job>,
+    protocol: Arc<AtomicU8>,
+}
+
+impl VncFiles {
+    /// The file transfer the connection up now speaks, if any.
+    pub fn protocol(&self) -> Option<FileProtocol> {
+        decode_protocol(self.protocol.load(Ordering::Acquire))
+    }
+
+    async fn ask<T>(&self, job: impl FnOnce(oneshot::Sender<Result<T, FileError>>) -> Job) -> Result<T, FileError> {
+        if self.protocol().is_none() {
+            return Err(FileError::Unavailable);
+        }
+        let (tx, rx) = oneshot::channel();
+        self.jobs.send(job(tx)).map_err(|_| FileError::Closed)?;
+        rx.await.unwrap_or(Err(FileError::Closed))
+    }
+
+    /// The server's drives (`C:` and so on), the top of its tree.
+    pub async fn drives(&self) -> Result<Vec<String>, FileError> {
+        self.ask(Job::Drives).await
+    }
+
+    /// A folder's entries (a Windows path: `C:\Users\`).
+    pub async fn list(&self, dir: &str) -> Result<Listing, FileError> {
+        let dir = dir.to_owned();
+        self.ask(|r| Job::List(dir, r)).await
+    }
+
+    pub async fn create_dir(&self, path: &str) -> Result<(), FileError> {
+        let path = path.to_owned();
+        self.ask(|r| Job::CreateDir(path, r)).await
+    }
+
+    /// A file, or a folder (UltraVNC removes it whole; libvncserver only
+    /// an empty one).
+    pub async fn delete(&self, path: &str) -> Result<(), FileError> {
+        let path = path.to_owned();
+        self.ask(|r| Job::Delete(path, r)).await
+    }
+
+    pub async fn rename(&self, from: &str, to: &str) -> Result<(), FileError> {
+        let (from, to) = (from.to_owned(), to.to_owned());
+        self.ask(|r| Job::Rename(from, to, r)).await
+    }
+
+    pub async fn download(&self, path: &str) -> Result<Download, FileError> {
+        let path = path.to_owned();
+        self.ask(|r| Job::Download(path, r)).await
+    }
+
+    /// Offer a file of `size` bytes at `path`; the server's answer opens
+    /// the [`Upload`].
+    pub async fn upload(&self, path: &str, size: u64, modified: Option<SystemTime>) -> Result<Upload, FileError> {
+        let path = path.to_owned();
+        self.ask(|started| Job::Upload { path, size, modified, started }).await
+    }
+}
+
+pub(crate) fn encode_protocol(protocol: Option<FileProtocol>) -> u8 {
+    match protocol {
+        None => 0,
+        Some(FileProtocol::Ultra) => 1,
+    }
+}
+
+fn decode_protocol(value: u8) -> Option<FileProtocol> {
+    match value {
+        1 => Some(FileProtocol::Ultra),
+        _ => None,
+    }
+}
+
+/// Seconds since the Unix epoch as a time.
+pub(crate) fn unix_time(seconds: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
+}
+
+/// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let yoe = year - era * 400;
+    let mp = (i64::from(month) + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The civil date of a day count since 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+/// `MM/DD/YYYY HH:MM` in UTC: UltraVNC's file time.
+pub(crate) fn stamp(time: SystemTime) -> String {
+    let seconds = time.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    let (year, month, day) = civil_from_days(days);
+    format!("{month:02}/{day:02}/{year:04} {:02}:{:02}", rest / 3600, rest % 3600 / 60)
+}
+
+/// The time of a `MM/DD/YYYY HH:MM` (UTC).
+pub(crate) fn parse_stamp(text: &str) -> Option<SystemTime> {
+    let b = text.as_bytes();
+    if b.len() != 16 || b[2] != b'/' || b[5] != b'/' || b[10] != b' ' || b[13] != b':' {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<u32>().ok();
+    let (month, day, year, hour, minute) = (number(0..2)?, number(3..5)?, number(6..10)?, number(11..13)?, number(14..16)?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 {
+        return None;
+    }
+    let seconds = days_from_civil(i64::from(year), month, day) * 86_400 + i64::from(hour * 3600 + minute * 60);
+    u64::try_from(seconds).ok().map(unix_time)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ultravnc_times_round_trip_in_utc() {
+        let t = unix_time(1_700_000_000);
+        assert_eq!(stamp(t), "11/14/2023 22:13");
+        assert_eq!(parse_stamp("11/14/2023 22:13"), Some(unix_time(1_700_000_000 - 20)));
+        assert_eq!(stamp(unix_time(951_782_400)), "02/29/2000 00:00");
+        assert_eq!(parse_stamp("02/29/2000 00:00"), Some(unix_time(951_782_400)));
+        for bad in ["13/01/2020 00:00", "1/1/2020 00:00", "01/01/2020 24:00", "01/01/2020"] {
+            assert_eq!(parse_stamp(bad), None, "{bad}");
+        }
+    }
+}
