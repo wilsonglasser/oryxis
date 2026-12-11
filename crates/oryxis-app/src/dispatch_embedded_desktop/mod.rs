@@ -30,6 +30,21 @@ pub(crate) fn note_app_clipboard_write() {
     APP_WROTE_CLIPBOARD.store(true, std::sync::atomic::Ordering::Release);
 }
 
+/// X's Delete keysym: what Ctrl+Alt+End sends, as mstsc does.
+const XK_DELETE: u32 = 0xffff;
+
+/// Ctrl+Alt+End (the navigation End, no Shift nor Windows key): sent to a
+/// desktop as Ctrl+Alt+Del, mstsc's convention, since this machine's own
+/// Ctrl+Alt+Del never reaches the app.
+fn ctrl_alt_end(physical_key: &iced::keyboard::key::Physical, modifiers: &iced::keyboard::Modifiers) -> bool {
+    matches!(physical_key, iced::keyboard::key::Physical::Code(iced::keyboard::key::Code::End))
+        && modifiers.control()
+        && modifiers.alt()
+        && !modifiers.shift()
+        && !modifiers.logo()
+}
+
+
 impl Oryxis {
     /// The messages that report a harness session's news and end, each
     /// about `pane_id` on its generation `seq`, so they run in the window
@@ -378,6 +393,13 @@ impl Oryxis {
                     self.release_remote_desktop_keys();
                     return None;
                 }
+                // Ctrl+Alt+End is Ctrl+Alt+Del, as mstsc has it: the local
+                // system keeps its own Ctrl+Alt+Del, so Windows asks for
+                // this chord in a remote session.
+                let end_as_delete = ctrl_alt_end(physical_key, modifiers);
+                if end_as_delete && let Some(d) = self.pane_by_id_mut(target).and_then(|p| p.desktop_mut()) {
+                    d.end_as_delete = true;
+                }
                 let desktop = self.pane_by_id(target).and_then(|p| p.desktop())?;
                 // The keyboard comes back to this desktop: it takes this
                 // machine's lock keys first (a Caps Lock toggled while the
@@ -399,6 +421,12 @@ impl Oryxis {
                         return Some(Task::none());
                     }
                 }
+                let physical_key = if end_as_delete {
+                    &Physical::Code(iced::keyboard::key::Code::Delete)
+                } else {
+                    physical_key
+                };
+                let keysym = if end_as_delete { XK_DELETE } else { keysym };
                 match physical_key {
                     Physical::Code(code) if let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code) => {
                         desktop.input.send(if *repeat {
@@ -443,13 +471,29 @@ impl Oryxis {
                 if self.rdp_keys_to != Some(target) {
                     return None;
                 }
+                // The End that went as Delete lets go of Delete, whatever
+                // is held now.
+                let end_as_delete = matches!(physical_key, Physical::Code(iced::keyboard::key::Code::End))
+                    && self
+                        .pane_by_id_mut(target)
+                        .and_then(|p| p.desktop_mut())
+                        .is_some_and(|d| std::mem::take(&mut d.end_as_delete));
+                let physical_key = if end_as_delete {
+                    &Physical::Code(iced::keyboard::key::Code::Delete)
+                } else {
+                    physical_key
+                };
                 let desktop = self.pane_by_id(target).and_then(|p| p.desktop())?;
                 if let Physical::Code(code) = physical_key
                     && let Some((code, extended)) = crate::remote_desktop_keys::scancode(*code)
                 {
                     // A VNC session lets go of the keysym it pressed for
                     // this key; this one only stands in when it has none.
-                    let keysym = crate::remote_desktop_keys::keysym(key, modified_key, None, *location);
+                    let keysym = if end_as_delete {
+                        XK_DELETE
+                    } else {
+                        crate::remote_desktop_keys::keysym(key, modified_key, None, *location)
+                    };
                     desktop.input.send(RdpInput::KeyReleased { code, extended, keysym });
                 }
                 Some(Task::none())
@@ -623,4 +667,22 @@ fn harness_gateway(label: &str, target: &str) -> Option<oryxis_core::models::Con
     gw.port = port.parse().ok()?;
     gw.username = Some(user.to_owned());
     Some(gw)
+}
+
+#[cfg(test)]
+mod key_tests {
+    use iced::keyboard::Modifiers;
+    use iced::keyboard::key::{Code, Physical};
+
+    #[test]
+    fn ctrl_alt_end_is_the_secure_attention_chord_and_nothing_else_is() {
+        let end = Physical::Code(Code::End);
+        assert!(super::ctrl_alt_end(&end, &(Modifiers::CTRL | Modifiers::ALT)));
+        for mods in [Modifiers::CTRL, Modifiers::ALT, Modifiers::CTRL | Modifiers::ALT | Modifiers::SHIFT, Modifiers::CTRL | Modifiers::ALT | Modifiers::LOGO] {
+            assert!(!super::ctrl_alt_end(&end, &mods), "{mods:?}");
+        }
+        assert!(!super::ctrl_alt_end(&Physical::Code(Code::Home), &(Modifiers::CTRL | Modifiers::ALT)));
+        // What goes instead: the extended Delete, as Ctrl+Alt+Del is sent.
+        assert_eq!(crate::remote_desktop_keys::scancode(Code::Delete), Some((0x53, true)));
+    }
 }

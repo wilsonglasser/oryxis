@@ -717,6 +717,9 @@ pub(crate) struct RemoteDesktopPane {
     /// (toggled by Ctrl+Alt+Enter); off, the app keeps its window, tab
     /// and pane chords.
     pub capture_all: bool,
+    /// The End key went down with Ctrl and Alt and was sent as Delete
+    /// (mstsc's Ctrl+Alt+End): its release lets go of Delete.
+    pub end_as_delete: bool,
     /// The host shares the clipboard with the desktop (its
     /// `rd_options`, read at the dial): this machine's text is handed in
     /// when the desktop is about to get the keyboard.
@@ -864,6 +867,7 @@ impl RemoteDesktopPane {
             entra_login: Arc::new(Mutex::new(None)),
             accept_once: Vec::new(),
             capture_all: false,
+            end_as_delete: false,
             bell_flash: false,
             power: false,
             files: None,
