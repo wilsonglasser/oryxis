@@ -59,10 +59,6 @@ pub const FENCE: i32 = -312;
 pub const TIGHT_WITHOUT_ZLIB: i32 = -317;
 /// The server says whether it can exchange clipboard data now.
 pub const CLIPBOARD_AVAILABILITY: i32 = -318;
-/// JPEG quality 0 to 100 (`-512 + quality`).
-pub const fn jpeg_fine_quality(quality: i32) -> i32 {
-    -512 + quality
-}
 /// The Extended Clipboard (UTF-8 text, notify / request / provide).
 pub const EXTENDED_CLIPBOARD: i32 = 0xC0A1_E5CE_u32 as i32;
 /// Tight's JPEG quality, 0 to 9 (`-32 + level`), and zlib level (`-256 +
@@ -102,7 +98,6 @@ pub const ENCODINGS: &[i32] = &[
     // CHOSEN: TigerVNC's own defaults (quality 8, zlib level 2): JPEG only
     // where a server sees a photo-like area, text through palettes.
     jpeg_quality(8),
-    jpeg_fine_quality(80),
     compression_level(2),
 ];
 

@@ -154,7 +154,10 @@ pub(crate) async fn run(
                 Some(News::ClipboardAvailable(open)) => {
                     let reopened = open && !clipboard_open;
                     clipboard_open = open;
-                    if reopened && clipboard && let Some(text) = carry.clip_local.clone() {
+                    // The text this side holds, unless it came from the
+                    // desktop.
+                    let held = carry.clip_local.clone().filter(|text| carry.clip_remote.as_ref() != Some(text));
+                    if reopened && clipboard && let Some(text) = held {
                         match extended {
                             Some(flags) if flags & crate::clipboard::NOTIFY != 0 => crate::clipboard::notify(&mut out, true),
                             Some(_) => crate::clipboard::provide(&mut out, &text),
@@ -536,4 +539,123 @@ fn paint(surface: &Arc<Mutex<Surface>>, draw: impl FnOnce(&mut Surface)) {
 
 fn resize(surface: &Arc<Mutex<Surface>>, width: u16, height: u16) {
     paint(surface, |s| s.resize(width, height));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::io::DuplexStream;
+
+    use super::*;
+
+    /// The client's messages, read by the test playing the server: the
+    /// texts of its ClientCutText messages, every other message skipped.
+    async fn next_cut_text(server: &mut DuplexStream) -> String {
+        loop {
+            match server.read_u8().await.unwrap() {
+                3 => {
+                    let mut rest = [0u8; 9];
+                    server.read_exact(&mut rest).await.unwrap();
+                }
+                6 => {
+                    let mut pad = [0u8; 3];
+                    server.read_exact(&mut pad).await.unwrap();
+                    let len = server.read_u32().await.unwrap() as usize;
+                    let mut text = vec![0u8; len];
+                    server.read_exact(&mut text).await.unwrap();
+                    return String::from_utf8(text).unwrap();
+                }
+                other => panic!("a client message of type {other} in this test"),
+            }
+        }
+    }
+
+    /// A FramebufferUpdate holding one ClipboardAvailability rectangle.
+    async fn availability(server: &mut DuplexStream, available: bool) {
+        let mut update = vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        update.extend_from_slice(&decode::CLIPBOARD_AVAILABILITY.to_be_bytes());
+        update.push(u8::from(available));
+        server.write_all(&update).await.unwrap();
+    }
+
+    /// The session against a test playing the server, past its opening
+    /// messages (pixel format, encodings, the first request).
+    async fn session() -> (DuplexStream, UnboundedSender<DesktopInput>, oneshot::Sender<()>) {
+        let (client, mut server) = tokio::io::duplex(1 << 16);
+        let connected = Connected { stream: Box::new(client), width: 64, height: 32, name: String::new() };
+        let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (stop_tx, mut stop_rx) = oneshot::channel();
+        tokio::spawn(async move {
+            let surface = Arc::new(Mutex::new(Surface::new(64, 32)));
+            let (events, _events_rx) = tokio::sync::mpsc::unbounded_channel();
+            let wake = Arc::new(AtomicBool::new(false));
+            let config = crate::VncConfig {
+                server_name: String::new(),
+                username: String::new(),
+                password: oryxis_desktop::Password::new(""),
+                shared: true,
+                clipboard: true,
+                reconnect: oryxis_desktop::ReconnectPolicy::default(),
+                encodings: None,
+                security: None,
+                require_tls: false,
+                tally: None,
+            };
+            let mut carry = Carry::default();
+            let sink = Sink { surface: &surface, events: &events, wake: &wake };
+            let _ = run(connected, sink, &mut input_rx, &mut stop_rx, &config, &mut carry).await;
+        });
+        // SetPixelFormat (20), SetEncodings (4 + 4 each), the request (10).
+        let mut head = [0u8; 24];
+        server.read_exact(&mut head).await.unwrap();
+        let count = usize::from(u16::from_be_bytes([head[22], head[23]]));
+        let mut rest = vec![0u8; count * 4 + 10];
+        server.read_exact(&mut rest).await.unwrap();
+        (server, input_tx, stop_tx)
+    }
+
+    /// Nothing from the client for a while (a text held back).
+    async fn silent(server: &mut DuplexStream) {
+        // The update's answer (a request) comes first; anything after it
+        // within the wait is a message the test did not expect.
+        let mut request = [0u8; 10];
+        server.read_exact(&mut request).await.unwrap();
+        assert_eq!(request[0], 3);
+        let mut byte = [0u8; 1];
+        let read = tokio::time::timeout(Duration::from_millis(300), server.read(&mut byte)).await;
+        assert!(read.is_err(), "the client sent {byte:?} while it should hold its text");
+    }
+
+    #[tokio::test]
+    async fn a_text_waits_while_the_server_cannot_take_it_and_goes_when_it_can() {
+        let (mut server, input, _stop) = session().await;
+        availability(&mut server, false).await;
+        let mut request = [0u8; 10];
+        server.read_exact(&mut request).await.unwrap();
+        input.send(DesktopInput::LocalClipboard("held here".into())).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut byte = [0u8; 1];
+        assert!(tokio::time::timeout(Duration::from_millis(200), server.read(&mut byte)).await.is_err());
+        availability(&mut server, true).await;
+        assert_eq!(next_cut_text(&mut server).await, "held here");
+    }
+
+    #[tokio::test]
+    async fn a_text_from_the_desktop_is_not_announced_back_when_the_clipboard_opens() {
+        let (mut server, input, _stop) = session().await;
+        // ServerCutText "remote", then closed.
+        let mut cut = vec![3, 0, 0, 0];
+        cut.extend_from_slice(&6u32.to_be_bytes());
+        cut.extend_from_slice(b"remote");
+        server.write_all(&cut).await.unwrap();
+        availability(&mut server, false).await;
+        let mut request = [0u8; 10];
+        server.read_exact(&mut request).await.unwrap();
+        // The app wrote it locally and hands it back in.
+        input.send(DesktopInput::LocalClipboard("remote".into())).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        availability(&mut server, true).await;
+        silent(&mut server).await;
+    }
 }

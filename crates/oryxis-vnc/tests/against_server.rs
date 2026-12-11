@@ -61,11 +61,19 @@ fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
-/// A display number nobody holds (no lock file).
+/// A display number nobody holds (no lock file), never the same twice
+/// in this process (two tests starting together would otherwise pick the
+/// same one before either server wrote its lock), apart per process.
 fn free_display() -> u16 {
-    (40..400)
-        .find(|n| !std::path::Path::new(&format!("/tmp/.X{n}-lock")).exists())
-        .expect("a free X display")
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let base = 40 + (std::process::id() % 64) as u16 * 8;
+    loop {
+        let n = base + NEXT.fetch_add(1, Ordering::Relaxed) % 2000;
+        if !std::path::Path::new(&format!("/tmp/.X{n}-lock")).exists() {
+            return n;
+        }
+    }
 }
 
 impl Server {
