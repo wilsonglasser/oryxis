@@ -53,6 +53,12 @@ enum News {
     Fence { flags: u32, payload: Vec<u8> },
     /// Whether the server can exchange clipboard data now.
     ClipboardAvailable(bool),
+    /// The server takes extended PointerEvents.
+    ExtendedButtons,
+    /// The server's lock keys: bit 0 Scroll, 1 Num, 2 Caps.
+    Leds(u8),
+    /// Who repeats a held key: this client (true) or the server.
+    KeyRepeat { client: bool },
 }
 
 /// Where a session's output goes: the surface it paints, the events it
@@ -82,7 +88,7 @@ pub(crate) async fn run(
         s.resize(width, height);
     }
     let (read_half, mut writer) = tokio::io::split(stream);
-    let mut caps = Caps { qemu_keys: false, screen_id: None, width, height };
+    let mut caps = Caps::new(width, height);
     let mut held = Held::default();
 
     // Our pixel format, the encodings, and the whole screen.
@@ -151,6 +157,9 @@ pub(crate) async fn run(
                         input::continuous_updates(&mut out, true, caps.width, caps.height);
                     }
                 }
+                Some(News::ExtendedButtons) => caps.extended_buttons = true,
+                Some(News::Leds(leds)) => caps.leds = Some(leds),
+                Some(News::KeyRepeat { client }) => caps.server_repeats = !client,
                 Some(News::ClipboardAvailable(open)) => {
                     let reopened = open && !clipboard_open;
                     clipboard_open = open;
@@ -268,7 +277,7 @@ pub(crate) async fn run(
                             }
                             carry.clip_local = Some(text);
                         }
-                        other => held.encode(other, &caps, &mut out),
+                        other => held.encode(other, &mut caps, &mut out),
                     }
                 }
             }
@@ -316,6 +325,10 @@ struct ReadState {
     tight: decode::tight::Streams,
     zlibhex: decode::hextile::ZlibHex,
     jpeg: decode::jpeg::Tables,
+    /// The last pointer shape and whether the server shows it (VMware
+    /// Cursor State hides and shows it again).
+    pointer: oryxis_desktop::PointerShape,
+    pointer_hidden: bool,
     tally: Option<Arc<decode::Tally>>,
 }
 
@@ -333,6 +346,8 @@ async fn read_server<R: AsyncRead + Unpin>(
         tight: Default::default(),
         zlibhex: Default::default(),
         jpeg: Default::default(),
+        pointer: Default::default(),
+        pointer_hidden: false,
         tally,
     };
     loop {
@@ -468,15 +483,41 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 paint(surface, |s| s.copy_within(src_x, src_y, x, y, w, h));
                 drew = true;
             }
-            decode::CURSOR => {
-                if w > decode::MAX_CURSOR_SIDE || h > decode::MAX_CURSOR_SIDE {
-                    return Err(VncError::Protocol(format!("a {w}x{h} cursor")));
+            decode::CURSOR | decode::X_CURSOR | decode::CURSOR_WITH_ALPHA | decode::VMWARE_CURSOR => {
+                let shape = decode::pointer::read(reader, encoding, (x, y, w, h)).await.map_err(read_error)?;
+                state.pointer = shape.clone();
+                if !state.pointer_hidden {
+                    paint(surface, |s| s.set_pointer(shape));
                 }
-                let colours = wire::bytes(reader, pixels * BYTES_PER_PIXEL).await.map_err(read_error)?;
-                let mask = wire::bytes(reader, usize::from(w).div_ceil(8) * usize::from(h)).await.map_err(read_error)?;
-                let shape = decode::cursor(w, h, x, y, &colours, &mask);
+                drew = true;
+            }
+            decode::VMWARE_CURSOR_STATE => {
+                let flags = reader.read_u16().await.map_err(read_error)?;
+                state.pointer_hidden = flags & 1 == 0;
+                let shape = if state.pointer_hidden { oryxis_desktop::PointerShape::Hidden } else { state.pointer.clone() };
                 paint(surface, |s| s.set_pointer(shape));
                 drew = true;
+            }
+            decode::EXTENDED_MOUSE_BUTTONS => {
+                let _ = news.send(News::ExtendedButtons);
+            }
+            decode::QEMU_LED_STATE => {
+                let leds = reader.read_u8().await.map_err(read_error)?;
+                let _ = news.send(News::Leds(leds & 0b111));
+            }
+            decode::VMWARE_LED_STATE => {
+                let leds = reader.read_u32().await.map_err(read_error)?;
+                let _ = news.send(News::Leds((leds & 0b111) as u8));
+            }
+            decode::VMWARE_KEY_REPEAT => {
+                let enabled = reader.read_u16().await.map_err(read_error)?;
+                // Period and delay: the OS's own repeat stands for them.
+                wire::skip(reader, 8).await.map_err(read_error)?;
+                let _ = news.send(News::KeyRepeat { client: enabled == 1 });
+            }
+            decode::VMWARE_VM_STATE => {
+                let flags = reader.read_u16().await.map_err(read_error)?;
+                tracing::debug!(flags, "VMware virtual machine state");
             }
             decode::DESKTOP_SIZE => {
                 if !decode::desktop_size_ok(w, h) {

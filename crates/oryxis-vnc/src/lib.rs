@@ -27,8 +27,8 @@ mod wire;
 pub use config::VncConfig;
 pub use connect::{Connected, VncStream, connect};
 pub use oryxis_desktop::{
-    CertificateCheck, DesktopEvent, DesktopInput, InputSender, MouseButton, Password, ReconnectPolicy, ServerCertificate,
-    SessionEnd, Stop, Surface,
+    CertificateCheck, DesktopEvent, DesktopInput, InputSender, MouseButton, Password, PointerShape, ReconnectPolicy,
+    RemotePointer, ServerCertificate, SessionEnd, Stop, Surface,
 };
 pub use start::start;
 

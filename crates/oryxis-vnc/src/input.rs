@@ -20,13 +20,33 @@ pub(crate) struct Caps {
     pub screen_id: Option<u32>,
     pub width: u16,
     pub height: u16,
+    /// The server takes extended PointerEvents (ExtendedMouseButtons).
+    pub extended_buttons: bool,
+    /// The server's lock keys as it last said (QEMU or VMware LED state):
+    /// bit 0 Scroll Lock, 1 Num Lock, 2 Caps Lock. `None` until it has.
+    pub leds: Option<u8>,
+    /// The server repeats held keys itself (VMware Key Repeat): the OS's
+    /// repeats are not sent.
+    pub server_repeats: bool,
 }
+
+impl Caps {
+    pub(crate) fn new(width: u16, height: u16) -> Self {
+        Self { qemu_keys: false, screen_id: None, width, height, extended_buttons: false, leds: None, server_repeats: false }
+    }
+}
+
+/// The lock keys as LED bits, keysyms and scan codes.
+const LOCKS: [(u8, u32, u8); 3] = [(0b001, 0xff14, 0x46), (0b010, 0xff7f, 0x45), (0b100, 0xffe5, 0x3a)];
 
 /// What is held down, so a release goes out as the press did and a lost
 /// keyboard lets go of everything.
 #[derive(Debug, Default)]
 pub(crate) struct Held {
+    /// Buttons 1 to 7 (left, middle, right, the wheel's four).
     buttons: u8,
+    /// Back (bit 0) and forward (bit 1).
+    side: u8,
     x: u16,
     y: u16,
     /// Scan code (with its extended flag) to the keysym its press sent.
@@ -50,10 +70,22 @@ fn qemu_key_event(out: &mut Vec<u8>, down: bool, keysym: u32, code: u8, extended
     out.extend_from_slice(&keycode.to_be_bytes());
 }
 
-fn pointer_event(out: &mut Vec<u8>, mask: u8, x: u16, y: u16) {
-    out.extend_from_slice(&[5, mask]);
+/// A PointerEvent with buttons 1 to 7 in `mask` and the side buttons in
+/// `side`: extended (the marker bit and a byte of its own) once the server
+/// takes it, every event then (a plain one would read as the side buttons
+/// let go); else back is button 8 and forward has no place.
+fn pointer_event(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, x: u16, y: u16) {
+    let mask = mask & 0x7f;
+    if caps.extended_buttons {
+        out.extend_from_slice(&[5, mask | 0x80]);
+    } else {
+        out.extend_from_slice(&[5, mask | if side & 1 != 0 { 0x80 } else { 0 }]);
+    }
     out.extend_from_slice(&x.to_be_bytes());
     out.extend_from_slice(&y.to_be_bytes());
+    if caps.extended_buttons {
+        out.push(side);
+    }
 }
 
 pub(crate) fn update_request(out: &mut Vec<u8>, incremental: bool, width: u16, height: u16) {
@@ -118,8 +150,10 @@ fn char_keysym(c: char) -> u32 {
 impl Held {
     /// Write what one input becomes. Resize and the clipboard are the
     /// session's, not wire input, and write nothing here.
-    pub(crate) fn encode(&mut self, input: DesktopInput, caps: &Caps, out: &mut Vec<u8>) {
+    pub(crate) fn encode(&mut self, input: DesktopInput, caps: &mut Caps, out: &mut Vec<u8>) {
         match input {
+            // The server repeats a held key itself.
+            DesktopInput::KeyRepeated { .. } if caps.server_repeats => {}
             DesktopInput::KeyPressed { code, extended, keysym } | DesktopInput::KeyRepeated { code, extended, keysym } => {
                 // A key that types nothing a keysym names (a dead key: its
                 // composition arrives as the NEXT key's keysym, á for ´ then
@@ -144,23 +178,26 @@ impl Held {
             DesktopInput::MouseMove { x, y } => {
                 self.x = x.min(caps.width.saturating_sub(1));
                 self.y = y.min(caps.height.saturating_sub(1));
-                pointer_event(out, self.buttons, self.x, self.y);
+                pointer_event(out, caps, self.buttons, self.side, self.x, self.y);
             }
             DesktopInput::MouseButton { button, pressed } => {
-                let bit = match button {
-                    MouseButton::Left => 0x01,
-                    MouseButton::Middle => 0x02,
-                    MouseButton::Right => 0x04,
-                    // RFB's eight buttons end at the horizontal wheel: no
-                    // room for back and forward without an extension.
-                    MouseButton::Back | MouseButton::Forward => return,
+                let (field, bit) = match button {
+                    MouseButton::Left => (&mut self.buttons, 0x01),
+                    MouseButton::Middle => (&mut self.buttons, 0x02),
+                    MouseButton::Right => (&mut self.buttons, 0x04),
+                    MouseButton::Back => (&mut self.side, 0x01),
+                    MouseButton::Forward => (&mut self.side, 0x02),
                 };
                 if pressed {
-                    self.buttons |= bit;
+                    *field |= bit;
                 } else {
-                    self.buttons &= !bit;
+                    *field &= !bit;
                 }
-                pointer_event(out, self.buttons, self.x, self.y);
+                // Forward has no place in a plain PointerEvent.
+                if button == MouseButton::Forward && !caps.extended_buttons {
+                    return;
+                }
+                pointer_event(out, caps, self.buttons, self.side, self.x, self.y);
             }
             DesktopInput::Wheel { vertical, units } => {
                 let axis = usize::from(!vertical);
@@ -174,8 +211,8 @@ impl Held {
                         (false, false) => 0x20,
                         (false, true) => 0x40,
                     };
-                    pointer_event(out, self.buttons | bit, self.x, self.y);
-                    pointer_event(out, self.buttons, self.x, self.y);
+                    pointer_event(out, caps, self.buttons | bit, self.side, self.x, self.y);
+                    pointer_event(out, caps, self.buttons, self.side, self.x, self.y);
                     self.wheel[axis] -= UNITS_PER_NOTCH * if away { 1 } else { -1 };
                 }
             }
@@ -184,14 +221,31 @@ impl Held {
                 for ((code, extended), keysym) in held {
                     self.key(out, caps, false, keysym, code, extended);
                 }
-                if self.buttons != 0 {
+                if self.buttons != 0 || self.side != 0 {
                     self.buttons = 0;
-                    pointer_event(out, 0, self.x, self.y);
+                    self.side = 0;
+                    pointer_event(out, caps, 0, 0, self.x, self.y);
                 }
                 self.wheel = [0, 0];
             }
-            // RFB has no lock-key synchronisation; the keysyms carry case.
-            DesktopInput::SyncLocks { .. } | DesktopInput::Resize { .. } | DesktopInput::LocalClipboard(_) => {}
+            DesktopInput::SyncLocks { caps: caps_lock, num, scroll } => {
+                // Only against a state the server said: each lock that
+                // differs from this machine's is pressed and let go of
+                // once, and taken as matching until the server says
+                // otherwise (a second sync must not toggle it back).
+                let Some(leds) = caps.leds else {
+                    return;
+                };
+                let local = u8::from(scroll) | u8::from(num) << 1 | u8::from(caps_lock) << 2;
+                for (bit, keysym, code) in LOCKS {
+                    if (leds ^ local) & bit != 0 {
+                        self.key(out, caps, true, keysym, code, false);
+                        self.key(out, caps, false, keysym, code, false);
+                    }
+                }
+                caps.leds = Some(local);
+            }
+            DesktopInput::Resize { .. } | DesktopInput::LocalClipboard(_) => {}
         }
     }
 
@@ -216,7 +270,7 @@ mod tests {
     use super::*;
 
     fn caps(qemu: bool) -> Caps {
-        Caps { qemu_keys: qemu, screen_id: None, width: 800, height: 600 }
+        Caps { qemu_keys: qemu, ..Caps::new(800, 600) }
     }
 
     #[test]
@@ -225,8 +279,8 @@ mod tests {
         let mut out = Vec::new();
         // Shift+2 pressed as '@', released after Shift as '2': the server
         // must see '@' go up, or it holds it forever.
-        held.encode(DesktopInput::KeyPressed { code: 0x03, extended: false, keysym: 0x40 }, &caps(false), &mut out);
-        held.encode(DesktopInput::KeyReleased { code: 0x03, extended: false, keysym: 0x32 }, &caps(false), &mut out);
+        held.encode(DesktopInput::KeyPressed { code: 0x03, extended: false, keysym: 0x40 }, &mut caps(false), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x03, extended: false, keysym: 0x32 }, &mut caps(false), &mut out);
         assert_eq!(out, [4, 1, 0, 0, 0, 0, 0, 0x40, 4, 0, 0, 0, 0, 0, 0, 0x40]);
     }
 
@@ -235,11 +289,11 @@ mod tests {
         let mut held = Held::default();
         let mut out = Vec::new();
         // ´ (ABNT2, scan code 0x1A, no keysym), then a typing á.
-        held.encode(DesktopInput::KeyPressed { code: 0x1a, extended: false, keysym: 0 }, &caps(true), &mut out);
-        held.encode(DesktopInput::KeyReleased { code: 0x1a, extended: false, keysym: 0 }, &caps(true), &mut out);
+        held.encode(DesktopInput::KeyPressed { code: 0x1a, extended: false, keysym: 0 }, &mut caps(true), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x1a, extended: false, keysym: 0 }, &mut caps(true), &mut out);
         assert!(out.is_empty(), "the dead key itself goes nowhere");
-        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0xe1 }, &caps(true), &mut out);
-        held.encode(DesktopInput::KeyReleased { code: 0x1e, extended: false, keysym: 0x61 }, &caps(true), &mut out);
+        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0xe1 }, &mut caps(true), &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x1e, extended: false, keysym: 0x61 }, &mut caps(true), &mut out);
         // Pressed and let go of as á (with a's scan code beside it).
         assert_eq!(&out[4..8], &[0, 0, 0, 0xe1], "pressed as á");
         assert_eq!(&out[16..20], &[0, 0, 0, 0xe1], "and let go of as á");
@@ -251,7 +305,7 @@ mod tests {
         let mut held = Held::default();
         let mut out = Vec::new();
         // Right Ctrl: E0 1D.
-        held.encode(DesktopInput::KeyPressed { code: 0x1d, extended: true, keysym: 0xffe4 }, &caps(true), &mut out);
+        held.encode(DesktopInput::KeyPressed { code: 0x1d, extended: true, keysym: 0xffe4 }, &mut caps(true), &mut out);
         assert_eq!(out, [255, 0, 0, 1, 0, 0, 0xff, 0xe4, 0, 0, 0, 0x9d]);
     }
 
@@ -259,9 +313,9 @@ mod tests {
     fn the_wheel_clicks_once_per_notch_and_keeps_the_rest() {
         let mut held = Held::default();
         let mut out = Vec::new();
-        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &caps(false), &mut out);
+        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &mut caps(false), &mut out);
         assert!(out.is_empty(), "half a notch sends nothing yet");
-        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &caps(false), &mut out);
+        held.encode(DesktopInput::Wheel { vertical: true, units: 60 }, &mut caps(false), &mut out);
         assert_eq!(out, [5, 0x08, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0]);
     }
 
@@ -269,11 +323,67 @@ mod tests {
     fn a_lost_keyboard_lets_go_of_everything() {
         let mut held = Held::default();
         let mut out = Vec::new();
-        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0x61 }, &caps(false), &mut out);
-        held.encode(DesktopInput::MouseButton { button: MouseButton::Left, pressed: true }, &caps(false), &mut out);
+        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0x61 }, &mut caps(false), &mut out);
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Left, pressed: true }, &mut caps(false), &mut out);
         out.clear();
-        held.encode(DesktopInput::ReleaseAll, &caps(false), &mut out);
+        held.encode(DesktopInput::ReleaseAll, &mut caps(false), &mut out);
         assert_eq!(out, [4, 0, 0, 0, 0, 0, 0, 0x61, 5, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn side_buttons_go_as_button_8_then_in_the_extended_event() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        let mut plain = caps(false);
+        // Without the extension: back is button 8, forward goes nowhere.
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Back, pressed: true }, &mut plain, &mut out);
+        assert_eq!(out, [5, 0x80, 0, 0, 0, 0]);
+        out.clear();
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Forward, pressed: true }, &mut plain, &mut out);
+        assert!(out.is_empty());
+        // The server took the extension: every event extended, the side
+        // buttons in their own byte (back and forward both held now).
+        let mut extended = Caps { extended_buttons: true, ..caps(false) };
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Left, pressed: true }, &mut extended, &mut out);
+        assert_eq!(out, [5, 0x81, 0, 0, 0, 0, 0b11]);
+        out.clear();
+        held.encode(DesktopInput::MouseMove { x: 3, y: 4 }, &mut extended, &mut out);
+        assert_eq!(out, [5, 0x81, 0, 3, 0, 4, 0b11]);
+        out.clear();
+        // A lost keyboard lets go of the side buttons too.
+        held.encode(DesktopInput::ReleaseAll, &mut extended, &mut out);
+        assert_eq!(out, [5, 0x80, 0, 3, 0, 4, 0]);
+    }
+
+    #[test]
+    fn a_lock_sync_toggles_only_what_differs_from_the_server_and_only_once() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        let mut caps = caps(false);
+        // The server has not said its locks: nothing.
+        held.encode(DesktopInput::SyncLocks { caps: true, num: false, scroll: false }, &mut caps, &mut out);
+        assert!(out.is_empty());
+        // It has Num Lock on; here Caps Lock is on and Num Lock off.
+        caps.leds = Some(0b010);
+        held.encode(DesktopInput::SyncLocks { caps: true, num: false, scroll: false }, &mut caps, &mut out);
+        let num: &[u8] = &[4, 1, 0, 0, 0, 0, 0xff, 0x7f, 4, 0, 0, 0, 0, 0, 0xff, 0x7f];
+        let caps_lock: &[u8] = &[4, 1, 0, 0, 0, 0, 0xff, 0xe5, 4, 0, 0, 0, 0, 0, 0xff, 0xe5];
+        assert_eq!(out, [num, caps_lock].concat());
+        out.clear();
+        // The same sync again before the server answers: nothing more.
+        held.encode(DesktopInput::SyncLocks { caps: true, num: false, scroll: false }, &mut caps, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn os_repeats_stay_home_while_the_server_repeats_keys_itself() {
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        let mut caps = Caps { server_repeats: true, ..caps(false) };
+        held.encode(DesktopInput::KeyPressed { code: 0x1e, extended: false, keysym: 0x61 }, &mut caps, &mut out);
+        let pressed = out.len();
+        held.encode(DesktopInput::KeyRepeated { code: 0x1e, extended: false, keysym: 0x61 }, &mut caps, &mut out);
+        assert_eq!(out.len(), pressed);
     }
 
     #[test]

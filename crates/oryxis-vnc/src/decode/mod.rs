@@ -5,13 +5,12 @@
 //! which is the surface's RGBA once the X is made opaque. A "compressed
 //! pixel" (ZRLE, Tight) is then the three low bytes, R, G, B.
 
-use std::sync::Arc;
 
-use oryxis_desktop::{PointerShape, RemotePointer};
 
 pub(crate) mod hextile;
 pub(crate) mod inflate;
 pub(crate) mod jpeg;
+pub(crate) mod pointer;
 pub(crate) mod rect;
 pub(crate) mod rre;
 pub mod tight;
@@ -46,6 +45,15 @@ pub const JPEG: i32 = 21;
 pub const TIGHT_PNG: i32 = -260;
 // Pseudo-encodings.
 pub const CURSOR: i32 = -239;
+pub const X_CURSOR: i32 = -240;
+pub const CURSOR_WITH_ALPHA: i32 = -314;
+pub const QEMU_LED_STATE: i32 = -261;
+pub const EXTENDED_MOUSE_BUTTONS: i32 = -316;
+pub const VMWARE_CURSOR: i32 = 0x574d_5664;
+pub const VMWARE_CURSOR_STATE: i32 = 0x574d_5665;
+pub const VMWARE_KEY_REPEAT: i32 = 0x574d_5667;
+pub const VMWARE_LED_STATE: i32 = 0x574d_5668;
+pub const VMWARE_VM_STATE: i32 = 0x574d_566a;
 pub const DESKTOP_SIZE: i32 = -223;
 pub const LAST_RECT: i32 = -224;
 pub const QEMU_EXTENDED_KEY: i32 = -258;
@@ -84,7 +92,12 @@ pub const ENCODINGS: &[i32] = &[
     CORRE,
     RRE,
     RAW,
+    // The pointer as its own picture, the richest form first.
+    CURSOR_WITH_ALPHA,
+    VMWARE_CURSOR,
     CURSOR,
+    X_CURSOR,
+    VMWARE_CURSOR_STATE,
     DESKTOP_SIZE,
     EXTENDED_DESKTOP_SIZE,
     LAST_RECT,
@@ -95,6 +108,15 @@ pub const ENCODINGS: &[i32] = &[
     FENCE,
     TIGHT_WITHOUT_ZLIB,
     CLIPBOARD_AVAILABILITY,
+    EXTENDED_MOUSE_BUTTONS,
+    QEMU_LED_STATE,
+    VMWARE_LED_STATE,
+    VMWARE_KEY_REPEAT,
+    VMWARE_VM_STATE,
+    // Not announced: QEMU Pointer Motion Change (-257) and VMware Cursor
+    // Position, which need the pane to move or grab the local pointer,
+    // and VMware Display Mode Change, which changes the pixel format every
+    // decoder here reads.
     // CHOSEN: TigerVNC's own defaults (quality 8, zlib level 2): JPEG only
     // where a server sees a photo-like area, text through palettes.
     jpeg_quality(8),
@@ -139,36 +161,6 @@ pub(crate) fn inside(x: u16, y: u16, w: u16, h: u16, width: u16, height: u16) ->
     u32::from(x) + u32::from(w) <= u32::from(width) && u32::from(y) + u32::from(h) <= u32::from(height)
 }
 
-/// The Cursor pseudo-encoding's payload (rfbproto 7.8.1): the pixels in
-/// the client's format, then a 1-bit mask, rows padded to whole bytes.
-/// Straight RGBA, fully opaque where the mask is set and fully clear (and
-/// black) where it is not.
-pub(crate) fn cursor(width: u16, height: u16, hot_x: u16, hot_y: u16, pixels: &[u8], mask: &[u8]) -> PointerShape {
-    if width == 0 || height == 0 {
-        return PointerShape::Hidden;
-    }
-    let (w, h) = (usize::from(width), usize::from(height));
-    let mask_stride = w.div_ceil(8);
-    let mut rgba = vec![0u8; w * h * 4];
-    for y in 0..h {
-        for x in 0..w {
-            let shown = mask.get(y * mask_stride + x / 8).is_some_and(|byte| byte & (0x80 >> (x % 8)) != 0);
-            if shown {
-                let at = (y * w + x) * 4;
-                rgba[at..at + 3].copy_from_slice(&pixels[at..at + 3]);
-                rgba[at + 3] = 0xff;
-            }
-        }
-    }
-    PointerShape::Bitmap(Arc::new(RemotePointer {
-        width,
-        height,
-        hotspot_x: hot_x.min(width - 1),
-        hotspot_y: hot_y.min(height - 1),
-        rgba,
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,16 +176,4 @@ mod tests {
         assert!(!inside(65535, 65535, 65535, 65535, 640, 480));
     }
 
-    #[test]
-    fn the_cursor_is_opaque_where_the_mask_says_and_clear_elsewhere() {
-        // 2 x 1: the first pixel shown (red), the second masked out.
-        let pixels = [255, 0, 0, 0, 0, 255, 0, 0];
-        let PointerShape::Bitmap(pointer) = cursor(2, 1, 5, 5, &pixels, &[0b1000_0000]) else {
-            panic!("a bitmap");
-        };
-        assert_eq!(pointer.rgba, [255, 0, 0, 255, 0, 0, 0, 0]);
-        // The hot spot is kept inside the picture.
-        assert_eq!((pointer.hotspot_x, pointer.hotspot_y), (1, 0));
-        assert_eq!(cursor(0, 0, 0, 0, &[], &[]), PointerShape::Hidden);
-    }
 }

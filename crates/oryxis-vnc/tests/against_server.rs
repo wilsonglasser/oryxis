@@ -1161,3 +1161,83 @@ async fn realvncs_rsa_aes_types_check_the_servers_key_and_log_in() {
         assert!(matches!(running.session.finished.await, Err(VncError::AuthFailed(_))), "{name}");
     }
 }
+
+/// The lock keys `xset q` reports on `display`: Caps, Num, Scroll.
+fn x_locks(display: &str) -> (bool, bool, bool) {
+    let out = Command::new("xset").args(["-display", display, "q"]).output().expect("xset runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let on = |name: &str| {
+        text.split(name).nth(1).is_some_and(|rest| rest.trim_start_matches([':', ' ']).starts_with("on"))
+    };
+    (on("Caps Lock"), on("Num Lock"), on("Scroll Lock"))
+}
+
+#[tokio::test]
+#[ignore = "needs Xvnc: ORYXIS_VNC_XVNC"]
+async fn xvnc_sends_its_pointer_with_alpha_and_its_lock_keys_follow_this_machine() {
+    use oryxis_vnc::decode;
+    use oryxis_vnc::PointerShape;
+    let server = Server::start("pointer-locks", "None", None);
+    let tally = Arc::new(decode::Tally::default());
+    let mut announced = config("");
+    announced.tally = Some(Arc::clone(&tally));
+    let mut running = start(server.port, announced).unwrap();
+    running.until("the desktop", |s| s.width() == 640).await;
+    // A cursor change makes it send the shape (a themed arrow, with a
+    // soft shadow: partly transparent pixels).
+    let status = Command::new("xsetroot").args(["-display", &server.display, "-cursor_name", "left_ptr"]).status().unwrap();
+    assert!(status.success());
+    running.session.input.send(DesktopInput::MouseMove { x: 100, y: 100 });
+    running.until("the pointer as a bitmap", |s| matches!(s.pointer(), PointerShape::Bitmap(_))).await;
+    assert!(tally.get(decode::CURSOR_WITH_ALPHA) > 0, "Xvnc sent its pointer another way");
+    // Opaque, clear and partly transparent pixels, the colour of each
+    // made straight (no channel above what its alpha allows once
+    // premultiplied again).
+    let PointerShape::Bitmap(pointer) = running.surface.lock().unwrap().pointer().clone() else { unreachable!() };
+    let alphas: Vec<u8> = pointer.rgba.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+    assert!(alphas.contains(&0) && alphas.contains(&255) && alphas.iter().any(|a| (1..255).contains(a)), "{alphas:?}");
+    assert!(pointer.rgba.as_chunks::<4>().0.iter().any(|p| (1..128).contains(&p[3]) && p[0] > p[3]), "no colour was made straight");
+
+    // The server said its locks (all off); this machine has Caps Lock on.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tally.get(decode::QEMU_LED_STATE) + tally.get(decode::VMWARE_LED_STATE) == 0 {
+        assert!(tokio::time::Instant::now() < deadline, "Xvnc never said its lock keys");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(x_locks(&server.display), (false, false, false));
+    running.session.input.send(DesktopInput::SyncLocks { caps: true, num: false, scroll: false });
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while x_locks(&server.display) != (true, false, false) {
+        assert!(tokio::time::Instant::now() < deadline, "Caps Lock did not follow: {:?}", x_locks(&server.display));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // In step now: the same sync toggles nothing.
+    running.session.input.send(DesktopInput::SyncLocks { caps: true, num: false, scroll: false });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(x_locks(&server.display), (true, false, false));
+    running.session.stop.stop();
+}
+
+#[tokio::test]
+#[ignore = "needs Xtightvnc: ORYXIS_VNC_XTIGHTVNC"]
+async fn tightvnc_sends_its_pointer_as_an_x_cursor() {
+    use oryxis_vnc::decode;
+    use oryxis_vnc::PointerShape;
+    let server = TightServer::start("x-cursor", None);
+    let tally = Arc::new(decode::Tally::default());
+    let mut announced = config("");
+    announced.encodings = Some(vec![decode::RAW, decode::X_CURSOR, decode::DESKTOP_SIZE]);
+    announced.tally = Some(Arc::clone(&tally));
+    let mut running = start(server.port, announced).unwrap();
+    running.until("the desktop", |s| s.width() == 640).await;
+    // A cursor change makes it send the shape.
+    let status = Command::new("xsetroot")
+        .args(["-display", &format!("127.0.0.1:{}", server.display), "-cursor_name", "left_ptr"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    running.session.input.send(DesktopInput::MouseMove { x: 100, y: 100 });
+    running.until("the pointer as a bitmap", |s| matches!(s.pointer(), PointerShape::Bitmap(_))).await;
+    assert!(tally.get(decode::X_CURSOR) > 0);
+    running.session.stop.stop();
+}

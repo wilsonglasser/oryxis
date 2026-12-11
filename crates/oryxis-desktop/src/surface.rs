@@ -25,7 +25,7 @@ pub enum PointerShape {
     Bitmap(Arc<RemotePointer>),
 }
 
-/// A pointer bitmap: premultiplied RGBA, with its hotspot.
+/// A pointer bitmap: straight (not premultiplied) RGBA, with its hotspot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemotePointer {
     pub width: u16,
