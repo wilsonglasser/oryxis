@@ -62,6 +62,9 @@ pub const VMWARE_CURSOR: i32 = 0x574d_5664;
 pub const VMWARE_CURSOR_STATE: i32 = 0x574d_5665;
 pub const VMWARE_KEY_REPEAT: i32 = 0x574d_5667;
 pub const VMWARE_LED_STATE: i32 = 0x574d_5668;
+/// libvncserver's lock-key state: x holds its modifier mask (Caps Lock 2,
+/// Num Lock 128, Scroll Lock 256).
+pub const KEYBOARD_LED_STATE: i32 = 0xFFFE_0000_u32 as i32;
 pub const VMWARE_VM_STATE: i32 = 0x574d_566a;
 pub const DESKTOP_SIZE: i32 = -223;
 pub const LAST_RECT: i32 = -224;
@@ -124,6 +127,7 @@ pub const ENCODINGS: &[i32] = &[
     EXTENDED_MOUSE_BUTTONS,
     QEMU_LED_STATE,
     VMWARE_LED_STATE,
+    KEYBOARD_LED_STATE,
     VMWARE_KEY_REPEAT,
     VMWARE_VM_STATE,
     // Not announced: QEMU Pointer Motion Change (-257) and VMware Cursor

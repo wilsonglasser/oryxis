@@ -593,6 +593,11 @@ async fn framebuffer_update<R: AsyncRead + Unpin>(
                 let leds = reader.read_u32().await.map_err(read_error)?;
                 let _ = news.send(News::Leds((leds & 0b111) as u8));
             }
+            decode::KEYBOARD_LED_STATE => {
+                // No payload: the header's x is the mask.
+                let leds = u8::from(x & 256 != 0) | u8::from(x & 128 != 0) << 1 | u8::from(x & 2 != 0) << 2;
+                let _ = news.send(News::Leds(leds));
+            }
             decode::VMWARE_KEY_REPEAT => {
                 let enabled = reader.read_u16().await.map_err(read_error)?;
                 // Period and delay: the OS's own repeat stands for them.
@@ -873,6 +878,23 @@ mod tests {
         assert_eq!(surface.pixel(128 + 45, 12), Surface::new(1, 1).pixel(0, 0));
         assert_eq!(surface.pixel(128 + 16, 40), Surface::new(1, 1).pixel(0, 0));
         drop(surface);
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn libvncservers_lock_state_drives_the_lock_sync() {
+        let mut started = session_with((64, 32), H264Start::none()).await;
+        // Its KeyboardLedState: Caps Lock (mask 2) on, the rest off.
+        let mut update = vec![0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0];
+        update.extend_from_slice(&decode::KEYBOARD_LED_STATE.to_be_bytes());
+        started.server.write_all(&update).await.unwrap();
+        let mut request = [0u8; 10];
+        started.server.read_exact(&mut request).await.unwrap();
+        // Here Caps Lock is off: one press and release of it.
+        started.input.send(DesktopInput::SyncLocks { caps: false, num: false, scroll: false }).unwrap();
+        let mut keys = [0u8; 16];
+        started.server.read_exact(&mut keys).await.unwrap();
+        assert_eq!(keys, [4, 1, 0, 0, 0, 0, 0xff, 0xe5, 4, 0, 0, 0, 0, 0, 0xff, 0xe5]);
         let _ = started.stop.send(());
     }
 }
