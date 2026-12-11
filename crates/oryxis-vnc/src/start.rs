@@ -62,9 +62,11 @@ where
                 let mut carry = Carry::default();
                 let mut row = 0u32;
                 let mut ever_up = false;
-                // The server's VeNCrypt had only TLS this client cannot do:
-                // the next connects choose another security type.
-                let mut avoid_vencrypt = false;
+                // What the server turned out not to do: the next connects
+                // choose around it.
+                let mut avoid = crate::connect::Avoid::default();
+                // A Mac that withheld its ServerInit is dialled again once.
+                let mut withheld_retried = false;
                 let h264 = oryxis_desktop::h264::decoders(config.openh264_library.as_deref());
                 // Where a server sent the session (ClientRedirect), and how
                 // many times in a row.
@@ -95,7 +97,7 @@ where
                         _ = &mut stop => return Err(VncError::Stopped),
                         connected = tokio::time::timeout(policy.attempt_timeout, async {
                             let (stream, _) = open(target.clone()).await.map_err(open_error)?;
-                            crate::connect::connect_with(Box::new(stream), &config, check.clone(), avoid_vencrypt).await
+                            crate::connect::connect_with(Box::new(stream), &config, check.clone(), avoid).await
                         }) => connected.unwrap_or_else(|_| {
                             Err(VncError::Transport(format!("no answer within {} s", policy.attempt_timeout.as_secs())))
                         }),
@@ -112,9 +114,23 @@ where
                         Ok(connected) => connected,
                         // Nothing sent yet but the choice of VeNCrypt: at
                         // once, choosing another security type.
-                        Err(VncError::NoUsableTls(offered)) if !avoid_vencrypt => {
+                        Err(VncError::NoUsableTls(offered)) if !avoid.vencrypt => {
                             tracing::info!(%offered, "vnc: the server's VeNCrypt has no usable subtype; choosing another type");
-                            avoid_vencrypt = true;
+                            avoid.vencrypt = true;
+                            continue;
+                        }
+                        // Nothing sent past the version: as RFB 3.8.
+                        Err(VncError::AppleProfileUnavailable(offered)) if !avoid.apple => {
+                            tracing::info!(%offered, "vnc: the Mac's own profile has no SRP login; speaking RFB 3.8");
+                            avoid.apple = true;
+                            continue;
+                        }
+                        // The login was taken: the same one on a fresh
+                        // connection, once (Remora's recovery of the Mac's
+                        // lost wake-up).
+                        Err(VncError::ServerInitWithheld) if !withheld_retried => {
+                            tracing::info!("vnc: the Mac sent no ServerInit; dialling again once");
+                            withheld_retried = true;
                             continue;
                         }
                         // The session's first connect is the user's: its

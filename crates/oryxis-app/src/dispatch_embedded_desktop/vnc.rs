@@ -242,6 +242,10 @@ fn describe(error: &oryxis_vnc::VncError) -> String {
         // Only when the server's other types are none either (the session
         // chooses another type by itself first).
         E::NoUsableTls(detail) => with("remote_desktop_error_unsupported", detail),
+        // Only when the RFB 3.8 dial after it found nothing either.
+        E::AppleProfileUnavailable(detail) => with("remote_desktop_error_unsupported", detail),
+        // Only when the Mac withheld it again on the dial after.
+        E::ServerInitWithheld => with("remote_desktop_error_transport", &error.to_string()),
         E::TlsGone => t("remote_desktop_error_tls_gone").to_string(),
         E::Protocol(detail) => with("remote_desktop_error_protocol", detail),
         E::Transport(detail) => with("remote_desktop_error_transport", detail),

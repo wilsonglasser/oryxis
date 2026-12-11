@@ -114,6 +114,11 @@ pub(crate) async fn run(
     carry: &mut Carry,
     h264: &mut H264Start,
 ) -> Result<Ended, VncError> {
+    let mut connected = connected;
+    // macOS Screen Sharing's own profile has a session of its own.
+    if let Some(profile) = connected.apple.take() {
+        return crate::apple::session::run(connected, profile, sink, input_rx, stop, config, carry).await;
+    }
     let clipboard = config.clipboard;
     let encodings = config.encodings.as_deref();
     let Sink { surface, events, wake } = sink;
@@ -877,7 +882,7 @@ mod tests {
         configure: impl FnOnce(&mut crate::VncConfig) + Send + 'static,
     ) -> Started {
         let (client, mut server) = tokio::io::duplex(1 << 16);
-        let connected = Connected { stream: Box::new(client), width, height, name: String::new() };
+        let connected = Connected { stream: Box::new(client), width, height, name: String::new(), apple: None };
         let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
         let (stop_tx, mut stop_rx) = oneshot::channel();
         let surface = Arc::new(Mutex::new(Surface::new(width, height)));

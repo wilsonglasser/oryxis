@@ -18,6 +18,9 @@ pub struct Connected {
     pub(crate) height: u16,
     /// The desktop's name, as the server gave it.
     pub(crate) name: String,
+    /// The connection speaks macOS Screen Sharing's own profile (3.889,
+    /// `apple`): its session is `apple::session`'s.
+    pub(crate) apple: Option<crate::apple::Profile>,
 }
 
 impl Connected {
@@ -78,12 +81,34 @@ impl Version {
     }
 }
 
+/// The banner of macOS Screen Sharing's own profile, answered as it is
+/// when the host can log in with Apple's SRP login (a user and a
+/// password known).
+const APPLE_889: &[u8; 12] = b"RFB 003.889\n";
+
+/// What earlier tries of this session found a server cannot do, left out
+/// of the next one's choices.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Avoid {
+    /// VeNCrypt offered only TLS this client cannot do.
+    pub vencrypt: bool,
+    /// The Mac answered its own profile without the SRP login (type 36).
+    pub apple: bool,
+}
+
+/// How long a Mac may take to start ServerInit after the ClientInit:
+/// macOS 26.6.2 can lose the wake-up that serves it and wait for the next
+/// client (Remora measured it; its read deadline, kept).
+const SERVER_INIT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The security types this client implements, by their RFB number.
 const SECURITY_NONE: u8 = 1;
 const SECURITY_VNC_AUTH: u8 = 2;
 const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 const SECURITY_ARD: u8 = 30;
+/// Apple's SRP login (macOS Screen Sharing's own profile only).
+pub(crate) const SECURITY_APPLE_SRP: u8 = 36;
 /// UltraVNC's Windows account login (MSLogon II): a 64-bit
 /// Diffie-Hellman and DES. Weak; chosen only when the host names a user.
 const SECURITY_MSLOGON2: u8 = 113;
@@ -149,16 +174,15 @@ pub async fn connect<S>(stream: S, config: &VncConfig, check: CertificateCheck) 
 where
     S: VncStream,
 {
-    connect_with(Box::new(stream), config, check, false).await
+    connect_with(Box::new(stream), config, check, Avoid::default()).await
 }
 
-/// [`connect`], leaving VeNCrypt out of the choice when `avoid_vencrypt`
-/// (the server's offered only TLS this client cannot do, last time).
+/// [`connect`], leaving out what earlier tries found the server cannot do.
 pub(crate) async fn connect_with(
     mut stream: Box<dyn VncStream>,
     config: &VncConfig,
     check: CertificateCheck,
-    avoid_vencrypt: bool,
+    avoid: Avoid,
 ) -> Result<Connected, VncError> {
     let before = |e| io_error(Stage::BeforeLogin, e);
     let after = |e| io_error(Stage::AfterLogin, e);
@@ -166,7 +190,14 @@ pub(crate) async fn connect_with(
     let mut banner = [0u8; 12];
     stream.read_exact(&mut banner).await.map_err(before)?;
     let version = Version::parse(&banner)?;
-    stream.write_all(version.banner()).await.map_err(before)?;
+    // A Mac speaking its own profile, and a host that logs in to it with
+    // an account: answered in that profile, whose login is SRP.
+    let apple = &banner == APPLE_889
+        && !avoid.apple
+        && !config.username.is_empty()
+        && !config.password.is_empty()
+        && config.security.as_ref().is_none_or(|only| only.contains(&SECURITY_APPLE_SRP));
+    stream.write_all(if apple { APPLE_889 } else { version.banner() }).await.map_err(before)?;
 
     let offered: Vec<u8> = if version == Version::V3_3 {
         // 3.3: the server decides, and says so as a u32.
@@ -183,6 +214,16 @@ pub(crate) async fn connect_with(
     };
     let have_password = !config.password.is_empty();
     let chosen = match &config.security {
+        // The profile's login, and only it (nothing sent yet: the next try
+        // answers as RFB 3.8).
+        _ if apple => {
+            if !offered.contains(&SECURITY_APPLE_SRP) {
+                return Err(VncError::AppleProfileUnavailable(
+                    offered.iter().map(|t| security_name(*t)).collect::<Vec<_>>().join(", "),
+                ));
+            }
+            SECURITY_APPLE_SRP
+        }
         Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
             Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
             Some(chosen)
@@ -197,19 +238,23 @@ pub(crate) async fn connect_with(
         None => choose_security(
             &offered,
             Have { password: have_password, user: !config.username.is_empty(), target: !config.xvp_target.is_empty() },
-            avoid_vencrypt,
+            avoid.vencrypt,
         )?,
     };
-    // A pinned server spoke an encrypted, authenticated type before.
-    if config.require_tls && chosen != SECURITY_VENCRYPT && !RA2_ENCRYPTED.contains(&chosen) {
+    // A pinned server spoke an encrypted, authenticated type before (the
+    // Apple profile's session is encrypted, its server proved by SRP).
+    if config.require_tls && chosen != SECURITY_VENCRYPT && chosen != SECURITY_APPLE_SRP && !RA2_ENCRYPTED.contains(&chosen) {
         return Err(VncError::TlsGone);
     }
     // The Tight security type adds the server's capability lists after
     // ServerInit.
     let mut tight_extensions = false;
-    if version != Version::V3_3 {
+    // A Mac reads type 36 and the first SRP message from one delivery:
+    // the login writes both.
+    if version != Version::V3_3 && chosen != SECURITY_APPLE_SRP {
         stream.write_u8(chosen).await.map_err(before)?;
     }
+    let mut wrapping_key = None;
 
     match chosen {
         SECURITY_NONE => {
@@ -256,6 +301,10 @@ pub(crate) async fn connect_with(
             tight_extensions = true;
         }
         SECURITY_ARD => apple_remote_desktop(&mut stream, config, version).await?,
+        SECURITY_APPLE_SRP => {
+            wrapping_key = Some(crate::apple::srp::login(&mut stream, config).await?);
+            security_result(&mut stream, Version::V3_8).await?;
+        }
         ra2 if crate::ra2::Variant::ALL.contains(&ra2) => {
             stream = crate::ra2::handshake(stream, crate::ra2::Variant(ra2), config, check).await?;
             // The result comes through the layer (encrypted, or not for
@@ -265,13 +314,43 @@ pub(crate) async fn connect_with(
         other => unreachable!("security type {other} was chosen but has no arm"),
     }
 
-    // ClientInit, then the server's ServerInit (RFC 6143 7.3).
-    stream.write_u8(u8::from(config.shared)).await.map_err(after)?;
-    let width = stream.read_u16().await.map_err(after)?;
+    // ClientInit, then the server's ServerInit (RFC 6143 7.3). The Apple
+    // profile's is 0x81, shared with Apple's own flag, as Screen Sharing
+    // and Remora send it.
+    stream.write_u8(if apple { 0x81 } else { u8::from(config.shared) }).await.map_err(after)?;
+    let width = if apple {
+        // Nothing at all within the wait: the Mac's lost wake-up (a
+        // partial ServerInit is not that, and is waited for).
+        let first = match tokio::time::timeout(SERVER_INIT_WAIT, stream.read_u8()).await {
+            Err(_) => return Err(VncError::ServerInitWithheld),
+            Ok(first) => first.map_err(after)?,
+        };
+        u16::from_be_bytes([first, stream.read_u8().await.map_err(after)?])
+    } else {
+        stream.read_u16().await.map_err(after)?
+    };
     let height = stream.read_u16().await.map_err(after)?;
     // The server's own pixel format: replaced by ours right after.
     wire::skip(&mut stream, 16).await.map_err(after)?;
-    let name = wire::text(&mut stream).await.map_err(after)?;
+    let raw_name = wire::sized(&mut stream, wire::MAX_TEXT).await.map_err(after)?;
+    let mut name = wire::latin1_or_utf8(&raw_name);
+    let mut profile = None;
+    if let Some(key) = wrapping_key {
+        // The profile's ServerInit extends the name: a zero byte, two
+        // bytes, a 32-bit set of flags and 16 more before the name itself.
+        // Flag 4 asks the viewer to choose a session (another user at the
+        // Mac's screen), which this client does not do.
+        if raw_name.len() < 22 || raw_name[0] != 0 {
+            return Err(VncError::Protocol("a Mac's ServerInit without its profile's extension".into()));
+        }
+        if u32::from_be_bytes(raw_name[2..6].try_into().expect("4 bytes")) & 4 != 0 {
+            return Err(VncError::Unsupported("the Mac asks which of its sessions to join, which this client does not do".into()));
+        }
+        name = wire::latin1_or_utf8(&raw_name[22..]);
+        let (records, clipboard_changed) = crate::apple::start_records(stream, &key).await?;
+        stream = records;
+        profile = Some(crate::apple::Profile { clipboard_changed });
+    }
     if tight_extensions {
         // The interaction capabilities (TightVNC's protocol): three counts
         // and padding, then 16 bytes per server message, client message
@@ -286,7 +365,7 @@ pub(crate) async fn connect_with(
     if !crate::decode::desktop_size_ok(width, height) {
         return Err(VncError::Protocol(format!("a {width}x{height} desktop")));
     }
-    Ok(Connected { stream, width, height, name })
+    Ok(Connected { stream, width, height, name, apple: profile })
 }
 
 /// The security type to ask for among the server's: the ones this client
@@ -1018,5 +1097,132 @@ mod tests {
         let connected = connect(client, &config, std::sync::Arc::new(|_| false)).await.unwrap();
         assert_eq!(connected.desktop_size(), (4, 2));
         ultravnc.await.unwrap();
+    }
+
+    /// A stream that keeps each write it is given, as it was given.
+    struct Writes {
+        inner: tokio::io::DuplexStream,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
+    }
+
+    impl tokio::io::AsyncRead for Writes {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+        }
+    }
+
+    impl tokio::io::AsyncWrite for Writes {
+        fn poll_write(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+            buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            let written = std::pin::Pin::new(&mut self.inner).poll_write(cx, buf);
+            if let std::task::Poll::Ready(Ok(n)) = written {
+                self.seen.lock().unwrap().push(buf[..n].to_vec());
+            }
+            written
+        }
+
+        fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+        }
+
+        fn poll_shutdown(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+        }
+    }
+
+    fn mac_config(user: &str) -> VncConfig {
+        VncConfig {
+            server_name: "mac".into(),
+            username: user.into(),
+            xvp_target: String::new(),
+            password: oryxis_desktop::Password::new("s3cret"),
+            shared: true,
+            clipboard: true,
+            reconnect: Default::default(),
+            encodings: None,
+            security: None,
+            require_tls: false,
+            openh264_library: None,
+            quality: Default::default(),
+            view_only: false,
+            audio: false,
+            audio_tap: None,
+            tally: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_mac_in_its_own_profile_gets_type_36_and_the_first_srp_message_in_one_write() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (client, mut server) = tokio::io::duplex(1 << 16);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let client = Writes { inner: client, seen: std::sync::Arc::clone(&seen) };
+        let mac = tokio::spawn(async move {
+            server.write_all(APPLE_889).await.unwrap();
+            let mut banner = [0u8; 12];
+            server.read_exact(&mut banner).await.unwrap();
+            assert_eq!(&banner, APPLE_889);
+            server.write_all(&[5, 30, 33, 36, 2, 35]).await.unwrap();
+            let mut delivery = [0u8; 1 + 8 + 2 + 2 + 3 + 2 + 1];
+            server.read_exact(&mut delivery).await.unwrap();
+            delivery
+        });
+        // The Mac goes away after the first message: the login fails.
+        assert!(connect(client, &mac_config("ana"), std::sync::Arc::new(|_| false)).await.is_err());
+        let delivery = mac.await.unwrap();
+        // The type, then the frame: its two lengths, an empty text, the
+        // account, an empty text, an empty octet string.
+        assert_eq!(delivery, [36, 0, 0, 0, 14, 0, 0, 0, 10, 0, 0, 0, 3, b'a', b'n', b'a', 0, 0, 0]);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0], APPLE_889);
+        assert_eq!(seen[1], delivery, "the type went alone: {seen:?}");
+    }
+
+    #[tokio::test]
+    async fn a_mac_offering_no_srp_login_in_its_profile_gets_nothing_past_the_version() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let (client, mut server) = tokio::io::duplex(1 << 16);
+        let mac = tokio::spawn(async move {
+            server.write_all(APPLE_889).await.unwrap();
+            let mut banner = [0u8; 12];
+            server.read_exact(&mut banner).await.unwrap();
+            server.write_all(&[2, 30, 2]).await.unwrap();
+            let mut rest = Vec::new();
+            server.read_to_end(&mut rest).await.unwrap();
+            (banner, rest)
+        });
+        match connect(client, &mac_config("ana"), std::sync::Arc::new(|_| false)).await {
+            Err(VncError::AppleProfileUnavailable(offered)) => assert_eq!(offered, "Apple Remote Desktop, VNC Authentication"),
+            other => panic!("{other:?}"),
+        }
+        let (banner, rest) = mac.await.unwrap();
+        assert_eq!(&banner, APPLE_889);
+        assert!(rest.is_empty(), "sent after the offer: {rest:?}");
+    }
+
+    #[tokio::test]
+    async fn a_host_without_an_account_or_avoiding_the_profile_answers_a_mac_as_rfb_38() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        for (user, avoid) in [("", Avoid::default()), ("ana", Avoid { apple: true, ..Avoid::default() })] {
+            let (client, mut server) = tokio::io::duplex(1 << 16);
+            let mac = tokio::spawn(async move {
+                server.write_all(APPLE_889).await.unwrap();
+                let mut banner = [0u8; 12];
+                server.read_exact(&mut banner).await.unwrap();
+                banner
+            });
+            let _ = connect_with(Box::new(client), &mac_config(user), std::sync::Arc::new(|_| false), avoid).await;
+            assert_eq!(&mac.await.unwrap(), b"RFB 003.008\n", "user {user:?}");
+        }
     }
 }

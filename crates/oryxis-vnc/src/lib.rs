@@ -13,6 +13,7 @@
 //! the desktop's out.
 
 mod anon_tls;
+mod apple;
 mod audio;
 mod clipboard;
 mod config;
@@ -61,6 +62,16 @@ pub enum VncError {
     /// again choosing another security type when the server has one.
     #[error("the server's VeNCrypt offers only {0}, which this client does not use")]
     NoUsableTls(String),
+    /// A Mac answered in its own profile (3.889) without Apple's SRP login
+    /// among its security types (the ones it offers, named): nothing was
+    /// sent past the version. [`start`] dials again speaking RFB 3.8.
+    #[error("the Mac's own profile offers no SRP login (it offers {0})")]
+    AppleProfileUnavailable(String),
+    /// A Mac took the login and the ClientInit and sent no ServerInit
+    /// (macOS 26.6.2 can lose the wake-up that serves it). [`start`] dials
+    /// again once, at once.
+    #[error("the Mac sent no description of its screen after the login")]
+    ServerInitWithheld,
     /// The host's certificate is pinned (it spoke TLS before) and the
     /// server no longer offers TLS this client can use: refused, nothing
     /// sent.

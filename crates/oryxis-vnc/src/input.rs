@@ -28,11 +28,23 @@ pub(crate) struct Caps {
     /// The server repeats held keys itself (VMware Key Repeat): the OS's
     /// repeats are not sent.
     pub server_repeats: bool,
+    /// The Apple profile (3.889): Option goes as Meta, the right and middle
+    /// buttons trade bits, the wheel goes as Apple's scroll message.
+    pub apple: bool,
 }
 
 impl Caps {
     pub(crate) fn new(width: u16, height: u16) -> Self {
-        Self { qemu_keys: false, screen: None, width, height, extended_buttons: false, leds: None, server_repeats: false }
+        Self {
+            qemu_keys: false,
+            screen: None,
+            width,
+            height,
+            extended_buttons: false,
+            leds: None,
+            server_repeats: false,
+            apple: false,
+        }
     }
 }
 
@@ -75,6 +87,10 @@ fn qemu_key_event(out: &mut Vec<u8>, down: bool, keysym: u32, code: u8, extended
 /// takes it, every event then (a plain one would read as the side buttons
 /// let go); else back is button 8 and forward has no place.
 fn pointer_event(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, x: u16, y: u16) {
+    if caps.apple {
+        apple_pointer_event(out, mask, x, y);
+        return;
+    }
     let mask = mask & 0x7f;
     if caps.extended_buttons {
         out.extend_from_slice(&[5, mask | 0x80]);
@@ -86,6 +102,38 @@ fn pointer_event(out: &mut Vec<u8>, caps: &Caps, mask: u8, side: u8, x: u16, y: 
     if caps.extended_buttons {
         out.push(side);
     }
+}
+
+/// The Apple profile's pointer: the PointerEvent with the middle and right
+/// bits traded and no wheel bit; a wheel bit goes as Apple's scroll
+/// message (0x17, subtype 11: one line, in lines, 16.16 fixed point and
+/// points, at the pointer), positive up and toward RFB's button 6 (left),
+/// as ard-rs and Remora send it.
+fn apple_pointer_event(out: &mut Vec<u8>, mask: u8, x: u16, y: u16) {
+    let wire = (mask & 0x01) | ((mask & 0x04) >> 1) | ((mask & 0x02) << 1);
+    out.extend_from_slice(&[5, wire]);
+    out.extend_from_slice(&x.to_be_bytes());
+    out.extend_from_slice(&y.to_be_bytes());
+    let dx: i32 = if mask & 0x40 != 0 { -1 } else if mask & 0x20 != 0 { 1 } else { 0 };
+    let dy: i32 = if mask & 0x08 != 0 { 1 } else if mask & 0x10 != 0 { -1 } else { 0 };
+    if dx == 0 && dy == 0 {
+        return;
+    }
+    let mut m = [0u8; 58];
+    m[0] = 0x17;
+    m[3] = 54;
+    m[5] = 1;
+    m[7] = 11;
+    m[8..10].copy_from_slice(&(dx as u16).to_be_bytes());
+    m[10..12].copy_from_slice(&(dy as u16).to_be_bytes());
+    m[14..18].copy_from_slice(&((dx * 65536) as u32).to_be_bytes());
+    m[18..22].copy_from_slice(&((dy * 65536) as u32).to_be_bytes());
+    m[26..30].copy_from_slice(&(dx as u32).to_be_bytes());
+    m[30..34].copy_from_slice(&(dy as u32).to_be_bytes());
+    m[46..50].copy_from_slice(&1u32.to_be_bytes());
+    m[54..56].copy_from_slice(&x.to_be_bytes());
+    m[56..58].copy_from_slice(&y.to_be_bytes());
+    out.extend_from_slice(&m);
 }
 
 pub(crate) fn update_request(out: &mut Vec<u8>, incremental: bool, width: u16, height: u16) {
@@ -264,7 +312,17 @@ impl Held {
     }
 
     fn key(&mut self, out: &mut Vec<u8>, caps: &Caps, down: bool, keysym: u32, code: u8, extended: bool) {
-        if caps.qemu_keys {
+        if caps.apple {
+            // A Mac takes Option as Meta (Screen Sharing's mapping).
+            let keysym = match keysym {
+                0xffe9 => 0xffe7,
+                0xffea => 0xffe8,
+                other => other,
+            };
+            if keysym != 0 {
+                key_event(out, down, keysym);
+            }
+        } else if caps.qemu_keys {
             qemu_key_event(out, down, keysym, code, extended);
         } else if keysym != 0 {
             key_event(out, down, keysym);
@@ -398,6 +456,40 @@ mod tests {
         let pressed = out.len();
         held.encode(DesktopInput::KeyRepeated { code: 0x1e, extended: false, keysym: 0x61 }, &mut caps, &mut out);
         assert_eq!(out.len(), pressed);
+    }
+
+    #[test]
+    fn a_mac_gets_option_as_meta_its_own_button_bits_and_scroll_messages() {
+        let mut caps = caps(false);
+        caps.apple = true;
+        let mut held = Held::default();
+        let mut out = Vec::new();
+        held.encode(DesktopInput::KeyPressed { code: 0x38, extended: false, keysym: 0xffe9 }, &mut caps, &mut out);
+        held.encode(DesktopInput::KeyReleased { code: 0x38, extended: false, keysym: 0xffe9 }, &mut caps, &mut out);
+        assert_eq!(out, [[4, 1, 0, 0, 0, 0, 0xff, 0xe7], [4, 0, 0, 0, 0, 0, 0xff, 0xe7]].concat());
+        // Right goes as RFB's middle bit, middle as its right bit.
+        out.clear();
+        held.encode(DesktopInput::MouseMove { x: 7, y: 9 }, &mut caps, &mut out);
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Right, pressed: true }, &mut caps, &mut out);
+        held.encode(DesktopInput::MouseButton { button: MouseButton::Middle, pressed: true }, &mut caps, &mut out);
+        assert_eq!(out, [[5, 0, 0, 7, 0, 9], [5, 2, 0, 7, 0, 9], [5, 6, 0, 7, 0, 9]].concat());
+        // A notch up: the buttons held, then the scroll message at the
+        // pointer, then the buttons again (no wheel bit ever on the wire).
+        out.clear();
+        held.encode(DesktopInput::Wheel { vertical: true, units: 120 }, &mut caps, &mut out);
+        assert_eq!(&out[..6], &[5, 6, 0, 7, 0, 9]);
+        let scroll = &out[6..64];
+        assert_eq!(&scroll[..8], &[0x17, 0, 0, 54, 0, 1, 0, 11]);
+        assert_eq!(&scroll[8..12], &[0, 0, 0, 1], "dx 0, dy +1");
+        assert_eq!(&scroll[18..22], &65536u32.to_be_bytes());
+        assert_eq!(&scroll[30..34], &1u32.to_be_bytes());
+        assert_eq!(&scroll[46..50], &1u32.to_be_bytes());
+        assert_eq!(&scroll[54..58], &[0, 7, 0, 9]);
+        assert_eq!(&out[64..], &[5, 6, 0, 7, 0, 9]);
+        // Right on the horizontal wheel is negative.
+        out.clear();
+        held.encode(DesktopInput::Wheel { vertical: false, units: 120 }, &mut caps, &mut out);
+        assert_eq!(&out[6 + 8..6 + 12], &[0xff, 0xff, 0, 0]);
     }
 
     #[test]

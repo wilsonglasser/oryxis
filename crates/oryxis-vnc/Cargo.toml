@@ -59,6 +59,8 @@ tokio = { workspace = true, features = ["full", "test-util"] }
 # Makes the JPEG and PNG images the decoders are tested on (in the build
 # through the app).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# Reads the reports of the Apple profile's test peer.
+serde_json = { workspace = true }
 
 # The tests against real servers run on Linux (X servers, the abstract
 # socket): x11rb draws the many-colour picture the decoders are compared
