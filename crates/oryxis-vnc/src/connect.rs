@@ -81,6 +81,7 @@ impl Version {
 /// The security types this client implements, by their RFB number.
 const SECURITY_NONE: u8 = 1;
 const SECURITY_VNC_AUTH: u8 = 2;
+const SECURITY_TIGHT: u8 = 16;
 const SECURITY_VENCRYPT: u8 = 19;
 
 // VeNCrypt's subtypes (rfbproto 7.2.19) this client takes: the X509 ones,
@@ -150,7 +151,17 @@ pub(crate) async fn connect_with(
         wire::bytes(&mut stream, usize::from(count)).await.map_err(before)?
     };
     let have_password = !config.password.is_empty();
-    let chosen = choose_security(&offered, have_password, avoid_vencrypt)?;
+    let chosen = match &config.security {
+        Some(only) => match only.iter().copied().find(|t| offered.contains(t)) {
+            Some(SECURITY_VNC_AUTH) if !have_password => return Err(VncError::PasswordNeeded),
+            Some(chosen) if [SECURITY_NONE, SECURITY_VNC_AUTH, SECURITY_TIGHT, SECURITY_VENCRYPT].contains(&chosen) => chosen,
+            _ => return Err(VncError::Unsupported(format!("the server offers none of the security types {only:?}"))),
+        },
+        None => choose_security(&offered, have_password, avoid_vencrypt)?,
+    };
+    // The Tight security type adds the server's capability lists after
+    // ServerInit.
+    let mut tight_extensions = false;
     if version != Version::V3_3 {
         stream.write_u8(chosen).await.map_err(before)?;
     }
@@ -172,6 +183,10 @@ pub(crate) async fn connect_with(
         SECURITY_VENCRYPT => {
             stream = vencrypt(stream, config, check).await?;
         }
+        SECURITY_TIGHT => {
+            tight_security(&mut stream, config, version).await?;
+            tight_extensions = true;
+        }
         other => unreachable!("security type {other} was chosen but has no arm"),
     }
 
@@ -182,6 +197,17 @@ pub(crate) async fn connect_with(
     // The server's own pixel format: replaced by ours right after.
     wire::skip(&mut stream, 16).await.map_err(after)?;
     let name = wire::text(&mut stream).await.map_err(after)?;
+    if tight_extensions {
+        // The interaction capabilities (TightVNC's protocol): three counts
+        // and padding, then 16 bytes per server message, client message
+        // and encoding it knows. Not used: skipped.
+        let server_messages = stream.read_u16().await.map_err(after)?;
+        let client_messages = stream.read_u16().await.map_err(after)?;
+        let encodings = stream.read_u16().await.map_err(after)?;
+        wire::skip(&mut stream, 2).await.map_err(after)?;
+        let records = usize::from(server_messages) + usize::from(client_messages) + usize::from(encodings);
+        wire::skip(&mut stream, records * 16).await.map_err(after)?;
+    }
     if !crate::decode::desktop_size_ok(width, height) {
         return Err(VncError::Protocol(format!("a {width}x{height} desktop")));
     }
@@ -195,7 +221,7 @@ pub(crate) async fn connect_with(
 /// ask for one). Nothing usable is said by name; a password that would be
 /// needed and is not known ends here, before anything is sent.
 fn choose_security(offered: &[u8], have_password: bool, avoid_vencrypt: bool) -> Result<u8, VncError> {
-    let mut preference: Vec<u8> = Vec::with_capacity(3);
+    let mut preference: Vec<u8> = Vec::with_capacity(4);
     if !avoid_vencrypt {
         preference.push(SECURITY_VENCRYPT);
     }
@@ -204,6 +230,9 @@ fn choose_security(offered: &[u8], have_password: bool, avoid_vencrypt: bool) ->
     } else {
         preference.extend([SECURITY_NONE, SECURITY_VNC_AUTH]);
     }
+    // TightVNC's own type last: it wraps the same two, for a server that
+    // offers nothing else.
+    preference.push(SECURITY_TIGHT);
     match preference.iter().copied().find(|t| offered.contains(t)) {
         Some(SECURITY_VNC_AUTH) if !have_password => Err(VncError::PasswordNeeded),
         Some(chosen) => Ok(chosen),
@@ -266,6 +295,67 @@ async fn vencrypt(
     // where the reason follows only from 3.8; servers send one anyway).
     security_result(&mut stream, Version::V3_8).await?;
     Ok(stream)
+}
+
+/// The Tight security type (TightVNC's, number 16): a tunnel (only "no
+/// tunnel" is taken) and an authentication among the server's
+/// capabilities (VNC Authentication with a password, else none), then the
+/// result. ServerInit then carries the server's capability lists.
+async fn tight_security(stream: &mut Box<dyn VncStream>, config: &VncConfig, version: Version) -> Result<(), VncError> {
+    const NO_TUNNEL: u32 = 0;
+    const AUTH_NONE: u32 = 1;
+    const AUTH_VNC: u32 = 2;
+    let before = |e| io_error(Stage::BeforeLogin, e);
+    let tunnels = read_capabilities(stream).await.map_err(before)?;
+    if !tunnels.is_empty() {
+        if !tunnels.contains(&NO_TUNNEL) {
+            return Err(VncError::Unsupported("the server's Tight security asks for a tunnel this client does not have".into()));
+        }
+        stream.write_u32(NO_TUNNEL).await.map_err(before)?;
+    }
+    let auths = read_capabilities(stream).await.map_err(before)?;
+    let have_password = !config.password.is_empty();
+    let chosen = if auths.is_empty() {
+        None
+    } else if have_password && auths.contains(&AUTH_VNC) {
+        Some(AUTH_VNC)
+    } else if auths.contains(&AUTH_NONE) {
+        Some(AUTH_NONE)
+    } else if auths.contains(&AUTH_VNC) {
+        return Err(VncError::PasswordNeeded);
+    } else {
+        return Err(VncError::Unsupported(format!("the server's Tight security offers only authentication {auths:?}")));
+    };
+    if let Some(code) = chosen {
+        stream.write_u32(code).await.map_err(before)?;
+    }
+    if chosen == Some(AUTH_VNC) {
+        let mut challenge = [0u8; 16];
+        stream.read_exact(&mut challenge).await.map_err(before)?;
+        let response = vnc_auth_response(config.password.expose_secret(), &challenge);
+        stream.write_all(&response).await.map_err(before)?;
+        return security_result(stream, version).await;
+    }
+    // No authentication: 3.8 still answers with a result.
+    if version == Version::V3_8 {
+        security_result(stream, version).await?;
+    }
+    Ok(())
+}
+
+/// A Tight capability list: a `u32` count, then 16 bytes each (code,
+/// vendor, name); the codes.
+async fn read_capabilities(stream: &mut Box<dyn VncStream>) -> std::io::Result<Vec<u32>> {
+    let count = stream.read_u32().await?;
+    if count > 64 {
+        return Err(wire::invalid(format!("{count} Tight capabilities")));
+    }
+    let mut codes = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        codes.push(stream.read_u32().await?);
+        wire::skip(stream, 12).await?;
+    }
+    Ok(codes)
 }
 
 /// The subtype to ask for: Plain over X509 when a login name and password
@@ -374,6 +464,8 @@ mod tests {
         // VeNCrypt first, unless the last try found nothing usable in it.
         assert_eq!(choose_security(&[2, 19], true, false).unwrap(), SECURITY_VENCRYPT);
         assert_eq!(choose_security(&[2, 19], true, true).unwrap(), SECURITY_VNC_AUTH);
+        assert_eq!(choose_security(&[16], true, false).unwrap(), SECURITY_TIGHT);
+        assert_eq!(choose_security(&[2, 16], true, false).unwrap(), SECURITY_VNC_AUTH);
         match choose_security(&[19, 30], true, true) {
             Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt") && text.contains("Apple"), "{text}"),
             other => panic!("{other:?}"),

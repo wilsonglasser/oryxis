@@ -329,6 +329,7 @@ fn config(password: &str) -> VncConfig {
         clipboard: true,
         reconnect: ReconnectPolicy::default(),
         encodings: None,
+        security: None,
         tally: None,
     }
 }
@@ -756,4 +757,83 @@ async fn a_vencrypt_of_anonymous_tls_only_falls_back_to_the_servers_other_type()
         Err(VncError::Unsupported(text)) => assert!(text.contains("VeNCrypt"), "{text}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// TightVNC's own server (`ORYXIS_VNC_XTIGHTVNC`), the one that offers
+/// the Tight security type; `ORYXIS_VNC_XFONTS` names a font path when the
+/// system has none. It listens for X on TCP too (it has no abstract
+/// socket), which is how `xsetroot` reaches it.
+struct TightServer {
+    _child: Reaped,
+    port: u16,
+    display: u16,
+    _dir: tempdir::Dir,
+}
+
+impl TightServer {
+    fn start(tag: &str, password: Option<&str>) -> Self {
+        let dir = tempdir::Dir::new(tag);
+        let port = free_port();
+        let display = free_display();
+        let mut command = Command::new(std::env::var_os("ORYXIS_VNC_XTIGHTVNC").expect("ORYXIS_VNC_XTIGHTVNC names Xtightvnc"));
+        command
+            .arg(format!(":{display}"))
+            .args(["-rfbport", &port.to_string(), "-geometry", "640x480", "-depth", "24", "-localhost"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Some(fonts) = std::env::var_os("ORYXIS_VNC_XFONTS") {
+            command.arg("-fp").arg(fonts);
+        }
+        if let Some(password) = password {
+            let file = dir.0.join("passwd");
+            let tool = std::env::var_os("ORYXIS_VNC_PASSWD").expect("ORYXIS_VNC_PASSWD names the password tool");
+            let mut child = Command::new(tool).arg("-f").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+            use std::io::Write as _;
+            child.stdin.take().unwrap().write_all(format!("{password}\n").as_bytes()).unwrap();
+            std::fs::write(&file, child.wait_with_output().unwrap().stdout).unwrap();
+            command.arg("-rfbauth").arg(&file);
+        }
+        let child = Reaped(command.spawn().expect("Xtightvnc starts"));
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return Self { _child: child, port, display, _dir: dir };
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("Xtightvnc did not open its port");
+    }
+
+    fn paint_root(&self, colour: &str) {
+        let status = Command::new("xsetroot")
+            .args(["-display", &format!("127.0.0.1:{}", self.display), "-solid", colour])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Xtightvnc: ORYXIS_VNC_XTIGHTVNC"]
+async fn the_tight_security_type_logs_in_with_and_without_a_password() {
+    // With a password: VNC Authentication inside Tight's capabilities.
+    let server = TightServer::start("tight-auth", Some("s3cret"));
+    server.paint_root("#20c040");
+    let mut tight = config("s3cret");
+    tight.security = Some(vec![16]);
+    let mut running = start(server.port, tight.clone()).unwrap();
+    running.until("the desktop", |s| s.pixel(5, 5) == [0x20, 0xc0, 0x40, 0xff]).await;
+    running.session.stop.stop();
+    let mut wrong = tight.clone();
+    wrong.password = Password::new("wrong");
+    let running = start(server.port, wrong).unwrap();
+    assert!(matches!(running.session.finished.await, Err(VncError::AuthFailed(_))));
+    drop(server);
+    // Without one: no authentication, and the capability lists after
+    // ServerInit read past.
+    let server = TightServer::start("tight-none", None);
+    server.paint_root("#ff8000");
+    let mut open = config("");
+    open.security = Some(vec![16]);
+    let mut running = start(server.port, open).unwrap();
+    running.until("the desktop", |s| s.pixel(5, 5) == [0xff, 0x80, 0x00, 0xff]).await;
 }

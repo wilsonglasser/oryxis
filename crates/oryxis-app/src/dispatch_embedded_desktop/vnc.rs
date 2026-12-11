@@ -81,6 +81,7 @@ impl Oryxis {
                     clipboard,
                     reconnect: oryxis_vnc::ReconnectPolicy::default(),
                     encodings: None,
+                    security: None,
                     tally: None,
                 };
                 let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();

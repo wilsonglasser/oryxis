@@ -24,6 +24,11 @@ pub struct VncConfig {
     /// order, instead of [`crate::decode::ENCODINGS`]: how a test makes a
     /// server use the one it checks. `None` in the app.
     pub encodings: Option<Vec<i32>>,
+    /// Choose only among these security types, in this order (RFB
+    /// numbers), instead of this client's own preference: how a test makes
+    /// a server that offers several use the one it checks. `None` in the
+    /// app.
+    pub security: Option<Vec<u8>>,
     /// Count the rectangles read per encoding here (tests and
     /// diagnostics). `None` in the app.
     pub tally: Option<std::sync::Arc<crate::decode::Tally>>,
