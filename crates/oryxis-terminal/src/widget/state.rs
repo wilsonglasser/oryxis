@@ -76,6 +76,12 @@ pub(crate) struct SelectionStore {
     /// alt app only covers, so it is still on its own text when the app
     /// quits. VTE keeps a selection across the flip for the same reason.
     pub alt_stash: Option<alacritty_terminal::selection::Selection>,
+    /// The range is a plain click's: begun at the press and not yet out
+    /// of its first cell. It is no selection (nothing drawn, copied or
+    /// handed to PRIMARY), only the anchor a drag starts from; the first
+    /// motion that widens it past one cell makes it a selection, and a
+    /// release before that drops it. Every other writer clears the flag.
+    pub tentative: bool,
 }
 
 impl TerminalState {

@@ -111,9 +111,18 @@ impl crate::widget::TerminalState {
     }
 
     /// The range only while it is a LIVE highlight, skipping a demoted
-    /// one. What the copy gestures and the strong band read.
+    /// one and a plain click's anchor. What the copy gestures and the
+    /// strong band read.
     pub fn live_selection(&self) -> Option<Selection> {
-        (!self.selection.demoted).then(|| self.selection_range()).flatten()
+        (!self.selection.demoted && !self.selection.tentative)
+            .then(|| self.selection_range())
+            .flatten()
+    }
+
+    /// Whether the range is only a plain click's anchor: pressed, and
+    /// never dragged out of its first cell.
+    pub fn is_pending_click(&self) -> bool {
+        self.selection.tentative && self.backend.term.selection.is_some()
     }
 
     /// The range only while it is the faint PRIMARY ghost.
@@ -124,8 +133,13 @@ impl crate::widget::TerminalState {
     /// Begin a selection at `cell`, live. `block` starts the rectangular
     /// (Alt+drag) kind, which alacritty tracks as its own selection type
     /// so the rotation and the range resolution both stay correct.
+    ///
+    /// Until a drag carries it out of `cell` it is only the anchor of a
+    /// click (`is_pending_click`), drawn as nothing: a click selects
+    /// nothing, as in every terminal.
     pub fn start_selection(&mut self, cell: (u16, i32), block: bool) {
         self.write_selection(cell, cell, block);
+        self.selection.tentative = true;
     }
 
     /// Move the free end of the live selection to `cell`, keeping the
@@ -137,6 +151,12 @@ impl crate::widget::TerminalState {
         sel.update(point, Side::Right);
         sel.include_all();
         self.selection.demoted = false;
+        // Out of its first cell, the click became a drag: from here a
+        // band, even when the pointer comes back to that one cell (a
+        // deliberate one-character selection).
+        if self.selection.tentative && self.selection_range().is_some_and(|r| !r.is_empty()) {
+            self.selection.tentative = false;
+        }
     }
 
     /// Replace the range outright, live. For the selections we compute
@@ -152,13 +172,18 @@ impl crate::widget::TerminalState {
         self.backend.term.selection = None;
         self.selection.demoted = false;
         self.selection.alt_stash = None;
+        self.selection.tentative = false;
     }
 
     /// Demote the live band to the faint PRIMARY ghost. The range is
     /// untouched, so it keeps rotating and dying with its own text; only
     /// how it is drawn changes.
+    ///
+    /// A click's anchor is no selection, so it leaves no ghost: it goes.
     pub fn demote_selection(&mut self) {
-        if self.backend.term.selection.is_some() {
+        if self.selection.tentative {
+            self.clear_selection();
+        } else if self.backend.term.selection.is_some() {
             self.selection.demoted = true;
         }
     }
@@ -186,6 +211,7 @@ impl crate::widget::TerminalState {
         sel.include_all();
         term.selection = Some(sel);
         self.selection.demoted = false;
+        self.selection.tentative = false;
     }
 
     /// A cell as an alacritty point, with the column clamped into the

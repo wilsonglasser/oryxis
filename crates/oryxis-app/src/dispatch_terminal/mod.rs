@@ -856,8 +856,14 @@ impl Oryxis {
                 // The live selection, which the widget hands a right-click
                 // and nothing hands a key: read off the emulator, under the
                 // same rule as the widget (an empty range offers no Copy).
+                // The ghost counts: getting to the key (the palette, a
+                // keystroke) demotes the band, and it is still what was
+                // last selected. A click's anchor is no selection.
                 let selection = self.term_by_id(pane_id).and_then(|pane| {
                     let state = pane.terminal.lock().ok()?;
+                    if state.is_pending_click() {
+                        return None;
+                    }
                     let range = state.selection_range()?;
                     let text = state.get_selection_text(&range);
                     (!text.is_empty()).then_some(text)

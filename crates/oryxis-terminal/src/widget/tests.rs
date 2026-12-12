@@ -626,7 +626,9 @@
             bounds(),
             mouse::Cursor::Available(at),
         );
-        let born = term.lock().unwrap().live_selection().expect("a band is born");
+        // The press plants a click's anchor (no band yet: nothing is
+        // drawn until a drag leaves the cell), which is the raw range.
+        let born = term.lock().unwrap().selection_range().expect("an anchor is born");
 
         // Two lines land between the press and the first motion.
         term.lock().unwrap().process(b"l20\r\nl21\r\n");
@@ -698,7 +700,7 @@
             bounds(),
             mouse::Cursor::Available(at),
         );
-        let born = term.lock().unwrap().live_selection().expect("a band is born");
+        let born = term.lock().unwrap().selection_range().expect("an anchor is born");
         assert!(born.is_empty(), "a press with no drag covers one cell");
         term.lock().unwrap().process(b"one\r\ntwo\r\n");
         view.on_event(
@@ -707,13 +709,83 @@
             bounds(),
             mouse::Cursor::Available(at),
         );
-        let dragged = term.lock().unwrap().live_selection().unwrap();
+        let dragged = term.lock().unwrap().selection_range().unwrap();
         assert_eq!(
             (dragged.start.1, dragged.end.1),
             (born.start.1 - 2, born.end.1 - 2),
             "one rotation, applied once"
         );
         assert!(dragged.is_empty(), "and the pointer never left its cell");
+    }
+
+    fn left(view: &TerminalView<()>, ws: &mut TerminalWidgetState, at: Point, pressed: bool) {
+        let event = if pressed {
+            mouse::Event::ButtonPressed(mouse::Button::Left)
+        } else {
+            mouse::Event::ButtonReleased(mouse::Button::Left)
+        };
+        view.on_event(ws, &iced::Event::Mouse(event), bounds(), mouse::Cursor::Available(at));
+    }
+
+    fn move_to(view: &TerminalView<()>, ws: &mut TerminalWidgetState, to: Point) {
+        view.on_event(
+            ws,
+            &iced::Event::Mouse(mouse::Event::CursorMoved { position: to }),
+            bounds(),
+            mouse::Cursor::Available(to),
+        );
+    }
+
+    /// A click selects nothing, as in every terminal: nothing is banded
+    /// while the button is down, nothing is left once it is up, and the
+    /// next key leaves no ghost behind. A cell left banded where the
+    /// pointer was reads as a second cursor (issue #301).
+    #[test]
+    fn a_click_leaves_no_band() {
+        let (view, mut ws, term) = view_state_and_term();
+        term.lock().unwrap().process(b"hello world\r\n");
+        let at = Point::new(43.0, 50.0);
+        left(&view, &mut ws, at, true);
+        assert_eq!(band(&term), None, "a press is no selection yet");
+        assert!(term.lock().unwrap().is_pending_click(), "only the anchor a drag starts from");
+        move_to(&view, &mut ws, Point::new(44.0, 51.0));
+        assert_eq!(band(&term), None, "a motion inside the cell is still a click");
+        left(&view, &mut ws, at, false);
+        let state = term.lock().unwrap();
+        assert_eq!(state.selection_range(), None, "the release drops the anchor");
+        assert_eq!(state.ghost_selection(), None);
+        assert!(ws.primary_selection.is_none(), "and hands PRIMARY nothing");
+    }
+
+    /// A key typed while the button is still down demotes what would be
+    /// the band; a click's anchor is no band, so it goes instead of
+    /// staying as a ghost.
+    #[test]
+    fn a_key_during_a_click_leaves_no_ghost() {
+        let (view, mut ws, term) = view_state_and_term();
+        left(&view, &mut ws, Point::new(40.0, 40.0), true);
+        term.lock().unwrap().demote_selection();
+        let state = term.lock().unwrap();
+        assert_eq!(state.selection_range(), None);
+        assert_eq!(state.ghost_selection(), None);
+    }
+
+    /// Out of the first cell the click is a drag, and a drag that comes
+    /// back to the cell it began in is a deliberate one-character
+    /// selection: it stays banded and is handed over on release.
+    #[test]
+    fn a_drag_back_to_its_cell_keeps_one_cell() {
+        let (view, mut ws, term) = view_state_and_term();
+        term.lock().unwrap().process(b"hello world\r\n");
+        let at = Point::new(2.0, 2.0);
+        left(&view, &mut ws, at, true);
+        move_to(&view, &mut ws, Point::new(60.0, 2.0));
+        assert!(band(&term).is_some_and(|b| !b.is_empty()), "a drag bands");
+        move_to(&view, &mut ws, at);
+        let back = band(&term).expect("still a selection");
+        assert!(back.is_empty(), "one cell, deliberately");
+        left(&view, &mut ws, at, false);
+        assert_eq!(band(&term), Some(back), "kept after the release");
     }
 
     /// A DECSTBM sub-region scroll (a TUI redrawing under a fixed header)

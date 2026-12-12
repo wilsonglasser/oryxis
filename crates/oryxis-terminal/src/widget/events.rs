@@ -1039,14 +1039,22 @@ where
             // rather than a copy of it, it goes on rotating with its own
             // text and dies when that text does, with no capture-time
             // guard to go stale.
+            //
+            // A click that never left its first cell selected nothing, and
+            // its anchor goes here: left in place it would read as a second
+            // cursor where the pointer was.
             let (finished, degenerate) = match self.state.lock() {
-                Ok(state) if was_selecting => {
+                Ok(mut state) if was_selecting => {
+                    let click = state.is_pending_click();
+                    if click {
+                        state.clear_selection();
+                    }
                     let sel = state.live_selection();
                     let text = sel
                         .filter(|s| !s.is_empty() || was_semantic)
                         .map(|s| state.get_selection_text(&s))
                         .filter(|t| !t.is_empty());
-                    (text, sel.is_some_and(|s| s.is_empty()))
+                    (text, click || sel.is_some_and(|s| s.is_empty()))
                 }
                 _ => (None, false),
             };
