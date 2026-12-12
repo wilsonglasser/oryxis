@@ -364,7 +364,7 @@ impl Oryxis {
                     crate::state::ProgressOrigin::Quick(id) => Some(id),
                 };
                 if let Some(o) = reuse_origin {
-                    let key = crate::ssh_reuse::ReuseKey::new(o, &conn);
+                    let key = self.reuse_key(o, &conn);
                     // Minted at dial time and parked for `SshConnected`
                     // to register with: recomputing at registration
                     // would key an edited row's OLD transport under its
@@ -1535,7 +1535,7 @@ impl Oryxis {
             None => Some(conn.id),
         };
         if let Some(origin) = reuse_origin {
-            let key = crate::ssh_reuse::ReuseKey::new(origin, &conn);
+            let key = self.reuse_key(origin, &conn);
             // Minted at dial time and parked for `SshConnected` to
             // register with: recomputing at registration would key an
             // edited row's OLD transport under its NEW resolved key.
