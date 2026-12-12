@@ -18,7 +18,7 @@
 //! gateway's OWN certificate is pinned as a direct endpoint of its own
 //! (its host and HTTPS port), since that is what it is.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -32,8 +32,10 @@ pub struct RdpCertificate {
     pub gateway_id: Option<Uuid>,
     /// The Remote Desktop Gateway the desktop is reached through
     /// (`RemoteDesktopOptions::rd_gateway`, as `rd_gateway_key` writes
-    /// it). `None` = no RD Gateway.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// it). `None` = no RD Gateway; a blank one read from a peer or a
+    /// file is `None` too ([`rd_gateway_route`]), so it can never stand
+    /// beside the direct pin as a second one.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_rd_gateway")]
     pub rd_gateway: Option<String>,
     /// SHA-256 of the certificate's DER encoding, hex lowercase.
     pub sha256: String,
@@ -80,6 +82,18 @@ impl RdpCertificate {
             && self.gateway_id == gateway_id
             && self.rd_gateway.as_deref() == rd_gateway
     }
+}
+
+/// A pin's RD Gateway route as it is matched and stored: a blank one is
+/// no RD Gateway. The one rule the deserializer, the store and its reads
+/// share, so an empty string can never name a route of its own.
+pub fn rd_gateway_route(rd_gateway: Option<&str>) -> Option<&str> {
+    rd_gateway.filter(|g| !g.trim().is_empty())
+}
+
+fn deserialize_rd_gateway<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let read = Option::<String>::deserialize(deserializer)?;
+    Ok(rd_gateway_route(read.as_deref()).map(str::to_owned))
 }
 
 /// An RD Gateway endpoint as a pin's route names it: trimmed, lower case,

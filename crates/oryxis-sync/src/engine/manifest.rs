@@ -1866,6 +1866,26 @@ mod lww_tests {
         assert_eq!((kept.id, kept.sha256.as_str()), (direct.id, "real-direct"));
     }
 
+    /// A peer's pin naming a BLANK RD Gateway is the direct endpoint: it
+    /// cannot slip in beside the direct pin this device accepted as a
+    /// second one that every dial would also take.
+    #[test]
+    fn a_peer_cannot_add_a_second_direct_rdp_pin_through_a_blank_rd_gateway() {
+        use oryxis_core::models::RdpCertificate;
+
+        let vault = vault();
+        let mine = RdpCertificate::new("desk.corp", 3389, None, "real");
+        vault.lock().unwrap().save_rdp_certificate(&mine).unwrap();
+
+        let mut theirs = RdpCertificate::new("desk.corp", 3389, None, "attacker").via_rd_gateway(Some(String::new()));
+        theirs.updated_at = Utc::now() + Duration::seconds(3600);
+        apply_records(&vault, &[rdp_certificate_record(&theirs)], Some(&SECRET)).unwrap();
+
+        let pins = rdp_pins(&vault);
+        assert_eq!(pins.len(), 1, "no second pin for the direct endpoint");
+        assert_eq!((pins[0].id, pins[0].sha256.as_str()), (mine.id, "real"));
+    }
+
     /// Introducing a pin for an endpoint this vault never pinned is
     /// ordinary replication, and a different ROUTE to the same address is
     /// a different endpoint.

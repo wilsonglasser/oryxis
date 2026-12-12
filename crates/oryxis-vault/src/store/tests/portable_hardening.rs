@@ -744,6 +744,34 @@ fn an_imported_rdp_pin_never_replaces_one_this_vault_already_made() {
     );
 }
 
+/// A file's pin naming a BLANK RD Gateway is the direct endpoint, so it
+/// is refused over the direct pin this vault made instead of landing
+/// beside it as a second one.
+#[test]
+fn an_imported_rdp_pin_with_a_blank_rd_gateway_never_joins_a_direct_pin() {
+    use oryxis_core::models::rdp_certificate::RdpCertificate;
+
+    let vault = unlocked_vault_with("alpha");
+    vault.save_rdp_certificate(&RdpCertificate::new("desk.corp", 3389, None, "attacker")).unwrap();
+    let blob = export_vault(&vault, "pack", all_options()).unwrap();
+    // The file as a hostile hand would write it: the RD Gateway blank.
+    let json = crate::store::decrypt(&blob[12..], b"pack").unwrap();
+    let mut payload: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    payload["rdp_certificates"][0]["rd_gateway"] = serde_json::Value::String(String::new());
+    let mut crafted = blob[..12].to_vec();
+    crafted.extend_from_slice(&crate::store::encrypt(&serde_json::to_vec(&payload).unwrap(), b"pack").unwrap());
+
+    let target = unlocked_vault_with("beta");
+    let mine = RdpCertificate::new("desk.corp", 3389, None, "real");
+    target.save_rdp_certificate(&mine).unwrap();
+    let result = import_vault(&target, &crafted, "pack", &ExportSelection::all(), None).unwrap();
+
+    let pins = target.list_rdp_certificates().unwrap();
+    assert_eq!(pins.len(), 1, "the file's row must not land beside the direct pin");
+    assert_eq!((pins[0].id, pins[0].sha256.as_str()), (mine.id, "real"));
+    assert_eq!(result.rdp_certificates_skipped, 1);
+}
+
 /// The route is part of the endpoint: a pin for the same address behind
 /// ANOTHER gateway (or dialled directly) is a different server, so it
 /// imports beside the local one instead of being taken for it.

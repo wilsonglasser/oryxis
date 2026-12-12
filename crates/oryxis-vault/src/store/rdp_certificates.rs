@@ -1,6 +1,6 @@
 use super::*;
 
-use oryxis_core::models::rdp_certificate::RdpCertificate;
+use oryxis_core::models::rdp_certificate::{RdpCertificate, rd_gateway_route};
 
 /// An RFC 3339 column, or now when it is missing or unreadable.
 fn stamp(value: Option<String>) -> DateTime<Utc> {
@@ -26,13 +26,18 @@ impl VaultStore {
     /// proper tombstones so sync peers drop them too.
     pub fn save_rdp_certificate(&self, cert: &RdpCertificate) -> Result<(), VaultError> {
         let gateway = cert.gateway_id.map(|g| g.to_string());
+        // A blank RD Gateway is no RD Gateway: stored as NULL, so it is
+        // the same endpoint as the direct pin, never a row beside it (and
+        // a blank row an earlier build let in is swept as that pin's).
+        let rd_gateway = rd_gateway_route(cert.rd_gateway.as_deref());
         let stale: Vec<String> = {
             let mut stmt = self.db.prepare(
                 "SELECT id FROM rdp_certificates
-                 WHERE hostname = ?1 AND port = ?2 AND gateway_id IS ?3 AND rd_gateway IS ?4 AND id <> ?5",
+                 WHERE hostname = ?1 AND port = ?2 AND gateway_id IS ?3
+                   AND NULLIF(trim(rd_gateway), '') IS ?4 AND id <> ?5",
             )?;
             let rows = stmt.query_map(
-                params![cert.hostname, cert.port, gateway, cert.rd_gateway, cert.id.to_string()],
+                params![cert.hostname, cert.port, gateway, rd_gateway, cert.id.to_string()],
                 |row| row.get::<_, String>(0),
             )?;
             rows.collect::<Result<Vec<_>, _>>()?
@@ -47,7 +52,7 @@ impl VaultStore {
              (id, hostname, port, gateway_id, rd_gateway, sha256, first_seen, last_seen, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![
-                cert.id.to_string(), cert.hostname, cert.port, gateway, cert.rd_gateway, cert.sha256,
+                cert.id.to_string(), cert.hostname, cert.port, gateway, rd_gateway, cert.sha256,
                 cert.first_seen.to_rfc3339(), cert.last_seen.to_rfc3339(),
                 cert.updated_at.to_rfc3339(),
             ],
@@ -98,7 +103,7 @@ impl VaultStore {
                 hostname,
                 port,
                 gateway_id,
-                rd_gateway: rd_gateway.filter(|g| !g.is_empty()),
+                rd_gateway: rd_gateway_route(rd_gateway.as_deref()).map(str::to_owned),
                 sha256,
                 first_seen: stamp(first_seen),
                 last_seen: stamp(last_seen),

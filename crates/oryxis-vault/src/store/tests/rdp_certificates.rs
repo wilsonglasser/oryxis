@@ -188,3 +188,19 @@ fn an_rd_gateway_pin_is_its_own_endpoint() {
     assert!(listed.iter().any(|c| c.id == changed.id && c.sha256 == "cc33"));
     assert!(tombstoned(&vault, via.id));
 }
+
+/// A blank RD Gateway is no RD Gateway: saved over a direct pin it
+/// replaces that pin, never lands beside it as a second direct one.
+#[test]
+fn a_blank_rd_gateway_is_the_direct_endpoint() {
+    let vault = unlocked_vault();
+    let direct = RdpCertificate::new("desk.corp", 3389, None, "real");
+    vault.save_rdp_certificate(&direct).unwrap();
+    let blank = RdpCertificate::new("desk.corp", 3389, None, "next").via_rd_gateway(Some(String::new()));
+    vault.save_rdp_certificate(&blank).unwrap();
+
+    let listed = pins(&vault);
+    assert_eq!(listed.len(), 1, "one row per endpoint");
+    assert_eq!((listed[0].id, listed[0].rd_gateway.as_deref()), (blank.id, None));
+    assert!(tombstoned(&vault, direct.id));
+}
