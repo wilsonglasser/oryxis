@@ -340,11 +340,12 @@ async fn read_server<R: AsyncRead + Unpin>(
         mvs: Mvs::new(),
         displays_seen: false,
     };
+    let mut bell = crate::session::BellGate::default();
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         let said = match kind {
             0 => Some(framebuffer_update(&mut reader, &surface, &mut state, &news).await?),
-            2 => Some(News::Bell),
+            2 => bell.rings().then_some(News::Bell),
             // A cut text in RFB's own form: the pasteboard goes as 0x1f.
             3 => {
                 wire::skip(&mut reader, 3).await.map_err(read_error)?;

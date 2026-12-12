@@ -104,6 +104,30 @@ impl H264Start {
 /// bounds a start that never returns).
 const H264_START: std::time::Duration = std::time::Duration::from_secs(15);
 
+/// The quiet after a bell that is told, during which more bells are not
+/// (xterm's `bellSuppressTime` default): a Bell is one byte, and a
+/// server ringing it in a loop must not turn into as many beeps.
+pub(crate) const BELL_SUPPRESS: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Which of the server's bells are told: the first, then none until
+/// [`BELL_SUPPRESS`] has passed since the last one told.
+#[derive(Default)]
+pub(crate) struct BellGate {
+    last: Option<std::time::Instant>,
+}
+
+impl BellGate {
+    /// A bell rang now: whether to tell it.
+    pub(crate) fn rings(&mut self) -> bool {
+        let now = std::time::Instant::now();
+        if self.last.is_some_and(|last| now.duration_since(last) < BELL_SUPPRESS) {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
 /// Where a session's output goes: the surface it paints, the events it
 /// sends, and the flag that keeps a burst of updates to one wake-up.
 pub(crate) struct Sink<'a> {
@@ -593,6 +617,7 @@ async fn read_server<R: AsyncRead + Unpin>(
         libvnc: None,
         updates: 0,
     };
+    let mut bell = BellGate::default();
     loop {
         let kind = reader.read_u8().await.map_err(read_error)?;
         match kind {
@@ -618,7 +643,9 @@ async fn read_server<R: AsyncRead + Unpin>(
                 wire::skip(&mut reader, usize::from(count) * 6).await.map_err(read_error)?;
             }
             2 => {
-                let _ = news.send(News::Bell);
+                if bell.rings() {
+                    let _ = news.send(News::Bell);
+                }
             }
             // QEMU's server message: only its audio submessage exists.
             255 => {
@@ -1201,6 +1228,40 @@ mod tests {
     #[tokio::test]
     async fn the_servers_bell_is_told_to_the_pane() {
         let mut started = session_with((64, 32), H264Start::none()).await;
+        started.server.write_all(&[2]).await.unwrap();
+        let heard = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match started.events.recv().await {
+                    Some(DesktopEvent::Bell) => return true,
+                    Some(_) => {}
+                    None => return false,
+                }
+            }
+        })
+        .await;
+        assert_eq!(heard, Ok(true));
+        let _ = started.stop.send(());
+    }
+
+    #[tokio::test]
+    async fn a_server_ringing_in_a_loop_is_told_once_per_quiet() {
+        let mut started = session_with((64, 32), H264Start::none()).await;
+        // A thousand bells at once, then a framebuffer update with no
+        // rectangle so the session has read past them all.
+        let mut burst = vec![2u8; 1000];
+        burst.extend_from_slice(&[0, 0, 0, 0]);
+        started.server.write_all(&burst).await.unwrap();
+        let mut request = [0u8; 10];
+        started.server.read_exact(&mut request).await.unwrap();
+        let mut bells = 0;
+        while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(100), started.events.recv()).await {
+            if event == DesktopEvent::Bell {
+                bells += 1;
+            }
+        }
+        assert_eq!(bells, 1);
+        // Past the quiet, the next bell is told again.
+        tokio::time::sleep(BELL_SUPPRESS).await;
         started.server.write_all(&[2]).await.unwrap();
         let heard = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
