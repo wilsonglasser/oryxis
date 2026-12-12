@@ -651,18 +651,24 @@ pub fn export_vault(
         all_groups.iter().map(|g| g.id).collect()
     };
 
+    // The identities a host names: its own login's, and the one its RD
+    // Gateway signs in with (a host carried without it would hand the
+    // gateway the desktop's login instead).
+    let identity_refs = |c: &Connection| [c.identity_id, c.rd_options.rd_gateway_identity].into_iter().flatten();
+
     let dep_key_ids: Vec<uuid::Uuid> = if is_filtered {
         let mut ids: Vec<uuid::Uuid> = filtered_connections.iter()
             .filter_map(|c| c.key_id)
             .collect();
         // Also include keys from referenced identities
         for c in &filtered_connections {
-            if let Some(iid) = c.identity_id
-                && let Some(ident) = all_identities.iter().find(|i| i.id == iid)
-                && let Some(kid) = ident.key_id
-                && !ids.contains(&kid)
-            {
-                ids.push(kid);
+            for iid in identity_refs(c) {
+                if let Some(ident) = all_identities.iter().find(|i| i.id == iid)
+                    && let Some(kid) = ident.key_id
+                    && !ids.contains(&kid)
+                {
+                    ids.push(kid);
+                }
             }
         }
         ids
@@ -672,7 +678,7 @@ pub fn export_vault(
 
     let dep_identity_ids: Vec<uuid::Uuid> = if is_filtered {
         filtered_connections.iter()
-            .filter_map(|c| c.identity_id)
+            .flat_map(|c| identity_refs(c))
             .collect()
     } else {
         all_identities.iter().map(|i| i.id).collect()
@@ -1084,6 +1090,9 @@ pub fn import_vault(
         }
         if c.identity_id.is_some_and(|id| !will_have(&payload_identity_ids, &existing_identity_ids, &id)) {
             c.identity_id = None;
+        }
+        if c.rd_options.rd_gateway_identity.is_some_and(|id| !will_have(&payload_identity_ids, &existing_identity_ids, &id)) {
+            c.rd_options.rd_gateway_identity = None;
         }
         if c.proxy_identity_id.is_some_and(|id| !will_have(&payload_pi_ids, &existing_pi_ids, &id)) {
             c.proxy_identity_id = None;

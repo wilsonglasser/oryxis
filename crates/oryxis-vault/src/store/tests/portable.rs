@@ -532,6 +532,50 @@ fn share_includes_dependencies() {
 }
 
 
+/// A shared RDP host carries the identity its RD Gateway signs in with
+/// (and that identity's key) beside its own login's; imported without
+/// it (Identities unticked), the reference is cleared rather than left
+/// dangling.
+#[test]
+fn share_host_carries_its_rd_gateway_identity() {
+    use crate::portable::{export_vault, import_vault, ExportOptions, ExportFilter, ExportSelection};
+
+    let vault = unlocked_vault();
+    let gw_key = SshKey::new("gw-key", KeyAlgorithm::Ed25519);
+    vault.save_key(&gw_key, None).unwrap();
+    let mut gateway_login = Identity::new("gateway");
+    gateway_login.key_id = Some(gw_key.id);
+    vault.save_identity(&gateway_login, Some("gw-pw")).unwrap();
+    let desktop_login = Identity::new("desktop");
+    vault.save_identity(&desktop_login, Some("desk-pw")).unwrap();
+    let mut conn = Connection::new("desk", "desk.corp");
+    conn.identity_id = Some(desktop_login.id);
+    conn.rd_options.rd_gateway = Some("gw.corp".into());
+    conn.rd_options.rd_gateway_identity = Some(gateway_login.id);
+    vault.save_connection(&conn, None).unwrap();
+
+    let data = export_vault(&vault, "pass", ExportOptions {
+        include_private_keys: false,
+        filter: ExportFilter::Hosts(vec![conn.id]),
+        selection: ExportSelection::all(),
+    }).unwrap();
+
+    let vault2 = unlocked_vault();
+    let result = import_vault(&vault2, &data, "pass", &ExportSelection::all(), None).unwrap();
+    assert_eq!(result.identities_added, 2);
+    assert_eq!(vault2.get_identity_password(&gateway_login.id).unwrap(), Some("gw-pw".into()));
+    assert!(vault2.list_keys().unwrap().iter().any(|k| k.id == gw_key.id), "the gateway login's key rides too");
+    let landed = vault2.list_connections().unwrap();
+    assert_eq!(landed[0].rd_options.rd_gateway_identity, Some(gateway_login.id));
+
+    let mut no_identities = ExportSelection::all();
+    no_identities.identities = false;
+    let vault3 = unlocked_vault();
+    import_vault(&vault3, &data, "pass", &no_identities, None).unwrap();
+    let landed = vault3.list_connections().unwrap();
+    assert_eq!(landed[0].rd_options.rd_gateway_identity, None, "never a dangling id");
+}
+
 #[test]
 fn share_no_snippets_or_known_hosts() {
     use crate::portable::{export_vault, import_vault, ExportOptions, ExportFilter};
