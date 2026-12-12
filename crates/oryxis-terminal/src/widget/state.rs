@@ -79,8 +79,10 @@ pub(crate) struct SelectionStore {
     /// The range is a plain click's: begun at the press and not yet out
     /// of its first cell. It is no selection (nothing drawn, copied or
     /// handed to PRIMARY), only the anchor a drag starts from; the first
-    /// motion that widens it past one cell makes it a selection, and a
-    /// release before that drops it. Every other writer clears the flag.
+    /// motion that widens it past one cell makes it a selection; a
+    /// release before that leaves it as that anchor, still drawn as
+    /// nothing, for a Shift+click or an xterm extend to widen. Every
+    /// other writer clears the flag.
     pub tentative: bool,
 }
 
@@ -231,6 +233,12 @@ impl TerminalState {
         let was_alt = self.in_alt_screen();
         let carried = self.selection.demoted.then(|| self.backend.term.selection.clone());
         self.backend.process(bytes);
+        // The emulator dropped the range (an alt-screen flip, its text
+        // cleared): a click's anchor goes with it, so the flag cannot
+        // outlive it onto a range it never marked.
+        if self.backend.term.selection.is_none() {
+            self.selection.tentative = false;
+        }
         let is_alt = self.in_alt_screen();
         if is_alt && !was_alt {
             self.selection.alt_stash = carried.flatten();

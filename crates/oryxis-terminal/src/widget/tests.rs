@@ -737,9 +737,10 @@
     }
 
     /// A click selects nothing, as in every terminal: nothing is banded
-    /// while the button is down, nothing is left once it is up, and the
+    /// while the button is down, nothing is shown once it is up, and the
     /// next key leaves no ghost behind. A cell left banded where the
-    /// pointer was reads as a second cursor (issue #301).
+    /// pointer was reads as a second cursor (issue #301). What stays is
+    /// the anchor alone, drawn as nothing, for a Shift+click to widen.
     #[test]
     fn a_click_leaves_no_band() {
         let (view, mut ws, term) = view_state_and_term();
@@ -751,10 +752,81 @@
         move_to(&view, &mut ws, Point::new(44.0, 51.0));
         assert_eq!(band(&term), None, "a motion inside the cell is still a click");
         left(&view, &mut ws, at, false);
-        let state = term.lock().unwrap();
-        assert_eq!(state.selection_range(), None, "the release drops the anchor");
+        assert_eq!(band(&term), None, "the release shows nothing");
+        let mut state = term.lock().unwrap();
+        assert!(state.is_pending_click(), "only the anchor is kept, drawn as nothing");
         assert_eq!(state.ghost_selection(), None);
         assert!(ws.primary_selection.is_none(), "and hands PRIMARY nothing");
+        // A key typed afterwards leaves no ghost either.
+        state.demote_selection();
+        assert_eq!(state.selection_range(), None);
+        assert_eq!(state.ghost_selection(), None);
+    }
+
+    /// xterm's "click at the start, Shift+click at the end": the plain
+    /// click's anchor outlives its release, and the Shift+click bands
+    /// from it to the second cell.
+    #[test]
+    fn a_click_then_a_shift_click_selects_between_them() {
+        let (view, mut ws, term) = view_state_and_term();
+        term.lock().unwrap().process(b"hello world\r\n");
+        let first = Point::new(2.0, 2.0);
+        let second = Point::new(100.0, 2.0);
+        left(&view, &mut ws, first, true);
+        left(&view, &mut ws, first, false);
+        ws.modifiers = keyboard::Modifiers::SHIFT;
+        left(&view, &mut ws, second, true);
+        left(&view, &mut ws, second, false);
+        let sel = band(&term).expect("a band from the click to the Shift+click");
+        assert_eq!(sel.start.0, 0, "from the click's cell");
+        assert!(sel.end.0 > 1, "to the Shift+click's, past it");
+        assert!(!term.lock().unwrap().is_pending_click());
+    }
+
+    /// A click's anchor kept inside an alt-screen app goes with the flip
+    /// back, so the main grid's ghost comes back as the ghost, not as a
+    /// click's anchor a key would drop.
+    #[test]
+    fn a_click_inside_an_alt_app_does_not_mark_the_ghost_it_returns_to() {
+        let (view, mut ws, term) = view_state_and_term();
+        term.lock().unwrap().process(b"hello world\r\n");
+        left(&view, &mut ws, Point::new(2.0, 2.0), true);
+        move_to(&view, &mut ws, Point::new(60.0, 2.0));
+        left(&view, &mut ws, Point::new(60.0, 2.0), false);
+        term.lock().unwrap().demote_selection();
+        let ghost = term.lock().unwrap().ghost_selection().expect("a ghost");
+        term.lock().unwrap().process(b"\x1b[?1049h");
+        left(&view, &mut ws, Point::new(20.0, 20.0), true);
+        left(&view, &mut ws, Point::new(20.0, 20.0), false);
+        assert!(term.lock().unwrap().is_pending_click());
+        term.lock().unwrap().process(b"\x1b[?1049l");
+        let mut state = term.lock().unwrap();
+        assert!(!state.is_pending_click());
+        assert_eq!(state.ghost_selection(), Some(ghost));
+        state.demote_selection();
+        assert_eq!(state.ghost_selection(), Some(ghost), "a key keeps the ghost");
+    }
+
+    /// The same gesture under the Extend right-click scheme: a right-click
+    /// after a plain click widens from the click's cell, and copies.
+    #[test]
+    fn a_click_then_an_extend_right_click_selects_between_them() {
+        let (view, mut ws, term) = view_state_and_term();
+        let view = view.with_right_click_action(RightClickAction::Extend);
+        term.lock().unwrap().process(b"hello world\r\n");
+        let first = Point::new(2.0, 2.0);
+        let second = Point::new(100.0, 2.0);
+        left(&view, &mut ws, first, true);
+        left(&view, &mut ws, first, false);
+        view.on_event(
+            &mut ws,
+            &iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
+            bounds(),
+            mouse::Cursor::Available(second),
+        );
+        let sel = band(&term).expect("the extend bands from the click");
+        assert_eq!(sel.start.0, 0, "from the click's cell");
+        assert!(sel.end.0 > 1, "to the right-click's, past it");
     }
 
     /// A key typed while the button is still down demotes what would be

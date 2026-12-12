@@ -120,9 +120,17 @@ impl crate::widget::TerminalState {
     }
 
     /// Whether the range is only a plain click's anchor: pressed, and
-    /// never dragged out of its first cell.
+    /// never dragged out of its first cell. It outlives the release,
+    /// drawn as nothing, as the point a Shift+click or an xterm extend
+    /// widens from.
     pub fn is_pending_click(&self) -> bool {
         self.selection.tentative && self.backend.term.selection.is_some()
+    }
+
+    /// What an xterm extend (the Extend right-click) widens: the live
+    /// band, else a click's anchor, which is where the gesture began.
+    pub fn extendable_selection(&self) -> Option<Selection> {
+        self.live_selection().or_else(|| self.is_pending_click().then(|| self.selection_range()).flatten())
     }
 
     /// The range only while it is the faint PRIMARY ghost.

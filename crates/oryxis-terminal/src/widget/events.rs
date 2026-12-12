@@ -946,7 +946,7 @@ where
                         // mirror, which output landing since the last
                         // frame would have left behind.
                         let line = Self::visible_row_to_line(vrow, state.viewport_offset());
-                        if let Some(sel) = state.live_selection().filter(|s| !s.block) {
+                        if let Some(sel) = state.extendable_selection().filter(|s| !s.block) {
                             let extended = sel.extended_to((col, line));
                             state.set_selection(extended);
                             let text = state.get_selection_text(&extended);
@@ -1040,15 +1040,13 @@ where
             // text and dies when that text does, with no capture-time
             // guard to go stale.
             //
-            // A click that never left its first cell selected nothing, and
-            // its anchor goes here: left in place it would read as a second
-            // cursor where the pointer was.
+            // A click that never left its first cell selected nothing: its
+            // anchor stays, drawn as nothing, copied and handed to PRIMARY as
+            // nothing, only the point a Shift+click or an xterm extend widens
+            // from (`is_pending_click`).
             let (finished, degenerate) = match self.state.lock() {
-                Ok(mut state) if was_selecting => {
+                Ok(state) if was_selecting => {
                     let click = state.is_pending_click();
-                    if click {
-                        state.clear_selection();
-                    }
                     let sel = state.live_selection();
                     let text = sel
                         .filter(|s| !s.is_empty() || was_semantic)
