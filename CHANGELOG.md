@@ -4,6 +4,59 @@ All notable changes to Oryxis are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-13
+
+Remote desktops open inside Oryxis: a saved RDP or VNC host connects in a tab or a split pane through embedded clients, with clipboard, sound, H.264 and the enterprise logins. Debian installs update through apt, macOS Intel ships, and a saved host can have its own shortcut.
+
+### Added
+- A saved RDP host opens embedded, in a tab or a split pane; "Open in the system's client" in the tab menu keeps the external client.
+- RDP: the desktop resizes with the pane at the screen's scale, types in this machine's keyboard layout, and reconnects by itself after a drop.
+- RDP: text clipboard both ways, sound here, on the remote computer or off, a folder of this device shared as a drive, and H.264 video.
+- RDP: Remote Desktop Gateway, Kerberos, and Microsoft Entra ID sign-in through the browser.
+- RDP and VNC certificates are pinned on first use per host, port and gateway, and the pins sync between devices.
+- H.264 on Linux and macOS uses Cisco's OpenH264, downloaded only when you turn it on in Settings > Advanced.
+- A saved VNC host opens embedded too: VeNCrypt with a checked certificate, anonymous TLS, RealVNC's RSA-AES, UltraVNC, SASL, TightVNC and Apple Remote Desktop logins.
+- VNC: macOS Screen Sharing's own mode (SRP login, encrypted session), with a per-host switch to turn it off.
+- VNC: Tight, ZRLE, ZYWRLE, Hextile, Zlib, TRLE, JPEG, Ultra and Open H.264 encodings; UTF-8 clipboard, the server's cursor, lock keys and side buttons.
+- VNC host options: picture quality (automatic, lossless, low bandwidth, video), view only, shared session, and xvp power control (shut down, reboot, reset) from the pane's menu.
+- VNC file transfer (UltraVNC, TightVNC 1.x and 2.x) in the two-pane browser, from the desktop's "Files" menu entry.
+- VNC: a virtual machine with a relative mouse holds the pointer after a click; Ctrl+Alt+G lets it go.
+- Remote desktops: the server's bell follows the terminal's bell setting, Ctrl+Alt+End sends Ctrl+Alt+Del, and the tab menu has "Send Ctrl+Alt+Del".
+- A saved host can have a keyboard shortcut that connects it (#296, requested by @boreascn).
+- An apt repository for Debian and Ubuntu: the `.deb` enrolls it and Oryxis updates a package install through apt, nightly suite included ([discussion](https://github.com/wilsonglasser/oryxis/discussions/289)).
+- macOS Intel builds ship with every release (#283, requested by @cytown).
+- "Copy host address" works on a tab that never connected (#282, requested by @anojoyman).
+- The jump host picker takes the keyboard and lists bastions first (#293, requested by @Mazwak).
+- Files mode opens in the shell's current directory when the shell reports it (#295, requested by @shahidi).
+- macOS: Option+Left / Option+Right move by word, a Settings > Terminal switch on by default (#300, reported by @cytown).
+- ZMODEM downloads have their own "ask where to save" switch, apart from SFTP's (#286, by @shideqin).
+- MCP plugin 0.1.17: `sftp_download` saves a host's file on this machine, behind its own switch, off by default (#290, requested by @Jackxwb).
+- MCP plugin 0.1.20: a sudo approval waiting in an unfocused window raises a notification, and with no Oryxis running the call says so at once.
+
+### Changed
+- A destructive command (`rm -rf`, `mkfs`, `DROP DATABASE` and the like) is no longer kept in the command history nor suggested (#288).
+- A reused SSH connection is dialled again once the host's password, key, identity or proxy login changed (#302, with @shideqin).
+- MCP plugin 0.1.21 does the same for its pooled connections and reads the new remote-desktop host options.
+- On Linux and macOS a portable copy's folder is `oryxis-data`; a 0.23.0 `data` folder holding `device.json` still counts.
+- The software renderer is vello_cpu (`ICED_BACKEND=vello-cpu`; `tiny-skia` still picks it).
+- Windows builds are signed again, with the SignPath Foundation's certificate.
+- Sync protocol 13 (snapshot format 9) carries the remote-desktop pins: update every synced device, an older one is refused at the handshake.
+
+### Fixed
+- A key typed while a field such as the AI chat has the focus no longer also reaches the shell under the pointer (#284, reported by @binbla).
+- The keypad's decimal key types what the layout says instead of Delete (#287, reported by @julien-bierme).
+- Updating a Windows copy whose path has non-English characters works (#292, reported by @heidari-dev).
+- A port forward toggled on waits for its command proxy's browser login instead of timing out (#291, reported by @guptakanishka90).
+- A second SFTP transfer waits for the first instead of replacing it (#280, reported by @jw-star).
+- A plain click in the terminal no longer leaves a selected block (#301, reported by @kibear).
+- The status bar and the update check name a nightly build as About does.
+- The AppImage carries libxkbcommon, libXi and libXfixes.
+
+### Security
+- russh 0.66.1: the client no longer accepts a user certificate as a server's host key (GHSA-x27v-4rm5-89m6), in the app and MCP plugin 0.1.18.
+- MCP plugin 0.1.19: `sftp_upload` never writes into a FIFO, device or socket, and `sftp_download` refuses Windows reserved names (from #299, by @OnurrUgur).
+- A portable export never carries an MCP setting.
+
 ## [0.23.0] - 2026-10-29
 
 A portable copy keeps its whole configuration in a `data` folder beside the program, and the Windows zip does it by default. A host CSV now maintains the vault (update, remove, place in folders), the SFTP browser follows and makes symbolic links, and transfers stop covering the terminal.

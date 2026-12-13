@@ -69,6 +69,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.24.0" date="2026-12-13">
+      <description>
+        <p>
+          Remote desktops open inside Oryxis: a saved RDP or VNC host
+          connects in a tab or a split pane through embedded clients, with
+          clipboard, sound, H.264 and the enterprise logins. Debian installs
+          update through apt, and a saved host can have its own shortcut.
+        </p>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-10-29">
       <description>
         <p>

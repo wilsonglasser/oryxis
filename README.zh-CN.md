@@ -23,7 +23,7 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis 演示：连接主机、运行代码片段、浏览 SFTP">
 </p>
 
-> 本文档基于 v0.23.0 之后的英文 README 翻译（2026-10-29 同步）。
+> 本文档基于 v0.24.0 之后的英文 README 翻译（2026-12-13 同步）。
 > 详细文档（[功能一览](docs/FEATURES.md)、[架构说明](docs/ARCHITECTURE.md)）为英文。
 
 ## Oryxis 是什么？
@@ -71,7 +71,7 @@ yay -S oryxis-bin
 
 **直接下载**：前往[最新版本页](https://github.com/wilsonglasser/oryxis/releases/latest)，
 提供 Linux（`.tar.gz` / `.deb` / `.AppImage`，x86_64 与 ARM64）、
-macOS（Apple Silicon `.dmg`）和 Windows（系统级与用户级安装器、便携版
+macOS（Apple Silicon 与 Intel `.dmg`）和 Windows（系统级与用户级安装器、便携版
 `.zip`，x86_64 与 ARM64）。Windows 二进制已进行 Authenticode 签名。
 便携版 `.zip` 会把全部内容（设置、保险库、插件、日志）保存在它于
 `oryxis.exe` 旁创建的 `data` 文件夹中，除非这台电脑已有 Oryxis 配置文件；
@@ -122,7 +122,11 @@ Big5 编码。
   配置的内容照常工作。对于从未联网的机器，每个版本旁都附带一个离线包，
   插件与字体包已内置，开关也已预先打开。
 - **不止 SSH**：Telnet 与串口控制台、面向控制台服务器的裸 TCP 连接、
-  ZMODEM 传输、本地 Shell，以及通过 SSH 隧道一键 RDP/VNC。
+  ZMODEM 传输与本地 Shell。
+- **标签页里的远程桌面**：RDP 与 VNC 主机内嵌打开，可在标签页或分屏窗格中，
+  直连或经 SSH 跳板机：RDP 支持剪贴板、声音、共享文件夹、H.264、
+  RD 网关、Kerberos 与 Entra ID；VNC 支持几乎所有登录方式与编码、
+  文件传输，以及 macOS 屏幕共享的专属模式。
 - **能扛住网络变化的会话**：为主机开启 mosh，Shell 就能挺过休眠、
   切换 Wi-Fi 与更换地址；界面会直接告诉你链路已经多久没有联系，
   而不是假装一切正常。原生 Rust 客户端，说的是官方 `mosh-server`
@@ -203,7 +207,7 @@ Big5 编码。
 ## 路线图
 
 Oryxis 以大约每周一次的节奏持续发布，功能就绪即上线。最新稳定版为
-**v0.23.0**；完整历史见 [CHANGELOG.md](CHANGELOG.md)，交互式路线图见
+**v0.24.0**；完整历史见 [CHANGELOG.md](CHANGELOG.md)，交互式路线图见
 [路线图讨论](https://github.com/wilsonglasser/oryxis/discussions/67)。
 自 0.15.0 以来已发布：分屏与 SFTP 控制台、离线模式及其离线包、阿里云
 与腾讯云、网络工具面板、一键部署中继、原生安全密钥、同一进程内的
@@ -211,7 +215,7 @@ Oryxis 以大约每周一次的节奏持续发布，功能就绪即上线。最�
 损坏保险库的重建、多保险库、按标签栏自身顺序切换的 Ctrl+Tab、输入时
 即可提示的命令历史、片段栏、光标形状与闪烁，以及经由 MCP 插件、在屏幕
 上批准后才执行的 sudo、带 `data` 文件夹的便携模式、能维护保险库的
-主机 CSV，以及 SFTP 中的符号链接。正在推进的方向是 AI 运维工具包。
+主机 CSV、SFTP 中的符号链接、内嵌的 RDP 与 VNC 远程桌面，以及 apt 软件源。正在推进的方向是 AI 运维工具包。
 
 ## 参与贡献
 

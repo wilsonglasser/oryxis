@@ -23,7 +23,7 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis 實際操作：連線主機、執行程式碼片段、瀏覽 SFTP">
 </p>
 
-> 本文件譯自 v0.23.0 之後的英文 README（2026-10-29 同步），採用台灣慣用詞彙。
+> 本文件譯自 v0.24.0 之後的英文 README（2026-12-13 同步），採用台灣慣用詞彙。
 > 詳細文件（[功能總覽](docs/FEATURES.md)、[架構說明](docs/ARCHITECTURE.md)）為英文。
 
 ## Oryxis 是什麼？
@@ -72,7 +72,7 @@ yay -S oryxis-bin
 
 **直接下載**：前往[最新版本頁](https://github.com/wilsonglasser/oryxis/releases/latest)，
 提供 Linux（`.tar.gz` / `.deb` / `.AppImage`，x86_64 與 ARM64）、
-macOS（Apple Silicon `.dmg`）和 Windows（系統層級與使用者層級安裝程式、
+macOS（Apple Silicon 與 Intel `.dmg`）和 Windows（系統層級與使用者層級安裝程式、
 可攜版 `.zip`，x86_64 與 ARM64）。Windows 二進位檔已完成 Authenticode
 簽章。可攜版 `.zip` 會把一切（設定、保險庫、外掛、記錄）放進它在
 `oryxis.exe` 旁建立的 `data` 資料夾，除非電腦上已有 Oryxis 設定檔；
@@ -118,8 +118,11 @@ macOS（Apple Silicon `.dmg`）和 Windows（系統層級與使用者層級安�
   你自己設定的內容照常運作。給從未連上網路的機器，每個版本都
   附帶一份離線套件，外掛與字型包已內含，開關也已預先開啟。
 - **不只 SSH**：Telnet 與序列埠主控台、給主控台伺服器用的純 TCP
-  連線、ZMODEM 傳輸、本機 Shell，以及透過 SSH 隧道一鍵開啟
-  RDP/VNC。
+  連線、ZMODEM 傳輸與本機 Shell。
+- **分頁裡的遠端桌面**：RDP 與 VNC 主機內嵌開啟，可在分頁或分割窗格中，
+  直連或透過 SSH 跳板主機：RDP 支援剪貼簿、聲音、共用資料夾、H.264、
+  RD 閘道、Kerberos 與 Entra ID；VNC 支援幾乎所有登入方式與編碼、
+  檔案傳輸，以及 macOS 螢幕共享的專屬模式。
 - **撐得住網路變動的工作階段**：為主機開啟 mosh，Shell 就能撐過
   睡眠、切換 Wi-Fi 與更換位址；介面會直接說明連線已經多久沒有
   聯繫，而不是假裝一切正常。原生 Rust 用戶端，說的是官方
@@ -203,7 +206,7 @@ macOS（Apple Silicon `.dmg`）和 Windows（系統層級與使用者層級安�
 ## 開發藍圖
 
 Oryxis 以大約每週一次的節奏持續發布，功能就緒即上線。最新穩定版為
-**v0.23.0**；完整歷史見 [CHANGELOG.md](CHANGELOG.md)，互動式藍圖見
+**v0.24.0**；完整歷史見 [CHANGELOG.md](CHANGELOG.md)，互動式藍圖見
 [藍圖討論](https://github.com/wilsonglasser/oryxis/discussions/67)。
 自 0.15.0 以來已推出：分割窗格與 SFTP 主控台、離線模式及其離線套件、
 阿里雲與騰訊雲、網路工具面板、一鍵部署中繼、原生安全金鑰、單一程序
@@ -211,7 +214,7 @@ Oryxis 以大約每週一次的節奏持續發布，功能就緒即上線。最�
 快速鍵預設組、損毀保險庫的重建、多個保險庫、可依分頁列本身順序切換的
 Ctrl+Tab、在輸入時提供建議的指令歷史、片段列、游標形狀與閃爍，以及
 經畫面核准後透過 MCP 外掛執行的 sudo、帶有 `data` 資料夾的可攜模式、
-能維護保險庫的主機 CSV，以及 SFTP 中的符號連結。正在推進的方向是 AI 維運工具組。
+能維護保險庫的主機 CSV、SFTP 中的符號連結、內嵌的 RDP 與 VNC 遠端桌面，以及 apt 套件庫。正在推進的方向是 AI 維運工具組。
 
 ## 參與貢獻
 

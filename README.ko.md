@@ -23,7 +23,7 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis 시연: 호스트 접속, 스니펫 실행, SFTP 탐색">
 </p>
 
-> 이 문서는 v0.23.0 이후의 영어 README를 번역한 것입니다(2026-10-29 동기화).
+> 이 문서는 v0.24.0 이후의 영어 README를 번역한 것입니다(2026-12-13 동기화).
 > 상세 문서([기능 소개](docs/FEATURES.md), [아키텍처](docs/ARCHITECTURE.md))는 영어로 제공됩니다.
 
 ## Oryxis란?
@@ -73,7 +73,7 @@ yay -S oryxis-bin
 
 **직접 다운로드**: [최신 릴리스](https://github.com/wilsonglasser/oryxis/releases/latest)에서
 Linux(`.tar.gz` / `.deb` / `.AppImage`, x86_64 및 ARM64),
-macOS(Apple Silicon `.dmg`), Windows(시스템 / 사용자 단위 설치
+macOS(Apple Silicon 및 Intel `.dmg`), Windows(시스템 / 사용자 단위 설치
 프로그램과 포터블 `.zip`, x86_64 및 ARM64)를 제공합니다. Windows
 바이너리는 Authenticode 서명이 되어 있습니다. 포터블 `.zip`은 모든
 것(설정, 볼트, 플러그인, 로그)을 `oryxis.exe` 옆에 만드는 `data`
@@ -125,7 +125,12 @@ UI 언어를 한국어로 바꾸면 Noto Sans KR 글꼴이 자동으로 다운�
   폰트 팩이 이미 들어 있고 스위치도 이미 켜진 오프라인 번들이
   릴리스마다 함께 제공됩니다.
 - **SSH만이 아닙니다.** Telnet과 시리얼 콘솔, 콘솔 서버를 위한 순수
-  TCP 연결, ZMODEM 전송, 로컬 셸, SSH 터널을 통한 원클릭 RDP/VNC.
+  TCP 연결, ZMODEM 전송, 로컬 셸.
+- **탭 안의 원격 데스크톱.** RDP와 VNC 호스트가 앱 안에서 탭이나 분할
+  창으로 열리며, 직접 또는 SSH 배스천을 거쳐 연결됩니다. RDP는 클립보드,
+  사운드, 공유 폴더, H.264, RD 게이트웨이, Kerberos, Entra ID를, VNC는
+  거의 모든 로그인 방식과 인코딩, 파일 전송, macOS 화면 공유의 전용
+  모드를 지원합니다.
 - **네트워크가 바뀌어도 이어지는 세션.** 호스트에 mosh를 켜면 셸이
   절전, Wi-Fi 전환, 주소 변경을 모두 견딥니다. 게다가 아무 일도
   없는 척하지 않고, 링크가 얼마나 오래 끊겨 있었는지를 화면이
@@ -220,7 +225,7 @@ ChaCha20-Poly1305), 호스트 키는 TOFU로 고정되며, 동기화 페이로�
 ## 로드맵
 
 Oryxis는 대략 매주 작은 단위로 릴리스하며, 기능은 준비되는 대로
-출시됩니다. 최신 안정 버전은 **v0.23.0**입니다. 전체 이력은
+출시됩니다. 최신 안정 버전은 **v0.24.0**입니다. 전체 이력은
 [CHANGELOG.md](CHANGELOG.md), 인터랙티브 로드맵은
 [로드맵 Discussion](https://github.com/wilsonglasser/oryxis/discussions/67)에서
 볼 수 있습니다. 0.15.0 이후 출시된 것: 분할 창과 SFTP 콘솔, 번들을
@@ -231,7 +236,7 @@ Oryxis는 대략 매주 작은 단위로 릴리스하며, 기능은 준비되는
 Ctrl+Tab, 입력하는 동안 제안되는 명령 히스토리, 스니펫 바, 커서
 모양과 깜박임, 그리고 화면에서 승인한 뒤 MCP 플러그인으로 실행하는
 sudo, `data` 폴더를 쓰는 포터블 모드, 볼트를 관리하는 호스트 CSV,
-그리고 SFTP의 심볼릭 링크. 진행 중인 방향: AI 운영 툴킷.
+SFTP의 심볼릭 링크, 앱에 내장된 RDP / VNC 원격 데스크톱, 그리고 apt 저장소. 진행 중인 방향: AI 운영 툴킷.
 
 ## 기여하기
 

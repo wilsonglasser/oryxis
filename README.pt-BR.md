@@ -23,8 +23,8 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis em ação: conectando, executando snippets, navegando por SFTP">
 </p>
 
-> Este documento é uma tradução do README em inglês posterior à v0.23.0
-> (sincronizado em 2026-10-29). A documentação detalhada
+> Este documento é uma tradução do README em inglês posterior à v0.24.0
+> (sincronizado em 2026-12-13). A documentação detalhada
 > ([tour de funcionalidades](docs/FEATURES.md),
 > [arquitetura](docs/ARCHITECTURE.md)) permanece em inglês.
 
@@ -75,7 +75,7 @@ yay -S oryxis-bin
 
 **Downloads diretos**: na [página da última versão](https://github.com/wilsonglasser/oryxis/releases/latest),
 com builds para Linux (`.tar.gz` / `.deb` / `.AppImage`, x86_64 e
-ARM64), macOS (`.dmg` para Apple Silicon) e Windows (instaladores de
+ARM64), macOS (`.dmg` para Apple Silicon e Intel) e Windows (instaladores de
 sistema e por usuário, além do `.zip` portátil, x86_64 e ARM64). Os
 binários de Windows são assinados com Authenticode. O `.zip` portátil
 guarda tudo (configurações, cofres, plugins, logs) numa pasta `data`
@@ -123,8 +123,13 @@ mesmo efeito.
   interruptor já ligado.
 - **Mais que SSH**: consoles Telnet e serial para os equipamentos que
   nunca aprenderam SSH, linhas TCP puras para servidores de console,
-  transferências ZMODEM, shells locais e RDP/VNC em um clique através
-  de túnel SSH.
+  transferências ZMODEM e shells locais.
+- **Desktops remotos em uma aba**: hosts RDP e VNC abrem embutidos, em
+  uma aba ou em um painel dividido, direto ou através de um bastion SSH:
+  área de transferência, som, pasta compartilhada, H.264, RD Gateway,
+  Kerberos e Entra ID no RDP; quase todo login e codificação VNC,
+  transferência de arquivos e o modo próprio do Compartilhamento de Tela
+  do macOS no VNC.
 - **Sessões que sobrevivem à rede**: ligue o mosh num host e o shell
   atravessa a suspensão, a troca de Wi-Fi e a troca de endereço, com a
   interface dizendo há quanto tempo o link está sem contato em vez de
@@ -238,7 +243,7 @@ vulnerabilidades por canal privado.
 
 O Oryxis lança pequeno e com frequência (aproximadamente semanal), e
 as funcionalidades entram assim que ficam prontas. A última versão
-estável é a **v0.23.0**; o histórico completo está no
+estável é a **v0.24.0**; o histórico completo está no
 [CHANGELOG.md](CHANGELOG.md) e o roadmap interativo na
 [discussão de roadmap](https://github.com/wilsonglasser/oryxis/discussions/67).
 Entregues desde a 0.15.0: painéis divididos e o console SFTP, o modo
@@ -250,8 +255,9 @@ a reconstrução de um cofre danificado, vários cofres abertos ao mesmo
 tempo, o Ctrl+Tab na ordem da própria barra de abas, o histórico de
 comandos sugerido enquanto você digita, a barra de snippets, o formato
 do cursor e o `sudo` pelo plugin MCP com aprovação na tela, o modo portátil
-com sua pasta `data`, o CSV de hosts que mantém o cofre e os links
-simbólicos no SFTP. Em andamento: o kit de operações com IA.
+com sua pasta `data`, o CSV de hosts que mantém o cofre, os links
+simbólicos no SFTP, os desktops remotos RDP e VNC embutidos e o
+repositório apt. Em andamento: o kit de operações com IA.
 
 ## Contribuindo
 
