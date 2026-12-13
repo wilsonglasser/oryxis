@@ -743,6 +743,80 @@ mod tests {
         assert_eq!(hosts[0]["label"], "web");
     }
 
+    /// A pooled connection never logs in again, so the pool must not
+    /// keep one past a change to the login it was opened with. Each
+    /// edit is written the way its writer writes it (the row saved with
+    /// `updated_at` moved on), and each re-signs the next call's plan:
+    /// the identity's password, the hop's key, the folder's default
+    /// identity, the identity removed. The narrow updates every connect
+    /// makes (recency, detected OS) do not.
+    #[tokio::test]
+    async fn a_change_to_the_login_re_signs_the_plan() {
+        use oryxis_core::models::identity::Identity;
+        let vault = test_vault();
+        let later = |at: chrono::DateTime<chrono::Utc>| at + chrono::Duration::seconds(1);
+
+        let mut identity = Identity::new("deploy");
+        vault.save_identity(&identity, Some("old-pw")).unwrap();
+        let mut ops = Identity::new("ops");
+        vault.save_identity(&ops, Some("ops-pw")).unwrap();
+        let mut folder = Group::new("prod");
+        vault.save_group(&folder).unwrap();
+        let mut hop_key = SshKey::new("bastion", KeyAlgorithm::Ed25519);
+        vault.save_key(&hop_key, Some("hop-pem-1")).unwrap();
+        let mut bastion = Connection::new("bastion", "bastion.example");
+        bastion.key_id = Some(hop_key.id);
+        vault.save_connection(&bastion, None).unwrap();
+        let mut target = Connection::new("target", "target.example");
+        target.identity_id = Some(identity.id);
+        target.group_id = Some(folder.id);
+        target.jump_chain = vec![bastion.id];
+        target.mcp_enabled = true;
+        vault.save_connection(&target, None).unwrap();
+
+        let signature = |vault: &VaultStore| match resolve_dial_plan(vault, target.id, Default::default()) {
+            Ok(plan) => plan.signature,
+            Err(_) => panic!("the target is exposed to MCP and must resolve"),
+        };
+        let mut before = signature(&vault);
+        assert_eq!(signature(&vault), before, "two reads of the same rows signed differently");
+
+        vault.mark_connection_used(&target.id, chrono::Utc::now()).unwrap();
+        vault.set_detected_os(&target.id, Some("linux")).unwrap();
+        assert_eq!(signature(&vault), before, "a connect's own stamps re-signed the plan");
+
+        identity.updated_at = later(identity.updated_at);
+        vault.save_identity(&identity, Some("new-pw")).unwrap();
+        let now = signature(&vault);
+        assert_ne!(now, before, "the identity's new password kept the pooled login");
+        before = now;
+
+        hop_key.updated_at = later(hop_key.updated_at);
+        vault.save_key(&hop_key, Some("hop-pem-2")).unwrap();
+        let now = signature(&vault);
+        assert_ne!(now, before, "the hop's rewritten key kept the pooled login");
+        before = now;
+
+        folder.defaults = Some(oryxis_core::models::GroupDefaults {
+            identity_id: Some(ops.id),
+            ..Default::default()
+        });
+        folder.updated_at = later(folder.updated_at);
+        vault.save_group(&folder).unwrap();
+        let now = signature(&vault);
+        assert_ne!(now, before, "the folder's new default identity kept the pooled login");
+        before = now;
+
+        ops.updated_at = later(ops.updated_at);
+        vault.save_identity(&ops, Some("ops-pw-2")).unwrap();
+        let now = signature(&vault);
+        assert_ne!(now, before, "the folder identity's new password kept the pooled login");
+        before = now;
+
+        vault.delete_identity(&identity.id).unwrap();
+        assert_ne!(signature(&vault), before, "removing the identity kept the pooled login");
+    }
+
     #[test]
     fn dial_signature_ignores_recency_and_detection() {
         let mut a = Connection::new("web", "10.0.0.1");
@@ -806,15 +880,15 @@ mod tests {
         let conn = Connection::new("web", "10.0.0.1");
         let pins = vec![pin("10.0.0.1", 22, "ssh-ed25519", "SHA256:aaa")];
         let none = HashSet::new();
-        let before = reuse_signature(&conn, &[], &pins, &none, None);
+        let before = reuse_signature(&conn, &[], &pins, &none, None, 0);
 
         let mut other = pins.clone();
         other.push(pin("10.0.0.9", 22, "ssh-ed25519", "SHA256:zzz"));
-        assert_eq!(reuse_signature(&conn, &[], &other, &none, None), before);
+        assert_eq!(reuse_signature(&conn, &[], &other, &none, None, 0), before);
 
-        assert_ne!(reuse_signature(&conn, &[], &[], &none, None), before, "pin removed");
+        assert_ne!(reuse_signature(&conn, &[], &[], &none, None, 0), before, "pin removed");
         let changed = vec![pin("10.0.0.1", 22, "ssh-ed25519", "SHA256:bbb")];
-        assert_ne!(reuse_signature(&conn, &[], &changed, &none, None), before, "pin replaced");
+        assert_ne!(reuse_signature(&conn, &[], &changed, &none, None, 0), before, "pin replaced");
 
         let line = "ssh -W %h:%p bastion";
         let mut proxied = conn.clone();
@@ -827,8 +901,8 @@ mod tests {
         });
         let trusted: HashSet<String> = [proxy_command_fingerprint(line)].into();
         assert_ne!(
-            reuse_signature(&proxied, &[], &pins, &trusted, None),
-            reuse_signature(&proxied, &[], &pins, &none, None),
+            reuse_signature(&proxied, &[], &pins, &trusted, None, 0),
+            reuse_signature(&proxied, &[], &pins, &none, None, 0),
             "revoking the command proxy"
         );
     }
@@ -853,15 +927,15 @@ mod tests {
         let none = HashSet::new();
         let trusted: HashSet<String> = [proxy_command_fingerprint(line)].into();
         assert_ne!(
-            reuse_signature(&conn, &hops, &[], &trusted, Some(&hop_proxy)),
-            reuse_signature(&conn, &hops, &[], &none, Some(&hop_proxy)),
+            reuse_signature(&conn, &hops, &[], &trusted, Some(&hop_proxy), 0),
+            reuse_signature(&conn, &hops, &[], &none, Some(&hop_proxy), 0),
             "revoking the first hop's command proxy"
         );
         // A route whose first hop has no command proxy is unaffected by
         // the approval list.
         assert_eq!(
-            reuse_signature(&conn, &hops, &[], &trusted, None),
-            reuse_signature(&conn, &hops, &[], &none, None),
+            reuse_signature(&conn, &hops, &[], &trusted, None, 0),
+            reuse_signature(&conn, &hops, &[], &none, None, 0),
         );
     }
 
@@ -878,13 +952,13 @@ mod tests {
             pin("10.0.0.1", 22, "ssh-ed25519", "SHA256:aaa"),
             pin("bastion.example", 22, "ssh-ed25519", "SHA256:bbb"),
         ];
-        let before = reuse_signature(&conn, &hops, &pins, &none, None);
+        let before = reuse_signature(&conn, &hops, &pins, &none, None, 0);
         let mut unrelated = pins.clone();
         unrelated.push(pin("elsewhere", 22, "ssh-ed25519", "SHA256:zzz"));
-        assert_eq!(reuse_signature(&conn, &hops, &unrelated, &none, None), before);
+        assert_eq!(reuse_signature(&conn, &hops, &unrelated, &none, None, 0), before);
         let bastion_gone = vec![pin("10.0.0.1", 22, "ssh-ed25519", "SHA256:aaa")];
         assert_ne!(
-            reuse_signature(&conn, &hops, &bastion_gone, &none, None),
+            reuse_signature(&conn, &hops, &bastion_gone, &none, None, 0),
             before,
             "bastion pin removed"
         );
@@ -893,7 +967,7 @@ mod tests {
             pin("bastion.example", 22, "ssh-ed25519", "SHA256:ccc"),
         ];
         assert_ne!(
-            reuse_signature(&conn, &hops, &bastion_changed, &none, None),
+            reuse_signature(&conn, &hops, &bastion_changed, &none, None, 0),
             before,
             "bastion pin replaced"
         );

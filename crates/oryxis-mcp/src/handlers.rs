@@ -324,15 +324,26 @@ pub fn dial_signature(conn: &Connection) -> u64 {
 /// target's own proxy is not used then). Its command-proxy approval
 /// counts the same way the target's does: revoking the line that reaches
 /// the bastion withdraws the route.
+///
+/// `credentials` is [`oryxis_core::credential_stamp::credential_stamp`]
+/// of the dial: the `updated_at` and ids of every row the login is read
+/// from (the host, its folders, identity, keys, proxy identity, and each
+/// hop the same). A pooled connection never logs in again, so a password,
+/// key or identity changed since it was opened, by the app or by this
+/// server's `update_host`, must not keep serving calls with the old
+/// login for the idle window. [`dial_signature`] hashes ids only and
+/// cannot see a row rewritten in place.
 pub fn reuse_signature(
     conn: &Connection,
     hops: &[(&str, u16)],
     pins: &[oryxis_core::models::known_host::KnownHost],
     trusted_proxy_commands: &std::collections::HashSet<String>,
     first_hop_proxy: Option<&oryxis_core::models::connection::ProxyConfig>,
+    credentials: u64,
 ) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     dial_signature(conn).hash(&mut h);
+    credentials.hash(&mut h);
     let pins_of = |host: &str, port: u16| {
         let mut own: Vec<(&str, &str)> = pins
             .iter()
@@ -592,6 +603,18 @@ pub fn resolve_dial_plan(
         .map(|(h, p)| ((*h).to_string(), *p))
         .chain(std::iter::once((conn.hostname.clone(), conn.port)))
         .collect();
+    // The login's rows, stamped the way the app's tab reuse stamps
+    // them (`auth_conn` is resolved and its route expanded, as there).
+    let credentials = oryxis_core::credential_stamp::credential_stamp(
+        &auth_conn,
+        &oryxis_core::credential_stamp::CredentialRows {
+            connections: &all_hosts,
+            groups: &groups,
+            identities: &identities,
+            keys: &all_keys,
+            proxy_identities: &vault.list_proxy_identities().unwrap_or_default(),
+        },
+    );
     let signature = reuse_signature(
         &auth_conn,
         &hops,
@@ -601,6 +624,7 @@ pub fn resolve_dial_plan(
             .jump_chain
             .first()
             .and_then(|first| resolver.as_ref()?.proxies.get(first)),
+        credentials,
     );
     let engine = SshEngine::new()
         // Verify the server key against the vault's pins and reject
