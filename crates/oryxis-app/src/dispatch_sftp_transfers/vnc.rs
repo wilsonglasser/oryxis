@@ -33,7 +33,7 @@ impl Oryxis {
                 let link = VncLink::new(files);
                 let mut queue = std::collections::VecDeque::new();
                 for path in &paths {
-                    let name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| "invalid name".to_string())?.to_string();
+                    let name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| crate::i18n::t("transfer_invalid_name").to_string())?.to_string();
                     let name = if unique_root && path.is_dir() {
                         unique_remote_name(&link, &remote_dir, &name).await?
                     } else {
@@ -58,8 +58,8 @@ impl Oryxis {
                     }
                 }
                 let label = match paths.as_slice() {
-                    [one] => one.file_name().and_then(|s| s.to_str()).unwrap_or("upload").to_string(),
-                    many => format!("{} items", many.len()),
+                    [one] => one.file_name().map_or_else(|| one.display().to_string(), |s| s.to_string_lossy().into_owned()),
+                    many => crate::i18n::t("transfer_n_items").replace("{n}", &many.len().to_string()),
                 };
                 Ok::<TransferState, String>(
                     TransferState::new(TransferKind::Upload, label, queue, Vec::new(), None, None, 1).over_vnc(link),
@@ -127,7 +127,7 @@ impl Oryxis {
                 ensure_local_space(&local_dir, queue.iter().filter_map(|i| i.size).sum::<u64>())?;
                 let label = match items.as_slice() {
                     [(one, _)] => one.rsplit('/').find(|s| !s.is_empty()).unwrap_or(one).to_string(),
-                    many => format!("{} items", many.len()),
+                    many => crate::i18n::t("transfer_n_items").replace("{n}", &many.len().to_string()),
                 };
                 Ok::<TransferState, String>(
                     TransferState::new(TransferKind::Download, label, queue, Vec::new(), None, None, 1).over_vnc(link),

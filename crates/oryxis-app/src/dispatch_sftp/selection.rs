@@ -72,7 +72,7 @@ impl Oryxis {
             vec![(path.clone(), is_dir)]
         };
         let label = if items.len() > 1 {
-            format!("{} items", items.len())
+            crate::i18n::t("transfer_n_items").replace("{n}", &items.len().to_string())
         } else {
             path.rsplit(['/', '\\'])
                 .find(|s| !s.is_empty())

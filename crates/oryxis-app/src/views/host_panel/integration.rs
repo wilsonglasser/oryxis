@@ -789,7 +789,11 @@ impl Oryxis {
         })
         .boxed();
         let clear = if has_folder {
-            self.panel_nav_slot(crate::keynav::RowAction::activate(clear_msg), 6.0, clear)
+            self.panel_nav_slot(
+                crate::keynav::RowAction::activate(clear_msg),
+                6.0,
+                crate::views::terminal::icon_tooltip(clear, t("remote_desktop_folder_clear")),
+            )
         } else {
             crate::widgets::select_ring_opt(clear, 6.0, None)
         };

@@ -54,7 +54,7 @@ impl Oryxis {
                         let basename = local_root
                             .file_name()
                             .and_then(|s| s.to_str())
-                            .ok_or_else(|| "invalid folder name".to_string())?
+                            .ok_or_else(|| crate::i18n::t("transfer_invalid_name").to_string())?
                             .to_string();
                         let unique =
                             unique_name_in_remote_dir(&client, &remote_dir, &basename).await?;
@@ -317,13 +317,12 @@ impl Oryxis {
                             }
                         }
                         let label = if paths.len() == 1 {
-                            paths[0]
-                                .file_name()
-                                .and_then(|s| s.to_str())
-                                .unwrap_or("upload")
-                                .to_string()
+                            paths[0].file_name().map_or_else(
+                                || paths[0].display().to_string(),
+                                |s| s.to_string_lossy().into_owned(),
+                            )
                         } else {
-                            format!("{} items", paths.len())
+                            crate::i18n::t("transfer_n_items").replace("{n}", &paths.len().to_string())
                         };
                         let clients = build_client_pool(client, concurrency).await?;
                         Ok::<crate::state::TransferState, String>(crate::state::TransferState::new(
@@ -479,7 +478,7 @@ impl Oryxis {
                                 .unwrap_or(&remote_items[0].0)
                                 .to_string()
                         } else {
-                            format!("{} items", remote_items.len())
+                            crate::i18n::t("transfer_n_items").replace("{n}", &remote_items.len().to_string())
                         };
                         let clients = build_client_pool(client, concurrency).await?;
                         Ok::<crate::state::TransferState, String>(crate::state::TransferState::new(
