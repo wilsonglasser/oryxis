@@ -56,6 +56,7 @@ Remote desktops open inside Oryxis: a saved RDP or VNC host connects in a tab or
 - russh 0.66.1: the client no longer accepts a user certificate as a server's host key (GHSA-x27v-4rm5-89m6), in the app and MCP plugin 0.1.18.
 - MCP plugin 0.1.19: `sftp_upload` never writes into a FIFO, device or socket, and `sftp_download` refuses Windows reserved names (from #299, by @OnurrUgur).
 - A portable export never carries an MCP setting.
+- SQLite 3.54.1 (rusqlite 0.41.1), serde_json 1.0.157, url 2.5.9, p521 0.14.1 and curve25519-dalek 5.1.0 replace versions under RustSec advisories, in the app and MCP plugin 0.1.21.
 
 ## [0.23.0] - 2026-10-29
 

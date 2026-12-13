@@ -40,7 +40,7 @@ ssh-key = { version = "=0.7.0-rc.13", features = ["ed25519", "std", "rand_core",
 rsa = "0.10.0-rc.18"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
 p384 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
-p521 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
+p521 = { version = "0.14.1", features = ["ecdsa", "pkcs8", "pem"] }
 # Encrypted PKCS#8 (`BEGIN ENCRYPTED PRIVATE KEY`) support. We decrypt
 # once with pkcs8's PBES2 implementation, then hand the inner plaintext
 # back to the per-algorithm PKCS#8 parsers above.
