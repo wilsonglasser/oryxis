@@ -5,7 +5,7 @@
 <h1 align="center">Oryxis</h1>
 
 <p align="center">
-  A modern SSH client built entirely in Rust. Fast, encrypted, native.
+  A modern SSH and remote desktop client, built entirely in Rust. Fast, encrypted, native.
 </p>
 
 <p align="center">
@@ -58,9 +58,13 @@ or, from a terminal:
 
 ```powershell
 winget install WilsonGlasser.Oryxis
+# or
+scoop install extras/oryxis
 ```
 
-**Debian / Ubuntu (apt)**: `apt upgrade` keeps it updated from then on. The `.deb` from the release page adds the same repository when installed.
+**macOS**: the `.dmg` for [Apple Silicon](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) or [Intel](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg).
+
+**Debian / Ubuntu**: from the apt repository, so `apt upgrade` keeps it current. The `.deb` from the release page adds the same repository when installed.
 
 ```bash
 curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
@@ -68,13 +72,13 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
-Nightly builds come from the `nightly` suite: add its entry with `curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null`, or switch the update channel to Nightly in Settings and run the command Oryxis shows.
-
-**Arch Linux (AUR)**
+**Arch Linux**
 
 ```bash
 yay -S oryxis-bin
 ```
+
+**Other Linux**: the `.AppImage` (it updates itself) or the `.tar.gz` from the table below.
 
 **Direct downloads** from the [latest release](https://github.com/wilsonglasser/oryxis/releases/latest):
 
@@ -88,137 +92,85 @@ yay -S oryxis-bin
 | Windows | ARM64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-aarch64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-aarch64.exe) · [`.zip` portable](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-aarch64.zip) |
 
 <details>
-<summary><b>Which Windows installer?</b> (system vs per-user, VSCode-style)</summary>
+<summary><b>Which Windows installer?</b> (system, per-user or portable)</summary>
 
-- **System** (`oryxis-setup-*.exe`): installs to `Program Files`, registers
-  under `HKLM`, requires UAC. Use this for shared machines or when all
-  Windows users should share the install. This is the build
-  `winget install` targets.
-- **Per-user** (`oryxis-user-setup-*.exe`): installs to
-  `%LOCALAPPDATA%\Programs\Oryxis`, registers under `HKCU`, no admin
-  rights. Use this on locked-down machines or when you don't want UAC
-  prompts on every update.
+- **System** (`oryxis-setup-*.exe`): installs to `Program Files`, registers under `HKLM`, requires UAC. For shared machines, or when every Windows user should share the install. This is the build `winget install` targets.
+- **Per-user** (`oryxis-user-setup-*.exe`): installs to `%LOCALAPPDATA%\Programs\Oryxis`, registers under `HKCU`, no admin rights, no UAC prompt on updates. For locked-down machines.
+- **Portable** (`oryxis-windows-*.zip`): unzip anywhere and run `oryxis.exe` (see Portable mode below).
 
-Both register `oryxis` and `oryxis-mcp` on `PATH` so they resolve from any
-shell. The auto-updater detects the install scope and downloads the
-matching installer. Windows binaries are Authenticode-signed (see
-[Code signing policy](#code-signing-policy)).
+Both installers put `oryxis` and `oryxis-mcp` on `PATH`, and the auto-updater fetches the installer matching the scope you picked. Windows binaries are Authenticode-signed (see [Code signing policy](#code-signing-policy)).
 
-- **Portable** (`oryxis-windows-*.zip`): unzip anywhere (a USB key) and run `oryxis.exe`; the auto-updater replaces the exe in place. A new copy keeps everything (device settings, the vault list, the vaults, plugins, logs) in a `data` folder it creates next to `oryxis.exe`, so the folder travels with it. On a computer where Oryxis already keeps its data in `%USERPROFILE%\.oryxis`, the copy keeps using that: create the `data` folder yourself to switch, and copy the contents of `%USERPROFILE%\.oryxis` into it to bring the setup along (nothing is moved for you). A vault opened from another drive (a VeraCrypt volume) stays where it is; vaults and folders on the USB key itself are remembered relative to the `data` folder, so another drive letter does not break them. Biometric unlock, the MCP client configs and the `oryxis://` link registration belong to each computer. On Linux and macOS the same works by creating an `oryxis-data` folder next to the binary, the `.AppImage` file or `Oryxis.app` (named after the app because those usually sit in a shared folder).
+</details>
+
+<details>
+<summary><b>Portable mode</b> (Windows, Linux, macOS)</summary>
+
+The Windows zip keeps everything (device settings, the vault list, the vaults, plugins, logs) in a `data` folder it creates next to `oryxis.exe`, so the folder travels with it, on a USB key for instance, and the auto-updater replaces the exe in place. On Linux and macOS, create an `oryxis-data` folder next to the binary, the `.AppImage` file or `Oryxis.app` and the same happens.
+
+On a computer where Oryxis already keeps its data in `%USERPROFILE%\.oryxis`, the zip keeps using that until you create `data` yourself. Either way, copy the contents of `.oryxis` into the folder to bring an existing setup along (nothing is moved for you). A vault opened from another drive (a VeraCrypt volume) stays where it is; vaults and folders on the USB key itself are remembered relative to the folder, so another drive letter does not break them. Biometric unlock, the MCP client configs and the `oryxis://` link registration belong to each computer.
+
+</details>
+
+<details>
+<summary><b>Nightly builds</b></summary>
+
+Switch the update channel to Nightly in Settings and Oryxis updates to the latest build of `main`. On an apt install it shows the command to run instead; to add the nightly suite by hand:
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null
+```
 
 </details>
 
 ## Highlights
 
-- **Native and fast.** Pure Rust, GPU-accelerated [iced](https://iced.rs)
-  UI, single binary. No Electron, no webview.
-- **Encrypted local vault.** Argon2id + ChaCha20-Poly1305 per field,
-  optional master password, biometric unlock (Windows Hello / Touch ID /
-  Linux keyring), idle auto-lock, TOTP autofill for 2FA hosts, and
-  stored passwords offered at `sudo` prompts (never sent on their own).
-- **Several vaults.** Keep Work and Personal in separate encrypted
-  files, each with its own master password, settings, sync and MCP
-  exposure, open at once: every window works on one vault and switches
-  in place from the Home tab, a per-vault shortcut or the palette, while
-  the other vault's tabs keep running. Two vaults never share a key.
-- **The full SSH pipeline.** Auto-auth, multi-hop jump chains, SOCKS /
-  HTTP / command proxies, agent forwarding, standalone `-L`/`-R`/`-D` port
-  forwarding, expect-style login scripts for menu-driven bastions
-  (JumpServer and friends).
-- **Security keys, natively.** A YubiKey or any FIDO2 token signs
-  `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256` logins from the app
-  itself on Windows, Linux and macOS (Windows Hello included), with the
-  touch and PIN asked on your screen, a hardware-only Security Key
-  method, and no external agent in between.
-- **Bring your hosts along.** One import reads what you already have:
-  `~/.ssh/config`, PuTTY, KiTTY, WinSCP, mRemoteNG, MobaXterm,
-  SecureCRT, Xshell, FinalShell, Termius or any CSV. Pick the file
-  (or the sessions folder) and the format is detected for you; an
-  edited host CSV export comes back as updates, removals and folders.
-- **Offline when you say so.** One switch, offered at first run and in
-  Settings, and Oryxis makes no request of its own: no update checks,
-  no font or plugin downloads. What you configured yourself still
-  travels. For a machine that never had a network, an offline bundle
-  ships next to every release with the plugins and font packs already
-  inside and the switch already on.
-- **More than SSH.** Telnet and serial consoles for the gear that never
-  learned SSH, raw TCP lines for console servers, ZMODEM transfers,
-  and local shells.
-- **Remote desktops in a tab.** RDP and VNC hosts open embedded, in a
-  tab or a split pane, directly or through an SSH bastion: clipboard,
-  sound, a shared folder, H.264, RD Gateway, Kerberos and Entra ID for
-  RDP; nearly every VNC login and encoding, file transfer and macOS
-  Screen Sharing's own mode for VNC.
-- **Sessions that survive the network.** Switch mosh on for a host and
-  the shell rides out sleep, a change of Wi-Fi and a change of address,
-  with the interface saying how long the link has been out of touch
-  rather than pretending it is fine. A native Rust client speaking the
-  stock `mosh-server`'s protocol, so there is nothing extra to install
-  on your machine.
-- **A real terminal.** alacritty-based emulator, split panes, session
-  groups, per-host themes, an optional translucent background or
-  background image, bundled
-  Nerd Fonts plus a downloadable font pack (JetBrains Mono, Fira Code,
-  MesloLGS and more), smart tabs that flag long-running commands,
-  per-host command history offered as you type, a caret of your shape,
-  and a per-host East Asian ambiguous-width setting so CJK TUIs line up.
-- **Snippets that run a sequence.** One snippet can type commands, wait
-  for a command to finish or for a line in its output, copy or save what
-  it printed, and call other snippets, all on the terminal you started it
-  on, with variables asked once. The ones you use most can sit as buttons
-  in a snippet bar under the terminal.
-- **As many windows as you like.** One process, any number of windows,
-  each with its own tabs, hosts screen and search. Drag a tab past the
-  edge to tear it off, drop it on another window's tab bar to dock it,
-  or connect a host straight into a new window.
-- **Files everywhere.** Dual-pane SFTP with drag-and-drop, symbolic
-  links, edit-in-place and server-to-server copy; every SSH tab also
-  carries a Files sidebar that follows your shell's working directory.
-  Prefer typing? An
-  interactive SFTP console speaks `sftp(1)`'s commands (`get`, `put`,
-  `mget`, `lcd`, globs, Tab completion, inline progress), opening as a
-  pane of the session you are already in (stacked, beside or zoomed,
-  your choice) with one switch between terminal, console and files.
-- **Session recording.** Encrypted at rest; exports to asciinema `.cast`
-  (theme embedded) or plain transcript, output-only by design.
-- **The sysadmin toolbox.** An optional network tools panel (off by
-  default, opens as its own tab): DNS records, ping, traceroute, TCP
-  port test, HTTP redirect chain and certificate inspection, WHOIS, and
-  the public spam blocklists.
-- **Cloud accounts.** AWS, Google Cloud, Azure, Alibaba Cloud, Tencent
-  Cloud and Kubernetes discovery and connect (EC2, SSM, ECS Exec, GKE,
-  AKS, ACK, TKE, `kubectl`), shipped as signed on-demand plugins.
-- **AI where you work.** A per-tab assistant (bring your own key:
-  Anthropic, OpenAI, Gemini, or compatible) with layered auto-exec safety,
-  plus an [MCP server](docs/FEATURES.md#mcp-server) that exposes your
-  hosts to AI clients like Claude Code, installs itself into seven of
-  them, adds or edits hosts when you allow it, and runs a command as
-  root only after you approve it on screen.
-- **P2P sync, no cloud.** End-to-end encrypted (X25519 +
-  XChaCha20-Poly1305) over QUIC; mDNS on the LAN, optional
-  [self-hosted](SELF_HOSTING.md) signaling/relay across networks. No
-  account, no vendor server.
-- **Keyboard-first.** `user@host` quick connect (Ctrl+K), Ctrl+Tab by
-  recent use or by the tab bar's order, full keyboard navigation down
-  to the last toggle, every hotkey rebindable, or start from Windows
-  Terminal's, Tabby's or iTerm2's keys.
-- **Private by design.** No telemetry, Privacy Mode masking, a paste guard
-  that reads what you're pasting, and
-  [23 languages](docs/FEATURES.md#themes--internationalization) with full
-  RTL support: English, Português, Español, Français, Deutsch, Italiano,
-  简体中文, 繁體中文, 日本語, Русский, فارسی, العربية, עברית, 한국어, Polski,
-  Türkçe, Bahasa Indonesia, Tiếng Việt, Українська, ไทย, हिन्दी, Čeština,
-  Ελληνικά.
+Native Rust with a GPU-rendered [iced](https://iced.rs) UI, in a single binary: no Electron, no webview, no account, no telemetry. Everything below is listed in full in the **[feature tour](docs/FEATURES.md)**.
 
-The complete inventory lives in the **[feature tour](docs/FEATURES.md)**.
-Using tmux? **[Logs and command history under tmux](docs/TMUX.md)**
-explains what works out of the box and what you install yourself.
-Want the file browser to track your shell exactly?
-**[Following the shell's directory](docs/CWD.md)** has the snippet.
-Getting a copy of your vault off this machine, into a cloud folder or
-anywhere else? **[Backups and where to keep them](docs/BACKUP.md)**
-covers sync, export, and the tools that carry a file the rest of the
-way.
+**[Connect](docs/FEATURES.md#ssh--connectivity)**
+
+- SSH with multi-hop jump chains, SOCKS / HTTP / command proxies, agent forwarding and `-L` / `-R` / `-D` port forwarding.
+- RDP and VNC desktops embedded in a tab or a split pane, direct or through an SSH bastion (turned on in Settings > Features & Plugins).
+- mosh sessions that ride out sleep, a new Wi-Fi and a new address, with nothing extra to install here.
+- Telnet (with TLS), serial consoles, raw TCP, local shells and ZMODEM transfers.
+- YubiKey and other FIDO2 keys, natively, with no external agent.
+- Login scripts for menu-driven bastions (JumpServer and similar).
+
+**[Terminal](docs/FEATURES.md#terminal)**
+
+- An alacritty-based emulator with split panes, many windows and tabs you can tear off.
+- 31 terminal palettes, per-host themes, a translucent or picture background, Nerd Fonts and a font pack.
+- Your command history offered as you type, per host.
+- Snippets that run a sequence of commands and waits, with an optional snippet bar.
+- Session recording, exported to asciinema `.cast` or text.
+- A per-host East Asian width setting, so CJK programs line up.
+
+**[Files](docs/FEATURES.md#sftp--files)**
+
+- Dual-pane SFTP: drag and drop, edit in place, symbolic links, server-to-server copy.
+- A Files sidebar on every SSH tab that follows your shell's directory, and an `sftp(1)` console.
+
+**[Vault and privacy](docs/FEATURES.md#vault--security)**
+
+- An encrypted vault (Argon2id + ChaCha20-Poly1305 per field), biometric unlock and auto-lock.
+- Several vaults open at once, to keep Work and Personal apart.
+- TOTP codes for 2FA hosts, and stored passwords offered at `sudo` prompts.
+- Privacy Mode, a paste guard, and an offline mode that stops every request of the app's own.
+- [P2P sync](docs/FEATURES.md#sync) over QUIC, end-to-end encrypted, with an optional [self-hosted](SELF_HOSTING.md) relay.
+
+**[Cloud and AI](docs/FEATURES.md#cloud-accounts-aws-gcp-azure-alibaba-cloud-tencent-cloud-kubernetes)**
+
+- AWS, Google Cloud, Azure, Alibaba Cloud, Tencent Cloud and Kubernetes discovery and connect, as signed on-demand plugins.
+- A per-tab AI assistant with your own key (Anthropic, OpenAI, Gemini or compatible).
+- An [MCP server](docs/FEATURES.md#mcp-server) for Claude Code and six other clients; root commands run only after you approve them on screen.
+
+**Everyday**
+
+- Import from `~/.ssh/config`, PuTTY, KiTTY, WinSCP, mRemoteNG, MobaXterm, SecureCRT, Xshell, FinalShell, Termius or a CSV.
+- Keyboard-first: quick connect (Ctrl+K), keyboard navigation everywhere, rebindable keys with Windows Terminal, Tabby and iTerm2 presets.
+- An optional [network tools](docs/FEATURES.md#network-tools) panel: DNS, ping, traceroute, port test, HTTP and certificate checks, WHOIS, blocklists.
+- [23 languages](docs/FEATURES.md#themes--internationalization) with full right-to-left support.
+
+More guides: [tmux](docs/TMUX.md) (logs and history under tmux), [following the shell's directory](docs/CWD.md), [backups and where to keep them](docs/BACKUP.md).
 
 ## Screenshots
 
@@ -272,10 +224,10 @@ Click any thumbnail for the full-size image.
    brings its saved sessions over in one step.
 3. **Connect:** click a host card. Split panes, the Files sidebar, SFTP
    and snippets are one keystroke away.
-4. **Optional extras:** AI chat (Settings > AI), MCP server
-   (Settings > Security, [setup guide](docs/FEATURES.md#mcp-server)),
-   P2P sync between your devices (Settings > Sync,
-   [self-hosting guide](SELF_HOSTING.md)).
+4. **Optional extras:** RDP and VNC desktops (Settings > Features &
+   Plugins), AI chat (Settings > AI), MCP server (Settings > MCP Server,
+   [setup guide](docs/FEATURES.md#mcp-server)), P2P sync between your
+   devices (Settings > Sync, [self-hosting guide](SELF_HOSTING.md)).
 
 Questions? Check the
 [FAQ](https://github.com/wilsonglasser/oryxis/discussions/66) or open a

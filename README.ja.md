@@ -5,7 +5,7 @@
 <h1 align="center">Oryxis</h1>
 
 <p align="center">
-  Rust だけで作られたモダンな SSH クライアント。高速、暗号化、ネイティブ。
+  Rust だけで作られたモダンな SSH・リモートデスクトップクライアント。高速、暗号化、ネイティブ。
 </p>
 
 <p align="center">
@@ -53,9 +53,13 @@ Electron なし、webview なし、ベンダーサーバーなし。単一のネ
 
 ```powershell
 winget install WilsonGlasser.Oryxis
+# or
+scoop install extras/oryxis
 ```
 
-**Debian / Ubuntu (apt)**：以後は `apt upgrade` で更新されます。リリースページの `.deb` をインストールしても同じリポジトリが追加されます。
+**macOS**：[Apple Silicon](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) 用または [Intel](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg) 用の `.dmg`。
+
+**Debian / Ubuntu**：apt リポジトリからインストールすれば、以後は `apt upgrade` で最新に保たれます。リリースページの `.deb` をインストールしても同じリポジトリが追加されます。
 
 ```bash
 curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
@@ -63,24 +67,55 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
-ナイトリービルドは `nightly` スイートから配信されます。`curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null` でエントリを追加するか、設定で更新チャネルを Nightly に切り替えて、Oryxis が表示するコマンドを実行してください。
-
-**Arch Linux (AUR)**
+**Arch Linux**
 
 ```bash
 yay -S oryxis-bin
 ```
 
-**直接ダウンロード**：[最新リリース](https://github.com/wilsonglasser/oryxis/releases/latest)から、
-Linux（`.tar.gz` / `.deb` / `.AppImage`、x86_64 と ARM64）、
-macOS（Apple Silicon と Intel の `.dmg`）、Windows（システム / ユーザー単位の
-インストーラーとポータブル `.zip`、x86_64 と ARM64）を提供しています。
-Windows バイナリは Authenticode 署名済みです。ポータブル `.zip` は、
-コンピューターに Oryxis のプロファイルが既にある場合を除き、すべて
-（設定、ボールト、プラグイン、ログ）を `oryxis.exe` の隣に作成する
-`data` フォルダーに保存します。Linux と macOS では、同じ目的でバイナリ、
-`.AppImage` ファイル、または `Oryxis.app` の隣に `oryxis-data` フォルダーを
-作成してください。
+**その他の Linux**：下の表にある `.AppImage`（自動で更新されます）または `.tar.gz`。
+
+**直接ダウンロード**：[最新リリース](https://github.com/wilsonglasser/oryxis/releases/latest)から:
+
+| プラットフォーム | アーキテクチャ | ダウンロード |
+|----------|-------------|----------|
+| Linux | x86_64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.AppImage) |
+| Linux | ARM64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.AppImage) |
+| macOS | Apple Silicon | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.tar.gz) |
+| macOS | Intel | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.tar.gz) |
+| Windows | x86_64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-x86_64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-x86_64.exe) · [ポータブル `.zip`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-x86_64.zip) |
+| Windows | ARM64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-aarch64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-aarch64.exe) · [ポータブル `.zip`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-aarch64.zip) |
+
+<details>
+<summary><b>どの Windows インストーラーを選ぶ？</b>（システム、ユーザー単位、ポータブル）</summary>
+
+- **システム**（`oryxis-setup-*.exe`）：`Program Files` にインストールし、`HKLM` に登録し、UAC が必要です。共有マシン向け、またはすべての Windows ユーザーで一つのインストールを共有する場合に。`winget install` が対象とするのはこのビルドです。
+- **ユーザー単位**（`oryxis-user-setup-*.exe`）：`%LOCALAPPDATA%\Programs\Oryxis` にインストールし、`HKCU` に登録します。管理者権限は不要で、更新時に UAC の確認も出ません。制限の厳しいマシン向けです。
+- **ポータブル**（`oryxis-windows-*.zip`）：好きな場所に展開して `oryxis.exe` を実行します（下のポータブルモードを参照）。
+
+どちらのインストーラーも `oryxis` と `oryxis-mcp` を `PATH` に追加し、自動アップデーターは選んだ範囲に合ったインストーラーを取得します。Windows バイナリは Authenticode 署名済みです（[コード署名ポリシー](README.md#code-signing-policy)を参照）。
+
+</details>
+
+<details>
+<summary><b>ポータブルモード</b>（Windows、Linux、macOS）</summary>
+
+Windows の zip は、すべて（デバイス設定、ボールトの一覧、ボールト、プラグイン、ログ）を `oryxis.exe` の隣に作成する `data` フォルダーに保存するので、フォルダーごと（たとえば USB メモリで）持ち運べ、自動アップデーターは exe をその場で置き換えます。Linux と macOS では、バイナリ、`.AppImage` ファイル、または `Oryxis.app` の隣に `oryxis-data` フォルダーを作成すると同じように動作します。
+
+Oryxis がすでに `%USERPROFILE%\.oryxis` にデータを保存しているコンピューターでは、`data` を自分で作成するまで zip はそちらを使い続けます。いずれの場合も、既存の環境を持ち込むには `.oryxis` の中身をそのフォルダーにコピーしてください（自動では何も移動されません）。別のドライブ（VeraCrypt ボリュームなど）から開いたボールトはその場所に残ります。USB メモリ上のボールトとフォルダーはそのフォルダーからの相対パスで記憶されるので、ドライブ文字が変わっても壊れません。生体認証アンロック、MCP クライアントの設定、`oryxis://` リンクの登録はコンピューターごとのものです。
+
+</details>
+
+<details>
+<summary><b>ナイトリービルド</b></summary>
+
+設定で更新チャネルを Nightly に切り替えると、Oryxis は `main` の最新ビルドに更新されます。apt でインストールした場合は、代わりに実行するコマンドを表示します。ナイトリースイートを手動で追加するには:
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null
+```
+
+</details>
 
 ### フォントとエンコーディング
 
@@ -92,117 +127,53 @@ UI 言語を日本語に切り替えると、Noto Sans JP フォントが自動�
 
 ## ハイライト
 
-- **ネイティブで高速。** 純 Rust、GPU アクセラレーションの
-  [iced](https://iced.rs) UI、単一バイナリ。Electron も webview も
-  ありません。
-- **ローカル暗号化ボールト。** Argon2id + ChaCha20-Poly1305 による
-  フィールド単位の暗号化、任意のマスターパスワード、生体認証
-  アンロック（Windows Hello / Touch ID / Linux キーリング）、
-  アイドル時自動ロック、2FA ホスト向け TOTP 自動入力、`sudo` の
-  パスワード要求で保管庫のパスワードを提示（自動送信はしません）。
-- **複数のボールト。** 仕事用と個人用を別々の暗号化ファイルに分け、
-  それぞれが自分のマスターパスワード、設定、同期、MCP への公開を
-  持ったまま同時に開けます：各ウィンドウは一つのボールトで作業し、
-  ホームタブ、ボールトごとのショートカット、またはパレットからその
-  場で切り替えられ、もう一方のボールトのタブは動き続けます。二つの
-  ボールトが鍵を共有することはありません。
-- **フルの SSH パイプライン。** 自動認証、多段ジャンプホスト、
-  SOCKS / HTTP / コマンドプロキシ、エージェント転送、独立した
-  `-L`/`-R`/`-D` ポートフォワード、メニュー型踏み台（JumpServer
-  など）向けの expect/send ログインスクリプト。
-- **セキュリティキーをネイティブで。** YubiKey などの FIDO2 トークン
-  が、Windows、Linux、macOS（Windows Hello を含む）でアプリ自身から
-  `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256` のログインに署名します。
-  タッチと PIN はあなたの画面上で求められ、ハードウェア専用の
-  「セキュリティキー」認証方式を備え、間に外部エージェントは挟まり
-  ません。
-- **ホストをそのまま持ち込む。** 手元にあるものを一度のインポートで
-  読み込みます：`~/.ssh/config`、PuTTY、KiTTY、WinSCP、mRemoteNG、
-  MobaXterm、SecureCRT、Xshell、FinalShell、Termius、任意の CSV。
-  ファイル（またはセッションフォルダー）を選ぶだけで、形式は自動で
-  判別されます。編集したホスト CSV のエクスポートは、更新、削除、
-  フォルダーとして取り込まれます。
-- **オフラインはあなたの指示で。** 初回起動時と設定で提供される
-  スイッチ一つで、Oryxis は自らリクエストを送らなくなります：更新の
-  確認も、フォントやプラグインのダウンロードもしません。自分で設定
-  したものはそのまま動きます。一度もネットワークにつながったことの
-  ないマシン向けには、プラグインとフォントパックを同梱しスイッチを
-  あらかじめオンにしたオフラインバンドルが、毎リリースに並んで配布
-  されます。
-- **SSH だけではなく。** Telnet とシリアルコンソール、コンソール
-  サーバー向けの生 TCP 接続、ZMODEM 転送、ローカルシェル。
-- **タブの中のリモート デスクトップ。** RDP と VNC のホストはアプリ内で、
-  タブまたは分割ペインに開きます。直接でも SSH 踏み台経由でも接続でき、
-  RDP はクリップボード、サウンド、共有フォルダー、H.264、RD ゲートウェイ、
-  Kerberos、Entra ID に、VNC はほぼすべてのログイン方式とエンコーディング、
-  ファイル転送、macOS 画面共有の専用モードに対応します。
-- **ネットワークが変わっても続くセッション。** ホストで mosh を
-  有効にすると、シェルはスリープも Wi-Fi の切り替えもアドレスの
-  変更も乗り越えます。しかも何事もないふりをせず、リンクがどれだ
-  け途絶えているかを画面が伝えます。純正 `mosh-server` のプロトコル
-  を話すネイティブ Rust クライアントなので、手元に追加でインス
-  トールするものはありません。
-- **本物のターミナル。** alacritty ベースのエミュレーター、分割
-  ペイン、セッショングループ、ホストごとのテーマ、任意の半透明背景
-  または背景画像、同梱 Nerd Fonts に加えてダウンロード式フォント
-  パック（JetBrains Mono、Fira Code、MesloLGS など）、長時間コマンド
-  を知らせるスマートタブ、入力中に候補として出るホストごとのコマンド
-  履歴、好みの形のカーソル、そして CJK の TUI の表示を揃えるホスト
-  ごとの東アジアの曖昧幅（ambiguous width）設定。
-- **順に実行するスニペット。** 一つのスニペットでコマンドを入力し、
-  コマンドの終了や出力中の行を待ち、出力をコピーまたは保存し、ほか
-  のスニペットを呼び出せます。すべて起動したターミナル上で動き、変
-  数は一度だけ尋ねられます。よく使うものは、ターミナルの下の
-  スニペットバーにボタンとして置けます。
-- **ウィンドウは好きなだけ。** 一つのプロセスに任意の数のウィンドウ。
-  それぞれが自分のタブ、ホスト画面、検索を持ちます。タブを端の外へ
-  ドラッグすれば切り離し、別のウィンドウのタブバーに落とせばドッキ
-  ング、ホストを直接新しいウィンドウに接続することもできます。
-- **ファイルはどこでも。** ドラッグ&ドロップ、シンボリックリンク、その場編集、サーバー間
-  コピーに対応したデュアルペイン SFTP。各 SSH タブにはシェルの作業
-  ディレクトリに追従する Files サイドバーもあります。タイピング派に
-  は、`sftp(1)` のコマンド（`get`、`put`、`mget`、`lcd`、グロブ、Tab
-  補完、インライン進捗）を話す対話型 SFTP コンソールがあり、いま開い
-  ているセッションのペインとして（下に、横に、または最大化で、お好
-  みで）開き、ターミナル・コンソール・ファイルをスイッチ一つで切り
-  替えられます。
-- **セッション録画。** 保存時に暗号化。asciinema `.cast`（テーマ
-  埋め込み）またはプレーンテキストにエクスポート。設計上、出力のみ
-  を記録します。
-- **システム管理者の道具箱。** 任意のネットワークツールパネル（既定
-  はオフ、独立したタブとして開きます）：DNS レコード、ping、
-  traceroute、TCP ポートテスト、HTTP リダイレクトの連鎖と証明書の
-  検査、WHOIS、公開スパムブロックリスト。
-- **クラウドアカウント。** AWS、Google Cloud、Azure、Alibaba Cloud、
-  Tencent Cloud、Kubernetes のリソース検出と接続（EC2、SSM、ECS Exec、
-  GKE、AKS、ACK、TKE、`kubectl`）。署名付きプラグインとしてオンデマ
-  ンド配布。
-- **仕事場に AI を。** タブごとのアシスタント（API キー持ち込み：
-  Anthropic、OpenAI、Gemini、互換 API）、多層の自動実行セーフティ、
-  さらに [MCP サーバー](docs/FEATURES.md#mcp-server)で Claude Code
-  などの AI クライアントにホストを公開し、そのうち 7 つには自らを
-  インストールでき、許可すればホストの追加や編集も行い、root での
-  コマンド実行は画面上であなたが承認してからに限られます。
-- **P2P 同期、クラウドなし。** QUIC 上のエンドツーエンド暗号化
-  （X25519 + XChaCha20-Poly1305）。LAN 内は mDNS、ネットワークを
-  跨ぐ場合は[セルフホスト](SELF_HOSTING.md)のシグナリング / リレー。
-  アカウントもベンダーサーバーも不要です。
-- **キーボードファースト。** `user@host` クイック接続（Ctrl+K）、
-  最近使った順またはタブバーの順で切り替える Ctrl+Tab、最後のトグ
-  ルまで届くフルキーボードナビゲーション、全ホットキーの再割り当て。
-  Windows Terminal、Tabby、iTerm2 のキーから始めることもできます。
-- **プライバシーバイデザイン。** テレメトリは一切なし、プライバシー
-  モードのマスキング、貼り付け内容を確認するペーストガード、完全な
-  RTL 対応を含む [23 言語](docs/FEATURES.md#themes--internationalization)：
-  English、Português、Español、Français、Deutsch、Italiano、简体中文、
-  繁體中文、日本語、Русский、فارسی、العربية、עברית、한국어、Polski、
-  Türkçe、Bahasa Indonesia、Tiếng Việt、Українська、ไทย、हिन्दी、
-  Čeština、Ελληνικά。
+GPU で描画する [iced](https://iced.rs) UI を備えたネイティブ Rust の単一バイナリ：Electron なし、webview なし、アカウントなし、テレメトリなし。以下の機能はすべて **[機能ツアー](docs/FEATURES.md)**（英語）に詳しく載っています。
 
-全機能の一覧は英語版の[機能ツアー](docs/FEATURES.md)にあります。
-tmux をお使いですか？**[tmux でのログとコマンド履歴](docs/TMUX.md)**（英語）が、そのまま動くものとご自身でインストールするものを説明しています。
-ファイルブラウザーをシェルのディレクトリに正確に追従させたい場合は、**[シェルのディレクトリに追従する](docs/CWD.md)**（英語）にスニペットがあります。
-ボールトのコピーをこのマシンの外、クラウドフォルダーなどへ持ち出したい場合は、**[バックアップと保管場所](docs/BACKUP.md)**（英語）が同期、エクスポート、そしてファイルを最後まで運ぶツールを説明します。
+**[接続](docs/FEATURES.md#ssh--connectivity)**
+
+- 多段ジャンプホスト、SOCKS / HTTP / コマンドプロキシ、エージェント転送、`-L` / `-R` / `-D` ポートフォワードに対応した SSH。
+- タブまたは分割ペインに埋め込まれる RDP と VNC のデスクトップ。直接でも SSH 踏み台経由でも接続できます（設定 > 機能とプラグイン で有効化）。
+- スリープ、Wi-Fi の切り替え、アドレスの変更を乗り越える mosh セッション。手元に追加でインストールするものはありません。
+- Telnet（TLS 対応）、シリアルコンソール、生 TCP、ローカルシェル、ZMODEM 転送。
+- YubiKey などの FIDO2 キーにネイティブ対応、外部エージェント不要。
+- メニュー型踏み台（JumpServer など）向けのログインスクリプト。
+
+**[ターミナル](docs/FEATURES.md#terminal)**
+
+- 分割ペイン、複数ウィンドウ、切り離せるタブを備えた alacritty ベースのエミュレーター。
+- 31 種類のターミナルパレット、ホストごとのテーマ、半透明または画像の背景、Nerd Fonts とフォントパック。
+- 入力中に候補として出る、ホストごとのコマンド履歴。
+- コマンドと待機を順に実行するスニペット、任意のスニペットバー。
+- セッション録画、asciinema `.cast` またはテキストにエクスポート。
+- CJK のプログラムの表示を揃える、ホストごとの東アジアの文字幅設定。
+
+**[ファイル](docs/FEATURES.md#sftp--files)**
+
+- デュアルペイン SFTP：ドラッグ&ドロップ、その場編集、シンボリックリンク、サーバー間コピー。
+- シェルのディレクトリに追従する、各 SSH タブの Files サイドバーと `sftp(1)` コンソール。
+
+**[ボールトとプライバシー](docs/FEATURES.md#vault--security)**
+
+- 暗号化ボールト（Argon2id + ChaCha20-Poly1305 によるフィールド単位の暗号化）、生体認証アンロック、自動ロック。
+- 複数のボールトを同時に開いて、仕事用と個人用を分けられます。
+- 2FA ホスト向けの TOTP コード、`sudo` のパスワード要求で提示される保存済みパスワード。
+- プライバシーモード、貼り付けガード、アプリ自身のリクエストをすべて止めるオフラインモード。
+- QUIC 上のエンドツーエンド暗号化による [P2P 同期](docs/FEATURES.md#sync)、[セルフホスト](SELF_HOSTING.md)のリレーも任意で利用可能。
+
+**[クラウドと AI](docs/FEATURES.md#cloud-accounts-aws-gcp-azure-alibaba-cloud-tencent-cloud-kubernetes)**
+
+- AWS、Google Cloud、Azure、Alibaba Cloud、Tencent Cloud、Kubernetes のリソース検出と接続。署名付きのオンデマンドプラグインとして提供。
+- 自分の API キーで使うタブごとの AI アシスタント（Anthropic、OpenAI、Gemini、または互換 API）。
+- Claude Code とほか 6 つのクライアントに対応した [MCP サーバー](docs/FEATURES.md#mcp-server)。root でのコマンドは画面上であなたが承認してから実行されます。
+
+**日常の作業**
+
+- `~/.ssh/config`、PuTTY、KiTTY、WinSCP、mRemoteNG、MobaXterm、SecureCRT、Xshell、FinalShell、Termius、または CSV からのインポート。
+- キーボードファースト：クイック接続（Ctrl+K）、どこでも使えるキーボードナビゲーション、Windows Terminal、Tabby、iTerm2 のプリセットを備えた再割り当て可能なキー。
+- 任意の[ネットワークツール](docs/FEATURES.md#network-tools)パネル：DNS、ping、traceroute、ポートテスト、HTTP と証明書のチェック、WHOIS、ブロックリスト。
+- 右から左に書く言語にも完全対応した [23 言語](docs/FEATURES.md#themes--internationalization)。
+
+その他のガイド（英語）：[tmux](docs/TMUX.md)（tmux でのログと履歴）、[シェルのディレクトリに追従する](docs/CWD.md)、[バックアップと保管場所](docs/BACKUP.md)。
 
 ## クイックスタート
 
@@ -213,8 +184,7 @@ tmux をお使いですか？**[tmux でのログとコマンド履歴](docs/TMU
    なら、インポート一回で保存済みセッションをそのまま持ち込めます。
 3. **接続：** ホストカードをクリック。分割ペイン、Files サイドバー、
    SFTP、スニペットはキー一つの距離にあります。
-4. **オプション：** AI チャット（設定 > AI）、MCP サーバー
-   （設定 > セキュリティ）、デバイス間 P2P 同期（設定 > 同期）。
+4. **オプション：** RDP と VNC のデスクトップ（設定 > 機能とプラグイン）、AI チャット（設定 > AI）、MCP サーバー（設定 > MCPサーバー、[セットアップガイド](docs/FEATURES.md#mcp-server)）、デバイス間 P2P 同期（設定 > 同期、[セルフホストガイド](SELF_HOSTING.md)）。
 
 質問があれば [FAQ](https://github.com/wilsonglasser/oryxis/discussions/66)
 を見るか、[Discussion](https://github.com/wilsonglasser/oryxis/discussions)

@@ -5,7 +5,7 @@
 <h1 align="center">Oryxis</h1>
 
 <p align="center">
-  전부 Rust로 만든 모던 SSH 클라이언트. 빠르고, 암호화되고, 네이티브.
+  전부 Rust로 만든 모던 SSH 및 원격 데스크톱 클라이언트. 빠르고, 암호화되고, 네이티브.
 </p>
 
 <p align="center">
@@ -53,9 +53,13 @@ Electron 없음, webview 없음, 벤더 서버 없음. 네이티브 바이너리
 
 ```powershell
 winget install WilsonGlasser.Oryxis
+# or
+scoop install extras/oryxis
 ```
 
-**Debian / Ubuntu (apt)**: 이후로는 `apt upgrade`로 업데이트됩니다. 릴리스 페이지의 `.deb`를 설치해도 같은 저장소가 추가됩니다.
+**macOS**: [Apple Silicon](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) 또는 [Intel](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg)용 `.dmg`.
+
+**Debian / Ubuntu**: apt 저장소에서 설치하므로 `apt upgrade`로 계속 최신 상태를 유지합니다. 릴리스 페이지의 `.deb`를 설치해도 같은 저장소가 추가됩니다.
 
 ```bash
 curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
@@ -63,23 +67,55 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
-나이틀리 빌드는 `nightly` 스위트에서 제공됩니다. `curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null` 로 항목을 추가하거나, 설정에서 업데이트 채널을 Nightly로 바꾸고 Oryxis가 보여 주는 명령을 실행하세요.
-
-**Arch Linux (AUR)**
+**Arch Linux**
 
 ```bash
 yay -S oryxis-bin
 ```
 
-**직접 다운로드**: [최신 릴리스](https://github.com/wilsonglasser/oryxis/releases/latest)에서
-Linux(`.tar.gz` / `.deb` / `.AppImage`, x86_64 및 ARM64),
-macOS(Apple Silicon 및 Intel `.dmg`), Windows(시스템 / 사용자 단위 설치
-프로그램과 포터블 `.zip`, x86_64 및 ARM64)를 제공합니다. Windows
-바이너리는 Authenticode 서명이 되어 있습니다. 포터블 `.zip`은 모든
-것(설정, 볼트, 플러그인, 로그)을 `oryxis.exe` 옆에 만드는 `data`
-폴더에 보관합니다. 단, 컴퓨터에 이미 Oryxis 프로필이 있으면 그것을
-계속 씁니다. Linux와 macOS에서는 바이너리, `.AppImage` 파일 또는
-`Oryxis.app` 옆에 `oryxis-data` 폴더를 직접 만들면 같은 효과가 납니다.
+**기타 Linux**: `.AppImage`(스스로 업데이트됩니다) 또는 아래 표의 `.tar.gz`.
+
+**직접 다운로드**: [최신 릴리스](https://github.com/wilsonglasser/oryxis/releases/latest)에서 받을 수 있습니다.
+
+| 플랫폼 | 아키텍처 | 다운로드 |
+|----------|-------------|----------|
+| Linux | x86_64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.AppImage) |
+| Linux | ARM64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.AppImage) |
+| macOS | Apple Silicon | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.tar.gz) |
+| macOS | Intel | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.tar.gz) |
+| Windows | x86_64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-x86_64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-x86_64.exe) · [`.zip` 포터블](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-x86_64.zip) |
+| Windows | ARM64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-aarch64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-aarch64.exe) · [`.zip` 포터블](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-aarch64.zip) |
+
+<details>
+<summary><b>어떤 Windows 설치 프로그램을 고를까요?</b> (시스템, 사용자 단위 또는 포터블)</summary>
+
+- **시스템** (`oryxis-setup-*.exe`): `Program Files`에 설치되고 `HKLM`에 등록되며 UAC가 필요합니다. 공용 컴퓨터이거나 모든 Windows 사용자가 설치를 공유해야 할 때 씁니다. `winget install`이 설치하는 빌드가 이것입니다.
+- **사용자 단위** (`oryxis-user-setup-*.exe`): `%LOCALAPPDATA%\Programs\Oryxis`에 설치되고 `HKCU`에 등록되며, 관리자 권한이 필요 없고 업데이트 때 UAC 프롬프트도 뜨지 않습니다. 권한이 제한된 컴퓨터에 알맞습니다.
+- **포터블** (`oryxis-windows-*.zip`): 아무 곳에나 압축을 풀고 `oryxis.exe`를 실행합니다(아래 포터블 모드 참고).
+
+두 설치 프로그램 모두 `oryxis`와 `oryxis-mcp`를 `PATH`에 등록하며, 자동 업데이터는 선택한 설치 범위에 맞는 설치 프로그램을 받아 옵니다. Windows 바이너리는 Authenticode 서명이 되어 있습니다([코드 서명 정책](README.md#code-signing-policy) 참고).
+
+</details>
+
+<details>
+<summary><b>포터블 모드</b> (Windows, Linux, macOS)</summary>
+
+Windows zip은 모든 것(기기 설정, 볼트 목록, 볼트, 플러그인, 로그)을 `oryxis.exe` 옆에 만드는 `data` 폴더에 보관하므로, 이를테면 USB 키에 담아 폴더째 들고 다닐 수 있고, 자동 업데이터는 exe를 그 자리에서 교체합니다. Linux와 macOS에서는 바이너리, `.AppImage` 파일 또는 `Oryxis.app` 옆에 `oryxis-data` 폴더를 만들면 똑같이 동작합니다.
+
+Oryxis가 이미 `%USERPROFILE%\.oryxis`에 데이터를 보관하고 있는 컴퓨터에서는, `data`를 직접 만들기 전까지 zip도 그곳을 계속 씁니다. 어느 쪽이든 기존 설정을 가져오려면 `.oryxis`의 내용을 그 폴더에 복사하세요(자동으로 옮겨 주지는 않습니다). 다른 드라이브(VeraCrypt 볼륨 등)에서 연 볼트는 원래 자리에 그대로 있고, USB 키 자체에 있는 볼트와 폴더는 그 폴더 기준의 상대 경로로 기억되므로 드라이브 문자가 바뀌어도 깨지지 않습니다. 생체 인식 잠금 해제, MCP 클라이언트 설정, `oryxis://` 링크 등록은 컴퓨터마다 따로입니다.
+
+</details>
+
+<details>
+<summary><b>나이틀리 빌드</b></summary>
+
+설정에서 업데이트 채널을 Nightly로 바꾸면 Oryxis가 `main`의 최신 빌드로 업데이트됩니다. apt로 설치했다면 그 대신 실행할 명령을 보여 줍니다. 나이틀리 스위트를 직접 추가하려면:
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null
+```
+
+</details>
 
 ### 글꼴과 인코딩
 
@@ -90,111 +126,53 @@ UI 언어를 한국어로 바꾸면 Noto Sans KR 글꼴이 자동으로 다운�
 
 ## 하이라이트
 
-- **네이티브이고 빠릅니다.** 순수 Rust, GPU 가속
-  [iced](https://iced.rs) UI, 단일 바이너리. Electron도 webview도
-  없습니다.
-- **로컬 암호화 볼트.** Argon2id + ChaCha20-Poly1305 필드 단위
-  암호화, 선택형 마스터 비밀번호, 생체 인식 잠금 해제(Windows
-  Hello / Touch ID / Linux 키링), 유휴 자동 잠금, 2FA 호스트용
-  TOTP 자동 입력, `sudo` 비밀번호 프롬프트에서 볼트 비밀번호 제안
-  (자동 전송은 하지 않습니다).
-- **여러 볼트.** 업무용과 개인용을 각각 별도의 암호화 파일로 두고,
-  볼트마다 마스터 비밀번호, 설정, 동기화, MCP 노출을 따로 가진 채
-  동시에 열어 둘 수 있습니다. 창마다 볼트 하나로 작업하며, 홈 탭,
-  볼트별 단축키 또는 명령 팔레트에서 그 자리에서 전환하고, 다른
-  볼트의 탭은 계속 실행됩니다. 두 볼트가 키를 공유하는 일은 없습니다.
-- **완전한 SSH 파이프라인.** 자동 인증, 다단계 점프 호스트,
-  SOCKS / HTTP / 명령 프록시, 에이전트 포워딩, 독립형
-  `-L`/`-R`/`-D` 포트 포워딩, 메뉴형 배스천(JumpServer 등)을 위한
-  expect/send 로그인 스크립트.
-- **보안 키를 네이티브로.** YubiKey를 비롯한 모든 FIDO2 토큰이
-  Windows, Linux, macOS에서(Windows Hello 포함) 앱 안에서 직접
-  `sk-ssh-ed25519` / `sk-ecdsa-sha2-nistp256` 로그인에 서명합니다.
-  터치와 PIN은 내 화면에서 묻고, 하드웨어 키만 쓰는 보안 키 인증
-  방식이 있으며, 중간에 외부 에이전트는 없습니다.
-- **쓰던 호스트를 그대로 가져오기.** 가져오기 한 번이면 이미 갖고
-  있는 것을 읽어 들입니다: `~/.ssh/config`, PuTTY, KiTTY, WinSCP,
-  mRemoteNG, MobaXterm, SecureCRT, Xshell, FinalShell, Termius 또는
-  임의의 CSV. 파일(또는 세션 폴더)만 고르면 형식은 자동으로
-  감지되고, 수정한 호스트 CSV 내보내기는 업데이트, 삭제, 폴더로
-  되돌아옵니다.
-- **원할 때만 오프라인.** 첫 실행 때와 설정에서 제공되는 스위치
-  하나로 Oryxis는 스스로 요청을 보내지 않습니다. 업데이트 확인도,
-  글꼴이나 플러그인 다운로드도 하지 않습니다. 직접 설정한 것은
-  그대로 오갑니다. 네트워크가 아예 없는 컴퓨터를 위해, 플러그인과
-  폰트 팩이 이미 들어 있고 스위치도 이미 켜진 오프라인 번들이
-  릴리스마다 함께 제공됩니다.
-- **SSH만이 아닙니다.** Telnet과 시리얼 콘솔, 콘솔 서버를 위한 순수
-  TCP 연결, ZMODEM 전송, 로컬 셸.
-- **탭 안의 원격 데스크톱.** RDP와 VNC 호스트가 앱 안에서 탭이나 분할
-  창으로 열리며, 직접 또는 SSH 배스천을 거쳐 연결됩니다. RDP는 클립보드,
-  사운드, 공유 폴더, H.264, RD 게이트웨이, Kerberos, Entra ID를, VNC는
-  거의 모든 로그인 방식과 인코딩, 파일 전송, macOS 화면 공유의 전용
-  모드를 지원합니다.
-- **네트워크가 바뀌어도 이어지는 세션.** 호스트에 mosh를 켜면 셸이
-  절전, Wi-Fi 전환, 주소 변경을 모두 견딥니다. 게다가 아무 일도
-  없는 척하지 않고, 링크가 얼마나 오래 끊겨 있었는지를 화면이
-  알려 줍니다. 정품 `mosh-server`의 프로토콜을 쓰는 네이티브 Rust
-  클라이언트라, 내 컴퓨터에 따로 설치할 것은 없습니다.
-- **진짜 터미널.** alacritty 기반 에뮬레이터, 분할 창, 세션 그룹,
-  호스트별 테마, 선택형 반투명 배경 또는 배경 이미지, 번들 Nerd
-  Fonts와 내려받는 폰트 팩(JetBrains Mono, Fira Code, MesloLGS 등),
-  오래 걸리는 명령을 알려 주는 스마트 탭, 입력하는 동안 제안되는
-  호스트별 명령 히스토리, 원하는 모양의 커서, 그리고 CJK TUI의
-  줄이 어긋나지 않도록 하는 호스트별 동아시아 모호한 너비
-  (ambiguous width) 설정.
-- **순서대로 실행되는 스니펫.** 스니펫 하나가 명령을 입력하고,
-  명령이 끝나거나 출력에 특정 줄이 나올 때까지 기다리고, 출력된
-  내용을 복사하거나 저장하고, 다른 스니펫을 호출할 수 있습니다.
-  모두 시작한 터미널에서 실행되며, 변수는 한 번만 묻습니다. 자주
-  쓰는 스니펫은 터미널 아래 스니펫 바에 버튼으로 둘 수 있습니다.
-- **창은 원하는 만큼.** 프로세스 하나에 창은 몇 개든, 각 창마다
-  자기 탭과 호스트 화면과 검색이 있습니다. 탭을 가장자리 밖으로
-  끌어 떼어 내고, 다른 창의 탭 바에 놓아 붙이고, 호스트를 곧바로
-  새 창에서 연결할 수 있습니다.
-- **어디서나 파일.** 드래그 앤 드롭, 심볼릭 링크, 즉석 편집, 서버 간
-  복사를 지원하는 듀얼 패널 SFTP. 모든 SSH 탭에는 셸의 작업 디렉터리를
-  따라가는 파일 사이드바도 있습니다. 타이핑이 더 편하다면? 대화형
-  SFTP 콘솔이 `sftp(1)`의 명령(`get`, `put`, `mget`, `lcd`, 글롭,
-  Tab 자동 완성, 인라인 진행률)을 그대로 알아듣고, 이미 들어와 있는
-  세션의 분할 창으로 열리며(아래로, 옆으로, 최대화 중 선택),
-  터미널 / 콘솔 / 파일은 스위치 하나로 전환합니다.
-- **세션 녹화.** 저장 시 암호화. asciinema `.cast`(테마 포함) 또는
-  일반 텍스트로 내보내기. 설계상 출력만 기록합니다.
-- **시스템 관리자의 도구 상자.** 선택형 네트워크 도구 패널(기본
-  꺼짐, 별도 탭으로 열림): DNS 레코드, ping, traceroute, TCP 포트
-  테스트, HTTP 리다이렉트 사슬과 인증서 점검, WHOIS, 공개 스팸
-  차단 목록.
-- **클라우드 계정.** AWS, Google Cloud, Azure, Alibaba Cloud,
-  Tencent Cloud, Kubernetes 리소스 검색과 연결(EC2, SSM, ECS Exec,
-  GKE, AKS, ACK, TKE, `kubectl`). 서명된 플러그인으로 필요할 때만
-  다운로드됩니다.
-- **일하는 곳에 AI를.** 탭별 어시스턴트(자체 API 키 사용:
-  Anthropic, OpenAI, Gemini 또는 호환 API), 다층 자동 실행
-  안전장치, 그리고 [MCP 서버](docs/FEATURES.md#mcp-server)로
-  Claude Code 같은 AI 클라이언트에 호스트를 노출하며, 그중 일곱
-  곳에는 스스로 설치되고, 허용하면 호스트를 추가하거나 편집하며,
-  root 권한 명령은 화면에서 승인한 뒤에만 실행합니다.
-- **클라우드 없는 P2P 동기화.** QUIC 위의 종단간 암호화(X25519 +
-  XChaCha20-Poly1305). LAN에서는 mDNS, 네트워크를 넘어갈 때는
-  [셀프 호스팅](SELF_HOSTING.md) 시그널링 / 릴레이. 계정도 벤더
-  서버도 없습니다.
-- **키보드 우선.** `user@host` 빠른 연결(Ctrl+K), 최근 사용 순 또는
-  탭 바 순서를 따르는 Ctrl+Tab, 마지막 토글 하나까지 닿는 완전한
-  키보드 내비게이션, 모든 단축키 재지정 가능, 또는 Windows Terminal,
-  Tabby, iTerm2의 키로 시작.
-- **설계부터 프라이버시.** 텔레메트리 전무, 프라이버시 모드
-  마스킹, 붙여넣을 내용을 먼저 보여 주는 붙여넣기 가드, 완전한
-  RTL 지원을 포함한 [23개 언어](docs/FEATURES.md#themes--internationalization):
-  English, Português, Español, Français, Deutsch, Italiano, 简体中文,
-  繁體中文, 日本語, Русский, فارسی, العربية, עברית, 한국어, Polski,
-  Türkçe, Bahasa Indonesia, Tiếng Việt, Українська, ไทย, हिन्दी,
-  Čeština, Ελληνικά.
+GPU로 렌더링하는 [iced](https://iced.rs) UI를 갖춘 네이티브 Rust, 단일 바이너리: Electron도, webview도, 계정도, 텔레메트리도 없습니다. 아래 항목은 모두 **[기능 소개](docs/FEATURES.md)**(영어)에 빠짐없이 정리되어 있습니다.
 
-전체 기능 목록은 영어 [기능 소개](docs/FEATURES.md)에 있습니다.
-tmux를 사용하시나요? **[tmux에서의 로그와 명령 기록](docs/TMUX.md)**(영어)이 기본으로 동작하는 것과 직접 설치해야 하는 것을 설명합니다.
-파일 브라우저가 셸의 디렉터리를 정확히 따라가게 하려면 **[셸 디렉터리 따라가기](docs/CWD.md)**(영어)에 스니펫이 있습니다.
-볼트 사본을 이 머신 밖으로, 클라우드 폴더나 다른 곳으로 옮기고 싶나요? **[백업과 보관 위치](docs/BACKUP.md)**(영어)가 동기화, 내보내기, 그리고 파일을 끝까지 옮겨 주는 도구를 다룹니다.
+**[연결](docs/FEATURES.md#ssh--connectivity)**
+
+- 다단계 점프 호스트, SOCKS / HTTP / 명령 프록시, 에이전트 포워딩, `-L` / `-R` / `-D` 포트 포워딩을 갖춘 SSH.
+- 탭이나 분할 창 안에 내장되는 RDP와 VNC 데스크톱. 직접 또는 SSH 배스천을 거쳐 연결합니다(설정 > 기능 및 플러그인에서 켭니다).
+- 절전, 새 Wi-Fi, 새 주소를 견디는 mosh 세션. 내 컴퓨터에 따로 설치할 것은 없습니다.
+- Telnet(TLS 지원), 시리얼 콘솔, 순수 TCP, 로컬 셸, ZMODEM 전송.
+- YubiKey를 비롯한 FIDO2 키를 외부 에이전트 없이 네이티브로 지원.
+- 메뉴형 배스천(JumpServer 등)을 위한 로그인 스크립트.
+
+**[터미널](docs/FEATURES.md#terminal)**
+
+- 분할 창, 여러 창, 떼어 낼 수 있는 탭을 갖춘 alacritty 기반 에뮬레이터.
+- 31가지 터미널 팔레트, 호스트별 테마, 반투명 또는 이미지 배경, Nerd Fonts와 폰트 팩.
+- 입력하는 동안 제안되는 호스트별 명령 히스토리.
+- 명령과 대기를 순서대로 실행하는 스니펫, 선택형 스니펫 바.
+- asciinema `.cast` 또는 텍스트로 내보내는 세션 녹화.
+- CJK 프로그램의 줄이 맞도록 하는 호스트별 동아시아 너비 설정.
+
+**[파일](docs/FEATURES.md#sftp--files)**
+
+- 듀얼 패널 SFTP: 드래그 앤 드롭, 즉석 편집, 심볼릭 링크, 서버 간 복사.
+- 모든 SSH 탭에서 셸의 디렉터리를 따라가는 파일 사이드바, 그리고 `sftp(1)` 콘솔.
+
+**[볼트와 프라이버시](docs/FEATURES.md#vault--security)**
+
+- 암호화 볼트(Argon2id + ChaCha20-Poly1305 필드 단위 암호화), 생체 인식 잠금 해제, 자동 잠금.
+- 여러 볼트를 동시에 열어 업무용과 개인용을 분리.
+- 2FA 호스트용 TOTP 코드, `sudo` 프롬프트에서 제안되는 저장된 비밀번호.
+- 프라이버시 모드, 붙여넣기 가드, 그리고 앱이 스스로 보내는 모든 요청을 멈추는 오프라인 모드.
+- QUIC 위에서 종단간 암호화되는 [P2P 동기화](docs/FEATURES.md#sync), 선택형 [셀프 호스팅](SELF_HOSTING.md) 릴레이.
+
+**[클라우드와 AI](docs/FEATURES.md#cloud-accounts-aws-gcp-azure-alibaba-cloud-tencent-cloud-kubernetes)**
+
+- AWS, Google Cloud, Azure, Alibaba Cloud, Tencent Cloud, Kubernetes 리소스 검색과 연결. 서명된 플러그인으로 필요할 때만 다운로드됩니다.
+- 자체 API 키로 쓰는 탭별 AI 어시스턴트(Anthropic, OpenAI, Gemini 또는 호환 API).
+- Claude Code를 비롯한 일곱 개 클라이언트를 위한 [MCP 서버](docs/FEATURES.md#mcp-server). root 권한 명령은 화면에서 승인한 뒤에만 실행됩니다.
+
+**일상 작업**
+
+- `~/.ssh/config`, PuTTY, KiTTY, WinSCP, mRemoteNG, MobaXterm, SecureCRT, Xshell, FinalShell, Termius 또는 CSV에서 가져오기.
+- 키보드 우선: 빠른 연결(Ctrl+K), 어디서나 키보드 내비게이션, Windows Terminal, Tabby, iTerm2 프리셋을 갖춘 재지정 가능한 단축키.
+- 선택형 [네트워크 도구](docs/FEATURES.md#network-tools) 패널: DNS, ping, traceroute, 포트 테스트, HTTP와 인증서 점검, WHOIS, 차단 목록.
+- 완전한 RTL(오른쪽에서 왼쪽) 지원을 포함한 [23개 언어](docs/FEATURES.md#themes--internationalization).
+
+추가 가이드(영어): [tmux](docs/TMUX.md)(tmux에서의 로그와 히스토리), [셸 디렉터리 따라가기](docs/CWD.md), [백업과 보관 위치](docs/BACKUP.md).
 
 ## 빠른 시작
 
@@ -205,8 +183,7 @@ tmux를 사용하시나요? **[tmux에서의 로그와 명령 기록](docs/TMUX.
    있었나요? 가져오기 한 번이면 저장된 세션을 그대로 옮겨 옵니다.
 3. **접속:** 호스트 카드를 클릭합니다. 분할 창, 파일 사이드바,
    SFTP, 스니펫이 키 하나 거리에 있습니다.
-4. **선택 사항:** AI 채팅(설정 > AI), MCP 서버(설정 > 보안),
-   기기 간 P2P 동기화(설정 > 동기화).
+4. **선택 사항:** RDP와 VNC 데스크톱(설정 > 기능 및 플러그인), AI 채팅(설정 > AI), MCP 서버(설정 > MCP 서버), 기기 간 P2P 동기화(설정 > 동기화).
 
 궁금한 점은 [FAQ](https://github.com/wilsonglasser/oryxis/discussions/66)를
 보거나 [Discussion](https://github.com/wilsonglasser/oryxis/discussions)을

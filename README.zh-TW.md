@@ -5,7 +5,7 @@
 <h1 align="center">Oryxis</h1>
 
 <p align="center">
-  完全以 Rust 打造的現代 SSH 用戶端。快速、加密、原生。
+  完全以 Rust 打造的現代 SSH 與遠端桌面用戶端。快速、加密、原生。
 </p>
 
 <p align="center">
@@ -52,9 +52,13 @@ Oryxis 是 [Termius](https://termius.com/) 的開源替代品：一款桌面 SSH
 
 ```powershell
 winget install WilsonGlasser.Oryxis
+# or
+scoop install extras/oryxis
 ```
 
-**Debian / Ubuntu (apt)**：之後 `apt upgrade` 會保持更新。從發布頁安裝 `.deb` 也會加入同一個軟體庫。
+**macOS**：[Apple Silicon](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) 或 [Intel](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg) 的 `.dmg`。
+
+**Debian / Ubuntu**：從 apt 套件庫安裝，之後 `apt upgrade` 就會保持最新。從發布頁安裝 `.deb` 時也會加入同一個套件庫。
 
 ```bash
 curl -fsSL https://dl.oryxis.app/apt/oryxis-archive-keyring.gpg | sudo tee /usr/share/keyrings/oryxis-archive-keyring.gpg >/dev/null
@@ -62,22 +66,55 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis.sources | sudo tee /etc/apt/sources.
 sudo apt update && sudo apt install oryxis
 ```
 
-Nightly 版本來自 `nightly` 套件：用 `curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null` 加入它的項目，或在設定中把更新頻道切換為 Nightly，再執行 Oryxis 顯示的指令。
-
-**Arch Linux (AUR)**
+**Arch Linux**
 
 ```bash
 yay -S oryxis-bin
 ```
 
-**直接下載**：前往[最新版本頁](https://github.com/wilsonglasser/oryxis/releases/latest)，
-提供 Linux（`.tar.gz` / `.deb` / `.AppImage`，x86_64 與 ARM64）、
-macOS（Apple Silicon 與 Intel `.dmg`）和 Windows（系統層級與使用者層級安裝程式、
-可攜版 `.zip`，x86_64 與 ARM64）。Windows 二進位檔已完成 Authenticode
-簽章。可攜版 `.zip` 會把一切（設定、保險庫、外掛、記錄）放進它在
-`oryxis.exe` 旁建立的 `data` 資料夾，除非電腦上已有 Oryxis 設定檔；
-在 Linux 和 macOS 上，於執行檔、`.AppImage` 檔或 `Oryxis.app` 旁自行
-建立 `oryxis-data` 資料夾即可。
+**其他 Linux**：下表中的 `.AppImage`（會自行更新）或 `.tar.gz`。
+
+**直接下載**：取自[最新版本](https://github.com/wilsonglasser/oryxis/releases/latest)：
+
+| 平台 | 架構 | 下載 |
+|----------|-------------|----------|
+| Linux | x86_64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-x86_64.AppImage) |
+| Linux | ARM64 | [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.tar.gz) · [`.deb`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.deb) · [`.AppImage`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-linux-aarch64.AppImage) |
+| macOS | Apple Silicon | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-aarch64.tar.gz) |
+| macOS | Intel | [`.dmg`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.dmg) · [`.tar.gz`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-macos-x86_64.tar.gz) |
+| Windows | x86_64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-x86_64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-x86_64.exe) · [`.zip` 可攜版](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-x86_64.zip) |
+| Windows | ARM64 | [`setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-setup-aarch64.exe) · [`user-setup.exe`](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-user-setup-aarch64.exe) · [`.zip` 可攜版](https://github.com/wilsonglasser/oryxis/releases/latest/download/oryxis-windows-aarch64.zip) |
+
+<details>
+<summary><b>該選哪個 Windows 安裝程式？</b>（系統層級、使用者層級或可攜版）</summary>
+
+- **系統層級**（`oryxis-setup-*.exe`）：安裝到 `Program Files`，註冊於 `HKLM`，需要 UAC。適合共用的電腦，或所有 Windows 使用者共用同一份安裝的情況。`winget install` 安裝的就是這個版本。
+- **使用者層級**（`oryxis-user-setup-*.exe`）：安裝到 `%LOCALAPPDATA%\Programs\Oryxis`，註冊於 `HKCU`，不需要系統管理員權限，更新時也不會跳出 UAC 提示。適合權限受限的電腦。
+- **可攜版**（`oryxis-windows-*.zip`）：解壓縮到任何地方，執行 `oryxis.exe` 即可（見下方的可攜模式）。
+
+兩種安裝程式都會把 `oryxis` 與 `oryxis-mcp` 加入 `PATH`，自動更新程式會下載與你所選安裝範圍相符的安裝程式。Windows 二進位檔已完成 Authenticode 簽章（見英文的[程式碼簽章政策](README.md#code-signing-policy)）。
+
+</details>
+
+<details>
+<summary><b>可攜模式</b>（Windows、Linux、macOS）</summary>
+
+Windows 的 zip 會把一切（裝置設定、保險庫清單、保險庫、外掛、記錄）放進它在 `oryxis.exe` 旁建立的 `data` 資料夾，因此整個資料夾可以隨身帶著走，例如放在 USB 隨身碟上，自動更新程式也會就地替換 exe。在 Linux 和 macOS 上，於執行檔、`.AppImage` 檔或 `Oryxis.app` 旁建立 `oryxis-data` 資料夾，效果相同。
+
+如果這台電腦上的 Oryxis 已經把資料放在 `%USERPROFILE%\.oryxis`，zip 版會繼續使用那裡，直到你自行建立 `data` 為止。不論哪種情況，把 `.oryxis` 的內容複製到該資料夾，就能帶上現有的設定（程式不會替你搬移任何東西）。從其他磁碟機開啟的保險庫（例如 VeraCrypt 磁碟區）會留在原處；USB 隨身碟本身上的保險庫與資料夾會以相對於該資料夾的路徑記住，因此換了磁碟機代號也不會失效。生物辨識解鎖、MCP 用戶端設定與 `oryxis://` 連結註冊則屬於每台電腦各自所有。
+
+</details>
+
+<details>
+<summary><b>Nightly 版本</b></summary>
+
+在設定中把更新頻道切換為 Nightly，Oryxis 就會更新到 `main` 的最新建置。若是透過 apt 安裝，則會改為顯示要執行的指令；若要手動加入 nightly 套件庫：
+
+```bash
+curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/sources.list.d/oryxis-nightly.sources >/dev/null
+```
+
+</details>
 
 ### 字型與編碼
 
@@ -90,94 +127,53 @@ macOS（Apple Silicon 與 Intel `.dmg`）和 Windows（系統層級與使用者�
 
 ## 亮點
 
-- **原生且快速**：純 Rust、GPU 加速的 [iced](https://iced.rs) 介面、
-  單一二進位檔。沒有 Electron、沒有 webview。
-- **本機加密保險庫**：Argon2id + ChaCha20-Poly1305 欄位級加密、可選
-  主密碼、生物辨識解鎖（Windows Hello / Touch ID / Linux 金鑰環）、
-  閒置自動鎖定、TOTP 兩步驟驗證自動填入，以及在 `sudo` 提示時
-  提供保險庫密碼（絕不自動送出）。
-- **多個保險庫**：把工作與個人分別放在各自加密的檔案裡，各有自己的
-  主密碼、設定、同步與 MCP 開放範圍，可同時開啟：每個視窗使用一個
-  保險庫，並可從首頁分頁、各保險庫的快速鍵或命令選擇區就地切換，
-  另一個保險庫的分頁照常執行。兩個保險庫絕不共用金鑰。
-- **完整的 SSH 能力**：自動驗證、多層跳板機、SOCKS / HTTP / 命令
-  代理、Agent 轉發、獨立的 `-L`/`-R`/`-D` 連接埠轉送、面向選單式
-  跳板機（JumpServer 等）的 expect/send 登入指令碼。
-- **原生支援安全金鑰**：YubiKey 或任何 FIDO2 權杖都能在 Windows、
-  Linux 與 macOS 上直接由程式本身簽署 `sk-ssh-ed25519` /
-  `sk-ecdsa-sha2-nistp256` 登入（含 Windows Hello），觸碰與 PIN
-  都在你的畫面上詢問，另有僅限硬體的「安全金鑰」驗證方式，中間
-  不經任何外部代理程式。
-- **把你的主機帶過來**：一次匯入就能讀取你手上現有的設定：
-  `~/.ssh/config`、PuTTY、KiTTY、WinSCP、mRemoteNG、MobaXterm、
-  SecureCRT、Xshell、FinalShell、Termius 或任何 CSV。選好檔案
-  （或工作階段資料夾），格式會自動偵測，編輯過的主機 CSV 匯出檔
-  會以更新、移除與資料夾的形式匯回。
-- **離線由你決定**：一個開關，首次啟動與設定中都有，開啟後
-  Oryxis 不會自行發出任何請求：不檢查更新，不下載字型或外掛。
-  你自己設定的內容照常運作。給從未連上網路的機器，每個版本都
-  附帶一份離線套件，外掛與字型包已內含，開關也已預先開啟。
-- **不只 SSH**：Telnet 與序列埠主控台、給主控台伺服器用的純 TCP
-  連線、ZMODEM 傳輸與本機 Shell。
-- **分頁裡的遠端桌面**：RDP 與 VNC 主機內嵌開啟，可在分頁或分割窗格中，
-  直連或透過 SSH 跳板主機：RDP 支援剪貼簿、聲音、共用資料夾、H.264、
-  RD 閘道、Kerberos 與 Entra ID；VNC 支援幾乎所有登入方式與編碼、
-  檔案傳輸，以及 macOS 螢幕共享的專屬模式。
-- **撐得住網路變動的工作階段**：為主機開啟 mosh，Shell 就能撐過
-  睡眠、切換 Wi-Fi 與更換位址；介面會直接說明連線已經多久沒有
-  聯繫，而不是假裝一切正常。原生 Rust 用戶端，說的是官方
-  `mosh-server` 的協定，本機不必額外安裝任何東西。
-- **真正的終端機**：以 alacritty 為基礎的模擬器、分割窗格、工作階段
-  群組、依主機套用主題、可選的半透明背景或背景圖片、內建 Nerd 字型
-  外加可下載字型包（JetBrains Mono、Fira Code、MesloLGS 等）、標示
-  長時間執行指令的智慧分頁、依主機保存並在輸入時提供建議的指令歷史、
-  形狀由你決定的游標，以及依主機設定的東亞歧義寬度，讓 CJK 文字介面
-  對得整齊。
-- **依序執行的程式碼片段**：一個程式碼片段就能輸入指令、等待指令
-  結束或輸出中出現某一行、複製或儲存它印出的內容，並呼叫其他程式碼
-  片段，全部都在你啟動它的那個終端機上進行，變數只詢問一次。最常用的
-  還能做成按鈕，放在終端機下方的片段列上。
-- **視窗要幾個有幾個**：單一程序、任意數量的視窗，每個視窗都有
-  自己的分頁、主機畫面與搜尋。把分頁拖出邊緣即可撕離、放到另一個
-  視窗的分頁列即可停靠，或直接把主機連線到新視窗。
-- **檔案無所不在**：雙欄 SFTP 支援拖放、符號連結、就地編輯、伺服器對伺服器
-  複製；每個 SSH 分頁還有跟隨 Shell 工作目錄的檔案側欄。偏好打字？
-  互動式 SFTP 主控台說的是 `sftp(1)` 的指令（`get`、`put`、`mget`、
-  `lcd`、萬用字元、Tab 鍵自動完成、行內進度），以你所在工作階段的
-  一個窗格開啟（在下方、在旁邊或最大化，隨你選），並以同一個切換鈕
-  在終端機、主控台與檔案之間切換。
-- **工作階段錄製**：靜態加密儲存；可匯出 asciinema `.cast`（內嵌
-  主題）或純文字逐字稿，設計上僅錄製輸出。
-- **系統管理員的工具箱**：可選的網路工具面板（預設關閉，以獨立分頁
-  開啟）：DNS 記錄、ping、路由追蹤、TCP 連接埠測試、HTTP 重新導向鏈
-  與憑證檢查、WHOIS，以及公開的垃圾郵件封鎖清單。
-- **雲端帳號**：AWS、Google Cloud、Azure、阿里雲、騰訊雲與 Kubernetes
-  的資源探索與連線（EC2、SSM、ECS Exec、GKE、AKS、ACK、TKE、
-  `kubectl`），以簽章外掛按需下載。
-- **AI 隨侍在側**：每個分頁的 AI 助手（自備金鑰：Anthropic、OpenAI、
-  Gemini 或相容服務），多層自動執行安全控管，另有
-  [MCP 伺服器](docs/FEATURES.md#mcp-server)可將主機開放給
-  Claude Code 等 AI 用戶端，能自行安裝到其中七種用戶端，經你允許後
-  還能新增或編輯主機，而以 root 身分執行指令前一定先在畫面上取得你的
-  核准。
-- **P2P 同步，無雲端**：端對端加密（X25519 + XChaCha20-Poly1305），
-  基於 QUIC；區域網路內以 mDNS 探索，跨網路可[自架](SELF_HOSTING.md)
-  信令/中繼。沒有帳號，沒有廠商伺服器。
-- **鍵盤優先**：`user@host` 快速連線（Ctrl+K）、依最近使用或分頁列
-  順序切換的 Ctrl+Tab、涵蓋到最後一個開關的完整鍵盤導覽、所有快速鍵
-  皆可重新綁定，也可以從 Windows Terminal、Tabby 或 iTerm2 的按鍵
-  開始。
-- **隱私至上**：沒有任何遙測、隱私模式遮罩、貼上前讓你確認內容的
-  貼上防護，以及含完整 RTL 支援的
-  [23 種語言](docs/FEATURES.md#themes--internationalization)：English、
-  Português、Español、Français、Deutsch、Italiano、简体中文、繁體中文、
-  日本語、Русский、فارسی、العربية、עברית、한국어、Polski、Türkçe、
-  Bahasa Indonesia、Tiếng Việt、Українська、ไทย、हिन्दी、Čeština、Ελληνικά。
+原生 Rust 搭配 GPU 繪製的 [iced](https://iced.rs) 介面，單一二進位檔：沒有 Electron、沒有 webview、沒有帳號、沒有遙測。以下所有內容的完整清單見英文的 **[功能總覽](docs/FEATURES.md)**。
 
-完整功能清單見英文[功能總覽](docs/FEATURES.md)。
-在用 tmux？**[tmux 下的日誌與命令歷史](docs/TMUX.md)**（英文）說明了哪些功能開箱即用、哪些需要自行安裝。
-想讓檔案瀏覽器精確跟隨 shell 的目錄？**[跟隨 shell 的目錄](docs/CWD.md)**（英文）提供了程式碼片段。
-想把保險庫的副本帶離這台機器，放進雲端資料夾或其他地方？**[備份與存放位置](docs/BACKUP.md)**（英文）說明同步、匯出，以及把檔案送到目的地的工具。
+**[連線](docs/FEATURES.md#ssh--connectivity)**
+
+- SSH，支援多層跳板鏈、SOCKS / HTTP / 命令代理、Agent 轉發與 `-L` / `-R` / `-D` 連接埠轉送。
+- RDP 與 VNC 遠端桌面內嵌在分頁或分割窗格中，可直連或透過 SSH 跳板主機（在設定 > 功能與外掛程式中開啟）。
+- mosh 工作階段，能撐過睡眠、換了 Wi-Fi 與換了位址，本機不必額外安裝任何東西。
+- Telnet（支援 TLS）、序列埠主控台、純 TCP、本機 Shell 與 ZMODEM 傳輸。
+- 原生支援 YubiKey 與其他 FIDO2 金鑰，不經任何外部代理程式。
+- 給選單式跳板機（JumpServer 等）用的登入指令碼。
+
+**[終端機](docs/FEATURES.md#terminal)**
+
+- 以 alacritty 為基礎的模擬器，支援分割窗格、多個視窗，分頁還能撕離。
+- 31 種終端機配色、依主機套用主題、半透明或圖片背景、Nerd 字型與字型包。
+- 依主機保存的指令歷史，在你輸入時提供建議。
+- 能依序執行一連串指令與等待的程式碼片段，可搭配選用的片段列。
+- 工作階段錄製，可匯出為 asciinema `.cast` 或純文字。
+- 依主機設定的東亞歧義寬度，讓 CJK 程式對得整齊。
+
+**[檔案](docs/FEATURES.md#sftp--files)**
+
+- 雙欄 SFTP：拖放、就地編輯、符號連結、伺服器對伺服器複製。
+- 每個 SSH 分頁都有跟隨 Shell 目錄的檔案側欄，另有 `sftp(1)` 主控台。
+
+**[保險庫與隱私](docs/FEATURES.md#vault--security)**
+
+- 加密保險庫（Argon2id + ChaCha20-Poly1305 欄位級加密）、生物辨識解鎖與自動鎖定。
+- 可同時開啟多個保險庫，把工作與個人分開。
+- 兩步驟驗證主機的 TOTP 驗證碼，以及在 `sudo` 提示時提供保險庫中的密碼。
+- 隱私模式、貼上防護，以及讓程式不再自行發出任何請求的離線模式。
+- 基於 QUIC 的 [P2P 同步](docs/FEATURES.md#sync)，端對端加密，可選用[自架](SELF_HOSTING.md)中繼。
+
+**[雲端與 AI](docs/FEATURES.md#cloud-accounts-aws-gcp-azure-alibaba-cloud-tencent-cloud-kubernetes)**
+
+- AWS、Google Cloud、Azure、阿里雲、騰訊雲與 Kubernetes 的資源探索與連線，以簽章外掛按需下載。
+- 每個分頁的 AI 助手，自備金鑰（Anthropic、OpenAI、Gemini 或相容服務）。
+- 給 Claude Code 與另外六種用戶端使用的 [MCP 伺服器](docs/FEATURES.md#mcp-server)；以 root 身分執行的指令一定先在畫面上取得你的核准。
+
+**日常**
+
+- 從 `~/.ssh/config`、PuTTY、KiTTY、WinSCP、mRemoteNG、MobaXterm、SecureCRT、Xshell、FinalShell、Termius 或 CSV 匯入。
+- 鍵盤優先：快速連線（Ctrl+K）、處處可用的鍵盤導覽、可重新綁定的按鍵，並提供 Windows Terminal、Tabby 與 iTerm2 的預設組。
+- 可選的[網路工具](docs/FEATURES.md#network-tools)面板：DNS、ping、路由追蹤、連接埠測試、HTTP 與憑證檢查、WHOIS、封鎖清單。
+- [23 種語言](docs/FEATURES.md#themes--internationalization)，完整支援由右至左的書寫方向。
+
+更多指南（英文）：[tmux](docs/TMUX.md)（tmux 下的日誌與歷史）、[跟隨 shell 的目錄](docs/CWD.md)、[備份與存放位置](docs/BACKUP.md)。
 
 ## 快速上手
 
@@ -188,8 +184,7 @@ macOS（Apple Silicon 與 Intel `.dmg`）和 Windows（系統層級與使用者�
    工作階段搬過來。
 3. **連線**：點擊主機卡片。分割窗格、檔案側欄、SFTP 和程式碼片段
    都只有一個按鍵的距離。
-4. **可選擴充**：AI 聊天（設定 > AI）、MCP 伺服器（設定 > 安全性）、
-   裝置間 P2P 同步（設定 > 同步）。
+4. **可選擴充**：RDP 與 VNC 遠端桌面（設定 > 功能與外掛程式）、AI 聊天（設定 > AI）、MCP 伺服器（設定 > MCP 伺服器，[設定指南](docs/FEATURES.md#mcp-server)）、裝置間 P2P 同步（設定 > 同步，[自架指南](SELF_HOSTING.md)）。
 
 有問題？看看 [FAQ](https://github.com/wilsonglasser/oryxis/discussions/66)，
 或發起[討論](https://github.com/wilsonglasser/oryxis/discussions)。
