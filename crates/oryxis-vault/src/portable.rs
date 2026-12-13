@@ -653,8 +653,8 @@ pub fn export_vault(
 
     // The identities a host names: its own login's, and the one its RD
     // Gateway signs in with (a host carried without it would hand the
-    // gateway the desktop's login instead).
-    let identity_refs = |c: &Connection| [c.identity_id, c.rd_options.rd_gateway_identity].into_iter().flatten();
+    // gateway the desktop's login instead), only while it has a gateway.
+    let identity_refs = |c: &Connection| [c.identity_id, c.rd_gateway_identity_in_use()].into_iter().flatten();
 
     let dep_key_ids: Vec<uuid::Uuid> = if is_filtered {
         let mut ids: Vec<uuid::Uuid> = filtered_connections.iter()

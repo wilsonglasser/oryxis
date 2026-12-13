@@ -549,6 +549,8 @@ fn share_host_carries_its_rd_gateway_identity() {
     let desktop_login = Identity::new("desktop");
     vault.save_identity(&desktop_login, Some("desk-pw")).unwrap();
     let mut conn = Connection::new("desk", "desk.corp");
+    conn.protocol = oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop;
+    conn.port = 3389;
     conn.identity_id = Some(desktop_login.id);
     conn.rd_options.rd_gateway = Some("gw.corp".into());
     conn.rd_options.rd_gateway_identity = Some(gateway_login.id);
@@ -574,6 +576,65 @@ fn share_host_carries_its_rd_gateway_identity() {
     import_vault(&vault3, &data, "pass", &no_identities, None).unwrap();
     let landed = vault3.list_connections().unwrap();
     assert_eq!(landed[0].rd_options.rd_gateway_identity, None, "never a dangling id");
+}
+
+/// The RD Gateway's identity rides a shared host only while the host goes
+/// through a gateway. Clearing the gateway field, or turning the host into
+/// a VNC desktop or an SSH host, leaves the id in `rd_options` (the editor
+/// hides its picker, the dial ignores it): a share must not carry that
+/// identity's password, nor its key, to someone who cannot see it attached.
+#[test]
+fn share_host_leaves_an_unused_rd_gateway_identity_home() {
+    use crate::portable::{export_vault, import_vault, ExportOptions, ExportFilter, ExportSelection};
+    use oryxis_core::models::connection::ConnectionProtocol;
+    use oryxis_core::models::remote_desktop::RemoteDesktopKind;
+
+    let vault = unlocked_vault();
+    let admin_key = SshKey::new("admin-key", KeyAlgorithm::Ed25519);
+    vault.save_key(&admin_key, None).unwrap();
+    let mut admin = Identity::new("domain-admin");
+    admin.key_id = Some(admin_key.id);
+    vault.save_identity(&admin, Some("admin-pw")).unwrap();
+    let desktop_login = Identity::new("desktop");
+    vault.save_identity(&desktop_login, Some("desk-pw")).unwrap();
+
+    let gateway_desk = |label: &str| {
+        let mut conn = Connection::new(label, "desk.corp");
+        conn.protocol = ConnectionProtocol::RemoteDesktop;
+        conn.port = 3389;
+        conn.identity_id = Some(desktop_login.id);
+        conn.rd_options.rd_gateway = Some("gw.corp".into());
+        conn.rd_options.rd_gateway_identity = Some(admin.id);
+        conn
+    };
+    let mut cleared = gateway_desk("gateway cleared");
+    cleared.rd_options.set_rd_gateway("  ".into());
+    let mut vnc = gateway_desk("now vnc");
+    vnc.rd_kind = RemoteDesktopKind::Vnc;
+    vnc.port = 5900;
+    let mut ssh = gateway_desk("now ssh");
+    ssh.protocol = ConnectionProtocol::Ssh;
+    ssh.port = 22;
+
+    for conn in [cleared, vnc, ssh] {
+        vault.save_connection(&conn, None).unwrap();
+        let data = export_vault(&vault, "pass", ExportOptions {
+            include_private_keys: true,
+            filter: ExportFilter::Hosts(vec![conn.id]),
+            selection: ExportSelection::all(),
+        }).unwrap();
+
+        let vault2 = unlocked_vault();
+        let result = import_vault(&vault2, &data, "pass", &ExportSelection::all(), None).unwrap();
+        assert_eq!(result.identities_added, 1, "{}: only the host's own login", conn.label);
+        assert!(
+            vault2.list_identities().unwrap().iter().all(|i| i.id != admin.id),
+            "{}: the gateway identity stayed home", conn.label,
+        );
+        assert!(vault2.list_keys().unwrap().iter().all(|k| k.id != admin_key.id), "{}: nor its key", conn.label);
+        let landed = vault2.list_connections().unwrap();
+        assert_eq!(landed[0].rd_options.rd_gateway_identity, None, "{}: never a dangling id", conn.label);
+    }
 }
 
 #[test]

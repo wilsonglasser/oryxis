@@ -407,6 +407,22 @@ impl Connection {
         }
     }
 
+    /// The identity the RD Gateway signs in with, only while the host
+    /// actually goes through one: an RDP desktop with a gateway endpoint.
+    /// The editor hides the picker and the dial ignores the id once the
+    /// endpoint is blank or the host is no longer an RDP desktop, but the
+    /// id stays in `rd_options`; anything that follows it to a secret (a
+    /// shared host's dependencies) reads it through here, so a reference
+    /// nobody can see never carries a password away.
+    pub fn rd_gateway_identity_in_use(&self) -> Option<Uuid> {
+        let rdp = self.protocol == ConnectionProtocol::RemoteDesktop
+            && self.rd_kind == super::remote_desktop::RemoteDesktopKind::Rdp;
+        if !rdp || self.rd_options.rd_gateway_endpoint().is_none() {
+            return None;
+        }
+        self.rd_options.rd_gateway_identity
+    }
+
     /// Whether this host's terminal draws ambiguous-width characters two
     /// cells wide, with `Auto` resolved against its encoding.
     pub fn ambiguous_width_effective(&self) -> bool {
