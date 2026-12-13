@@ -34,7 +34,7 @@ Remote desktops open inside Oryxis: a saved RDP or VNC host connects in a tab or
 - MCP plugin 0.1.20: a sudo approval waiting in an unfocused window raises a notification, and with no Oryxis running the call says so at once.
 
 ### Changed
-- A destructive command (`rm -rf`, `mkfs`, `DROP DATABASE` and the like) is no longer kept in the command history nor suggested (#288).
+- A destructive command (`rm -rf`, `mkfs`, `DROP DATABASE` and the like) is no longer kept in the command history nor suggested (#288, requested by @anojoyman).
 - A reused SSH connection is dialled again once the host's password, key, identity or proxy login changed (#302, with @shideqin).
 - MCP plugin 0.1.21 does the same for its pooled connections and reads the new remote-desktop host options.
 - On Linux and macOS a portable copy's folder is `oryxis-data`; a 0.23.0 `data` folder holding `device.json` still counts.
