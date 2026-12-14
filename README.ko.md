@@ -23,7 +23,7 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis 시연: 호스트 접속, 스니펫 실행, SFTP 탐색">
 </p>
 
-> 이 문서는 v0.24.0 이후의 영어 README를 번역한 것입니다(2026-12-13 동기화).
+> 이 문서는 v0.24.1 이후의 영어 README를 번역한 것입니다(2026-12-14 동기화).
 > 상세 문서([기능 소개](docs/FEATURES.md), [아키텍처](docs/ARCHITECTURE.md))는 영어로 제공됩니다.
 
 ## Oryxis란?
@@ -202,7 +202,7 @@ ChaCha20-Poly1305), 호스트 키는 TOFU로 고정되며, 동기화 페이로�
 ## 로드맵
 
 Oryxis는 대략 매주 작은 단위로 릴리스하며, 기능은 준비되는 대로
-출시됩니다. 최신 안정 버전은 **v0.24.0**입니다. 전체 이력은
+출시됩니다. 최신 안정 버전은 **v0.24.1**입니다. 전체 이력은
 [CHANGELOG.md](CHANGELOG.md), 인터랙티브 로드맵은
 [로드맵 Discussion](https://github.com/wilsonglasser/oryxis/discussions/67)에서
 볼 수 있습니다. 0.15.0 이후 출시된 것: 분할 창과 SFTP 콘솔, 번들을

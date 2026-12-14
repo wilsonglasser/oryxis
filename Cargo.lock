@@ -6067,7 +6067,7 @@ dependencies = [
 
 [[package]]
 name = "oryxis-app"
-version = "0.24.0"
+version = "0.24.1"
 dependencies = [
  "aes-gcm",
  "async-trait",

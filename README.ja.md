@@ -23,7 +23,7 @@
   <img src="resources/screen_1.gif" width="720" alt="Oryxis の動作例：ホストへの接続、スニペットの実行、SFTP ブラウズ">
 </p>
 
-> このドキュメントは v0.24.0 以降の英語版 README の翻訳です（2026-12-13 同期）。
+> このドキュメントは v0.24.1 以降の英語版 README の翻訳です（2026-12-14 同期）。
 > 詳細ドキュメント（[機能ツアー](docs/FEATURES.md)、[アーキテクチャ](docs/ARCHITECTURE.md)）は英語です。
 
 ## Oryxis とは？
@@ -204,7 +204,7 @@ GPU で描画する [iced](https://iced.rs) UI を備えたネイティブ Rust 
 ## ロードマップ
 
 Oryxis はおよそ週次で小さくリリースし、機能は準備ができ次第出荷
-されます。最新の安定版は **v0.24.0**。履歴は
+されます。最新の安定版は **v0.24.1**。履歴は
 [CHANGELOG.md](CHANGELOG.md)、インタラクティブなロードマップは
 [ロードマップ Discussion](https://github.com/wilsonglasser/oryxis/discussions/67)
 にあります。0.15.0 以降に出荷されたもの：分割ペインと SFTP コンソー

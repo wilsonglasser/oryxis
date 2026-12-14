@@ -4,6 +4,13 @@ All notable changes to Oryxis are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1] - 2026-12-14
+
+A patch release: with the AI chat open in the sidebar, Enter typed into the terminal reaches the shell again.
+
+### Fixed
+- With the AI chat open in the sidebar, Enter in the terminal runs the command line again instead of being taken by the chat (#284, reported by @zliu-robert).
+
 ## [0.24.0] - 2026-12-13
 
 Remote desktops open inside Oryxis: a saved RDP or VNC host connects in a tab or a split pane through embedded clients, with clipboard, sound, H.264 and the enterprise logins. Debian installs update through apt, macOS Intel ships, and a saved host can have its own shortcut.
