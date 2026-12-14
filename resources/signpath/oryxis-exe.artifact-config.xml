@@ -9,15 +9,17 @@
 
   GitHub's actions/upload-artifact always wraps the uploaded file(s) in a zip,
   so the artifact root must be <zip-file> (per the SignPath onboarding email).
-  Each release signing request uploads exactly one .exe -- the inner
-  oryxis.exe, the system installer (oryxis-setup-<arch>.exe), or the per-user
-  installer (oryxis-user-setup-<arch>.exe) -- so a single wildcard pe-file
-  entry covers all three. Only a file whose product name is Oryxis is
-  signed (SignPath Foundation's metadata rule).
+  A release makes two requests, every file at the zip's root under a name of
+  its own: both inner exes (oryxis-x86_64.exe, oryxis-aarch64.exe), then all
+  four installers (oryxis-setup-<arch>.exe, oryxis-user-setup-<arch>.exe).
+  A wildcard matches exactly one file unless max-matches says otherwise, and
+  `*` does not cross a directory, hence the root and "unbounded". Only a
+  file whose product name is Oryxis is signed (SignPath Foundation's
+  metadata rule).
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="*.exe" product-name="Oryxis">
+    <pe-file path="*.exe" product-name="Oryxis" max-matches="unbounded">
       <authenticode-sign/>
     </pe-file>
   </zip-file>

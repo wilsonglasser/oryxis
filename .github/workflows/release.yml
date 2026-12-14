@@ -40,7 +40,7 @@ jobs:
             ~/.cargo/git/
             target/
           key: linux-x86-release-ubuntu-22.04-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release
+      - run: cargo build --locked --release -p oryxis-app
       - name: Package tarball
         run: |
           mkdir -p dist
@@ -126,7 +126,7 @@ jobs:
             ~/.cargo/git/
             target/
           key: linux-arm-release-ubuntu-22.04-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release
+      - run: cargo build --locked --release -p oryxis-app
       - name: Package tarball
         run: |
           mkdir -p dist
@@ -216,7 +216,7 @@ jobs:
             ~/.cargo/registry/
             ~/.cargo/git/
           key: macos-${{ matrix.arch }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - run: cargo build --locked --release -p oryxis-app --target ${{ matrix.target }}
       - name: Package tarball
         run: |
           mkdir -p dist
@@ -341,54 +341,130 @@ jobs:
             oryxis-macos-${{ matrix.arch }}.tar.gz
             oryxis-macos-${{ matrix.arch }}.dmg
 
+  # --- Windows: build, sign the two exes, package, sign the four installers.
+  #
+  # Every release-signing request waits for a person to approve it in
+  # SignPath (a SignPath Foundation rule). The pipeline is split so that a
+  # release asks TWICE (both exes in one request, then all four installers
+  # in one request) instead of six times, and so that a missed approval
+  # fails only its own small job: "Re-run failed jobs" then re-submits that
+  # request and the jobs after it, reusing the builds this run already
+  # finished (no recompile). The installers have to wrap the SIGNED exe,
+  # and SignPath cannot sign inside an NSIS installer, so two requests is
+  # the floor.
+  #
+  # Without SIGNPATH_API_TOKEN (forks) the sign jobs pass the files through
+  # unsigned under the same names, so packaging and the release still work.
+  # A manual workflow_dispatch run signs with `test-signing` (a self-signed
+  # test certificate), which is how a change to these jobs is validated
+  # before a tag (resources/signpath/README.md).
   build-windows:
-    name: Windows x86_64
+    name: Windows ${{ matrix.label }}
     runs-on: windows-latest
-    # SignPath Authenticode signing config. The token lives in a secret; the
-    # rest are repo Variables so forks / manual runs without the secret just
-    # skip signing (see the `if: env.SIGNPATH_API_TOKEN != ''` guards below).
-    # The policy is `release-signing` (SignPath Foundation's certificate,
-    # issued 2026-12-10); `test-signing` (a self-signed test certificate)
-    # is for validating changes to these steps.
-    env:
-      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'oryxis' }}
-      SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-      SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || 'exe' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x86_64 builds for the host, without --target, so its target/
+          # layout (and the cache saved under its key) stays what it was.
+          - arch: x86_64
+            label: x86_64
+            target: x86_64-pc-windows-msvc
+            target_flag: ''
+            bin_dir: target\release
+            cache_key: windows-release
+          - arch: aarch64
+            label: ARM64
+            target: aarch64-pc-windows-msvc
+            target_flag: --target aarch64-pc-windows-msvc
+            bin_dir: target\aarch64-pc-windows-msvc\release
+            cache_key: windows-arm-release
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry/
             ~/.cargo/git/
             target/
-          key: windows-release-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release
-
-      # --- Authenticode-sign oryxis.exe via SignPath, BEFORE it is packaged
-      # into the zip or wrapped by the NSIS installers, so the signature rides
-      # into every downstream artifact. Skipped when SIGNPATH_API_TOKEN is
-      # absent (forks / manual dispatch); when present, a SignPath error fails
-      # the build rather than shipping unsigned.
-      - name: Stage unsigned exe for SignPath
-        if: env.SIGNPATH_API_TOKEN != ''
+          key: ${{ matrix.cache_key }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ matrix.cache_key }}-
+      # Only the app: the other workspace binaries (MCP, relay, cloud
+      # plugins, signer) ship from their own tags.
+      - run: cargo build --locked --release -p oryxis-app ${{ matrix.target_flag }}
+      # One name per architecture, so both exes sit side by side at the
+      # root of the one zip SignPath signs.
+      - name: Stage exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path signpath\exe-in | Out-Null
-          Copy-Item target\release\oryxis.exe signpath\exe-in\oryxis.exe -Force
-      - name: Upload unsigned exe
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item ${{ matrix.bin_dir }}\oryxis.exe stage\oryxis-${{ matrix.arch }}.exe -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-exe-unsigned-${{ matrix.arch }}
+          path: stage\oryxis-${{ matrix.arch }}.exe
+          retention-days: 3
+          overwrite: true
+
+  sign-windows-exes:
+    name: Sign Windows exes
+    needs: [build-windows]
+    runs-on: ubuntu-latest
+    env:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'oryxis' }}
+      SIGNPATH_POLICY_SLUG: ${{ github.event_name == 'workflow_dispatch' && 'test-signing' || vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+      SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || 'exe' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: windows-exe-unsigned-*
+          merge-multiple: true
+          path: exes-in
+      - name: List exes
+        run: |
+          set -euo pipefail
+          ls -l exes-in
+          test -f exes-in/oryxis-x86_64.exe
+          test -f exes-in/oryxis-aarch64.exe
+      - name: Upload exes for SignPath
         if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-exe
+        id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: signpath-unsigned-exe-x86_64
-          path: signpath\exe-in\oryxis.exe
-          retention-days: 1
-      - name: SignPath sign exe
+          name: signpath-exes-unsigned
+          path: exes-in/*.exe
+          retention-days: 3
+          overwrite: true
+      # SignPath's connector can answer "There is no published artifact
+      # with id ..." for an artifact uploaded a moment earlier, one the
+      # Actions API already lists: its view of the run lags the upload.
+      # Wait until the API lists the id, give the connector time of its
+      # own, and submit a second time if the first one fails (that also
+      # buys a second hour when an approval was missed).
+      - name: Wait until the artifact is listed
         if: env.SIGNPATH_API_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+                 --jq '.artifacts[].id' | grep -qx "$ARTIFACT_ID"; then
+              echo "artifact $ARTIFACT_ID listed"; sleep 30; exit 0
+            fi
+            sleep 5
+          done
+          echo "artifact $ARTIFACT_ID never listed"; exit 1
+      - name: SignPath sign exes
+        if: env.SIGNPATH_API_TOKEN != ''
+        id: sign
+        continue-on-error: true
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -396,26 +472,85 @@ jobs:
           project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
           artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
           wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
+          # Waits for the person approving it: an hour, not the default ten
+          # minutes.
           wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\exe-out
-      - name: Replace exe with signed copy
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
-        run: Copy-Item signpath\exe-out\oryxis.exe target\release\oryxis.exe -Force
+          output-artifact-directory: signed-1
+      - name: Wait before the second submit
+        if: env.SIGNPATH_API_TOKEN != '' && steps.sign.outcome == 'failure'
+        run: sleep 60
+      - name: SignPath sign exes (second submit)
+        if: env.SIGNPATH_API_TOKEN != '' && steps.sign.outcome == 'failure'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-2
+      - name: Collect signed exes
+        env:
+          FIRST: ${{ steps.sign.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p exes-out
+          if [ -z "$SIGNPATH_API_TOKEN" ]; then
+            echo "no SIGNPATH_API_TOKEN: passing the exes through unsigned"
+            src=exes-in
+          elif [ "$FIRST" = "success" ]; then
+            src=signed-1
+          else
+            src=signed-2
+          fi
+          for a in x86_64 aarch64; do
+            test -f "$src/oryxis-$a.exe"
+            cp "$src/oryxis-$a.exe" exes-out/
+          done
+          ls -l exes-out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-exe-signed
+          path: exes-out/*.exe
+          retention-days: 3
+          overwrite: true
 
-      - name: Package zip
+  package-windows:
+    name: Package Windows ${{ matrix.label }}
+    needs: [sign-windows-exes]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            label: x86_64
+          - arch: aarch64
+            label: ARM64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-exe-signed
+          path: signed
+      - name: Place the signed exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          Copy-Item signed\oryxis-${{ matrix.arch }}.exe bin\oryxis.exe -Force
+      - name: Package portable zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist
-          Copy-Item target\release\oryxis.exe dist\
+          Copy-Item bin\oryxis.exe dist\
           Copy-Item README.md dist\
           Copy-Item resources\logo_64.png dist\
-          Compress-Archive -Path dist\* -DestinationPath oryxis-windows-x86_64.zip
+          Compress-Archive -Path dist\* -DestinationPath oryxis-windows-${{ matrix.arch }}.zip
       - name: Install NSIS + EnVar plugin
         shell: pwsh
         run: |
@@ -435,7 +570,7 @@ jobs:
           }
           Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS'
 
-          # EnVar plugin — adds PATH manipulation primitives to NSIS
+          # EnVar plugin: adds PATH manipulation primitives to NSIS
           # (AddValue/DeleteValue with dedup + WM_SETTINGCHANGE
           # broadcast). The NSIS wiki itself recommends EnVar over
           # raw WriteRegExpandStr, which truncates at NSIS_MAX_STRLEN
@@ -459,7 +594,9 @@ jobs:
           # On a tag (v0.8.3) DisplayVersion is the plain SemVer winget
           # compares against its manifest. A manual workflow_dispatch run has
           # no tag, so fall back to 0.0.0 (NSIS VIProductVersion must be
-          # X.X.X.X) to exercise the build/sign path.
+          # X.X.X.X) to exercise the build/sign path. The ARM64 installer is
+          # built by the same (x86) NSIS toolchain: it runs under emulation
+          # on Windows on ARM and lays down the native ARM64 binary.
           if ("${{ github.ref }}" -like "refs/tags/v*") {
             $version = "${{ github.ref_name }}".TrimStart('v')
           } else {
@@ -467,128 +604,77 @@ jobs:
           }
           cd resources
           # System installer (UAC, %ProgramFiles%): winget's `Scope: machine`.
-          makensis "/DVERSION=$version" "/DARCH=x86_64" "/DBINPATH=..\target\release" installer.nsi
+          makensis "/DVERSION=$version" "/DARCH=${{ matrix.arch }}" "/DBINPATH=..\bin" installer.nsi
           # Per-user installer (no UAC, %LOCALAPPDATA%): winget's `Scope: user`,
           # and the one the auto-updater picks when the running exe lives
           # under LOCALAPPDATA.
-          makensis "/DVERSION=$version" "/DARCH=x86_64" "/DBINPATH=..\target\release" installer-user.nsi
-
-      # --- Authenticode-sign the two NSIS installers via SignPath. Each is a
-      # PE file; signed as its own request so the downloaded artifact maps
-      # back unambiguously. NSIS writes both to the repo root (OutFile
-      # "..\oryxis-*-setup-${ARCH}.exe").
-      - name: Stage unsigned installers for SignPath
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path signpath\sys-in,signpath\usr-in | Out-Null
-          Copy-Item oryxis-setup-x86_64.exe signpath\sys-in\ -Force
-          Copy-Item oryxis-user-setup-x86_64.exe signpath\usr-in\ -Force
-      - name: Upload unsigned system installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-sys
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-unsigned-sys-x86_64
-          path: signpath\sys-in\oryxis-setup-x86_64.exe
-          retention-days: 1
-      - name: SignPath sign system installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
-          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-sys.outputs.artifact-id }}
-          wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\sys-out
-      - name: Upload unsigned user installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-usr
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-unsigned-usr-x86_64
-          path: signpath\usr-in\oryxis-user-setup-x86_64.exe
-          retention-days: 1
-      - name: SignPath sign user installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
-          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-usr.outputs.artifact-id }}
-          wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\usr-out
-      - name: Replace installers with signed copies
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
-        run: |
-          Copy-Item signpath\sys-out\oryxis-setup-x86_64.exe oryxis-setup-x86_64.exe -Force
-          Copy-Item signpath\usr-out\oryxis-user-setup-x86_64.exe oryxis-user-setup-x86_64.exe -Force
-
+          makensis "/DVERSION=$version" "/DARCH=${{ matrix.arch }}" "/DBINPATH=..\bin" installer-user.nsi
+      # NSIS writes both installers to the repo root
+      # (OutFile "..\oryxis-*-setup-${ARCH}.exe").
       - uses: actions/upload-artifact@v7
         with:
-          name: oryxis-windows-x86_64
+          name: windows-package-${{ matrix.arch }}
           path: |
-            oryxis-windows-x86_64.zip
-            oryxis-setup-x86_64.exe
-            oryxis-user-setup-x86_64.exe
+            oryxis-windows-${{ matrix.arch }}.zip
+            oryxis-setup-${{ matrix.arch }}.exe
+            oryxis-user-setup-${{ matrix.arch }}.exe
+          retention-days: 3
+          overwrite: true
 
-  build-windows-arm:
-    name: Windows ARM64
-    runs-on: windows-latest
-    # See build-windows for how these map to repo secrets/variables.
+  sign-windows-installers:
+    name: Sign Windows installers
+    needs: [package-windows]
+    runs-on: ubuntu-latest
     env:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
       SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
       SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'oryxis' }}
-      SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+      SIGNPATH_POLICY_SLUG: ${{ github.event_name == 'workflow_dispatch' && 'test-signing' || vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
       SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || 'exe' }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
         with:
-          targets: aarch64-pc-windows-msvc
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry/
-            ~/.cargo/git/
-            target/
-          key: windows-arm-release-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo build --locked --release --target aarch64-pc-windows-msvc
-
-      # --- Authenticode-sign oryxis.exe via SignPath before packaging (see
-      # build-windows for the rationale and skip behavior).
-      - name: Stage unsigned exe for SignPath
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
+          pattern: windows-package-*
+          merge-multiple: true
+          path: pkg
+      - name: Stage installers
         run: |
-          New-Item -ItemType Directory -Force -Path signpath\exe-in | Out-Null
-          Copy-Item target\aarch64-pc-windows-msvc\release\oryxis.exe signpath\exe-in\oryxis.exe -Force
-      - name: Upload unsigned exe
+          set -euo pipefail
+          mkdir -p installers-in
+          for a in x86_64 aarch64; do
+            test -f "pkg/oryxis-windows-$a.zip"
+            cp "pkg/oryxis-setup-$a.exe" "pkg/oryxis-user-setup-$a.exe" installers-in/
+          done
+          ls -l pkg installers-in
+      - name: Upload installers for SignPath
         if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-exe
+        id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: signpath-unsigned-exe-aarch64
-          path: signpath\exe-in\oryxis.exe
-          retention-days: 1
-      - name: SignPath sign exe
+          name: signpath-installers-unsigned
+          path: installers-in/*.exe
+          retention-days: 3
+          overwrite: true
+      # See sign-windows-exes for why the wait and the second submit.
+      - name: Wait until the artifact is listed
         if: env.SIGNPATH_API_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+                 --jq '.artifacts[].id' | grep -qx "$ARTIFACT_ID"; then
+              echo "artifact $ARTIFACT_ID listed"; sleep 30; exit 0
+            fi
+            sleep 5
+          done
+          echo "artifact $ARTIFACT_ID never listed"; exit 1
+      - name: SignPath sign installers
+        if: env.SIGNPATH_API_TOKEN != ''
+        id: sign
+        continue-on-error: true
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -596,92 +682,15 @@ jobs:
           project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
           artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
           wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
           wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\exe-out
-      - name: Replace exe with signed copy
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
-        run: Copy-Item signpath\exe-out\oryxis.exe target\aarch64-pc-windows-msvc\release\oryxis.exe -Force
-
-      - name: Package portable zip
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist
-          Copy-Item target\aarch64-pc-windows-msvc\release\oryxis.exe dist\
-          Copy-Item README.md dist\
-          Copy-Item resources\logo_64.png dist\
-          Compress-Archive -Path dist\* -DestinationPath oryxis-windows-aarch64.zip
-      - name: Install NSIS + EnVar plugin
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # The choco community feed answers a 504 with exit code 0 and
-          # "installed 0/0 packages", so the installed binary is the
-          # only proof of success: retry until makensis.exe exists.
-          $makensis = 'C:\Program Files (x86)\NSIS\makensis.exe'
-          $max = 5
-          for ($i = 1; $i -le $max -and -not (Test-Path $makensis); $i++) {
-            Write-Host "NSIS install attempt $i/$max"
-            choco install nsis -y --no-progress
-            if (-not (Test-Path $makensis) -and $i -lt $max) { Start-Sleep -Seconds 20 }
-          }
-          if (-not (Test-Path $makensis)) {
-            throw "makensis.exe not found after $max install attempts"
-          }
-          Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS'
-          $envarZip = "$env:RUNNER_TEMP\EnVar.zip"
-          $envarDir = "$env:RUNNER_TEMP\EnVar"
-          Invoke-WebRequest `
-            -Uri 'https://github.com/GsNSIS/EnVar/releases/download/v0.3.1/EnVar-Plugin.zip' `
-            -OutFile $envarZip
-          Expand-Archive -Path $envarZip -DestinationPath $envarDir -Force
-          New-Item -ItemType Directory -Force -Path 'C:\Program Files (x86)\NSIS\Plugins\amd64-unicode' | Out-Null
-          New-Item -ItemType Directory -Force -Path 'C:\Program Files (x86)\NSIS\Plugins\x86-unicode' | Out-Null
-          Copy-Item "$envarDir\Plugins\amd64-unicode\EnVar.dll" 'C:\Program Files (x86)\NSIS\Plugins\amd64-unicode\' -Force
-          Copy-Item "$envarDir\Plugins\x86-unicode\EnVar.dll" 'C:\Program Files (x86)\NSIS\Plugins\x86-unicode\' -Force
-      - name: Build installers
-        shell: pwsh
-        run: |
-          # ARM64 installer is built by the (x86) NSIS toolchain on a
-          # cross-compile host — the produced .exe runs under x86
-          # emulation on Windows on ARM and lays down native ARM64
-          # binaries.
-          # On a tag, DisplayVersion is the plain SemVer; a manual
-          # workflow_dispatch run has no tag, so fall back to 0.0.0 (NSIS
-          # VIProductVersion must be X.X.X.X).
-          if ("${{ github.ref }}" -like "refs/tags/v*") {
-            $version = "${{ github.ref_name }}".TrimStart('v')
-          } else {
-            $version = "0.0.0"
-          }
-          cd resources
-          makensis "/DVERSION=$version" "/DARCH=aarch64" "/DBINPATH=..\target\aarch64-pc-windows-msvc\release" installer.nsi
-          makensis "/DVERSION=$version" "/DARCH=aarch64" "/DBINPATH=..\target\aarch64-pc-windows-msvc\release" installer-user.nsi
-
-      # --- Authenticode-sign the two NSIS installers via SignPath (see
-      # build-windows for the rationale).
-      - name: Stage unsigned installers for SignPath
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path signpath\sys-in,signpath\usr-in | Out-Null
-          Copy-Item oryxis-setup-aarch64.exe signpath\sys-in\ -Force
-          Copy-Item oryxis-user-setup-aarch64.exe signpath\usr-in\ -Force
-      - name: Upload unsigned system installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-sys
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-unsigned-sys-aarch64
-          path: signpath\sys-in\oryxis-setup-aarch64.exe
-          retention-days: 1
-      - name: SignPath sign system installer
-        if: env.SIGNPATH_API_TOKEN != ''
+          output-artifact-directory: signed-1
+      - name: Wait before the second submit
+        if: env.SIGNPATH_API_TOKEN != '' && steps.sign.outcome == 'failure'
+        run: sleep 60
+      - name: SignPath sign installers (second submit)
+        if: env.SIGNPATH_API_TOKEN != '' && steps.sign.outcome == 'failure'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -689,55 +698,48 @@ jobs:
           project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
           artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-sys.outputs.artifact-id }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
           wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
           wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\sys-out
-      - name: Upload unsigned user installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        id: upload-unsigned-usr
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-unsigned-usr-aarch64
-          path: signpath\usr-in\oryxis-user-setup-aarch64.exe
-          retention-days: 1
-      - name: SignPath sign user installer
-        if: env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
-          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned-usr.outputs.artifact-id }}
-          wait-for-completion: true
-          # A release-signing request waits for a person to approve it in
-          # SignPath (a SignPath Foundation rule): an hour, not the
-          # default ten minutes.
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signpath\usr-out
+          output-artifact-directory: signed-2
       - name: Replace installers with signed copies
-        if: env.SIGNPATH_API_TOKEN != ''
-        shell: pwsh
+        env:
+          FIRST: ${{ steps.sign.outcome }}
         run: |
-          Copy-Item signpath\sys-out\oryxis-setup-aarch64.exe oryxis-setup-aarch64.exe -Force
-          Copy-Item signpath\usr-out\oryxis-user-setup-aarch64.exe oryxis-user-setup-aarch64.exe -Force
-
+          set -euo pipefail
+          if [ -z "$SIGNPATH_API_TOKEN" ]; then
+            echo "no SIGNPATH_API_TOKEN: the installers stay unsigned"
+            exit 0
+          fi
+          if [ "$FIRST" = "success" ]; then src=signed-1; else src=signed-2; fi
+          for a in x86_64 aarch64; do
+            for f in "oryxis-setup-$a.exe" "oryxis-user-setup-$a.exe"; do
+              test -f "$src/$f"
+              cp "$src/$f" "pkg/$f"
+            done
+          done
+          ls -l pkg
+      # The two names the release job downloads.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oryxis-windows-x86_64
+          path: |
+            pkg/oryxis-windows-x86_64.zip
+            pkg/oryxis-setup-x86_64.exe
+            pkg/oryxis-user-setup-x86_64.exe
+          overwrite: true
       - uses: actions/upload-artifact@v7
         with:
           name: oryxis-windows-aarch64
           path: |
-            oryxis-windows-aarch64.zip
-            oryxis-setup-aarch64.exe
-            oryxis-user-setup-aarch64.exe
+            pkg/oryxis-windows-aarch64.zip
+            pkg/oryxis-setup-aarch64.exe
+            pkg/oryxis-user-setup-aarch64.exe
+          overwrite: true
 
   release:
     name: Create Release
-    needs: [build-linux-x86, build-linux-arm, build-macos, build-windows, build-windows-arm]
+    needs: [build-linux-x86, build-linux-arm, build-macos, sign-windows-installers]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
