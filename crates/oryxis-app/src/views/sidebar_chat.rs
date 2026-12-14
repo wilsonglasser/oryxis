@@ -612,3 +612,81 @@ fn pending_tool_btn<'a>(
     .interaction(iced::mouse::Interaction::Pointer)
     .boxed()
 }
+
+/// The chat input's keys: Enter sends, Shift+Enter breaks the line, the
+/// rest are the editor's own. Only while the editor has the focus: iced
+/// asks a text editor's binding about EVERY key pressed in the window
+/// (`KeyPress::is_focused` says whether the key is the editor's), and a
+/// binding that answers a key it does not own captures it. Answering the
+/// Enter typed into the terminal both sent the chat's draft and kept the
+/// Enter from the shell, since a captured key never reaches the PTY
+/// (issue #284).
+pub(crate) fn chat_input_key_binding(
+    key_press: iced::widget::text_editor::KeyPress,
+) -> Option<iced::widget::text_editor::Binding<Message>> {
+    use iced::keyboard::{Key, key::Named};
+    use iced::widget::text_editor::Binding;
+    if !key_press.is_focused {
+        return None;
+    }
+    if matches!(key_press.key, Key::Named(Named::Enter)) && !key_press.modifiers.shift() {
+        return Some(Binding::Custom(Message::Ai(AiMessage::SendChat)));
+    }
+    Binding::from_key_press(key_press)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chat_input_key_binding;
+    use crate::app::{AiMessage, Message};
+    use iced::keyboard::{Key, Modifiers, key::Named, key::Physical};
+    use iced::widget::text_editor::{Binding, KeyPress};
+
+    fn press(key: Key, modifiers: Modifiers, is_focused: bool) -> KeyPress {
+        let text = match &key {
+            Key::Character(c) => Some(c.clone()),
+            Key::Named(Named::Enter) => Some("\r".into()),
+            _ => None,
+        };
+        KeyPress {
+            modified_key: key.clone(),
+            key,
+            physical_key: Physical::Unidentified(iced::keyboard::key::NativeCode::Unidentified),
+            modifiers,
+            text,
+            is_focused,
+        }
+    }
+
+    #[test]
+    fn enter_sends_only_from_the_focused_input() {
+        let enter = Key::Named(Named::Enter);
+        assert!(matches!(
+            chat_input_key_binding(press(enter.clone(), Modifiers::empty(), true)),
+            Some(Binding::Custom(Message::Ai(AiMessage::SendChat)))
+        ));
+        assert!(chat_input_key_binding(press(enter, Modifiers::empty(), false)).is_none());
+    }
+
+    #[test]
+    fn shift_enter_breaks_the_line_only_in_the_focused_input() {
+        let enter = Key::Named(Named::Enter);
+        assert!(matches!(
+            chat_input_key_binding(press(enter.clone(), Modifiers::SHIFT, true)),
+            Some(Binding::Enter)
+        ));
+        assert!(chat_input_key_binding(press(enter, Modifiers::SHIFT, false)).is_none());
+    }
+
+    #[test]
+    fn a_key_typed_elsewhere_is_left_alone() {
+        for (key, modifiers) in [
+            (Key::Character("a".into()), Modifiers::empty()),
+            (Key::Named(Named::Backspace), Modifiers::empty()),
+            (Key::Character("c".into()), Modifiers::CTRL),
+            (Key::Named(Named::Tab), Modifiers::empty()),
+        ] {
+            assert!(chat_input_key_binding(press(key, modifiers, false)).is_none());
+        }
+    }
+}

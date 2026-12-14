@@ -1811,15 +1811,7 @@ impl Oryxis {
             .on_action(|v| Message::Ai(AiMessage::ChatInputAction(v)))
             .padding(10)
             .height(Length::Shrink)
-            .key_binding(|key_press| {
-                use iced::keyboard::{key::Named, Key};
-                use iced::widget::text_editor::{Binding, KeyPress};
-                let KeyPress { key, modifiers, .. } = &key_press;
-                if matches!(key, Key::Named(Named::Enter)) && !modifiers.shift() {
-                    return Some(Binding::Custom(Message::Ai(AiMessage::SendChat)));
-                }
-                Binding::from_key_press(key_press)
-            })
+            .key_binding(crate::views::sidebar_chat::chat_input_key_binding)
             .style(|_theme, status| {
                 let c = OryxisColors::t();
                 let (border_color, border_width) = match status {
