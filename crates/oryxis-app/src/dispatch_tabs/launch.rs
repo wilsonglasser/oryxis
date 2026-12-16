@@ -155,7 +155,7 @@ impl Oryxis {
                 let auto_open = conn
                     .sidebar_auto_open
                     .unwrap_or(self.vaults.cur().prefs.sidebar_auto_open);
-                if auto_open && let Some(side) = self.sidebar_auto_open_side() {
+                if auto_open && let Some(side) = self.sidebar_auto_open() {
                     self.tabs[tab_idx].sidebar_open[side.idx()] = true;
                 }
                 let whole = self.tabs[tab_idx].active_mut();

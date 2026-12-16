@@ -468,7 +468,7 @@ impl Oryxis {
             .map(|c| c.sidebar_auto_open.unwrap_or(self.vaults.cur().prefs.sidebar_auto_open))
             .unwrap_or(self.vaults.cur().prefs.sidebar_auto_open);
         if auto_open
-            && let Some(side) = self.sidebar_auto_open_side()
+            && let Some(side) = self.sidebar_auto_open()
         {
             tab.sidebar_open[side.idx()] = true;
         }

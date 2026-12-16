@@ -291,7 +291,7 @@ impl Oryxis {
                     }
                 };
                 if auto_open
-                    && let Some(side) = self.sidebar_auto_open_side()
+                    && let Some(side) = self.sidebar_auto_open()
                 {
                     new_tab.sidebar_open[side.idx()] = true;
                 }

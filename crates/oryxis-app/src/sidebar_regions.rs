@@ -123,12 +123,30 @@ impl Oryxis {
         self.sidebar_toggle_target().map(SidebarSide::other)
     }
 
+    /// The connect paths' sidebar auto-open: answers the region to open
+    /// and lands it on the configured default tab when that tab lives
+    /// there, as opening the region by hand does (`dispatch_ai/sidebar.rs`).
+    /// Judged under the feature toggles only: the session is not up yet,
+    /// and `sidebar_region_tab` re-resolves a transport-bound tab (Files,
+    /// Monitor, Tmux) per frame until it is. "Last opened" (no default)
+    /// keeps the remembered tab.
+    pub(crate) fn sidebar_auto_open(&mut self) -> Option<SidebarSide> {
+        let side = self.sidebar_auto_open_side()?;
+        if let Some(default) = self.vaults.cur().prefs.sidebar_default_tab
+            && self.vaults.cur().prefs.sidebar_tab_side(default) == Some(side)
+            && self.sidebar_tab_possible(default)
+        {
+            self.set_sidebar_region_tab(default);
+        }
+        Some(side)
+    }
+
     /// The region the connect paths' sidebar auto-open should open:
     /// the configured default tab's region when that region can show
     /// SOMETHING under the feature toggles, else the historical right
     /// bias, and `None` when no region can (a latched-open empty
     /// region renders nothing and reads as the setting being broken).
-    pub(crate) fn sidebar_auto_open_side(&self) -> Option<SidebarSide> {
+    fn sidebar_auto_open_side(&self) -> Option<SidebarSide> {
         let possible = |side: SidebarSide| {
             TerminalSidebarTab::ALL.into_iter().any(|t| {
                 self.vaults.cur().prefs.sidebar_tab_side(t) == Some(side) && self.sidebar_tab_possible(t)
