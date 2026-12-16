@@ -330,11 +330,14 @@ impl Oryxis {
                 // `upload_from` loop had no per-file progress, no
                 // concurrency and no cancel. The runner has all three.
                 let concurrency = self.sftp_concurrency();
-                let label = paths
-                    .first()
-                    .and_then(|p| p.file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                // Named like the download side: the file, or how many.
+                let label = match paths.as_slice() {
+                    [one] => one
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    many => format!("{} {}", many.len(), crate::i18n::t("sftp_log_items")),
+                };
                 Task::perform(
                     async move {
                         let mut queue = std::collections::VecDeque::new();
@@ -351,11 +354,11 @@ impl Oryxis {
                                 size,
                             });
                         }
+                        // A pool that cannot be opened is said, as on the
+                        // download side, never dropped as if nothing was asked.
                         let clients =
-                            crate::sftp_helpers::build_client_pool(client, concurrency)
-                                .await
-                                .ok()?;
-                        Some(crate::state::TransferState::new(
+                            crate::sftp_helpers::build_client_pool(client, concurrency).await?;
+                        Ok::<_, String>(crate::state::TransferState::new(
                             crate::state::TransferKind::Upload,
                             label.clone(),
                             queue,
@@ -366,11 +369,11 @@ impl Oryxis {
                         ))
                     },
                     move |state| match state {
-                        Some(state) => Message::SftpFor(
+                        Ok(state) => Message::SftpFor(
                             pane_id,
                             Box::new(SftpMessage::SftpTransferQueueReady(pane_id, state)),
                         ),
-                        None => Message::NoOp,
+                        Err(e) => Message::SidebarFiles(SidebarFilesMessage::SidebarFilesOpToast(e)),
                     },
                 )
             }
