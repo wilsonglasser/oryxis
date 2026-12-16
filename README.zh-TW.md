@@ -146,6 +146,7 @@ curl -fsSL https://dl.oryxis.app/apt/oryxis-nightly.sources | sudo tee /etc/apt/
 - 能依序執行一連串指令與等待的程式碼片段，可搭配選用的片段列。
 - 工作階段錄製，可匯出為 asciinema `.cast` 或純文字。
 - 依主機設定的東亞歧義寬度，讓 CJK 程式對得整齊。
+- 阿拉伯文、希伯來文和波斯文依閱讀順序顯示，字母連寫。
 
 **[檔案](docs/FEATURES.md#sftp--files)**
 

@@ -451,6 +451,11 @@ impl Oryxis {
                 self.vaults.cur_mut().prefs.terminal_cursor_blink = blink;
                 self.persist_setting("terminal_cursor_blink", if blink { "true" } else { "false" });
             }
+            SettingsMessage::ToggleTerminalBidi => {
+                let on = !self.vaults.cur().prefs.terminal_bidi;
+                self.vaults.cur_mut().prefs.terminal_bidi = on;
+                self.persist_setting("terminal_bidi", if on { "true" } else { "false" });
+            }
             SettingsMessage::ToggleTerminalOptionWordArrows => {
                 let on = !self.vaults.cur().prefs.terminal_option_word_arrows;
                 self.vaults.cur_mut().prefs.terminal_option_word_arrows = on;

@@ -140,6 +140,7 @@ Rust nativo com interface [iced](https://iced.rs) renderizada por GPU, num biná
 - Snippets que rodam uma sequência de comandos e esperas, com uma barra de snippets opcional.
 - Gravação de sessões, exportada para asciinema `.cast` ou texto.
 - Um ajuste por host da largura ambígua do leste asiático, para os programas CJK alinharem.
+- Texto em árabe, hebraico e persa na ordem de leitura, com as letras ligadas.
 
 **[Arquivos](docs/FEATURES.md#sftp--files)**
 

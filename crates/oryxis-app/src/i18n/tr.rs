@@ -1268,6 +1268,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} kelime atlar",
         "terminal_option_word_arrows_desc" => "Terminal.app gibi ESC b / ESC f g\u{f6}nderir, b\u{f6}ylece kabuk bir kelime atlar. Kapal\u{131}yken oklar Option'\u{131}, onu okuyan programlar i\u{e7}in xterm bi\u{e7}iminde (ESC [1;3D) bildirir.",
         "terminal_cursor_desc" => "Kendi imlecini ayarlayan bir program (vim, baz\u{131} istemler) onu korur.",
+        "terminal_bidi" => "Sa\u{11f}dan sola metin",
+        "terminal_bidi_desc" => "Arap\u{e7}a, \u{130}branice ve Fars\u{e7}a ekranda yeniden s\u{131}ralan\u{131}r ve birle\u{15f}tirilir. Bunu kendisi yapan bir program (Emacs) i\u{e7}in kapat\u{131}n.",
         "snippet_show_in_bar" => "Snippet \u{e7}ubu\u{11f}unda g\u{f6}ster",
         "snippet_show_in_bar_desc" => "Terminalin alt\u{131}nda bir d\u{fc}\u{11f}me: t\u{131}klama \u{e7}al\u{131}\u{15f}t\u{131}r\u{131}r, sa\u{11f} t\u{131}klama yap\u{131}\u{15f}t\u{131}r\u{131}r.",
         "snippet_bar_add" => "Snippet \u{e7}ubu\u{11f}una ekle",

@@ -560,6 +560,7 @@ impl Oryxis {
                 .with_privacy_terms(&self.privacy_terms())
                 .with_privacy_classes(self.privacy_classes())
                 .with_smart_contrast(self.vaults.cur().prefs.smart_contrast)
+                .with_bidi(self.vaults.cur().prefs.terminal_bidi)
                 .with_word_delimiters(&self.vaults.cur().prefs.word_delimiters)
                 // Same confirmation as a live remote pane: the transcript
                 // is the remote host's text, OSC 8 labels included.

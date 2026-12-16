@@ -329,6 +329,20 @@ coming next, see the [Roadmap](../README.md#roadmap).
   is a two-party contract: this only lets Oryxis match what the remote's
   `wcwidth` already does, so pair it with a CJK locale on the server or
   `set ambiwidth=double` in vim.
+- **Right-to-left text.** Arabic, Hebrew and Persian are shown in their
+  reading order and Arabic letters join, following the terminal-wg BiDi
+  recommendation's implicit mode: the Unicode Bidirectional Algorithm
+  runs over each paragraph (rows joined by soft wraps) with a
+  left-to-right base direction, and each right-to-left run is shaped as
+  one string and fitted to its cells, so the columns around it stay put.
+  It is display only: copy, search, selection and what the program
+  receives stay in the order the text arrived, and a click goes to the
+  cell drawn under the pointer (inside a run of Arabic the letters are
+  fitted to the run as a whole, so one can sit a fraction of a cell off
+  its own). `Settings → Terminal → Right-to-left
+  text` (on by default) turns it off for a program that reorders the
+  text itself, such as Emacs. The BiDi escape sequences (BDSM, SCP) are
+  not interpreted yet.
 - **Paste done right.** X11-style middle-click paste, configurable
   right-click (paste / context menu / xterm-style extend selection), CRLF
   normalization, and a paste guard (see Security below).

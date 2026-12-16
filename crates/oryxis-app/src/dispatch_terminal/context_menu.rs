@@ -24,7 +24,7 @@ impl Oryxis {
         if bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }
-        let cell = pane.terminal.lock().ok()?.cursor_cell();
+        let cell = pane.terminal.lock().ok()?.cursor_on_screen();
         let caret = oryxis_terminal::ime_caret_rect(
             bounds,
             self.terminal_font_px(),

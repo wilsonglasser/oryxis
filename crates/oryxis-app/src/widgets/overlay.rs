@@ -715,7 +715,7 @@ pub(crate) fn ime_host<'a, Message: 'a>(
                     target.font_size,
                     Some(target.font_name.as_str()),
                     target.font_weight,
-                    state.cursor_cell(),
+                    state.cursor_on_screen(),
                 ),
                 Err(_) => {
                     let h = 18.0_f32.min(b.height);

@@ -115,6 +115,7 @@ where
             highlight_rules_hash: self.highlight_rules.hash(),
             performance: self.performance,
             smart_contrast: self.smart_contrast,
+            bidi: self.bidi,
             bold_is_bright: self.bold_is_bright,
             transparent_bg: self.transparent_bg,
             text_dilation: self.text_dilation,
@@ -159,6 +160,21 @@ where
         );
 
         let mut geometries = vec![grid_geometry];
+
+        // Right-to-left runs over the grid, one cached layer per row
+        // (`bidi_draw`): a row is tessellated again only when its runs
+        // change, not on every grid rebuild.
+        geometries.extend(super::bidi_draw::draw_layers(
+            renderer,
+            bounds.size(),
+            &widget_state.rtl_rows.borrow(),
+            &mut widget_state.rtl_layers.borrow_mut(),
+            super::bidi_draw::RunFont {
+                font: self.font,
+                font_size: self.font_size,
+                dilation: self.text_dilation,
+            },
+        ));
 
         // Perf HUD as its own always-fresh top layer (never cached), so the
         // fps / phase numbers and the cache hit/miss verdict update every
@@ -222,6 +238,9 @@ where
 
         let mut cells: Vec<CellData> = DRAW_CELLS.take();
         cells.clear();
+        // Combining marks of the snapshot's cells, one buffer per frame
+        // (`CellData::marks` points into it). Empty on most screens.
+        let mut marks_buf = String::new();
         let mut row_chars: Vec<ScanRow> = Vec::new();
         // Buffer-search match spans clipped to the visible window, in
         // (visible_row, start_col, end_col_inclusive, is_active) form.
@@ -247,6 +266,7 @@ where
             ghost,
             preedit,
             cols_count,
+            bidi_layout,
         ) = {
             let mut state = match self.state.lock() {
                 Ok(s) => s,
@@ -326,6 +346,16 @@ where
             let topmost = grid.topmost_line();
             let bottommost = grid.bottommost_line();
 
+            // Where each visible row's cells are drawn (BiDi). Computed
+            // under the lock from the grid itself, since a paragraph may
+            // reach above or below the viewport; a screen with no
+            // right-to-left text costs one scan and lays nothing out.
+            let bidi_layout: Arc<crate::bidi::ScreenBidi> = Arc::new(if self.bidi {
+                crate::bidi::screen_layout(grid, scroll_offset, screen_lines)
+            } else {
+                crate::bidi::ScreenBidi::default()
+            });
+
             // --- Buffer-search overlay spans ---
             // Translate each match's grid lines to visible rows
             // (visible_row = grid_line + scroll_offset) and clip to the
@@ -392,6 +422,7 @@ where
                     // painted independently of the cell snapshot, so a
                     // blank cell under it can be skipped too.)
                     if (c == ' ' || c == '\0')
+                        && cell.zerowidth().is_none()
                         && cell.bg == AnsiColor::Named(NamedColor::Background)
                         && !cell.flags.intersects(blank_visible_flags)
                         && !selection
@@ -417,10 +448,21 @@ where
                         chars.push((col, c));
                     }
 
+                    let marks = match cell.zerowidth() {
+                        Some(zw) => {
+                            let start = marks_buf.len() as u32;
+                            marks_buf.extend(
+                                zw.iter().filter(|m| !crate::bidi::is_bidi_format(**m)),
+                            );
+                            (start, marks_buf.len() as u32)
+                        }
+                        None => (0, 0),
+                    };
                     cells.push(CellData {
                         col,
                         row,
                         c,
+                        marks,
                         fg,
                         bg,
                         flags: cell.flags,
@@ -451,6 +493,10 @@ where
 
             cells_dur = cells_start.map(|t| t.elapsed()).unwrap_or_default();
 
+            // The app anchors popups at a cell (`cells_on_screen`) with
+            // the same rule this frame draws with.
+            state.bidi = self.bidi;
+
             (
                 state.palette.clone(),
                 term_cursor,
@@ -462,9 +508,11 @@ where
                 ghost,
                 state.preedit().to_string(),
                 cols_count,
+                bidi_layout,
             )
         };
         let palette = &palette;
+        widget_state.drawn_bidi.replace(Arc::clone(&bidi_layout));
 
         // Skipped when something behind this canvas paints the backdrop:
         // the host container (translucent terminal, palette colour at
@@ -546,7 +594,7 @@ where
         {
             let col = ((pos.x - TERM_PAD) / cell_w).max(0.0) as u16;
             let row = ((pos.y - TERM_PAD_TOP) / cell_h).max(0.0) as u16;
-            hovered_url_range(&highlights, row, col)
+            hovered_url_range(&highlights, row, bidi_layout.logical_col(col, row))
         } else {
             None
         };
@@ -628,8 +676,18 @@ where
                 base_font,
             );
         };
+        // The cells of each right-to-left run, gathered by the cell pass
+        // and drawn as whole shaped strings after it (`bidi_draw`), keyed
+        // by (row, island index in that row).
+        let mut islands: std::collections::BTreeMap<(u16, usize), Vec<super::bidi_draw::IslandCell>> =
+            std::collections::BTreeMap::new();
         for cd in &cells {
-            let x = cd.col as f32 * cell_w + TERM_PAD;
+            // Where the cell is DRAWN: its stored column, unless the row
+            // holds right-to-left text (`crate::bidi`). Everything the
+            // pass looks up (selection, highlights, search) stays keyed by
+            // the stored column; only the placement moves.
+            let row_bidi = bidi_layout.row(cd.row);
+            let x = row_bidi.map_or(cd.col, |r| r.visual_col(cd.col)) as f32 * cell_w + TERM_PAD;
             let y = cd.row as f32 * cell_h + TERM_PAD_TOP;
 
             let mut fg = cd.fg;
@@ -637,6 +695,7 @@ where
             // The glyph actually drawn for this cell. Privacy Mode swaps it
             // for a block below; everything else draws the real character.
             let mut glyph = cd.c;
+            let mut masked = false;
 
             if cd.flags.contains(CellFlags::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
@@ -763,6 +822,7 @@ where
                     || pinned_extents.iter().any(in_extent);
                 if !revealed {
                     glyph = ' ';
+                    masked = true;
                 }
             }
 
@@ -793,7 +853,24 @@ where
             // so clipboard copy can recover the original TAB. It's
             // not a glyph: GNU `ls` in TTY column mode pads with tabs,
             // so rendering it would tofu after every filename.
-            if glyph != ' ' && glyph != '\0' && glyph != '\t' {
+            let marks = if masked {
+                // Masked by Privacy Mode: the marks go with the glyph.
+                ""
+            } else {
+                &marks_buf[cd.marks.0 as usize..cd.marks.1 as usize]
+            };
+            let island = row_bidi.and_then(|r| r.island_of(cd.col));
+            if let Some(index) = island {
+                // Part of a right-to-left run: drawn with the run below,
+                // shaped as one string so the letters join.
+                islands.entry((cd.row, index)).or_default().push(super::bidi_draw::IslandCell {
+                    col: cd.col,
+                    glyph,
+                    marks: if marks.is_empty() { (0, 0) } else { cd.marks },
+                    fg,
+                    wide: cd.flags.contains(CellFlags::WIDE_CHAR),
+                });
+            } else if (glyph != ' ' && glyph != '\0' && glyph != '\t') || !marks.is_empty() {
                 let cp = glyph as u32;
                 // Both Private Use Areas: BMP PUA covers Powerline,
                 // Font Awesome, Devicons, Octicons, Codicons and the
@@ -804,7 +881,10 @@ where
                 let is_pua =
                     (0xE000..=0xF8FF).contains(&cp) || (0xF0000..=0xFFFFD).contains(&cp);
                 let is_wide = cd.flags.contains(CellFlags::WIDE_CHAR);
-                if !is_pua && !is_wide && glyph.is_ascii_graphic() {
+                // A row holding right-to-left text places each cell on its
+                // own (its columns are no longer in order), and a glyph
+                // with combining marks is drawn whole.
+                if !is_pua && !is_wide && glyph.is_ascii_graphic() && marks.is_empty() && row_bidi.is_none() {
                     // Batchable glyph: extend the open run when it lines
                     // up (same row, same color, contiguous or within a
                     // short bridgeable gap), otherwise start a new one.
@@ -839,7 +919,14 @@ where
                         flush_run(frame, r);
                     }
                     let font = if is_pua { NERD_FONT } else { self.font };
-                    stamp(frame, glyph.to_string(), Point::new(x, y), fg, font);
+                    let mut content = String::with_capacity(4 + marks.len());
+                    if glyph != '\0' && glyph != '\t' {
+                        content.push(glyph);
+                    } else {
+                        content.push(' ');
+                    }
+                    content.push_str(marks);
+                    stamp(frame, content, Point::new(x, y), fg, font);
                 }
             }
 
@@ -875,6 +962,36 @@ where
         }
         if let Some(r) = run.take() {
             flush_run(frame, r);
+        }
+
+        // Right-to-left runs: planned here, drawn by `render` as one
+        // cached layer per row (`bidi_draw::draw_layers`).
+        {
+            let style = super::bidi_draw::IslandStyle {
+                marks: &marks_buf,
+                cell_w,
+                pad_x: TERM_PAD,
+                default_fg: palette.foreground,
+            };
+            let mut planned: Vec<super::bidi_draw::RowRtl> = Vec::new();
+            for ((row, index), island_cells) in &islands {
+                let Some(layout) = bidi_layout.row(*row) else { continue };
+                let Some(range) = layout.islands().get(*index) else { continue };
+                if planned.last().is_none_or(|r| r.row != *row) {
+                    planned.push(super::bidi_draw::RowRtl { row: *row, pieces: Vec::new() });
+                }
+                let pieces = &mut planned.last_mut().expect("pushed above").pieces;
+                super::bidi_draw::plan_island(
+                    layout,
+                    range,
+                    island_cells,
+                    *row as f32 * cell_h + TERM_PAD_TOP,
+                    &style,
+                    pieces,
+                );
+            }
+            planned.retain(|r| !r.pieces.is_empty());
+            widget_state.rtl_rows.replace(planned);
         }
 
         // Privacy redaction bars, one per span (issue #78): a rounded
@@ -915,60 +1032,68 @@ where
                     continue;
                 }
                 any_masked = true;
-                let inset = (cell_h * 0.12).clamp(1.0, 3.0);
-                let bx = start_col as f32 * cell_w + TERM_PAD;
-                let by = row as f32 * cell_h + TERM_PAD_TOP + inset;
-                let bw = (end_col - start_col + 1) as f32 * cell_w;
-                let bh = (cell_h - inset * 2.0).max(1.0);
-                let radius = (bh * 0.30).clamp(2.0, 5.0);
-                frame.fill(
-                    &canvas::Path::rounded_rectangle(
-                        Point::new(bx, by),
-                        Size::new(bw, bh),
-                        radius.into(),
-                    ),
-                    bar_color,
-                );
-                // Eye-slash, centered, in the theme's text color: the
-                // bar leans toward the background, so the foreground
-                // is the side with contrast headroom on every theme
-                // (a background-colored cutout went near-invisible on
-                // near-black themes, issue #78 follow-up). Only when
-                // the span has room; short spans keep the bare bar.
-                if bw >= cell_w * 5.0 && bh >= 8.0 {
-                    let (cx, cy) = (bx + bw / 2.0, by + bh / 2.0);
-                    let eye_h = bh * 0.28;
-                    let eye_w = (eye_h * 2.6).min(bw * 0.5);
-                    let ink = canvas::Stroke {
-                        style: canvas::stroke::Style::Solid(palette.foreground),
-                        width: (bh * 0.10).clamp(1.0, 1.6),
-                        line_cap: canvas::stroke::LineCap::Round,
-                        ..canvas::Stroke::default()
-                    };
-                    let almond = canvas::Path::new(|b| {
-                        b.move_to(Point::new(cx - eye_w / 2.0, cy));
-                        b.quadratic_curve_to(
-                            Point::new(cx, cy - eye_h * 2.0),
-                            Point::new(cx + eye_w / 2.0, cy),
-                        );
-                        b.quadratic_curve_to(
-                            Point::new(cx, cy + eye_h * 2.0),
-                            Point::new(cx - eye_w / 2.0, cy),
-                        );
-                    });
-                    frame.stroke(&almond, ink);
+                // A span that crosses a direction change is drawn in
+                // pieces (`crate::bidi`); the eye goes on the widest.
+                let pieces = bidi_layout
+                    .row(row)
+                    .map_or_else(|| vec![(start_col, end_col)], |l| l.visual_spans(start_col, end_col));
+                let widest = pieces.iter().max_by_key(|(a, b)| b - a).copied();
+                for (start_col, end_col) in pieces {
+                    let inset = (cell_h * 0.12).clamp(1.0, 3.0);
+                    let bx = start_col as f32 * cell_w + TERM_PAD;
+                    let by = row as f32 * cell_h + TERM_PAD_TOP + inset;
+                    let bw = (end_col - start_col + 1) as f32 * cell_w;
+                    let bh = (cell_h - inset * 2.0).max(1.0);
+                    let radius = (bh * 0.30).clamp(2.0, 5.0);
                     frame.fill(
-                        &canvas::Path::circle(
-                            Point::new(cx, cy),
-                            (eye_h * 0.45).max(1.0),
+                        &canvas::Path::rounded_rectangle(
+                            Point::new(bx, by),
+                            Size::new(bw, bh),
+                            radius.into(),
                         ),
-                        palette.foreground,
+                        bar_color,
                     );
-                    let slash = canvas::Path::line(
-                        Point::new(cx - eye_w * 0.62, cy + eye_h * 1.5),
-                        Point::new(cx + eye_w * 0.62, cy - eye_h * 1.5),
-                    );
-                    frame.stroke(&slash, ink);
+                    // Eye-slash, centered, in the theme's text color: the
+                    // bar leans toward the background, so the foreground
+                    // is the side with contrast headroom on every theme
+                    // (a background-colored cutout went near-invisible on
+                    // near-black themes, issue #78 follow-up). Only when
+                    // the span has room; short spans keep the bare bar.
+                    if widest == Some((start_col, end_col)) && bw >= cell_w * 5.0 && bh >= 8.0 {
+                        let (cx, cy) = (bx + bw / 2.0, by + bh / 2.0);
+                        let eye_h = bh * 0.28;
+                        let eye_w = (eye_h * 2.6).min(bw * 0.5);
+                        let ink = canvas::Stroke {
+                            style: canvas::stroke::Style::Solid(palette.foreground),
+                            width: (bh * 0.10).clamp(1.0, 1.6),
+                            line_cap: canvas::stroke::LineCap::Round,
+                            ..canvas::Stroke::default()
+                        };
+                        let almond = canvas::Path::new(|b| {
+                            b.move_to(Point::new(cx - eye_w / 2.0, cy));
+                            b.quadratic_curve_to(
+                                Point::new(cx, cy - eye_h * 2.0),
+                                Point::new(cx + eye_w / 2.0, cy),
+                            );
+                            b.quadratic_curve_to(
+                                Point::new(cx, cy + eye_h * 2.0),
+                                Point::new(cx - eye_w / 2.0, cy),
+                            );
+                        });
+                        frame.stroke(&almond, ink);
+                        frame.fill(
+                            &canvas::Path::circle(
+                                Point::new(cx, cy),
+                                (eye_h * 0.45).max(1.0),
+                            ),
+                            palette.foreground,
+                        );
+                        let slash = canvas::Path::line(
+                            Point::new(cx - eye_w * 0.62, cy + eye_h * 1.5),
+                            Point::new(cx + eye_w * 0.62, cy - eye_h * 1.5),
+                        );
+                        frame.stroke(&slash, ink);
+                    }
                 }
             }
             // First-mask signal for the app's one-shot hint toast
@@ -996,7 +1121,13 @@ where
         let cursor = term_cursor;
         let visible_cursor_row = cursor.point.line.0 + scroll_offset;
         if (0..screen_lines as i32).contains(&visible_cursor_row) {
-            let cx = cursor.point.column.0 as f32 * cell_w + TERM_PAD;
+            // The caret follows its cell to where that cell is drawn
+            // (`crate::bidi`); over a right-to-left glyph the bar stands on
+            // the cell's RIGHT edge, its leading edge in that direction.
+            let cursor_row = visible_cursor_row as u16;
+            let cursor_col = cursor.point.column.0 as u16;
+            let cursor_rtl = bidi_layout.row(cursor_row).is_some_and(|l| l.is_rtl(cursor_col));
+            let cx = bidi_layout.visual_col(cursor_col, cursor_row) as f32 * cell_w + TERM_PAD;
             let cy = visible_cursor_row as f32 * cell_h + TERM_PAD_TOP;
             // Paint the caret shape at an arbitrary cell origin, shared by
             // the normal caret and the end of an inline IME composition.
@@ -1014,7 +1145,8 @@ where
                     );
                 }
                 super::blink::CaretPaint::Bar => {
-                    frame.fill_rectangle(Point::new(x, cy), Size::new(2.0, cell_h), palette.cursor);
+                    let bar_x = if cursor_rtl { x + cell_w - 2.0 } else { x };
+                    frame.fill_rectangle(Point::new(bar_x, cy), Size::new(2.0, cell_h), palette.cursor);
                 }
                 super::blink::CaretPaint::Underline => {
                     frame.fill_rectangle(

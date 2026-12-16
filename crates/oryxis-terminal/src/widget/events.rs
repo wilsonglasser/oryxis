@@ -16,10 +16,13 @@ impl<Message> TerminalView<Message> {
         (cols, rows)
     }
 
-    fn pixel_to_cell(&self, pos: Point) -> (u16, u16) {
+    /// The stored cell under `pos`: the cell DRAWN there, which on a row
+    /// holding right-to-left text is not the cell stored at that column
+    /// (`crate::bidi`; the layout is the one the last frame drew).
+    fn pixel_to_cell(&self, widget_state: &TerminalWidgetState, pos: Point) -> (u16, u16) {
         let col = ((pos.x - TERM_PAD) / self.cell_width).floor().max(0.0) as u16;
         let row = ((pos.y - TERM_PAD_TOP) / self.cell_height).floor().max(0.0) as u16;
-        (col, row)
+        (widget_state.drawn_bidi.borrow().logical_col(col, row), row)
     }
 
     /// Convert a visible-row index to the alacritty grid-line index, given
@@ -154,7 +157,7 @@ impl<Message> TerminalView<Message> {
 
         // Resolve a pixel position to a clamped, zero-based cell.
         let cell = |pos: Point| -> (u16, u16) {
-            let (c, r) = self.pixel_to_cell(pos);
+            let (c, r) = self.pixel_to_cell(widget_state, pos);
             (
                 c.min(grid_cols.saturating_sub(1)),
                 r.min(grid_rows.saturating_sub(1)),
@@ -940,7 +943,7 @@ where
                     if let Some(pos) = cursor.position_in(bounds)
                         && let Ok(mut state) = self.state.lock()
                     {
-                        let (col, vrow) = self.pixel_to_cell(pos);
+                        let (col, vrow) = self.pixel_to_cell(widget_state, pos);
                         // The lock is in hand, so the click resolves
                         // against the grid's own offset rather than the
                         // mirror, which output landing since the last
@@ -1100,7 +1103,7 @@ where
                 && degenerate
                 && let Some(pos) = cursor.position_in(bounds)
             {
-                let (col, vrow) = self.pixel_to_cell(pos);
+                let (col, vrow) = self.pixel_to_cell(widget_state, pos);
                 let line = Self::visible_row_to_line(vrow, widget_state.scroll_offset.get());
                 let value = self.state.lock().ok().and_then(|state| {
                     privacy_value_at_cell(
@@ -1133,7 +1136,7 @@ where
                 && let Some(cb) = &self.on_link_click_hint
                 && let Some(pos) = cursor.position_in(bounds)
             {
-                let (col, vrow) = self.pixel_to_cell(pos);
+                let (col, vrow) = self.pixel_to_cell(widget_state, pos);
                 let line = Self::visible_row_to_line(vrow, widget_state.scroll_offset.get());
                 let on_url = self.state.lock().is_ok_and(|state| {
                     // Same OSC 8 discriminator: a blocked-scheme link is
@@ -1254,7 +1257,7 @@ where
                         rel.x.clamp(0.0, bounds.width),
                         rel.y.clamp(0.0, bounds.height),
                     );
-                    let (col, vrow) = self.pixel_to_cell(clamped);
+                    let (col, vrow) = self.pixel_to_cell(widget_state, clamped);
                     // Throttled to one update per cell crossing: the
                     // pointer reports dozens of moves per second and a
                     // cell spans many pixels, so anything finer just
@@ -1322,7 +1325,7 @@ where
             // incidental cursor-blink repaint to appear or clear.
             let mut link_changed = false;
             let new_hover_url = if let Some(pos) = cursor.position_in(bounds) {
-                let (col, vrow) = self.pixel_to_cell(pos);
+                let (col, vrow) = self.pixel_to_cell(widget_state, pos);
                 let same_cell = widget_state.hovered_cell == Some((col, vrow));
                 cell_changed = !same_cell;
                 widget_state.hovered_cell = Some((col, vrow));
@@ -1480,7 +1483,7 @@ where
                         return Some(CanvasAction::request_redraw().and_capture());
                     }
                 }
-                let (col, vrow) = self.pixel_to_cell(pos);
+                let (col, vrow) = self.pixel_to_cell(widget_state, pos);
                 let line = Self::visible_row_to_line(vrow, widget_state.scroll_offset.get());
                 // Only follow URLs on Ctrl+Click, plain clicks
                 // start a selection, matching Termius. Without

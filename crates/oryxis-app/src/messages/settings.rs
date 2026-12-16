@@ -299,6 +299,8 @@ pub enum SettingsMessage {
     /// "Block / Bar / Underline" label).
     TerminalCursorShapeChanged(String),
     ToggleTerminalCursorBlink,
+    /// Right-to-left text laid out and shaped in the terminal (issue #305).
+    ToggleTerminalBidi,
     /// macOS: whether Option+Left / Option+Right send `ESC b` / `ESC f`.
     ToggleTerminalOptionWordArrows,
     TogglePaneBorderInactive,

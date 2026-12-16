@@ -36,6 +36,7 @@ const NERD_FONT: Font = Font::new("Symbols Nerd Font");
 
 mod backdrop;
 mod background;
+mod bidi_draw;
 mod clipboard;
 mod highlight;
 mod perf;
@@ -360,6 +361,15 @@ pub struct TerminalWidgetState {
     /// derived `Default` reads "focused": the first event a widget sees
     /// is never a focus change.
     window_unfocused: bool,
+    /// Where the last grid rebuild drew each visible row's cells (BiDi,
+    /// `crate::bidi`): what a pointer over the canvas hits is what was
+    /// DRAWN there, so the hit test reads this, never a fresh layout.
+    /// Written by the `&self` draw path, hence the `RefCell`.
+    drawn_bidi: std::cell::RefCell<Arc<crate::bidi::ScreenBidi>>,
+    /// The right-to-left runs the last grid rebuild planned, per row, and
+    /// the cached layer each row is drawn as (`widget/bidi_draw.rs`).
+    rtl_rows: std::cell::RefCell<Vec<bidi_draw::RowRtl>>,
+    rtl_layers: std::cell::RefCell<Vec<bidi_draw::RtlLayer>>,
 }
 
 /// Everything a single grid geometry depends on, other than the content
@@ -410,6 +420,7 @@ struct RenderKey {
     highlight_rules_hash: u64,
     performance: bool,
     smart_contrast: bool,
+    bidi: bool,
     bold_is_bright: bool,
     transparent_bg: bool,
     /// Stroke dilation in logical pixels: it changes every glyph on the
@@ -691,6 +702,11 @@ pub struct TerminalView<Message = ()> {
     /// the text stays legible. Off paints the cell exactly as the
     /// emulator asked, which a few colour-precise tools rely on.
     smart_contrast: bool,
+    /// Right-to-left text is laid out by the Unicode Bidirectional
+    /// Algorithm and shaped as whole runs (`crate::bidi`, implicit mode
+    /// level 1 of the terminal-wg recommendation). Off draws every row in
+    /// stored order, one glyph per cell. Default true.
+    bidi: bool,
     /// When true the canvas skips the full-bounds fill it normally
     /// paints with the palette's background colour, because something
     /// behind this widget already carries it: the host container (at
@@ -1039,6 +1055,10 @@ struct CellData {
     /// Cell carries an explicit OSC 8 hyperlink. Tinted like a detected URL so
     /// the link reads as clickable even when its label isn't URL-shaped.
     link: bool,
+    /// Byte range of the cell's combining marks (zero-width characters
+    /// stored with it: accents, Arabic harakat, ZWNJ) in the frame's
+    /// marks buffer; empty for the vast majority of cells.
+    marks: (u32, u32),
 }
 
 thread_local! {

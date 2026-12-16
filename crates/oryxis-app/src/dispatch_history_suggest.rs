@@ -98,10 +98,10 @@ pub(crate) fn probe_history_suggest(pane: &crate::state::TerminalPane, term: &or
         Some(line) if line.trim_end() == typed.trim_end() => {
             let (col, row) = term.cursor_cell();
             let width = typed.chars().count().min(u16::MAX as usize) as u16;
-            HistoryProbe::Match {
-                typed,
-                anchor: (col.saturating_sub(width), row),
-            }
+            // The popup hangs under the typed line where it is DRAWN: a
+            // line holding right-to-left text is not in stored order.
+            let anchor = term.cells_on_screen(col.saturating_sub(width)..col, row);
+            HistoryProbe::Match { typed, anchor }
         }
         _ => HistoryProbe::NotYet,
     }

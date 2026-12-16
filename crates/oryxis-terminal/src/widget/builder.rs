@@ -29,6 +29,7 @@ impl<Message> TerminalView<Message> {
             privacy_terms: Vec::new(),
             privacy_classes: PrivacyClasses::default(),
             smart_contrast: true,
+            bidi: true,
             transparent_bg: false,
             mouse_reporting: true,
             word_delimiters: crate::backend::DEFAULT_WORD_DELIMITERS.to_string(),
@@ -150,6 +151,14 @@ impl<Message> TerminalView<Message> {
 
     pub fn with_smart_contrast(mut self, on: bool) -> Self {
         self.smart_contrast = on;
+        self
+    }
+
+    /// Lay out right-to-left text (Arabic, Hebrew, Persian, ...) with the
+    /// Unicode Bidirectional Algorithm and shape it as whole runs; off
+    /// draws every row in stored order. On by default.
+    pub fn with_bidi(mut self, on: bool) -> Self {
+        self.bidi = on;
         self
     }
 

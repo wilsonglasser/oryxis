@@ -845,6 +845,15 @@ impl Oryxis {
             Space::new().height(10),
             self.nav_toggle_row(crate::i18n::t("smart_contrast"), self.vaults.cur().prefs.smart_contrast, Message::Settings(SettingsMessage::ToggleSmartContrast)),
             Space::new().height(10),
+            // Right-to-left text (issue #305): laid out by the Unicode
+            // Bidirectional Algorithm and shaped as whole runs. The line
+            // under it says what turning it off is for.
+            self.nav_toggle_row(crate::i18n::t("terminal_bidi"), self.vaults.cur().prefs.terminal_bidi, Message::Settings(SettingsMessage::ToggleTerminalBidi)),
+            Space::new().height(4),
+            text(crate::i18n::t("terminal_bidi_desc"))
+                .size(11)
+                .color(OryxisColors::t().text_muted),
+            Space::new().height(10),
             // The caret a pane starts with (issue #266). A program that
             // sets its own (vim's modes, a prompt's DECSCUSR) keeps it,
             // which the line under the pair says.

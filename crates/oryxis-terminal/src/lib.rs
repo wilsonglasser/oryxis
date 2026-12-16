@@ -1,4 +1,5 @@
 pub mod backend;
+pub mod bidi;
 pub mod highlight_rules;
 pub mod host_clipboard;
 pub mod input_tracker;

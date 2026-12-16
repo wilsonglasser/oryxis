@@ -58,6 +58,11 @@ pub struct TerminalState {
     /// what moves and invalidates it (see [`crate::widget::Selection`]);
     /// this carries the two facts the emulator has no opinion about.
     pub(crate) selection: SelectionStore,
+    /// Whether the widget drawing this state lays out right-to-left text
+    /// (`TerminalView::with_bidi`, written by every grid rebuild), so the
+    /// anchors the app places at a cell ([`TerminalState::cell_on_screen`])
+    /// agree with the drawing. Display-only, never read by the emulator.
+    pub(crate) bidi: bool,
 }
 
 /// The selection facts that are ours rather than the emulator's.
@@ -109,7 +114,7 @@ impl TerminalState {
         let (pty, rx) =
             PtyHandle::spawn_command(cols, rows, None, &[], cwd, env, &backend.event_proxy)?;
         let palette = TerminalPalette::default();
-        Ok((Self { backend, pty: Some(pty), palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default() }, rx))
+        Ok((Self { backend, pty: Some(pty), palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default(), bidi: true }, rx))
     }
 
     /// Like `new` but spawns an explicit program (e.g. PowerShell or
@@ -142,7 +147,7 @@ impl TerminalState {
             cols, rows, Some(program), args, cwd, env, &backend.event_proxy,
         )?;
         let palette = TerminalPalette::default();
-        Ok((Self { backend, pty: Some(pty), palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default() }, rx))
+        Ok((Self { backend, pty: Some(pty), palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default(), bidi: true }, rx))
     }
 
     /// Spawn a new shell INTO this state, keeping its grid and scrollback:
@@ -175,7 +180,7 @@ impl TerminalState {
     ) -> TerminalResult<Self> {
         let backend = TerminalBackend::new(cols, rows);
         let palette = TerminalPalette::default();
-        Ok(Self { backend, pty: None, palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default() })
+        Ok(Self { backend, pty: None, palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default(), bidi: true })
     }
 
     /// A PTY-less state with an explicit scrollback budget, for the
@@ -189,7 +194,7 @@ impl TerminalState {
     ) -> TerminalResult<Self> {
         let backend = TerminalBackend::new_with_scrollback(cols, rows, scrollback);
         let palette = TerminalPalette::default();
-        Ok(Self { backend, pty: None, palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default() })
+        Ok(Self { backend, pty: None, palette, remote_resize_tx: None, render_epoch: 0, search: None, pending_scroll: std::cell::Cell::new(None), hovered_link: None, preedit: String::new(), selection: SelectionStore::default(), bidi: true })
     }
 
     /// Wire a remote resize sender, called from the app once an SSH
@@ -946,6 +951,32 @@ impl TerminalState {
     pub fn cursor_cell(&self) -> (u16, u16) {
         let p = self.backend.term.renderable_content().cursor.point;
         (p.column.0 as u16, p.line.0.max(0) as u16)
+    }
+
+    /// Where the cells `cols` of grid line `line` (a [`Self::cursor_cell`]
+    /// style coordinate) are drawn, as the leftmost column on screen they
+    /// cover: right-to-left text moves a cell away from its stored column
+    /// (`crate::bidi`). Anything placed at a cell on screen (the IME
+    /// candidate window, a popup at the caret or under a typed line) goes
+    /// through this, never the stored column. Read from the grid as it is
+    /// now, so an anchor taken right after output agrees with the frame
+    /// that output is about to draw.
+    pub fn cells_on_screen(&self, cols: std::ops::Range<u16>, line: u16) -> (u16, u16) {
+        let stored = (cols.start, line);
+        if !self.bidi || cols.is_empty() {
+            return stored;
+        }
+        let grid_line = alacritty_terminal::index::Line(i32::from(line));
+        match crate::bidi::line_layout(self.backend.term.grid(), grid_line) {
+            Some(layout) => (cols.map(|c| layout.visual_col(c)).min().unwrap_or(stored.0), line),
+            None => stored,
+        }
+    }
+
+    /// [`Self::cells_on_screen`] of the caret's cell.
+    pub fn cursor_on_screen(&self) -> (u16, u16) {
+        let (col, line) = self.cursor_cell();
+        self.cells_on_screen(col..col + 1, line)
     }
 
     /// Store the OS IME preedit (composition) text, e.g. pinyin syllables

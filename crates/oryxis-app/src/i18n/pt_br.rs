@@ -1242,6 +1242,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} pula palavra",
         "terminal_option_word_arrows_desc" => "Envia ESC b / ESC f como o Terminal.app, e o shell pula uma palavra. Desligado, as setas informam o Option no formato do xterm (ESC [1;3D) para programas que o leem.",
         "terminal_cursor_desc" => "Um programa que define o pr\u{f3}prio cursor (vim, alguns prompts) mant\u{e9}m o dele.",
+        "terminal_bidi" => "Texto da direita para a esquerda",
+        "terminal_bidi_desc" => "\u{c1}rabe, hebraico e persa s\u{e3}o reordenados e ligados na tela. Desligue para um programa que j\u{e1} faz isso sozinho (Emacs).",
         "snippet_show_in_bar" => "Mostrar na barra de snippets",
         "snippet_show_in_bar_desc" => "Um bot\u{e3}o embaixo do terminal: o clique executa, o bot\u{e3}o direito cola.",
         "snippet_bar_add" => "Adicionar \u{e0} barra de snippets",

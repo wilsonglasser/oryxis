@@ -1275,6 +1275,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "terminal_option_word_arrows" => "Option + \u{2190}/\u{2192} moves by word",
         "terminal_option_word_arrows_desc" => "Sends ESC b / ESC f like Terminal.app, so the shell jumps a word. Off, the arrows report Option the xterm way (ESC [1;3D) for programs that read it.",
         "terminal_cursor_desc" => "A program that sets its own cursor (vim, some shell prompts) keeps it.",
+        "terminal_bidi" => "Right-to-left text",
+        "terminal_bidi_desc" => "Arabic, Hebrew and Persian are reordered and joined on screen. Turn it off for a program that does this itself (Emacs).",
         "snippet_show_in_bar" => "Show in snippet bar",
         "snippet_show_in_bar_desc" => "A button under the terminal: a click runs it, a right-click pastes it.",
         "snippet_bar_add" => "Add to snippet bar",

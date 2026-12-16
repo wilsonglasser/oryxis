@@ -143,6 +143,7 @@ Native Rust with a GPU-rendered [iced](https://iced.rs) UI, in a single binary: 
 - Snippets that run a sequence of commands and waits, with an optional snippet bar.
 - Session recording, exported to asciinema `.cast` or text.
 - A per-host East Asian width setting, so CJK programs line up.
+- Arabic, Hebrew and Persian text in its reading order, letters joined.
 
 **[Files](docs/FEATURES.md#sftp--files)**
 

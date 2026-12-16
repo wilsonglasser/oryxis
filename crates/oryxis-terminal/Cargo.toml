@@ -23,6 +23,10 @@ regex = { workspace = true }
 # Character width for the inline IME preedit layout (CJK double-width
 # cells); already in the tree via alacritty_terminal.
 unicode-width = "0.2"
+# The Unicode Bidirectional Algorithm (UAX #9) for right-to-left text on
+# the grid (`bidi.rs`); the same crate and version the shaper already
+# pulls in through cosmic-text.
+unicode-bidi = "0.3.18"
 
 # `ShellExecuteW`, so Ctrl+click on a link reaches the OS handler without
 # a shell in between. The `cmd /C start` shim it replaces let a byte the

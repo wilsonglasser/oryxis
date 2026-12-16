@@ -104,6 +104,12 @@ pub(crate) struct AppPrefs {
     /// Whether that caret blinks. Persisted as `terminal_cursor_blink`;
     /// default off (a program's DECSCUSR / DECSET 12 can still ask).
     pub(crate) terminal_cursor_blink: bool,
+    /// Right-to-left text (Arabic, Hebrew, Persian) laid out by the
+    /// Unicode Bidirectional Algorithm and shaped as whole runs
+    /// (`oryxis_terminal::bidi`, issue #305). Persisted as
+    /// `terminal_bidi`; default on, as the terminal-wg BiDi
+    /// recommendation asks of implicit mode.
+    pub(crate) terminal_bidi: bool,
     /// macOS: Option+Left / Option+Right move by word, sent as `ESC b` /
     /// `ESC f` (Terminal.app and Ghostty send these; issue #300). Off,
     /// they report Option in the xterm form (`ESC [1;3D`). Persisted as
@@ -650,6 +656,7 @@ impl Default for AppPrefs {
             bold_is_bright: true,
             terminal_cursor_shape: crate::util::CursorShapeMode::default(),
             terminal_cursor_blink: false,
+            terminal_bidi: true,
             terminal_option_word_arrows: true,
             terminal_opacity: 100,
             terminal_bg_image: String::new(),
