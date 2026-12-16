@@ -57,3 +57,62 @@ impl std::fmt::Display for CopySettingsChoice {
         f.write_str(&self.label)
     }
 }
+
+/// Whether hosts carried to another vault leave this one (issue #304).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostTransferMode {
+    /// Removed here once the other vault holds them.
+    Move,
+    /// Kept here too.
+    Copy,
+}
+
+/// The "Move / Copy to vault" dialog (`Oryxis::host_transfer`,
+/// `Modal::HostTransfer`). The hosts and the vault they come from are
+/// fixed when it opens; the target and, for a target that is locked
+/// here, its password are what the dialog asks.
+pub(crate) struct HostTransfer {
+    pub(crate) mode: HostTransferMode,
+    /// The vault the hosts are in: the one the window that opened the
+    /// dialog works on.
+    pub(crate) source: Uuid,
+    pub(crate) hosts: Vec<Uuid>,
+    pub(crate) target: Option<Uuid>,
+    /// The target's master password, asked only when the target is not
+    /// unlocked in this process (`needs_password`).
+    pub(crate) password: zeroize::Zeroizing<String>,
+    pub(crate) password_visible: bool,
+    pub(crate) needs_password: bool,
+    /// The target is being unlocked and written on a worker.
+    pub(crate) busy: bool,
+    /// Why the last submit did not go through.
+    pub(crate) error: Option<String>,
+}
+
+impl std::fmt::Debug for HostTransfer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostTransfer")
+            .field("mode", &self.mode)
+            .field("source", &self.source)
+            .field("hosts", &self.hosts)
+            .field("target", &self.target)
+            .field("password", &"<redacted>")
+            .field("busy", &self.busy)
+            .field("error", &self.error)
+            .finish()
+    }
+}
+
+/// What a finished transfer reports back, the secrets left behind: enough
+/// to finish a move without the dialog (Esc may have closed it while the
+/// worker ran).
+#[derive(Debug, Clone)]
+pub(crate) struct HostTransferReport {
+    pub(crate) mode: HostTransferMode,
+    pub(crate) source: Uuid,
+    pub(crate) target: Uuid,
+    /// The asked hosts the source held (a hop is carried, never removed).
+    pub(crate) hosts: Vec<Uuid>,
+    /// The target is unlocked in this process: its lists are re-read.
+    pub(crate) target_open_here: bool,
+}

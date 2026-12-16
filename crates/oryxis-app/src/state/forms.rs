@@ -845,6 +845,9 @@ pub(crate) struct IconPickerState {
     /// save: `ConnectionForm::new_icon` / `new_icon_color`, written by
     /// its first save).
     pub for_new_host: bool,
+    /// Route into vault `id`'s look in the device registry (issue #304),
+    /// written at once like a saved host's.
+    pub for_vault: Option<Uuid>,
     pub icon: Option<String>,
     pub color: Option<String>,
     pub hex_input: String,
@@ -864,6 +867,7 @@ impl IconPickerState {
         self.for_group_edit = false;
         self.for_local_terminal = false;
         self.for_new_host = false;
+        self.for_vault = None;
     }
 }
 
@@ -1597,10 +1601,11 @@ mod icon_picker_tests {
             for_group_edit: true,
             for_local_terminal: true,
             for_new_host: true,
+            for_vault: Some(uuid::Uuid::new_v4()),
             ..Default::default()
         };
         p.clear_targets();
-        assert!(p.for_id.is_none());
+        assert!(p.for_id.is_none() && p.for_vault.is_none());
         assert!(!(p.for_group_form || p.for_session_group || p.for_group_edit));
         assert!(!(p.for_local_terminal || p.for_new_host));
     }

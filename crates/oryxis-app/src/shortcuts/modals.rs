@@ -83,6 +83,7 @@ impl Oryxis {
                 self.vaults.cur().sync.sftp.picker_open || self.vaults.cur().sync.relay_deploy.picker_open
             }
             Modal::VaultDialog => self.vault_dialog.is_some(),
+            Modal::HostTransfer => self.host_transfer.is_some(),
         }
     }
 
@@ -271,6 +272,9 @@ impl Oryxis {
             }
             // Mirrors CancelVaultDialog: nothing was made.
             Modal::VaultDialog => self.vault_dialog = None,
+            // Mirrors CancelHostTransfer: a worker already writing still
+            // finishes the move by its own result.
+            Modal::HostTransfer => self.host_transfer = None,
         }
     }
 

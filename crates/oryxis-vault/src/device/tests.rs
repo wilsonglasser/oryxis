@@ -393,6 +393,34 @@ fn renaming_and_unregistering_keep_one_vault_at_least() {
 }
 
 #[test]
+fn a_vault_keeps_its_own_icon_and_colour() {
+    // Issue #304: a vault's look sits beside its name, per device.
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_in(dir.path());
+    let work = store.create_entry("Work").unwrap();
+    assert_eq!((work.icon.as_deref(), work.color.as_deref()), (None, None));
+    store.set_look(work.id, Some("briefcase"), Some("#e5484d")).unwrap();
+    let read = store_in(dir.path()).entry(work.id).unwrap();
+    assert_eq!((read.icon.as_deref(), read.color.as_deref()), (Some("briefcase"), Some("#e5484d")));
+    // The first vault is untouched, and blanks go back to the defaults.
+    assert_eq!(store.entry(FIRST_VAULT_ID).unwrap().icon, None);
+    store.set_look(work.id, Some(""), None).unwrap();
+    let read = store.entry(work.id).unwrap();
+    assert_eq!((read.icon, read.color), (None, None));
+}
+
+#[test]
+fn a_vaults_look_round_trips_through_the_registry_file() {
+    // The look is two optional keys on the entry (an older build keeps
+    // them through the entry's `extra`); they read and write back as is.
+    let json = r##"{"id":"6f1c1e64-6f0e-4a59-9c1e-3a1e8f0b2c11","slug":"w","path":"vaults/w.db","icon":"briefcase","color":"#112233"}"##;
+    let entry: VaultEntry = serde_json::from_str(json).unwrap();
+    assert_eq!(entry.icon.as_deref(), Some("briefcase"));
+    let back = serde_json::to_string(&entry).unwrap();
+    assert!(back.contains(r#""icon":"briefcase""#) && back.contains(r##""color":"#112233""##));
+}
+
+#[test]
 fn an_existing_file_is_registered_once_where_it_is() {
     let dir = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();

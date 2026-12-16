@@ -462,6 +462,20 @@ impl Oryxis {
             );
         }
 
+        // "Move / Copy to vault" (issue #304), raised from a host or
+        // folder menu.
+        if let Some(form) = &self.host_transfer {
+            return wrap_with_resize(
+                crate::widgets::modal_overlay(
+                    base,
+                    self.build_host_transfer(form),
+                    Some(Message::MultiVault(crate::app::MultiVaultMessage::CancelHostTransfer)),
+                    0.0,
+                ),
+                resize_overlay,
+            );
+        }
+
         // Snippet-variables prompt: a snippet with `{name}` placeholders
         // parks here so the values are filled before anything reaches
         // the session. Same dialog shell as the careful paste below.

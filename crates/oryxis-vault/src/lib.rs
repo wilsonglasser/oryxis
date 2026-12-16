@@ -13,7 +13,7 @@ pub use keygen::{
     is_key_encrypted, resolve_disk_key, DiskKey, DiskKeyStatus, DiskKeyWanted, EcdsaCurveChoice,
     GenerateSpec, GeneratedKey, RsaBits,
 };
-pub use portable::{export_vault, import_vault, inspect_export, is_valid_export, export_includes_keys, ExportCategory, ExportFilter, ExportOptions, ExportSelection, ExportSummary, ImportResult};
+pub use portable::{export_vault, import_vault, inspect_export, is_valid_export, export_includes_keys, apply_transfer, transfer_payload, ExportCategory, ExportFilter, ExportOptions, ExportSelection, ExportSummary, ImportResult, TransferPayload, TransferSummary};
 pub use store::rebuild::{rebuild_vault, DataKind, KindRebuild, RebuildReport, TableRebuild};
 pub use store::{
     calibrate_kdf, derive_sync_secret, ChatConversationEntry, ChatMessageEntry,

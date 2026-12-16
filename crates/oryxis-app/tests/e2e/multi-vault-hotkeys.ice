@@ -30,24 +30,24 @@ settle
 click "Vaults"
 settle 250
 # Personal's Record, then Work's.
-click (368, 218)
+click (368, 229)
 settle
 type ctrl+alt+1
 settle 250
 expect "Ctrl + Alt + 1"
-click (368, 390)
+click (368, 412)
 settle
 type ctrl+alt+2
 settle 250
 expect "Ctrl + Alt + 2"
 # The command palette's chord is the table's: refused, nothing changes.
-click (462, 218)
+click (462, 229)
 settle
 type ctrl+shift+p
 settle 250
 type escape
 settle 250
-click (700, 690)
+click (700, 712)
 settle 250
 expect "Ctrl + Alt + 1"
 absent "Ctrl + Shift + P"

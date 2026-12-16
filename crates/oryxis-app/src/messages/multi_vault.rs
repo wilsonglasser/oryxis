@@ -20,6 +20,20 @@ pub enum MultiVaultMessage {
     ShowVaultSettings,
     /// Settings > Vaults: rename vault `id`.
     ShowRenameVault(Uuid),
+    /// "Move / Copy to vault…" on hosts (issue #304): the dialog opens.
+    ShowHostTransfer(Vec<Uuid>, crate::state::HostTransferMode),
+    /// The same for every host of a folder and the folders under it.
+    ShowFolderTransfer(Uuid, crate::state::HostTransferMode),
+    HostTransferTargetPicked(Uuid),
+    HostTransferPasswordChanged(super::Redacted),
+    HostTransferPasswordToggle,
+    HostTransferSubmit,
+    /// The target vault was written; a move finishes here. `Err` = why
+    /// not (said in the dialog).
+    HostTransferDone(Result<crate::state::HostTransferReport, String>),
+    CancelHostTransfer,
+    /// Settings > Vaults: the icon picker for vault `id`'s icon and colour.
+    ShowVaultIconPicker(Uuid),
     /// Settings > Vaults: delete vault `id` (its name typed back; the
     /// vault open and unlocked).
     ShowDeleteVault(Uuid),

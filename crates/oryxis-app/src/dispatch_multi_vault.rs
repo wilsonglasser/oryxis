@@ -123,6 +123,23 @@ impl Oryxis {
                     crate::state::SettingsSection::Vaults,
                 )));
             }
+            MultiVaultMessage::ShowVaultIconPicker(id) => {
+                // Pre-filled with what the vault shows: its icon, else the
+                // house every vault starts with, so changing only the
+                // colour keeps the glyph.
+                let entry = self.registered_vaults().into_iter().find(|v| v.id == id);
+                let icon = entry.as_ref().and_then(|e| e.icon.clone()).or_else(|| Some("home".to_owned()));
+                let color = entry.and_then(|e| e.color);
+                self.icon_color_popover = None;
+                let ov = self.vaults.cur_mut();
+                ov.icon_picker.icon = icon;
+                ov.icon_picker.hex_input = color.clone().unwrap_or_default();
+                ov.icon_picker.color = color;
+                ov.icon_picker.icon_search.clear();
+                ov.icon_picker.clear_targets();
+                ov.icon_picker.for_vault = Some(id);
+                ov.panels.icon_picker = true;
+            }
             MultiVaultMessage::ShowRenameVault(id) => {
                 self.vault_dialog = Some(VaultDialog::rename(id, self.vault_name(id)));
                 return crate::widgets::focus_input(iced::widget::Id::new(VAULT_DIALOG_NAME_INPUT));
@@ -159,6 +176,14 @@ impl Oryxis {
             }
             MultiVaultMessage::CancelVaultSetup => return self.cancel_vault_setup(),
             MultiVaultMessage::CancelVaultDialog => self.vault_dialog = None,
+            m @ (MultiVaultMessage::ShowHostTransfer(..)
+            | MultiVaultMessage::ShowFolderTransfer(..)
+            | MultiVaultMessage::HostTransferTargetPicked(..)
+            | MultiVaultMessage::HostTransferPasswordChanged(..)
+            | MultiVaultMessage::HostTransferPasswordToggle
+            | MultiVaultMessage::HostTransferSubmit
+            | MultiVaultMessage::HostTransferDone(..)
+            | MultiVaultMessage::CancelHostTransfer) => return self.handle_host_transfer(m),
             MultiVaultMessage::RemoveVaultFromList(id) => {
                 self.error_dialog = Some(crate::state::ErrorDialog {
                     title: crate::i18n::t("vault_remove_title").replacen("{name}", &self.vault_name(id), 1),

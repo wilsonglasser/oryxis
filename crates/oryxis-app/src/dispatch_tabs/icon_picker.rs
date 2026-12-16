@@ -33,6 +33,12 @@ impl Oryxis {
             // panel's own Save persists to the vault.
             self.vaults.cur_mut().group_edit.icon = self.vaults.cur_mut().icon_picker.icon.clone().unwrap_or_default();
             self.vaults.cur_mut().group_edit.color = self.vaults.cur_mut().icon_picker.color.clone().unwrap_or_default();
+        } else if let Some(vault) = self.vaults.cur().icon_picker.for_vault {
+            let icon = self.vaults.cur().icon_picker.icon.clone();
+            let color = self.vaults.cur().icon_picker.color.clone();
+            if let Err(e) = self.set_vault_look(vault, icon.as_deref(), color.as_deref()) {
+                return e;
+            }
         } else if self.vaults.cur().icon_picker.for_new_host {
             // Deferred save: the host editor's first save writes it.
             let ov = self.vaults.cur_mut();
@@ -59,6 +65,18 @@ impl Oryxis {
         Task::none()
     }
 
+    /// Write vault `id`'s look to the device registry. A refused write
+    /// keeps the picker open and says why (the toast task is the `Err`).
+    fn set_vault_look(&mut self, id: uuid::Uuid, icon: Option<&str>, color: Option<&str>) -> Result<(), Task<Message>> {
+        let Some(device) = oryxis_vault::device::installed() else {
+            return Ok(());
+        };
+        device.set_look(id, icon, color).map_err(|e| {
+            tracing::warn!("vault look not saved: {e}");
+            self.show_toast(format!("{}: {e}", crate::i18n::t("vault_icon_not_saved")))
+        })
+    }
+
     pub(super) fn handle_icon_picker_reset_auto(&mut self) -> Task<Message> {
         // Clears the icon/color override, letting OS detection
         // drive the icon again on the next successful connect.
@@ -76,6 +94,10 @@ impl Oryxis {
         } else if self.vaults.cur().icon_picker.for_group_edit {
             self.vaults.cur_mut().group_edit.icon = String::new();
             self.vaults.cur_mut().group_edit.color = String::new();
+        } else if let Some(vault) = self.vaults.cur().icon_picker.for_vault {
+            if let Err(e) = self.set_vault_look(vault, None, None) {
+                return e;
+            }
         } else if self.vaults.cur().icon_picker.for_new_host {
             let ov = self.vaults.cur_mut();
             ov.editor_form.new_icon = None;

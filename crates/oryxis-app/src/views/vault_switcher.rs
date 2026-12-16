@@ -16,7 +16,31 @@ use crate::state::{CopySettingsChoice, VaultDialog, VaultDialogMode, VaultState}
 use crate::theme::OryxisColors;
 use crate::widgets::{dir_align_x, dir_row, styled_button, styled_button_opt};
 
+/// A vault's mark: the icon picked for it (issue #304), else the house
+/// every vault starts with, painted `color` (the caller's choice between
+/// [`vault_color`] and its own state colour).
+pub(crate) fn vault_glyph<'a>(
+    entry: Option<&oryxis_vault::device::VaultEntry>,
+    size: f32,
+    color: Color,
+) -> Element<'a, Message> {
+    match entry.and_then(|e| e.icon.as_deref()) {
+        Some(id) => crate::os_icon::custom_icon_glyph(id).view(size, color),
+        None => iced_fonts::lucide::house().size(size).color(color).boxed(),
+    }
+}
+
+/// The colour picked for a vault, when one was.
+pub(crate) fn vault_color(entry: Option<&oryxis_vault::device::VaultEntry>) -> Option<Color> {
+    entry.and_then(|e| e.color.as_deref()).and_then(crate::widgets::parse_hex_color)
+}
+
 impl Oryxis {
+    /// The registry entry of vault `id`.
+    pub(crate) fn vault_entry(&self, id: uuid::Uuid) -> Option<oryxis_vault::device::VaultEntry> {
+        self.registered_vaults().into_iter().find(|v| v.id == id)
+    }
+
     /// The name of the vault the window being drawn works on.
     fn shown_vault_name(&self) -> String {
         self.vault_name(self.vaults.cur().id)
@@ -34,9 +58,11 @@ impl Oryxis {
     /// switcher menu under it.
     pub(crate) fn vault_switcher_chip(&self) -> Element<'_, Message> {
         let c = OryxisColors::t();
+        let entry = self.vault_entry(self.vaults.cur().id);
+        let mark = vault_color(entry.as_ref()).unwrap_or(c.accent);
         let chip = button(
             dir_row(vec![
-                iced_fonts::lucide::lock().size(13).color(c.accent).boxed(),
+                vault_glyph(entry.as_ref(), 13.0, mark),
                 Space::new().width(6).boxed(),
                 text(self.shown_vault_name()).size(12).color(c.text_primary).boxed(),
                 Space::new().width(6).boxed(),
@@ -69,9 +95,11 @@ impl Oryxis {
     /// collapsed.
     pub(crate) fn vault_switcher_badge(&self, expanded: bool) -> Element<'_, Message> {
         let c = OryxisColors::t();
+        let entry = self.vault_entry(self.vaults.cur().id);
+        let mark = vault_color(entry.as_ref()).unwrap_or(c.accent);
         let inner: Element<'_, Message> = if expanded {
             dir_row(vec![
-                iced_fonts::lucide::lock().size(14).color(c.accent).boxed(),
+                vault_glyph(entry.as_ref(), 14.0, mark),
                 Space::new().width(8).boxed(),
                 text(self.shown_vault_name()).size(13).color(c.text_primary).boxed(),
                 Space::new().width(Length::Fill).boxed(),
@@ -80,7 +108,7 @@ impl Oryxis {
             .align_y(iced::Alignment::Center)
             .boxed()
         } else {
-            container(iced_fonts::lucide::lock().size(16).color(c.accent))
+            container(vault_glyph(entry.as_ref(), 16.0, mark))
                 .width(Length::Fill)
                 .align_x(iced::alignment::Horizontal::Center)
                 .boxed()
@@ -118,11 +146,9 @@ impl Oryxis {
         for entry in self.registered_vaults() {
             let id = entry.id;
             let available = self.vault_available(id);
+            let mark = if available { vault_color(Some(&entry)).unwrap_or(c.accent) } else { c.text_muted };
             let mut title: Vec<Element<'_, Message>> = vec![
-                iced_fonts::lucide::database()
-                    .size(15)
-                    .color(if available { c.accent } else { c.text_muted })
-                    .boxed(),
+                vault_glyph(Some(&entry), 15.0, mark),
                 Space::new().width(10).boxed(),
                 text(Self::vault_display_name(&entry))
                     .size(14)
@@ -238,22 +264,32 @@ impl Oryxis {
                 .is_some_and(|v| v.vault_ui.state == VaultState::Locked);
             // A vault whose file is gone is listed, inert, until it is back.
             let available = self.vault_available(id);
-            let icon: Element<'_, Message> = if id == here {
+            // The vault's own mark leads; its state trails (the one this
+            // window is on, locked, file missing).
+            let mark = if available {
+                vault_color(Some(&entry)).unwrap_or(c.text_secondary)
+            } else {
+                c.text_muted
+            };
+            let state: Element<'_, Message> = if id == here {
                 iced_fonts::lucide::check().size(14).color(c.accent).boxed()
             } else if !available {
                 iced_fonts::lucide::circle_alert().size(14).color(c.text_muted).boxed()
             } else if locked {
-                iced_fonts::lucide::lock().size(14).color(c.text_muted).boxed()
+                iced_fonts::lucide::lock().size(13).color(c.text_muted).boxed()
             } else {
-                iced_fonts::lucide::database().size(14).color(c.text_secondary).boxed()
+                Space::new().width(14).boxed()
             };
             let switch = Message::MultiVault(MultiVaultMessage::SwitchToVault(id));
             let name_color = if available { c.text_primary } else { c.text_muted };
             let row = button(
                 dir_row(vec![
-                    icon,
+                    vault_glyph(Some(&entry), 14.0, mark),
                     Space::new().width(8).boxed(),
                     text(Self::vault_display_name(&entry)).size(12).color(name_color).boxed(),
+                    Space::new().width(Length::Fill).boxed(),
+                    Space::new().width(8).boxed(),
+                    state,
                 ])
                 .align_y(iced::Alignment::Center),
             )

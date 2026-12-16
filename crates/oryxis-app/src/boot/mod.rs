@@ -415,6 +415,7 @@ impl Oryxis {
                 nav: crate::window_ctx::WindowNav::default(),
                 parked_views: crate::window_ctx::ParkedViews::new(),
                 vault_dialog: None,
+                host_transfer: None,
                 vault_presence: std::collections::HashMap::new(),
                 vault_chords: Vec::new(),
                 host_chords: Vec::new(),

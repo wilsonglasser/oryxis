@@ -73,7 +73,7 @@ pub(crate) use snippet_form::{SnippetForm, StepForm, StepKind};
 pub(crate) use keys_ui::KeysUi;
 pub(crate) use sftp_chrome::SftpChrome;
 pub(crate) use device_prefs::{DevicePrefs, OpenH264Status, VaultSwitcherPlace};
-pub(crate) use multi_vault::{CopySettingsChoice, VaultDialog, VaultDialogMode};
+pub(crate) use multi_vault::{CopySettingsChoice, HostTransfer, HostTransferMode, HostTransferReport, VaultDialog, VaultDialogMode};
 pub(crate) use prefs::{resolve_download_dir, AppPrefs};
 pub(crate) use sftp::*;
 pub(crate) use sync::*;

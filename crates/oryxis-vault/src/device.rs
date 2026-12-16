@@ -176,6 +176,15 @@ pub struct VaultEntry {
     /// the entry so it goes with the vault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
+    /// The vault's icon, an id of the host icon picker's set (`briefcase`,
+    /// `home`, a brand mark); `None` = the default house (issue #304).
+    /// Beside the name, and like it the device's: it neither syncs nor
+    /// travels in an export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// The vault's colour, `#rrggbb`; `None` = the theme's accent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Chords that open one of this vault's saved hosts in a new tab,
     /// host id to the hotkey table's text form (issue #296). The
     /// device's, not the vault's: a chord is a property of the keyboard
@@ -222,6 +231,8 @@ impl VaultEntry {
             label: None,
             path: PathBuf::from(FIRST_VAULT_FILE),
             hotkey: None,
+            icon: None,
+            color: None,
             host_hotkeys: BTreeMap::new(),
             rdp_folders: BTreeMap::new(),
             extra: serde_json::Map::new(),
@@ -563,6 +574,8 @@ impl DeviceStore {
                 label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
                 path: PathBuf::from(VAULTS_DIR).join(format!("{id}.db")),
                 hotkey: None,
+                icon: None,
+                color: None,
                 host_hotkeys: BTreeMap::new(),
                 rdp_folders: BTreeMap::new(),
                 extra: serde_json::Map::new(),
@@ -595,6 +608,8 @@ impl DeviceStore {
                 label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
                 path: self.stored_path(path),
                 hotkey: None,
+                icon: None,
+                color: None,
                 host_hotkeys: BTreeMap::new(),
                 rdp_folders: BTreeMap::new(),
                 extra: serde_json::Map::new(),
@@ -618,6 +633,16 @@ impl DeviceStore {
         self.update(|f| {
             if let Some(v) = f.vaults.iter_mut().find(|v| v.id == id) {
                 v.label = Some(label.trim().to_owned()).filter(|l| !l.is_empty());
+            }
+        })
+    }
+
+    /// Set vault `id`'s icon and colour (`None` = the default for each).
+    pub fn set_look(&self, id: Uuid, icon: Option<&str>, color: Option<&str>) -> Result<(), DeviceError> {
+        self.update(|f| {
+            if let Some(v) = f.vaults.iter_mut().find(|v| v.id == id) {
+                v.icon = icon.map(str::to_owned).filter(|s| !s.is_empty());
+                v.color = color.map(str::to_owned).filter(|s| !s.is_empty());
             }
         })
     }

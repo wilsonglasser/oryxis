@@ -183,6 +183,10 @@ pub(crate) enum Modal {
     /// back and the master password). A form with text fields, so it
     /// blocks input; Esc cancels, which changes nothing.
     VaultDialog,
+    /// "Move / Copy to vault" (`host_transfer`, issue #304): the target
+    /// vault and, when it is locked here, its password. Esc cancels
+    /// (nothing has moved until the target holds the hosts).
+    HostTransfer,
 }
 
 impl Modal {
@@ -238,6 +242,7 @@ impl Modal {
         Modal::RelayDeployConfirm,
         Modal::SyncHostPicker,
         Modal::VaultDialog,
+        Modal::HostTransfer,
     ];
 
     /// Modals Esc dismisses, in topmost-first priority order (the order
@@ -262,6 +267,8 @@ impl Modal {
         Modal::SnippetVars,
         // Esc = create nothing.
         Modal::VaultDialog,
+        // Esc = move nothing.
+        Modal::HostTransfer,
         // A security prompt: Esc rejects the host key (safe default).
         Modal::HostKey,
         // Same class: Esc refuses the desktop's certificate.
@@ -391,7 +398,8 @@ impl Modal {
             | Modal::UpdateOffer
             | Modal::RelayDeployConfirm
             | Modal::SyncHostPicker
-            | Modal::VaultDialog => true,
+            | Modal::VaultDialog
+            | Modal::HostTransfer => true,
         }
     }
 }
@@ -454,10 +462,11 @@ mod tests {
                 | Modal::UpdateOffer
                 | Modal::RelayDeployConfirm
                 | Modal::SyncHostPicker
-                | Modal::VaultDialog => {}
+                | Modal::VaultDialog
+                | Modal::HostTransfer => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 49, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 50, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));

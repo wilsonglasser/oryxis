@@ -739,8 +739,15 @@ If your vault has no password, omit the `env` field.
   while you look at another. Settings > Vaults creates, renames, locks,
   removes and deletes vaults, opens a vault file from anywhere (a USB
   key), and can ask which vault to open at start; an `.oryxis` export
-  can be imported as a new vault. Settings rows that apply to the whole
-  device carry a badge; the rest are the vault's own.
+  can be imported as a new vault. Each vault can have its own icon and
+  color (the badge before its name in Settings > Vaults), shown on the
+  Home tab and in the switcher. Hosts move or copy to another vault from
+  their menu, a multi-selection or a folder's menu, with the folders,
+  keys, identities, port forwards, snippets and pinned host keys they
+  use; a locked vault asks for its master password right there. Session
+  logs and command history stay where they were. Settings rows that
+  apply to the whole device carry a badge; the rest are the vault's
+  own.
 - **TOTP 2FA autofill.** Store a per-host TOTP secret (bare base32 or an
   `otpauth://` URI), encrypted like every credential;
   keyboard-interactive verification-code prompts are answered

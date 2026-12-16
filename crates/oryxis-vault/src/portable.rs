@@ -8,6 +8,9 @@ use oryxis_core::models::{
 
 use crate::store::{encrypt, decrypt, VaultError, VaultStore};
 
+mod transfer;
+pub use transfer::{apply_transfer, transfer_payload, TransferPayload, TransferSummary};
+
 // ---------------------------------------------------------------------------
 // File format constants
 // ---------------------------------------------------------------------------
@@ -437,6 +440,11 @@ pub enum ExportFilter {
     All,
     /// Export only specific connections (+ their dependencies).
     Hosts(Vec<uuid::Uuid>),
+    /// Hosts moving or copied to another vault of this device (issue
+    /// #304): the host-share closure widened to everything the hosts
+    /// need to work the same over there (`transfer.rs`). Never sealed
+    /// into a file, so a trust decision of this device stays on them.
+    Transfer(Vec<uuid::Uuid>),
     /// Export all connections in a group and subgroups (+ their dependencies).
     Group(uuid::Uuid),
 }
@@ -587,6 +595,26 @@ pub fn export_vault(
     if store.is_locked() {
         return Err(VaultError::Locked);
     }
+    let payload = collect_payload(store, &options)?;
+
+    let json = serde_json::to_vec(&payload)
+        .map_err(|e| VaultError::Crypto(format!("Serialization failed: {}", e)))?;
+
+    let encrypted = encrypt(&json, password.as_bytes())?;
+
+    let flags = if options.include_private_keys { FLAG_INCLUDES_KEYS } else { 0 };
+    let mut result = build_header(flags);
+    result.extend_from_slice(&encrypted);
+    Ok(result)
+}
+
+/// Everything `options` asks for out of `store`, secrets decrypted: the
+/// body of an export before it is sealed, and of a transfer between two
+/// vaults of this device (`transfer.rs`), which is never sealed at all.
+fn collect_payload(store: &VaultStore, options: &ExportOptions) -> Result<ExportPayload, VaultError> {
+    if store.is_locked() {
+        return Err(VaultError::Locked);
+    }
     // Collect all data from vault
     let all_groups = store.list_groups()?;
     let all_connections = store.list_connections()?;
@@ -604,6 +632,7 @@ pub fn export_vault(
     // Apply filter to select which connections to export
     let filtered_connections: Vec<&Connection> = match &options.filter {
         ExportFilter::All => all_connections.iter().collect(),
+        ExportFilter::Transfer(ids) => transfer::hosts_with_hops(&all_connections, ids),
         ExportFilter::Hosts(ids) => {
             let mut selected: Vec<&Connection> = all_connections.iter()
                 .filter(|c| ids.contains(&c.id))
@@ -643,7 +672,7 @@ pub fn export_vault(
     // Resolve dependencies: groups, keys, identities referenced by filtered connections
     let is_filtered = !matches!(options.filter, ExportFilter::All);
 
-    let dep_group_ids: Vec<uuid::Uuid> = if is_filtered {
+    let mut dep_group_ids: Vec<uuid::Uuid> = if is_filtered {
         filtered_connections.iter()
             .filter_map(|c| c.group_id)
             .collect()
@@ -656,7 +685,7 @@ pub fn export_vault(
     // gateway the desktop's login instead), only while it has a gateway.
     let identity_refs = |c: &Connection| [c.identity_id, c.rd_gateway_identity_in_use()].into_iter().flatten();
 
-    let dep_key_ids: Vec<uuid::Uuid> = if is_filtered {
+    let mut dep_key_ids: Vec<uuid::Uuid> = if is_filtered {
         let mut ids: Vec<uuid::Uuid> = filtered_connections.iter()
             .filter_map(|c| c.key_id)
             .collect();
@@ -676,7 +705,7 @@ pub fn export_vault(
         all_keys.iter().map(|k| k.id).collect()
     };
 
-    let dep_identity_ids: Vec<uuid::Uuid> = if is_filtered {
+    let mut dep_identity_ids: Vec<uuid::Uuid> = if is_filtered {
         filtered_connections.iter()
             .flat_map(|c| identity_refs(c))
             .collect()
@@ -685,13 +714,43 @@ pub fn export_vault(
     };
 
     // Proxy identities pulled in by `connection.proxy_identity_id`.
-    let dep_proxy_identity_ids: Vec<uuid::Uuid> = if is_filtered {
+    let mut dep_proxy_identity_ids: Vec<uuid::Uuid> = if is_filtered {
         filtered_connections.iter()
             .filter_map(|c| c.proxy_identity_id)
             .collect()
     } else {
         all_proxy_identities.iter().map(|pi| pi.id).collect()
     };
+
+    // A transfer carries what the hosts inherit and what they are
+    // trusted by here: the folders above theirs and what those folders
+    // default to, the snippets they start, their forwards, the host keys
+    // and certificates pinned for them.
+    let transfer_extra = match &options.filter {
+        ExportFilter::Transfer(_) => Some(transfer::extra_for(
+            &filtered_connections,
+            &all_groups,
+            &all_identities,
+            &all_snippets,
+            &all_port_forward_rules,
+            &all_known_hosts,
+            &all_rdp_certificates,
+        )),
+        _ => None,
+    };
+    if let Some(extra) = &transfer_extra {
+        let add = |into: &mut Vec<uuid::Uuid>, ids: &std::collections::BTreeSet<uuid::Uuid>| {
+            for id in ids {
+                if !into.contains(id) {
+                    into.push(*id);
+                }
+            }
+        };
+        add(&mut dep_group_ids, &extra.groups);
+        add(&mut dep_identity_ids, &extra.identities);
+        add(&mut dep_proxy_identity_ids, &extra.proxy_identities);
+        add(&mut dep_key_ids, &extra.keys);
+    }
 
     // Filter groups
     let groups: Vec<Group> = if !options.selection.groups {
@@ -722,7 +781,9 @@ pub fn export_vault(
             // "accept an invalid certificate" must be re-made where it
             // lands. Same rule the sync wire applies.
             let mut connection = (*conn).clone();
-            connection.strip_local_trust();
+            if transfer_extra.is_none() {
+                connection.strip_local_trust();
+            }
             connections.push(ExportConnection {
                 connection,
                 password: pw,
@@ -824,10 +885,27 @@ pub fn export_vault(
     // are inherently vault-wide and have nothing to do with a host/group
     // share.
     let full_export = !is_filtered;
-    let snippets = if full_export && options.selection.snippets { all_snippets } else { Vec::new() };
-    let port_forward_rules = if full_export && options.selection.port_forward_rules { all_port_forward_rules } else { Vec::new() };
-    let known_hosts = if full_export && options.selection.known_hosts { all_known_hosts } else { Vec::new() };
-    let rdp_certificates = if full_export && options.selection.known_hosts { all_rdp_certificates } else { Vec::new() };
+    // A transfer takes the ones its hosts need (`transfer_extra`).
+    let extra = transfer_extra.as_ref();
+    let picked = |on: bool, ids: Option<&std::collections::BTreeSet<uuid::Uuid>>, id: &uuid::Uuid| {
+        on && (full_export || ids.is_some_and(|ids| ids.contains(id)))
+    };
+    let snippets: Vec<Snippet> = all_snippets
+        .into_iter()
+        .filter(|x| picked(options.selection.snippets, extra.map(|e| &e.snippets), &x.id))
+        .collect();
+    let port_forward_rules: Vec<PortForwardRule> = all_port_forward_rules
+        .into_iter()
+        .filter(|x| picked(options.selection.port_forward_rules, extra.map(|e| &e.forwards), &x.id))
+        .collect();
+    let known_hosts: Vec<KnownHost> = all_known_hosts
+        .into_iter()
+        .filter(|x| picked(options.selection.known_hosts, extra.map(|e| &e.known_hosts), &x.id))
+        .collect();
+    let rdp_certificates: Vec<RdpCertificate> = all_rdp_certificates
+        .into_iter()
+        .filter(|x| picked(options.selection.known_hosts, extra.map(|e| &e.rdp_certificates), &x.id))
+        .collect();
     let session_groups = if full_export && options.selection.session_groups { all_session_groups } else { Vec::new() };
 
     // Portable preferences. `ai_api_key` is stored as base64 of
@@ -887,16 +965,7 @@ pub fn export_vault(
         settings,
         custom_terminal_themes,
     };
-
-    let json = serde_json::to_vec(&payload)
-        .map_err(|e| VaultError::Crypto(format!("Serialization failed: {}", e)))?;
-
-    let encrypted = encrypt(&json, password.as_bytes())?;
-
-    let flags = if options.include_private_keys { FLAG_INCLUDES_KEYS } else { 0 };
-    let mut result = build_header(flags);
-    result.extend_from_slice(&encrypted);
-    Ok(result)
+    Ok(payload)
 }
 
 // ---------------------------------------------------------------------------
@@ -972,7 +1041,33 @@ pub fn import_vault(
     if store.is_locked() {
         return Err(VaultError::Locked);
     }
-    let mut payload = decrypt_payload(data, password)?;
+    let payload = decrypt_payload(data, password)?;
+    apply_payload(store, payload, selection, target_group, Origin::File)
+}
+
+/// Where a payload comes from, for the one thing that tells them apart:
+/// a trust decision ("accept an invalid certificate") is this device's
+/// to keep, never a file's to bring in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// A picked `.oryxis` file: may come from another machine.
+    File,
+    /// Another vault of this device (`transfer.rs`).
+    ThisDevice,
+}
+
+/// Write `payload` into `store` (the body of [`import_vault`] once the
+/// file is open, and of a transfer between two vaults of this device).
+fn apply_payload(
+    store: &VaultStore,
+    mut payload: ExportPayload,
+    selection: &ExportSelection,
+    target_group: Option<uuid::Uuid>,
+    origin: Origin,
+) -> Result<ImportResult, VaultError> {
+    if store.is_locked() {
+        return Err(VaultError::Locked);
+    }
 
     // Drop unchecked categories up front so the existing per-entity
     // loops below don't each need a guard. Dropping a category that a
@@ -1080,8 +1175,11 @@ pub fn import_vault(
         // A picked file is not a read file: an import may carry an
         // "accept an invalid certificate" flag from a machine whose
         // appliance this user has never seen, so it is dropped on the
-        // way in as well as on the way out.
-        c.strip_local_trust();
+        // way in as well as on the way out. Another vault of this device
+        // is this device's own decision.
+        if origin == Origin::File {
+            c.strip_local_trust();
+        }
         if c.group_id.is_some_and(|id| !will_have(&payload_group_ids, &existing_group_ids, &id)) {
             c.group_id = None;
         }

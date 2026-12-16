@@ -142,7 +142,7 @@ impl Oryxis {
         // predicate as the builder, or the menu is laid out for the wrong
         // height.
         if dashboard && self.card_menu_collapses_to_selection(id) {
-            return 4.0;
+            return 4.0 + self.host_transfer_menu_rows();
         }
         let conn = self.vaults.cur().connections.iter().find(|c| c.id == id);
         let protocol = conn.map(|c| c.protocol).unwrap_or(ConnectionProtocol::Ssh);
@@ -172,6 +172,9 @@ impl Oryxis {
         }
         if dashboard {
             rows += 1.0; // Move to group
+            if conn.is_some() {
+                rows += self.host_transfer_menu_rows(); // Move / Copy to vault
+            }
             if conn.and_then(|c| c.cloud_ref.as_ref()).is_some() {
                 rows += 1.0; // Filter by cloud profile
             }
@@ -221,9 +224,10 @@ impl Oryxis {
                 self.menu_item_owned(
                     iced_fonts::lucide::folder_input(),
                     crate::i18n::t("move_n_to_group").replace("{n}", &n.to_string()),
-                    Message::Tabs(TabsMessage::MoveHostsPick(move_ids)),
+                    Message::Tabs(TabsMessage::MoveHostsPick(move_ids.clone())),
                     OryxisColors::t().text_secondary,
                 ),
+                self.host_transfer_menu_items(move_ids),
                 self.menu_item_owned(
                     iced_fonts::lucide::trash(),
                     crate::i18n::t("remove_n_hosts").replace("{n}", &n.to_string()),
@@ -328,9 +332,13 @@ impl Oryxis {
             items = items.push(self.menu_item_owned(
                 iced_fonts::lucide::folder_input(),
                 label,
-                Message::Tabs(TabsMessage::MoveHostsPick(ids)),
+                Message::Tabs(TabsMessage::MoveHostsPick(ids.clone())),
                 OryxisColors::t().text_secondary,
             ));
+            // Only a saved host belongs to a vault (a quick host does not).
+            if self.vaults.cur().connections.iter().any(|c| c.id == id) {
+                items = items.push(self.host_transfer_menu_items(ids));
+            }
         }
         if dashboard && let Some(pid) = cloud_profile_id {
             items = items.push(self.menu_item(
@@ -477,11 +485,69 @@ impl Oryxis {
         // renaming or moving the auto folder no longer breaks
         // anything (worst case the next Auto import creates a
         // sibling). Surface the standard actions instead.
+        let transfer: Element<'_, Message> = if self.vault_count() > 1 {
+            column![
+                self.menu_item(
+                    iced_fonts::lucide::arrow_right_left(),
+                    crate::i18n::t("host_transfer_menu_move"),
+                    Message::MultiVault(crate::app::MultiVaultMessage::ShowFolderTransfer(gid, crate::state::HostTransferMode::Move)),
+                    OryxisColors::t().text_secondary,
+                ),
+                self.menu_item(
+                    iced_fonts::lucide::copy(),
+                    crate::i18n::t("host_transfer_menu_copy"),
+                    Message::MultiVault(crate::app::MultiVaultMessage::ShowFolderTransfer(gid, crate::state::HostTransferMode::Copy)),
+                    OryxisColors::t().text_secondary,
+                ),
+            ]
+            .boxed()
+        } else {
+            iced::widget::Column::<Element<'_, Message>>::new().boxed()
+        };
         column![
             self.menu_item(iced_fonts::lucide::pencil(), crate::i18n::t("edit"), Message::Tabs(TabsMessage::EditGroup(gid)), OryxisColors::t().accent),
             self.menu_item(iced_fonts::lucide::folder_plus(), crate::i18n::t("new_subgroup"), Message::Tabs(TabsMessage::NewSubgroup(gid)), OryxisColors::t().text_secondary),
+            transfer,
             self.menu_item(iced_fonts::lucide::trash(), crate::i18n::t("delete"), Message::Tabs(TabsMessage::StartDeleteFolder(gid)), OryxisColors::t().error),
         ].boxed()
+    }
+
+    /// Rows "Move to vault…" / "Copy to vault…" add to a menu: two with
+    /// another vault on this device, none with one (issue #304).
+    pub(crate) fn host_transfer_menu_rows(&self) -> f32 {
+        if self.vault_count() > 1 { 2.0 } else { 0.0 }
+    }
+
+    /// "Move to vault…" and "Copy to vault…" for hosts `ids` (empty with
+    /// a single vault, so the menu keeps its rows).
+    pub(crate) fn host_transfer_menu_items(&self, ids: Vec<uuid::Uuid>) -> Element<'_, Message> {
+        if self.vault_count() <= 1 {
+            return iced::widget::Column::<Element<'_, Message>>::new().boxed();
+        }
+        let n = ids.len();
+        let (move_label, copy_label) = if n > 1 {
+            (
+                crate::i18n::t("host_transfer_menu_move_n").replace("{n}", &n.to_string()),
+                crate::i18n::t("host_transfer_menu_copy_n").replace("{n}", &n.to_string()),
+            )
+        } else {
+            (crate::i18n::t("host_transfer_menu_move").to_string(), crate::i18n::t("host_transfer_menu_copy").to_string())
+        };
+        column![
+            self.menu_item_owned(
+                iced_fonts::lucide::arrow_right_left(),
+                move_label,
+                Message::MultiVault(crate::app::MultiVaultMessage::ShowHostTransfer(ids.clone(), crate::state::HostTransferMode::Move)),
+                OryxisColors::t().text_secondary,
+            ),
+            self.menu_item_owned(
+                iced_fonts::lucide::copy(),
+                copy_label,
+                Message::MultiVault(crate::app::MultiVaultMessage::ShowHostTransfer(ids, crate::state::HostTransferMode::Copy)),
+                OryxisColors::t().text_secondary,
+            ),
+        ]
+        .boxed()
     }
 
     pub(crate) fn build_menu_dynamic_group_actions(&self, id: uuid::Uuid) -> Element<'_, Message> {

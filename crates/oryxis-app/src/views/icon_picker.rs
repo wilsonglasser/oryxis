@@ -190,7 +190,13 @@ impl Oryxis {
                     ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
                 }).color(OryxisColors::t().text_primary),
                 Space::new().height(4),
-                text(t("custom_icon_desc"))
+                // A vault has no OS to detect: its line says where the
+                // look shows and what "Reset to auto" gives back.
+                text(if self.vaults.cur().icon_picker.for_vault.is_some() {
+                    t("vault_icon_desc")
+                } else {
+                    t("custom_icon_desc")
+                })
                     .size(11).color(OryxisColors::t().text_muted),
             ].boxed(),
         ])

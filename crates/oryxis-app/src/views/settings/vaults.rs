@@ -128,7 +128,37 @@ impl Oryxis {
             None => ("vault_status_closed", c.text_muted),
         };
 
+        // The vault's icon and colour (issue #304): pressing the badge
+        // opens the icon picker, as a host's does in its editor.
+        let mark = crate::views::vault_switcher::vault_color(Some(entry));
+        let badge_bg = mark.unwrap_or(c.accent);
+        let open_picker = Message::MultiVault(MultiVaultMessage::ShowVaultIconPicker(id));
+        let badge = button(
+            container(crate::views::vault_switcher::vault_glyph(Some(entry), 16.0, Color::WHITE))
+                .center_x(Length::Fixed(28.0))
+                .center_y(Length::Fixed(28.0)),
+        )
+        .on_press(open_picker.clone())
+        .padding(0)
+        .style(move |_, status| {
+            let ring = match status {
+                BtnStatus::Hovered | BtnStatus::Pressed => Color::from_rgba(1.0, 1.0, 1.0, 0.25),
+                _ => Color::TRANSPARENT,
+            };
+            button::Style {
+                background: Some(Background::Color(badge_bg)),
+                border: Border { radius: Radius::from(7.0), color: ring, width: 1.5 },
+                ..Default::default()
+            }
+        });
+        let badge = self.settings_nav_slot(
+            crate::keynav::RowAction::activate(open_picker),
+            6.0,
+            crate::views::terminal::icon_tooltip(badge.boxed(), t("vault_icon_change")),
+        );
         let mut title: Vec<Element<'_, Message>> = vec![
+            badge,
+            Space::new().width(10).boxed(),
             text(self.vault_name(id)).size(13).color(c.text_primary).boxed(),
         ];
         if here {

@@ -682,6 +682,9 @@ pub struct Oryxis {
     /// The vault dialog (create / rename / delete), while it is up
     /// (`Modal::VaultDialog`).
     pub(crate) vault_dialog: Option<crate::state::VaultDialog>,
+    /// The "Move / Copy to vault" dialog (issue #304), while it is up
+    /// (`Modal::HostTransfer`).
+    pub(crate) host_transfer: Option<crate::state::HostTransfer>,
     /// Whether each registered vault's file is there, as last checked
     /// (`refresh_vault_presence`: a door opening, a window taking the
     /// focus, a registry change). Views read this, never the disk: a

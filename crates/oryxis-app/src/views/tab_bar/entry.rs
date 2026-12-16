@@ -65,6 +65,7 @@ impl Oryxis {
                 .is_some_and(|o| matches!(o.content, crate::state::OverlayContent::VaultSwitcher));
             return vault_home_tab(
                 self.vault_name(self.vaults.cur().id),
+                self.vault_entry(self.vaults.cur().id),
                 nav_active && in_vault_area,
                 solid_fill,
                 compact,

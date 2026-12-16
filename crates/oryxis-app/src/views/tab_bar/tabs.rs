@@ -98,6 +98,8 @@ pub(crate) fn area_tab<'a>(
 /// drawn: the switcher hangs from its leading edge.
 pub(crate) fn vault_home_tab<'a>(
     name: String,
+    // The vault's registry entry: its icon and colour (issue #304).
+    entry: Option<oryxis_vault::device::VaultEntry>,
     is_active: bool,
     solid_fill: bool,
     compact: bool,
@@ -106,6 +108,10 @@ pub(crate) fn vault_home_tab<'a>(
 ) -> Element<'a, Message> {
     let c = OryxisColors::t();
     let fg = if is_active { c.accent } else { c.text_secondary };
+    // The vault's mark keeps its own colour in both states; without one
+    // it follows the label.
+    let mark = crate::views::vault_switcher::vault_color(entry.as_ref()).unwrap_or(fg);
+    let glyph = |size: f32| crate::views::vault_switcher::vault_glyph(entry.as_ref(), size, mark);
     let part_style = move |pressed_look: bool| {
         move |_: &iced::Theme, status: BtnStatus| {
             let tint = match status {
@@ -123,14 +129,14 @@ pub(crate) fn vault_home_tab<'a>(
         }
     };
     let home_inner: Element<'a, Message> = if compact {
-        container(iced_fonts::lucide::house().size(16).color(fg))
+        container(glyph(16.0))
             .center_x(Length::Fixed(TAB_ROW_HEIGHT))
             .center_y(Length::Fixed(TAB_ROW_HEIGHT))
             .boxed()
     } else {
         container(
             crate::widgets::dir_row(vec![
-                container(iced_fonts::lucide::house().size(15).color(fg))
+                container(glyph(15.0))
                     .center_x(Length::Fixed(TAB_ICON_SLOT))
                     .center_y(Length::Fixed(TAB_ICON_SLOT))
                     .boxed(),

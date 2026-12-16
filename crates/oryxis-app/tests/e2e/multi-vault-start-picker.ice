@@ -38,7 +38,7 @@ settle
 click "Vaults"
 settle 250
 # The option's toggle.
-click (1141, 695)
+click (1141, 717)
 settle 250
 reset
 settle 500

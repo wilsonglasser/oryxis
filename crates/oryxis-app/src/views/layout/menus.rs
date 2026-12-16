@@ -211,7 +211,7 @@ impl Oryxis {
             OverlayContent::TreeHostActions(id) => self.host_actions_menu_rows(*id, false),
             OverlayContent::PluginActions(_) => 3.0,
             OverlayContent::SessionGroupActions(_) => 4.0,
-            OverlayContent::FolderActions(_) => 4.0,
+            OverlayContent::FolderActions(_) => 4.0 + self.host_transfer_menu_rows(),
             // Edit, the snippet bar row, Delete.
             OverlayContent::SnippetActions(_) => 3.0,
             // Both counted next to their builders, whose rows are

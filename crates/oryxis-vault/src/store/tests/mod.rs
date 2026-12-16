@@ -45,3 +45,4 @@ mod rdp_certificates;
 mod settings;
 mod snippets;
 mod sync;
+mod transfer;
