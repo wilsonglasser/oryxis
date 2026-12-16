@@ -206,11 +206,7 @@ impl Oryxis {
                         ),
                         6.0,
                         false,
-                        styled_button(
-                            crate::i18n::t("cancel"),
-                            Message::Cloud(CloudMessage::CloudDiscoverImportCancelled),
-                            OryxisColors::t().text_muted,
-                        ),
+                        crate::widgets::cancel_button(Message::Cloud(CloudMessage::CloudDiscoverImportCancelled)),
                     ),
                 ]),
             ]

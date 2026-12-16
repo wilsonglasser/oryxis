@@ -74,11 +74,7 @@ impl Oryxis {
                         crate::keynav::RowAction::activate(Message::Snippet(SnippetMessage::CancelSnippetVars)),
                         6.0,
                         false,
-                        styled_button(
-                            crate::i18n::t("cancel"),
-                            Message::Snippet(SnippetMessage::CancelSnippetVars),
-                            c.text_muted,
-                        ),
+                        crate::widgets::cancel_button(Message::Snippet(SnippetMessage::CancelSnippetVars)),
                     ),
                 ]),
             ]
@@ -320,11 +316,7 @@ impl Oryxis {
                         crate::keynav::RowAction::activate(Message::Terminal(TerminalMessage::CancelPendingPaste)),
                         6.0,
                         false,
-                        styled_button(
-                            crate::i18n::t("cancel"),
-                            Message::Terminal(TerminalMessage::CancelPendingPaste),
-                            c.text_muted,
-                        ),
+                        crate::widgets::cancel_button(Message::Terminal(TerminalMessage::CancelPendingPaste)),
                     ),
                 ]),
             ]
@@ -369,7 +361,7 @@ impl Oryxis {
                 dir_row(vec![
                     styled_button(crate::i18n::t("save"), Message::Tabs(TabsMessage::ConfirmTabRename), OryxisColors::t().accent),
                     Space::new().width(8).boxed(),
-                    styled_button(crate::i18n::t("cancel"), Message::Tabs(TabsMessage::CancelTabRename), OryxisColors::t().text_muted),
+                    crate::widgets::cancel_button(Message::Tabs(TabsMessage::CancelTabRename)),
                 ]),
             ]
             .width(Length::Fill)
@@ -405,7 +397,7 @@ impl Oryxis {
                 dir_row(vec![
                     styled_button(crate::i18n::t("save"), Message::Tabs(TabsMessage::ConfirmRenameFolder), OryxisColors::t().accent),
                     Space::new().width(8).boxed(),
-                    styled_button(crate::i18n::t("cancel"), Message::Tabs(TabsMessage::CancelFolderModal), OryxisColors::t().text_muted),
+                    crate::widgets::cancel_button(Message::Tabs(TabsMessage::CancelFolderModal)),
                 ]),
             ]
             .width(Length::Fill)
@@ -560,7 +552,7 @@ impl Oryxis {
                     RowAction::activate(Message::Tabs(TabsMessage::CancelFolderModal)),
                     8.0,
                     false,
-                    ghost_button(crate::i18n::t("cancel"), Message::Tabs(TabsMessage::CancelFolderModal)),
+                    crate::widgets::cancel_button_wide(Message::Tabs(TabsMessage::CancelFolderModal)),
                 ),
             ]
             .width(Length::Fill)

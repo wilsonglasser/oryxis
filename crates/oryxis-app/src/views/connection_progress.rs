@@ -401,11 +401,7 @@ impl Oryxis {
                     cancel_msg.clone(),
                     8.0,
                     false,
-                    crate::widgets::styled_button(
-                        crate::i18n::t("cancel"),
-                        cancel_msg,
-                        OryxisColors::t().text_muted,
-                    ),
+                    crate::widgets::cancel_button(cancel_msg),
                 ),
                 Space::new().width(Length::Fill),
                 self.progress_slot(
@@ -506,50 +502,14 @@ impl Oryxis {
                 })
                 .boxed();
 
-            let cancel_btn = button(
-                container(text(crate::i18n::t("cancel")).size(13).color(OryxisColors::t().text_primary))
-                    .padding(Padding { top: 10.0, right: 24.0, bottom: 10.0, left: 24.0 }),
-            )
-            .on_press(Message::Ssh(SshMessage::SshKbiCancel))
-            .style(|_, status| button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered | button::Status::Pressed => OryxisColors::t().bg_hover,
-                    _ => OryxisColors::t().bg_surface,
-                })),
-                border: Border { radius: Radius::from(8.0), ..Default::default() },
-                ..Default::default()
-            });
-
-            let submit_btn = {
-                let fg = crate::theme::contrast_text_for(OryxisColors::t().accent);
-                button(
-                    container(
-                        text(crate::i18n::t("kbi_submit"))
-                            .size(13)
-                            .font(iced::Font {
-                                weight: iced::font::Weight::Semibold,
-                                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
-                            })
-                            .color(fg),
-                    )
-                    .padding(Padding { top: 10.0, right: 24.0, bottom: 10.0, left: 24.0 }),
-                )
-                .on_press(Message::Ssh(SshMessage::SshKbiSubmit))
-                .style(|_, status| button::Style {
-                    background: Some(Background::Color(match status {
-                        // No dedicated hover tone in the palette; nudge the fill
-                        // toward the text colour, as the host-key buttons do.
-                        button::Status::Hovered | button::Status::Pressed => crate::theme::mix(
-                            OryxisColors::t().accent,
-                            OryxisColors::t().text_primary,
-                            0.15,
-                        ),
-                        _ => OryxisColors::t().accent,
-                    })),
-                    border: Border { radius: Radius::from(8.0), ..Default::default() },
-                    ..Default::default()
-                })
-            };
+            // The dialog's standard pair: the one Cancel and the accent
+            // primary, at the scale every dialog uses.
+            let cancel_btn = crate::widgets::cancel_button(Message::Ssh(SshMessage::SshKbiCancel));
+            let submit_btn = crate::widgets::styled_button(
+                crate::i18n::t("kbi_submit"),
+                Message::Ssh(SshMessage::SshKbiSubmit),
+                OryxisColors::t().accent,
+            );
 
             let btm: Element<'_, Message> = row![
                 cancel_btn,

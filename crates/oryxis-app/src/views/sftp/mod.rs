@@ -860,11 +860,7 @@ impl Oryxis {
                 column![
                     text(t("loading")).size(12).color(OryxisColors::t().text_muted),
                     Space::new().height(10),
-                    crate::widgets::styled_button(
-                        t("cancel"),
-                        Message::Sftp(SftpMessage::SftpCancelRemoteLoad(side)),
-                        OryxisColors::t().text_muted,
-                    ),
+                    crate::widgets::cancel_button(Message::Sftp(SftpMessage::SftpCancelRemoteLoad(side))),
                 ]
                 .padding(12),
             )

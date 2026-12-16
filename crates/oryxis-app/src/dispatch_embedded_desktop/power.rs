@@ -91,7 +91,7 @@ impl Oryxis {
             RowAction::activate(cancel_msg.clone()),
             6.0,
             false,
-            crate::widgets::styled_button(t("cancel"), cancel_msg, c.text_muted),
+            crate::widgets::cancel_button(cancel_msg),
         );
         // The filled error style marks the action that stops the machine.
         let confirm = self.modal_nav_slot(

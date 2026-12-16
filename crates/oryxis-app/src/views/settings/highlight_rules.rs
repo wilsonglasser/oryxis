@@ -315,11 +315,7 @@ impl Oryxis {
                                 SettingsMessage::HighlightRuleCancelDelete,
                             )),
                             6.0,
-                            styled_button(
-                                t("cancel"),
-                                Message::Settings(SettingsMessage::HighlightRuleCancelDelete),
-                                OryxisColors::t().bg_hover,
-                            ),
+                            crate::widgets::cancel_button(Message::Settings(SettingsMessage::HighlightRuleCancelDelete)),
                         ),
                     ])
                     .align_y(iced::Alignment::Center).boxed(),

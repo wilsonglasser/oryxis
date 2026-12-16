@@ -46,18 +46,7 @@ impl Oryxis {
             column![
                 content,
                 Space::new().height(10),
-                button(text(t("cancel")).size(12).color(OryxisColors::t().text_muted))
-                    .on_press(Message::MultiVault(crate::app::MultiVaultMessage::CancelVaultSetup))
-                    .padding(Padding { top: 6.0, right: 12.0, bottom: 6.0, left: 12.0 })
-                    .style(|_, status| button::Style {
-                        background: Some(Background::Color(match status {
-                            iced::widget::button::Status::Hovered
-                            | iced::widget::button::Status::Pressed => OryxisColors::t().bg_hover,
-                            _ => Color::TRANSPARENT,
-                        })),
-                        border: Border { radius: Radius::from(6.0), ..Default::default() },
-                        ..Default::default()
-                    }),
+                crate::widgets::cancel_button(Message::MultiVault(crate::app::MultiVaultMessage::CancelVaultSetup)),
             ]
         } else {
             column![

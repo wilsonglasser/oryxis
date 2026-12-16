@@ -114,11 +114,7 @@ impl Oryxis {
                                 SettingsMessage::LoginScriptCancelDelete,
                             )),
                             6.0,
-                            crate::widgets::styled_button(
-                                t("cancel"),
-                                Message::Settings(SettingsMessage::LoginScriptCancelDelete),
-                                OryxisColors::t().bg_hover,
-                            ),
+                            crate::widgets::cancel_button(Message::Settings(SettingsMessage::LoginScriptCancelDelete)),
                         ),
                     ])
                     .align_y(iced::Alignment::Center).boxed(),
@@ -196,11 +192,7 @@ impl Oryxis {
                     SettingsMessage::LoginScriptCancelEdit,
                 )),
                 6.0,
-                crate::widgets::styled_button(
-                    t("cancel"),
-                    Message::Settings(SettingsMessage::LoginScriptCancelEdit),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::cancel_button(Message::Settings(SettingsMessage::LoginScriptCancelEdit)),
             ),
         ])
         .align_y(iced::Alignment::Center);

@@ -267,11 +267,7 @@ impl Oryxis {
                     EditorMessage::EditorScriptDraftCancel,
                 )),
                 6.0,
-                crate::widgets::styled_button(
-                    t("cancel"),
-                    Message::Editor(EditorMessage::EditorScriptDraftCancel),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::cancel_button(Message::Editor(EditorMessage::EditorScriptDraftCancel)),
             ),
         ])
         .align_y(iced::Alignment::Center);

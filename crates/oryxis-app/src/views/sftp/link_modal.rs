@@ -44,11 +44,7 @@ pub(crate) fn new_link_modal<'a>(link: &'a crate::state::SftpNewLink) -> Element
             crate::widgets::dir_row(vec![
                 crate::widgets::styled_button_opt(t("create"), create, OryxisColors::t().accent),
                 Space::new().width(8).boxed(),
-                crate::widgets::styled_button(
-                    t("cancel"),
-                    Message::Sftp(SftpMessage::SftpNewLinkCancel),
-                    OryxisColors::t().text_muted,
-                ),
+                crate::widgets::cancel_button(Message::Sftp(SftpMessage::SftpNewLinkCancel)),
             ]),
         ]
         .padding(24)

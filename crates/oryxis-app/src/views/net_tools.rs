@@ -189,16 +189,13 @@ impl Oryxis {
 
         // Run becomes Cancel while a run is in flight, so the control
         // never lies about what pressing it does.
-        let (label, msg, color) = if running {
-            (t("cancel"), NetToolsMessage::Cancel, OryxisColors::t().bg_selected)
+        let msg = if running { NetToolsMessage::Cancel } else { NetToolsMessage::Run };
+        let button = if running {
+            crate::widgets::cancel_button(Message::NetTools(msg.clone()))
         } else {
-            (t("net_run"), NetToolsMessage::Run, OryxisColors::t().accent)
+            styled_button(t("net_run"), Message::NetTools(msg.clone()), OryxisColors::t().accent)
         };
-        let action = self.settings_nav_slot(
-            RowAction::activate(Message::NetTools(msg.clone())),
-            6.0,
-            styled_button(label, Message::NetTools(msg), color),
-        );
+        let action = self.settings_nav_slot(RowAction::activate(Message::NetTools(msg)), 6.0, button);
         row.push(Space::new().width(12).boxed());
         // The button sits on the field row, so it needs the label's own
         // height above it to line up with the inputs beside it.

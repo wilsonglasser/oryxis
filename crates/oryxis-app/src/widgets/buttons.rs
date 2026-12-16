@@ -122,6 +122,30 @@ pub(crate) fn styled_button_owned<'a>(
 /// vanishes. Hover fills it with that tint, a press with the selection
 /// colour; `None` draws it muted and inert.
 pub(crate) fn outlined_button_owned<'a>(label: String, msg: Option<Message>) -> Element<'a, Message> {
+    outlined_button_sized(label, msg, None)
+}
+
+/// [`outlined_button_owned`] at a fixed width with the label centred,
+/// for a footer whose buttons share one width.
+pub(crate) fn outlined_button_fixed<'a>(
+    label: String,
+    msg: Option<Message>,
+    width: f32,
+) -> Element<'a, Message> {
+    outlined_button_sized(label, msg, Some(Length::Fixed(width)))
+}
+
+/// [`outlined_button_owned`] across its whole row, label centred: the
+/// low-emphasis way out under a column of full-width choices.
+pub(crate) fn outlined_button_wide<'a>(label: String, msg: Option<Message>) -> Element<'a, Message> {
+    outlined_button_sized(label, msg, Some(Length::Fill))
+}
+
+fn outlined_button_sized<'a>(
+    label: String,
+    msg: Option<Message>,
+    width: Option<Length>,
+) -> Element<'a, Message> {
     let enabled = msg.is_some();
     let c = OryxisColors::t();
     let fg = if enabled { c.text_primary } else { c.text_muted };
@@ -130,7 +154,9 @@ pub(crate) fn outlined_button_owned<'a>(label: String, msg: Option<Message>) -> 
             text(label).size(12).font(iced::Font {
                 weight: iced::font::Weight::Bold,
                 ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
-            }).color(fg),
+            }).color(fg)
+            .align_x(iced::alignment::Horizontal::Center)
+            .width(if width.is_some() { Length::Fill } else { Length::Shrink }),
         )
         // One pixel less than the filled button's padding: the border
         // takes it, so both kinds stand at the same height in a row.
@@ -150,6 +176,9 @@ pub(crate) fn outlined_button_owned<'a>(label: String, msg: Option<Message>) -> 
             ..Default::default()
         }
     });
+    if let Some(width) = width {
+        b = b.width(width);
+    }
     if let Some(msg) = msg {
         b = b.on_press(msg);
     }

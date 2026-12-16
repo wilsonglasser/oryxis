@@ -333,7 +333,7 @@ impl Oryxis {
         }
         body = body.push(Space::new().height(18).boxed()).push(dir_row(vec![
             Space::new().width(Length::Fill).boxed(),
-            styled_button(t("cancel"), Message::Settings(SettingsMessage::CloseLocalTerminalAddModal), c.bg_selected),
+            crate::widgets::cancel_button(Message::Settings(SettingsMessage::CloseLocalTerminalAddModal)),
             Space::new().width(8).boxed(),
             styled_button(submit_label, Message::Settings(SettingsMessage::AddLocalTerminalSubmit), c.accent),
         ]).boxed());

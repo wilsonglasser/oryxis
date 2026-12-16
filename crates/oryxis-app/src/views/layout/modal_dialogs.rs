@@ -139,7 +139,7 @@ impl Oryxis {
                         crate::keynav::RowAction::activate(Message::Share(ShareMessage::ShareDismiss)),
                         6.0,
                         false,
-                        styled_button(crate::i18n::t("cancel"), Message::Share(ShareMessage::ShareDismiss), OryxisColors::t().text_muted),
+                        crate::widgets::cancel_button(Message::Share(ShareMessage::ShareDismiss)),
                     ),
                 ],
                 if let Some(status) = &self.vaults.cur().share.status {
@@ -444,11 +444,7 @@ impl Oryxis {
                 )),
                 6.0,
                 true,
-                styled_button(
-                    crate::i18n::t("cancel"),
-                    Message::Terminal(TerminalMessage::TerminalLinkDecision(false)),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::cancel_button(Message::Terminal(TerminalMessage::TerminalLinkDecision(false))),
             ),
             Space::new().width(8).boxed(),
             // Copying is the escape hatch for a link the user wants to
@@ -525,11 +521,7 @@ impl Oryxis {
                 )),
                 6.0,
                 false,
-                styled_button(
-                    crate::i18n::t("cancel"),
-                    Message::Terminal(TerminalMessage::TerminalSaveOutputCancel),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::cancel_button(Message::Terminal(TerminalMessage::TerminalSaveOutputCancel)),
             ),
             Space::new().width(Length::Fill).boxed(),
             self.modal_nav_slot_default(
@@ -727,11 +719,7 @@ impl Oryxis {
                         )),
                         6.0,
                         false,
-                        styled_button(
-                            crate::i18n::t("cancel"),
-                            Message::Share(ShareMessage::ImportHubDismiss),
-                            OryxisColors::t().text_muted,
-                        ),
+                        crate::widgets::cancel_button(Message::Share(ShareMessage::ImportHubDismiss)),
                     ),
                 ],
             ]
@@ -972,7 +960,7 @@ impl Oryxis {
                         crate::keynav::RowAction::activate(Message::Share(ShareMessage::SshImportDismiss)),
                         6.0,
                         false,
-                        styled_button(crate::i18n::t("cancel"), Message::Share(ShareMessage::SshImportDismiss), OryxisColors::t().text_muted),
+                        crate::widgets::cancel_button(Message::Share(ShareMessage::SshImportDismiss)),
                     ),
                 ],
             ]
@@ -1016,10 +1004,10 @@ impl Oryxis {
         let danger = dialog.action.as_ref().is_some_and(|a| a.danger);
         let dismiss_key = if danger { "cancel" } else { "close" };
         let dismiss = RowAction::activate(Message::ErrorDialogDismiss);
-        let dismiss_el = styled_button(
-            crate::i18n::t(dismiss_key),
-            Message::ErrorDialogDismiss,
-            OryxisColors::t().text_muted,
+        // The way out is the outlined secondary every Cancel is.
+        let dismiss_el = crate::widgets::outlined_button_owned(
+            crate::i18n::t(dismiss_key).to_string(),
+            Some(Message::ErrorDialogDismiss),
         );
         let dismiss_row = if danger {
             self.modal_nav_slot_default(dismiss, 6.0, false, dismiss_el)
@@ -1118,11 +1106,7 @@ impl Oryxis {
                             ),
                             6.0,
                             false,
-                            styled_button(
-                                crate::i18n::t("cancel"),
-                                Message::History(HistoryMessage::CancelClearHistory),
-                                OryxisColors::t().text_muted,
-                            ),
+                            crate::widgets::cancel_button(Message::History(HistoryMessage::CancelClearHistory)),
                         )
                     },
                     Space::new().width(8).boxed(),
@@ -1281,11 +1265,7 @@ impl Oryxis {
             RowAction::activate(Message::Vault(VaultMessage::CancelLockVaultConfirm)),
             6.0,
             false,
-            styled_button(
-                crate::i18n::t("cancel"),
-                Message::Vault(VaultMessage::CancelLockVaultConfirm),
-                c.text_muted,
-            ),
+            crate::widgets::cancel_button(Message::Vault(VaultMessage::CancelLockVaultConfirm)),
         );
         // Sleep: the soft lock (issue #169 ask). Same operation the idle
         // auto-lock runs, so sessions and tabs survive the lock screen.
@@ -1488,11 +1468,7 @@ impl Oryxis {
             crate::keynav::RowAction::activate(Message::Monitor(MonitorMessage::CancelKillPort)),
             6.0,
             false,
-            styled_button(
-                crate::i18n::t("cancel"),
-                Message::Monitor(MonitorMessage::CancelKillPort),
-                c.text_muted,
-            ),
+            crate::widgets::cancel_button(Message::Monitor(MonitorMessage::CancelKillPort)),
         );
         let mut actions = vec![cancel, Space::new().width(8).boxed()];
         if running {

@@ -282,11 +282,7 @@ impl Oryxis {
                     RowAction::activate(Message::Sync(SyncMessage::DeployConfirmCancel)),
                     6.0,
                     false,
-                    styled_button(
-                        t("cancel"),
-                        Message::Sync(SyncMessage::DeployConfirmCancel),
-                        c.text_muted,
-                    ),
+                    crate::widgets::cancel_button(Message::Sync(SyncMessage::DeployConfirmCancel)),
                 )]
                 .padding(24),
             )
@@ -329,11 +325,7 @@ impl Oryxis {
             RowAction::activate(Message::Sync(SyncMessage::DeployConfirmCancel)),
             6.0,
             false,
-            styled_button(
-                t("cancel"),
-                Message::Sync(SyncMessage::DeployConfirmCancel),
-                c.text_muted,
-            ),
+            crate::widgets::cancel_button(Message::Sync(SyncMessage::DeployConfirmCancel)),
         );
         let copy_msg = Message::CopyToClipboard(script);
         let copy = self.modal_nav_slot(

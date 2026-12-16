@@ -296,11 +296,7 @@ impl Oryxis {
                         crate::keynav::SidebarRow::button(cancel.clone()),
                         TerminalSidebarTab::Tmux,
                         6.0,
-                        crate::widgets::styled_button(
-                            t("cancel"),
-                            cancel,
-                            OryxisColors::t().text_secondary,
-                        ),
+                        crate::widgets::cancel_button(cancel),
                     ),
                 ])
                 .align_y(iced::Alignment::Center),

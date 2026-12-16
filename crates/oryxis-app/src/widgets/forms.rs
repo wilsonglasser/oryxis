@@ -92,11 +92,27 @@ pub(crate) fn password_placeholder(has_existing: bool, touched: bool, empty_hint
     }
 }
 
-/// The standard editor Cancel button (muted). Pair with
-/// [`form_save_button`] inside [`form_footer`]; wrap in the surface's
-/// keynav slot at the call site (the layer differs per surface).
+/// THE Cancel button, in every dialog, form, confirm and prompt: the
+/// outlined secondary button (no fill, a hairline border, hover and press
+/// fill it), neutral beside any primary, the destructive red included,
+/// and the same height as the filled buttons it sits next to. Wrap it in
+/// the surface's keynav slot at the call site (the layer differs per
+/// surface). An inline abort of something RUNNING (the status bar's
+/// stop, a transfer strip's cancel) is another control.
+pub(crate) fn cancel_button<'a>(msg: Message) -> Element<'a, Message> {
+    crate::widgets::outlined_button_owned(crate::i18n::t("cancel").to_string(), Some(msg))
+}
+
+/// [`cancel_button`] across its whole row, under a column of full-width
+/// choices (a dialog whose options are cards).
+pub(crate) fn cancel_button_wide<'a>(msg: Message) -> Element<'a, Message> {
+    crate::widgets::outlined_button_wide(crate::i18n::t("cancel").to_string(), Some(msg))
+}
+
+/// The editor footer's Cancel: [`cancel_button`]. Pair with
+/// [`form_save_button`] inside [`form_footer`].
 pub(crate) fn form_cancel_button<'a>(msg: Message) -> Element<'a, Message> {
-    styled_button(crate::i18n::t("cancel"), msg, OryxisColors::t().text_muted)
+    cancel_button(msg)
 }
 
 /// The standard editor primary button (accent). `on_save: None`

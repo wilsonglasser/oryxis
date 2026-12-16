@@ -395,18 +395,13 @@ impl Oryxis {
         }
 
         let can_install = best.is_some();
-        let install_btn = pill_button(
+        // The dialog's standard pair: the accent primary and the one Cancel.
+        let install_btn = crate::widgets::styled_button_opt(
             crate::i18n::t("plugin_install_confirm"),
             can_install.then(|| Message::Plugin(PluginMessage::PluginInstall(provider_id.to_string()))),
             OryxisColors::t().accent,
-            true,
         );
-        let cancel_btn = pill_button(
-            crate::i18n::t("cancel"),
-            Some(Message::Plugin(PluginMessage::HidePluginInstallModal)),
-            OryxisColors::t().text_muted,
-            false,
-        );
+        let cancel_btn = crate::widgets::cancel_button(Message::Plugin(PluginMessage::HidePluginInstallModal));
 
         let header = container(
             text(format!(

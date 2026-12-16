@@ -162,11 +162,7 @@ impl Oryxis {
             )),
             6.0,
             false,
-            styled_button(
-                t("cancel"),
-                Message::Settings(SettingsMessage::HighlightRuleCancelEdit),
-                c.bg_selected,
-            ),
+            crate::widgets::cancel_button(Message::Settings(SettingsMessage::HighlightRuleCancelEdit)),
         );
         let save = self.modal_nav_slot_default(
             crate::keynav::RowAction::activate(Message::Settings(

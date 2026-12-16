@@ -87,11 +87,7 @@ pub(crate) fn close_guard_modal<'a>() -> Element<'a, Message> {
                     OryxisColors::t().error,
                 ),
                 Space::new().width(8),
-                crate::widgets::styled_button(
-                    t("cancel"),
-                    Message::Sftp(SftpMessage::CancelCloseSftpTab),
-                    OryxisColors::t().text_muted,
-                ),
+                crate::widgets::cancel_button(Message::Sftp(SftpMessage::CancelCloseSftpTab)),
             ],
         ]
         .padding(24)
@@ -163,11 +159,7 @@ pub(crate) fn new_entry_modal<'a>(entry: &'a crate::state::SftpNewEntry) -> Elem
                     OryxisColors::t().accent,
                 ),
                 Space::new().width(8),
-                crate::widgets::styled_button(
-                    t("cancel"),
-                    Message::Sftp(SftpMessage::SftpNewEntryCancel),
-                    OryxisColors::t().text_muted,
-                ),
+                crate::widgets::cancel_button(Message::Sftp(SftpMessage::SftpNewEntryCancel)),
             ],
         ]
         .padding(24)
@@ -259,7 +251,7 @@ pub(crate) fn edit_reopen_modal<'a>(
             crate::keynav::RowAction::activate(choice(C::Cancel)),
             8.0,
             false,
-            ghost_button(t("cancel"), choice(C::Cancel)),
+            crate::widgets::cancel_button(choice(C::Cancel)),
         ),
         Space::new().width(Length::Fill).boxed(),
         app.modal_nav_slot(
@@ -801,10 +793,7 @@ pub(crate) fn overwrite_modal<'a>(
 
     content = content.push(Space::new().height(18).boxed());
     let mut actions = row![
-        ghost_button(
-            t("cancel"),
-            reply(crate::state::OverwriteAction::Cancel),
-        ),
+        crate::widgets::cancel_button(reply(crate::state::OverwriteAction::Cancel)),
         Space::new().width(Length::Fill),
     ]
     .align_y(iced::Alignment::Center);
@@ -936,13 +925,8 @@ pub(crate) fn modal_footer<'a>(
     } else {
         crate::theme::contrast_text_for(action_color)
     };
-    let cancel = footer_button(
-        cancel_label,
-        Some(cancel_msg),
-        OryxisColors::t().bg_selected,
-        OryxisColors::t().text_primary,
-        FOOTER_BTN_W,
-    );
+    // The secondary side is the outlined button every Cancel is.
+    let cancel = crate::widgets::outlined_button_fixed(cancel_label.to_owned(), Some(cancel_msg), FOOTER_BTN_W);
     let action = footer_button(action_label, action_msg, action_color, action_fg, FOOTER_BTN_W);
     crate::widgets::dir_row(vec![
         cancel,

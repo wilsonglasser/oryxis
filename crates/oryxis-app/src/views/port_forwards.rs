@@ -413,11 +413,7 @@ impl Oryxis {
             actions.push(self.content_action_slot(
                 crate::keynav::RowAction::activate(cancel.clone()),
                 8.0,
-                crate::widgets::styled_button_owned(
-                    t("cancel").to_string(),
-                    Some(cancel),
-                    OryxisColors::t().text_secondary,
-                ),
+                crate::widgets::cancel_button(cancel),
             ));
             col = col.push(
                 container(
@@ -853,32 +849,19 @@ impl Oryxis {
         }
         body = body.push(Space::new().height(6).boxed());
 
-        let cancel_btn = button(
-            container(text(t("cancel")).size(13).color(OryxisColors::t().text_primary))
-                .padding(Padding { top: 9.0, right: 18.0, bottom: 9.0, left: 18.0 }),
-        )
-        .on_press(Message::Ssh(SshMessage::SshKbiCancel))
-        .style(|_, _| button::Style {
-            background: Some(Background::Color(OryxisColors::t().bg_surface)),
-            border: Border { radius: Radius::from(8.0), ..Default::default() },
-            ..Default::default()
-        });
-        let submit_fg = crate::theme::contrast_text_for(OryxisColors::t().accent);
-        let submit_btn = button(
-            container(text(t("kbi_submit")).size(13).color(submit_fg))
-                .padding(Padding { top: 9.0, right: 18.0, bottom: 9.0, left: 18.0 }),
-        )
-        .on_press(Message::Ssh(SshMessage::SshKbiSubmit))
-        .style(|_, _| button::Style {
-            background: Some(Background::Color(OryxisColors::t().accent)),
-            border: Border { radius: Radius::from(8.0), ..Default::default() },
-            ..Default::default()
-        });
+        // The dialog's standard pair: the one Cancel and the accent
+        // primary, at the scale every dialog uses.
+        let cancel_btn = crate::widgets::cancel_button(Message::Ssh(SshMessage::SshKbiCancel));
+        let submit_btn = crate::widgets::styled_button(
+            t("kbi_submit"),
+            Message::Ssh(SshMessage::SshKbiSubmit),
+            OryxisColors::t().accent,
+        );
 
         let buttons = dir_row(vec![
-            cancel_btn.boxed(),
+            cancel_btn,
             Space::new().width(Length::Fill).boxed(),
-            submit_btn.boxed(),
+            submit_btn,
         ])
         .align_y(iced::Alignment::Center);
 

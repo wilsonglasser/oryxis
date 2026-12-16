@@ -114,11 +114,7 @@ impl Oryxis {
                 OryxisColors::t().accent,
             )
         };
-        let cancel_btn = styled_button(
-            crate::i18n::t("cancel"),
-            Message::Vault(VaultMessage::CancelChangeVaultPassword),
-            OryxisColors::t().text_muted,
-        );
+        let cancel_btn = crate::widgets::cancel_button(Message::Vault(VaultMessage::CancelChangeVaultPassword));
         panel_section(column![
             text(t("change_password_title")).size(13).color(OryxisColors::t().text_primary),
             Space::new().height(10),
@@ -272,11 +268,7 @@ impl Oryxis {
                 let cancel_btn = self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Vault(VaultMessage::CancelRemoveVaultPassword)),
                     6.0,
-                    styled_button(
-                        crate::i18n::t("cancel"),
-                        Message::Vault(VaultMessage::CancelRemoveVaultPassword),
-                        OryxisColors::t().text_muted,
-                    ),
+                    crate::widgets::cancel_button(Message::Vault(VaultMessage::CancelRemoveVaultPassword)),
                 );
                 column![
                     Space::new().height(8),
@@ -1046,7 +1038,7 @@ impl Oryxis {
             let cancel_btn = self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::Share(ShareMessage::ExportImportDismiss)),
                 6.0,
-                styled_button(crate::i18n::t("cancel"), Message::Share(ShareMessage::ExportImportDismiss), OryxisColors::t().text_muted),
+                crate::widgets::cancel_button(Message::Share(ShareMessage::ExportImportDismiss)),
             );
             export_import_section = export_import_section
                 .push(Space::new().height(12).boxed())
@@ -1152,7 +1144,7 @@ impl Oryxis {
                 let cancel_btn = self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Share(ShareMessage::ExportImportDismiss)),
                     6.0,
-                    styled_button(crate::i18n::t("cancel"), Message::Share(ShareMessage::ExportImportDismiss), OryxisColors::t().text_muted),
+                    crate::widgets::cancel_button(Message::Share(ShareMessage::ExportImportDismiss)),
                 );
                 // Where it goes: this vault, or a vault of its own made
                 // for it (named here, set up next).
@@ -1198,7 +1190,7 @@ impl Oryxis {
                 let cancel_btn = self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Share(ShareMessage::ExportImportDismiss)),
                     6.0,
-                    styled_button(crate::i18n::t("cancel"), Message::Share(ShareMessage::ExportImportDismiss), OryxisColors::t().text_muted),
+                    crate::widgets::cancel_button(Message::Share(ShareMessage::ExportImportDismiss)),
                 );
                 export_import_section = export_import_section
                     .push(Space::new().height(8).boxed())
@@ -1332,11 +1324,7 @@ impl Oryxis {
             let cancel_btn = self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::Share(ShareMessage::SftpBackupCancel)),
                 6.0,
-                styled_button(
-                    crate::i18n::t("cancel"),
-                    Message::Share(ShareMessage::SftpBackupCancel),
-                    OryxisColors::t().text_muted,
-                ),
+                crate::widgets::cancel_button(Message::Share(ShareMessage::SftpBackupCancel)),
             );
             let mut sftp_section: iced::widget::Column<iced::Element<'_, Message>> = column![
                 text(crate::i18n::t(title_key)).size(13).color(OryxisColors::t().text_primary),

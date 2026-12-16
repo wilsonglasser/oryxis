@@ -14,7 +14,7 @@ use crate::i18n::t;
 use crate::keynav::RowAction;
 use crate::state::{CopySettingsChoice, VaultDialog, VaultDialogMode, VaultState};
 use crate::theme::OryxisColors;
-use crate::widgets::{dir_align_x, dir_row, styled_button, styled_button_opt};
+use crate::widgets::{dir_align_x, dir_row, styled_button_opt};
 
 /// A vault's mark: the icon picked for it (issue #304), else the house
 /// every vault starts with, painted `color` (the caller's choice between
@@ -482,7 +482,7 @@ impl Oryxis {
                 RowAction::activate(cancel.clone()),
                 6.0,
                 false,
-                styled_button(t("cancel"), cancel, c.text_muted),
+                crate::widgets::cancel_button(cancel),
             ),
         ]).boxed());
         container(body.padding(24))
