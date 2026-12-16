@@ -276,10 +276,19 @@ impl Oryxis {
                                 .color(OryxisColors::t().text_primary)
                                 .wrapping(iced::widget::text::Wrapping::None),
                             Space::new().height(2),
-                            text(format!("{} · {}", provider_label, cp.auth_kind))
-                                .size(10)
-                                .color(OryxisColors::t().text_muted)
-                                .wrapping(iced::widget::text::Wrapping::None),
+                            // A refresh a person asked for says it runs
+                            // (the auto-refresh stays quiet).
+                            if self.vaults.cur().cloud_syncs.get(&cp.id) == Some(&true) {
+                                text(format!("{} · {}", provider_label, t("cloud_syncing")))
+                                    .size(10)
+                                    .color(OryxisColors::t().accent)
+                                    .wrapping(iced::widget::text::Wrapping::None)
+                            } else {
+                                text(format!("{} · {}", provider_label, cp.auth_kind))
+                                    .size(10)
+                                    .color(OryxisColors::t().text_muted)
+                                    .wrapping(iced::widget::text::Wrapping::None)
+                            },
                         ]
                         .width(Length::Fill)
                         .align_x(crate::widgets::dir_align_x())

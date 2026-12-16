@@ -141,6 +141,10 @@ pub enum CloudMessage {
     /// Hosts not in the upstream result get their `cloud_ref.orphaned_at`
     /// set; hosts that come back get it cleared.
     CloudProfileSync(Uuid),
+    /// "Sync now" from the account card's menu: the same refresh, asked
+    /// by a person, so it is told (the card shows it running, a toast
+    /// says what it did or why it failed, a missing plugin is said).
+    CloudProfileSyncNow(Uuid),
     CloudProfileSyncResult(Uuid, Result<Box<oryxis_cloud::DiscoveryResult>, String>),
     /// Fired by the iced subscription when the auto-refresh interval
     /// elapses. Iterates every cloud profile and dispatches a

@@ -316,6 +316,11 @@ pub(crate) struct OpenVault {
     /// group card (root or nested). Edits the `cloud_query.template`
     /// fields: username, initial_command, transport, key, identity.
     pub(crate) cloud_dynamic_form: crate::state::CloudDynamicForm,
+    /// Cloud accounts whose refresh is on its way, each with whether a
+    /// person asked for it ("Sync now": the card says it is syncing and
+    /// the outcome is told) or the auto-refresh tick did (silent). One
+    /// refresh per account at a time: a second ask joins the running one.
+    pub(crate) cloud_syncs: std::collections::HashMap<Uuid, bool>,
     pub(crate) ui_theme_import_content: iced::widget::text_editor::Content,
     pub(crate) ui_theme_import_name: String,
     pub(crate) ui_theme_import_error: Option<String>,
@@ -588,6 +593,7 @@ impl OpenVault {
             highlight_rule_form: crate::state::HighlightRuleForm::default(),
             cloud_form: crate::state::CloudForm::default(),
             cloud_dynamic_form: crate::state::CloudDynamicForm::default(),
+            cloud_syncs: std::collections::HashMap::new(),
             cloud_import_confirm_visible: false,
             cloud_discover: crate::state::CloudDiscoverUi::default(),
             port_forward_form: crate::state::PortForwardRuleForm::default(),
