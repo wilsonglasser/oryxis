@@ -36,6 +36,14 @@ pub fn install_url(slug: &str) -> String {
     format!("https://github.com/apps/{slug}/installations/new")
 }
 
+/// GitHub's new-repository page, filled in for a sync repository: a
+/// private one named `oryxis-sync`. The person still presses Create:
+/// making it from here would need the app's Administration permission,
+/// which can also delete repositories.
+pub fn new_repository_url() -> String {
+    "https://github.com/new?name=oryxis-sync&visibility=private&description=Oryxis+vault+sync+%28encrypted%29".to_owned()
+}
+
 /// A repository the app reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
@@ -371,6 +379,14 @@ pub(crate) async fn repositories(client: &Client, bearer: &str) -> Result<Vec<su
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_repository_page_is_filled_in_for_a_private_one() {
+        let url = new_repository_url();
+        assert!(url.starts_with("https://github.com/new?"), "{url}");
+        assert!(url.contains("visibility=private"), "{url}");
+        assert!(url.contains("name=oryxis-sync"), "{url}");
+    }
 
     #[test]
     fn only_a_repository_name_reaches_a_path() {

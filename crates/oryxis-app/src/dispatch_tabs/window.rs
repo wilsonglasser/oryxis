@@ -453,6 +453,8 @@ impl Oryxis {
                 toast.deadline = std::time::Instant::now()
                     .checked_add(std::time::Duration::from_secs(4));
             }
+            // Back from a GitHub page the Sync card opened.
+            return self.github_repos_on_return();
         } else {
             // Crash-safe geometry checkpoint: the exit paths all
             // persist, but an OS shutdown or a kill never reaches

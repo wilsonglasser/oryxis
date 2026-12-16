@@ -225,6 +225,11 @@ impl Oryxis {
             CloudSyncMessage::GithubReposLoaded(result) => {
                 let form = &mut self.vaults.cur_mut().sync.github;
                 form.repos_loading = false;
+                // Found what the trip to GitHub was for: the next return
+                // to the window lists nothing again.
+                if result.as_ref().is_ok_and(|repos| !repos.is_empty()) {
+                    form.repos_on_return = false;
+                }
                 // One repository and none chosen: that one, which is the
                 // only answer the picker could get.
                 let only = match &result {
@@ -237,6 +242,17 @@ impl Oryxis {
                 }
             }
             CloudSyncMessage::GithubRepoPicked(repo) => return self.pick_github_repo(repo),
+            CloudSyncMessage::GithubCreateRepo => {
+                self.vaults.cur_mut().sync.github.repos_on_return = true;
+                return Task::done(Message::OpenUrl(cloud::new_repository_url()));
+            }
+            CloudSyncMessage::GithubInstallApp => {
+                let Some(slug) = App::oryxis(Provider::GitHub).and_then(|app| app.slug) else {
+                    return Task::none();
+                };
+                self.vaults.cur_mut().sync.github.repos_on_return = true;
+                return Task::done(Message::OpenUrl(cloud::install_url(&slug)));
+            }
         }
         Task::none()
     }
@@ -510,6 +526,7 @@ impl Oryxis {
         form.round_after_listing = false;
         if provider == Provider::GitHub {
             form.repos = None;
+            form.repos_on_return = false;
         }
         let taken = form.grant.lock().ok().and_then(|mut g| g.take());
         if let Some(vault) = &self.vaults.cur().store {
@@ -523,6 +540,16 @@ impl Oryxis {
             }
             _ => Task::none(),
         }
+    }
+
+    /// The window came back: a GitHub page opened from the card (a new
+    /// repository, the app's installation) may have changed what the app
+    /// reaches, so list the repositories again.
+    pub(crate) fn github_repos_on_return(&mut self) -> Task<Message> {
+        if !self.vaults.cur().sync.github.repos_on_return {
+            return Task::none();
+        }
+        self.load_github_repos()
     }
 
     /// List the repositories the GitHub app is installed on.

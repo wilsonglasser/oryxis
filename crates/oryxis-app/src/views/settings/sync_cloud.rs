@@ -12,12 +12,21 @@ use crate::state::CloudSignIn;
 
 impl Oryxis {
     /// A button on the card, recorded on the Settings ring.
-    fn cloud_button<'a>(&self, label: String, msg: Option<Message>, color: iced::Color) -> Element<'a, Message> {
-        let action = match &msg {
-            Some(msg) => crate::keynav::RowAction::activate(msg.clone()),
-            None => crate::keynav::RowAction::activate(Message::NoOp),
-        };
-        self.settings_nav_slot_labeled(&label, action, 8.0, crate::widgets::styled_button_owned(label.clone(), msg, color))
+    fn cloud_button<'a>(&self, label: String, msg: Option<Message>) -> Element<'a, Message> {
+        let button = crate::widgets::styled_button_owned(label.clone(), msg.clone(), OryxisColors::t().accent);
+        self.cloud_ring(label, msg, button)
+    }
+
+    /// A secondary action (Refresh, Disconnect, Cancel): outlined, so it
+    /// reads as a button on the card.
+    fn cloud_secondary<'a>(&self, label: String, msg: Option<Message>) -> Element<'a, Message> {
+        let button = crate::widgets::outlined_button_owned(label.clone(), msg.clone());
+        self.cloud_ring(label, msg, button)
+    }
+
+    fn cloud_ring<'a>(&self, label: String, msg: Option<Message>, button: Element<'a, Message>) -> Element<'a, Message> {
+        let action = crate::keynav::RowAction::activate(msg.unwrap_or(Message::NoOp));
+        self.settings_nav_slot_labeled(&label, action, 8.0, button)
     }
 
     /// The account block: an always-pushed slot (the passphrase input
@@ -40,7 +49,7 @@ impl Oryxis {
         }
         // Built only where it shows: building a button records its row
         // on the Settings ring.
-        let cancel = || self.cloud_button(t("cancel").to_string(), Some(msg(CloudSyncMessage::CloudCancelSignIn(provider))), c.bg_hover);
+        let cancel = || self.cloud_secondary(t("cancel").to_string(), Some(msg(CloudSyncMessage::CloudCancelSignIn(provider))));
         match &form.sign_in {
             CloudSignIn::Starting => {
                 slot = slot
@@ -57,7 +66,6 @@ impl Oryxis {
                             self.cloud_button(
                                 t("cloud_sync_open_page").to_string(),
                                 Some(msg(CloudSyncMessage::CloudOpenSignInPage(provider))),
-                                c.accent,
                             ),
                             Space::new().width(8).boxed(),
                             cancel(),
@@ -82,10 +90,9 @@ impl Oryxis {
                             self.cloud_button(
                                 t("cloud_sync_open_page").to_string(),
                                 Some(msg(CloudSyncMessage::CloudOpenSignInPage(provider))),
-                                c.accent,
                             ),
                             Space::new().width(8).boxed(),
-                            self.cloud_button(t("cloud_sync_copy_code").to_string(), Some(Message::CopyToClipboard(code.clone())), c.bg_hover),
+                            self.cloud_secondary(t("cloud_sync_copy_code").to_string(), Some(Message::CopyToClipboard(code.clone()))),
                             Space::new().width(8).boxed(),
                             cancel(),
                         ])
@@ -101,10 +108,9 @@ impl Oryxis {
                                 .color(c.text_primary)
                                 .boxed(),
                             Space::new().width(Length::Fill).boxed(),
-                            self.cloud_button(
+                            self.cloud_secondary(
                                 t("cloud_sync_disconnect").to_string(),
                                 Some(msg(CloudSyncMessage::CloudDisconnect(provider))),
-                                c.bg_hover,
                             ),
                         ])
                         .align_y(iced::Alignment::Center)
@@ -115,7 +121,6 @@ impl Oryxis {
                     slot = slot.push(self.cloud_button(
                         t("cloud_sync_connect").replace("{provider}", provider.name()),
                         Some(msg(CloudSyncMessage::CloudConnect(provider))),
-                        c.accent,
                     ));
                 }
             },
@@ -157,33 +162,44 @@ impl Oryxis {
             .padding(10)
             .width(Length::Fill)
             .style(crate::widgets::rounded_pick_list_style);
+        // Read from the LAST listing, loading or not: a relist (the window
+        // coming back from the page a step opened, which may happen the
+        // moment the browser takes the focus) keeps the steps in place
+        // instead of hiding them until GitHub answers.
+        let none_reached = matches!(&form.repos, Some(Ok(listed)) if listed.is_empty());
+        let can_install = App::oryxis(Provider::GitHub).is_some_and(|app| app.slug.is_some());
+        let gh = |m| Some(Message::CloudSync(m));
+        let mut repo_row = vec![
+            self.settings_nav_slot_labeled(
+                t("github_sync_repo"),
+                crate::keynav::RowAction::picker(prev, next),
+                crate::widgets::INPUT_RADIUS,
+                picker.boxed(),
+            ),
+            Space::new().width(8).boxed(),
+            self.cloud_secondary(
+                t("refresh").to_string(),
+                (!form.repos_loading).then_some(Message::CloudSync(CloudSyncMessage::GithubLoadRepos)),
+            ),
+        ];
+        // Another repository for the app, beside the picker (after it, so
+        // the picker keeps its widget slot); with none reached yet the
+        // steps below say it instead.
+        if can_install && !none_reached {
+            repo_row.push(Space::new().width(8).boxed());
+            repo_row.push(self.cloud_secondary(t("github_sync_add_repo").to_string(), gh(CloudSyncMessage::GithubInstallApp)));
+        }
         slot = slot
             .push(text(t("github_sync_repo")).size(12).color(c.text_secondary).boxed())
             .push(Space::new().height(4).boxed())
-            .push(
-                dir_row(vec![
-                    self.settings_nav_slot_labeled(
-                        t("github_sync_repo"),
-                        crate::keynav::RowAction::picker(prev, next),
-                        crate::widgets::INPUT_RADIUS,
-                        picker.boxed(),
-                    ),
-                    Space::new().width(8).boxed(),
-                    self.cloud_button(
-                        t("refresh").to_string(),
-                        (!form.repos_loading).then_some(Message::CloudSync(CloudSyncMessage::GithubLoadRepos)),
-                        c.bg_hover,
-                    ),
-                ])
-                .align_y(iced::Alignment::Center)
-                .boxed(),
-            );
-        let note: Option<(String, iced::Color)> = if form.repos_loading {
+            .push(dir_row(repo_row).align_y(iced::Alignment::Center).boxed());
+        // Loading is said unless a listing is already shown; a relist is quiet
+        // (Refresh greys out meanwhile).
+        let note: Option<(String, iced::Color)> = if form.repos_loading && !matches!(&form.repos, Some(Ok(_))) {
             Some((t("github_sync_loading").to_string(), c.text_muted))
         } else {
             match &form.repos {
                 Some(Err(e)) => Some((e.clone(), c.error)),
-                Some(Ok(listed)) if listed.is_empty() => Some((t("github_sync_no_repos").to_string(), c.text_muted)),
                 Some(Ok(listed)) if listed.iter().any(|r| r.full_name == form.repo && !r.private) => {
                     Some((t("github_sync_public").to_string(), c.warning))
                 }
@@ -193,12 +209,35 @@ impl Oryxis {
         if let Some((line, color)) = note {
             slot = slot.push(Space::new().height(6).boxed()).push(text(line).size(11).color(color).boxed());
         }
-        if let Some(slug) = App::oryxis(Provider::GitHub).and_then(|app| app.slug) {
-            slot = slot.push(Space::new().height(8).boxed()).push(self.cloud_button(
-                t("github_sync_install").to_string(),
-                Some(Message::OpenUrl(oryxis_sync::cloud::install_url(&slug))),
-                c.bg_hover,
-            ));
+        if none_reached {
+            // The app reaches no repository yet: the two steps on GitHub,
+            // in order. The list comes back by itself when the window does.
+            let step = |n: &str| text(format!("{n}.")).size(12).color(c.text_secondary).width(18).boxed();
+            slot = slot
+                .push(Space::new().height(8).boxed())
+                .push(text(t("github_sync_no_repos")).size(12).color(c.text_secondary).boxed())
+                .push(Space::new().height(10).boxed())
+                .push(
+                    dir_row(vec![
+                        step("1"),
+                        self.cloud_secondary(t("github_sync_create_repo").to_string(), gh(CloudSyncMessage::GithubCreateRepo)),
+                    ])
+                    .align_y(iced::Alignment::Center)
+                    .boxed(),
+                );
+            if can_install {
+                slot = slot.push(Space::new().height(8).boxed()).push(
+                    dir_row(vec![
+                        step("2"),
+                        self.cloud_button(t("github_sync_install_it").to_string(), gh(CloudSyncMessage::GithubInstallApp)),
+                    ])
+                    .align_y(iced::Alignment::Center)
+                    .boxed(),
+                );
+            }
+            slot = slot
+                .push(Space::new().height(8).boxed())
+                .push(text(t("github_sync_relists")).size(11).color(c.text_muted).boxed());
         }
         slot.push(Space::new().height(12).boxed()).boxed()
     }
@@ -242,10 +281,9 @@ impl Oryxis {
                 dir_row(vec![
                     field,
                     Space::new().width(8).boxed(),
-                    self.cloud_button(
+                    self.cloud_secondary(
                         t("refresh").to_string(),
                         (!form.folders_loading).then_some(Message::CloudSync(CloudSyncMessage::CloudLoadFolders(provider))),
-                        c.bg_hover,
                     ),
                 ])
                 .align_y(iced::Alignment::Center)
@@ -273,10 +311,9 @@ impl Oryxis {
                 if i > 0 {
                     chips.push(Space::new().width(6).boxed());
                 }
-                chips.push(self.cloud_button(
+                chips.push(self.cloud_secondary(
                     (*other).clone(),
                     Some(Message::CloudSync(CloudSyncMessage::CloudFolderChosen(provider, (*other).clone()))),
-                    c.bg_hover,
                 ));
             }
             slot = slot
@@ -308,7 +345,6 @@ impl Oryxis {
             slot = slot.push(Space::new().height(8).boxed()).push(self.cloud_button(
                 t(label).replace("{folder}", &folder),
                 Some(Message::CloudSync(CloudSyncMessage::CloudFolderChosen(provider, folder.clone()))),
-                c.accent,
             ));
         }
         slot.push(Space::new().height(12).boxed()).boxed()

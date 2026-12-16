@@ -116,6 +116,46 @@ pub(crate) fn styled_button_owned<'a>(
     b.boxed()
 }
 
+/// The secondary action beside a primary one (Refresh, Disconnect,
+/// Back): no fill, a hairline border, so it still reads as a button on a
+/// card whose colour is the theme's hover tint, where a `bg_hover` fill
+/// vanishes. Hover fills it with that tint, a press with the selection
+/// colour; `None` draws it muted and inert.
+pub(crate) fn outlined_button_owned<'a>(label: String, msg: Option<Message>) -> Element<'a, Message> {
+    let enabled = msg.is_some();
+    let c = OryxisColors::t();
+    let fg = if enabled { c.text_primary } else { c.text_muted };
+    let mut b = button(
+        container(
+            text(label).size(12).font(iced::Font {
+                weight: iced::font::Weight::Bold,
+                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+            }).color(fg),
+        )
+        // One pixel less than the filled button's padding: the border
+        // takes it, so both kinds stand at the same height in a row.
+        .padding(Padding { top: 4.0, right: 17.0, bottom: 4.0, left: 17.0 }),
+    )
+    .style(move |_, status| {
+        let c = OryxisColors::t();
+        let (bg, edge) = match status {
+            _ if !enabled => (Color::TRANSPARENT, Color { a: 0.5, ..c.border }),
+            iced::widget::button::Status::Hovered => (c.bg_hover, c.text_muted),
+            iced::widget::button::Status::Pressed => (c.bg_selected, c.text_muted),
+            _ => (Color::TRANSPARENT, c.border),
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            border: Border { radius: Radius::from(6.0), width: 1.0, color: edge },
+            ..Default::default()
+        }
+    });
+    if let Some(msg) = msg {
+        b = b.on_press(msg);
+    }
+    b.boxed()
+}
+
 /// Like [`styled_button`] but with a leading icon glyph. The caller colors
 /// the icon (accent CTAs pair with `button_text`, like the label); the
 /// background carries the hover feedback, matching [`styled_button`], and

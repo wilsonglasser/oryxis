@@ -34,6 +34,12 @@ pub enum CloudSyncMessage {
     /// GitHub: list the repositories the app is installed on.
     GithubLoadRepos,
     GithubReposLoaded(Result<Vec<Repository>, String>),
+    /// GitHub: open the new-repository page, filled in for a private
+    /// sync repository.
+    GithubCreateRepo,
+    /// GitHub: open the page that installs the app on repositories (or,
+    /// once installed, changes which ones it reaches).
+    GithubInstallApp,
     /// GitHub: the repository chosen in the picker (`owner/name`).
     GithubRepoPicked(String),
     /// List the vault folders already in the provider's place.

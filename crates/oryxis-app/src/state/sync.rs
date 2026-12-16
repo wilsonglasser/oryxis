@@ -326,6 +326,10 @@ pub(crate) struct CloudSyncForm {
     /// `None` = not listed yet.
     pub repos: Option<Result<Vec<oryxis_sync::cloud::Repository>, String>>,
     pub repos_loading: bool,
+    /// GitHub: a repository page was opened from the card, so coming
+    /// back to the window lists the repositories again (the app may be
+    /// installed on a new one by then).
+    pub repos_on_return: bool,
     /// The vault folders already in the account's app folder (GitHub: in
     /// the chosen repository), as last listed; `None` = not listed yet.
     pub folders: Option<Result<Vec<String>, String>>,

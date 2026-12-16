@@ -20,6 +20,16 @@ impl Oryxis {
     /// can be pressed (Enter never lands on a disabled one).
     fn setup_button<'a>(&self, label: String, msg: Option<Message>, color: Color) -> Element<'a, Message> {
         let button = crate::widgets::styled_button_owned(label.clone(), msg.clone(), color);
+        self.setup_ring(label, msg, button)
+    }
+
+    /// Back and Skip: outlined, so they read as buttons on the card.
+    fn setup_secondary<'a>(&self, label: String, msg: Option<Message>) -> Element<'a, Message> {
+        let button = crate::widgets::outlined_button_owned(label.clone(), msg.clone());
+        self.setup_ring(label, msg, button)
+    }
+
+    fn setup_ring<'a>(&self, label: String, msg: Option<Message>, button: Element<'a, Message>) -> Element<'a, Message> {
         match msg {
             Some(msg) => self.settings_nav_slot_labeled(&label, crate::keynav::RowAction::activate(msg), 8.0, button),
             None => button,
@@ -277,11 +287,11 @@ impl Oryxis {
         };
         let mut items: Vec<Element<'_, Message>> = Vec::new();
         if setup.step != SyncSetupStep::Intro {
-            items.push(self.setup_button(t("sync_setup_back").to_string(), Some(setup_msg(SyncSetupMessage::SetupStepBack)), c.bg_hover));
+            items.push(self.setup_secondary(t("sync_setup_back").to_string(), Some(setup_msg(SyncSetupMessage::SetupStepBack))));
         }
         items.push(Space::new().width(Length::Fill).boxed());
         if setup.step != SyncSetupStep::Done {
-            items.push(self.setup_button(t("sync_setup_skip").to_string(), Some(setup_msg(SyncSetupMessage::SkipSyncSetup)), c.bg_hover));
+            items.push(self.setup_secondary(t("sync_setup_skip").to_string(), Some(setup_msg(SyncSetupMessage::SkipSyncSetup))));
         }
         if let Some(forward) = forward {
             items.push(Space::new().width(8).boxed());

@@ -1849,7 +1849,7 @@ impl Oryxis {
                 t("sync_setup_again"),
                 crate::keynav::RowAction::activate(again.clone()),
                 8.0,
-                crate::widgets::styled_button_opt(t("sync_setup_again"), Some(again), OryxisColors::t().bg_hover),
+                crate::widgets::outlined_button_owned(t("sync_setup_again").to_string(), Some(again)),
             ));
         }
         let mut content_col: iced::widget::Column<iced::Element<'_, Message>> = column![

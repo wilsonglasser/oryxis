@@ -35,7 +35,7 @@ use zeroize::Zeroizing;
 
 use oryxis_vault::VaultStore;
 
-pub use github::{install_url, Repository};
+pub use github::{install_url, new_repository_url, Repository};
 
 /// The snapshot's name in the app folder or the repository: the same
 /// name every other transport writes.
