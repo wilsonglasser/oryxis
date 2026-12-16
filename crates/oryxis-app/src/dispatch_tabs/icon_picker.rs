@@ -33,6 +33,11 @@ impl Oryxis {
             // panel's own Save persists to the vault.
             self.vaults.cur_mut().group_edit.icon = self.vaults.cur_mut().icon_picker.icon.clone().unwrap_or_default();
             self.vaults.cur_mut().group_edit.color = self.vaults.cur_mut().icon_picker.color.clone().unwrap_or_default();
+        } else if self.vaults.cur().icon_picker.for_new_host {
+            // Deferred save: the host editor's first save writes it.
+            let ov = self.vaults.cur_mut();
+            ov.editor_form.new_icon = ov.icon_picker.icon.clone();
+            ov.editor_form.new_icon_color = ov.icon_picker.color.clone();
         } else if let Some(conn_id) = self.vaults.cur().icon_picker.for_id {
             let icon = self.vaults.cur().icon_picker.icon.clone();
             let color = self.vaults.cur().icon_picker.color.clone();
@@ -48,11 +53,7 @@ impl Oryxis {
             }
         }
         self.vaults.cur_mut().panels.icon_picker = false;
-        self.vaults.cur_mut().icon_picker.for_id = None;
-        self.vaults.cur_mut().icon_picker.for_group_form = false;
-        self.vaults.cur_mut().icon_picker.for_session_group = false;
-        self.vaults.cur_mut().icon_picker.for_group_edit = false;
-        self.vaults.cur_mut().icon_picker.for_local_terminal = false;
+        self.vaults.cur_mut().icon_picker.clear_targets();
         self.vaults.cur_mut().icon_picker.icon_search.clear();
         self.icon_color_popover = None;
         Task::none()
@@ -75,6 +76,10 @@ impl Oryxis {
         } else if self.vaults.cur().icon_picker.for_group_edit {
             self.vaults.cur_mut().group_edit.icon = String::new();
             self.vaults.cur_mut().group_edit.color = String::new();
+        } else if self.vaults.cur().icon_picker.for_new_host {
+            let ov = self.vaults.cur_mut();
+            ov.editor_form.new_icon = None;
+            ov.editor_form.new_icon_color = None;
         } else if let Some(conn_id) = self.vaults.cur().icon_picker.for_id
             && let ov = self.vaults.cur_mut()
             && let Some(conn) = ov.connections.iter_mut().find(|c| c.id == conn_id) {
@@ -85,11 +90,7 @@ impl Oryxis {
             }
         }
         self.vaults.cur_mut().panels.icon_picker = false;
-        self.vaults.cur_mut().icon_picker.for_id = None;
-        self.vaults.cur_mut().icon_picker.for_group_form = false;
-        self.vaults.cur_mut().icon_picker.for_session_group = false;
-        self.vaults.cur_mut().icon_picker.for_group_edit = false;
-        self.vaults.cur_mut().icon_picker.for_local_terminal = false;
+        self.vaults.cur_mut().icon_picker.clear_targets();
         self.icon_color_popover = None;
         Task::none()
     }

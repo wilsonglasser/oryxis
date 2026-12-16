@@ -172,17 +172,26 @@ impl Oryxis {
                 }
                 self.vaults.cur_mut().icon_picker.icon_search.clear();
                 self.icon_color_popover = None;
+                self.vaults.cur_mut().icon_picker.clear_targets();
                 self.vaults.cur_mut().icon_picker.for_id = Some(conn_id);
-                self.vaults.cur_mut().icon_picker.for_local_terminal = false;
                 self.vaults.cur_mut().panels.icon_picker = true;
+            }
+            TabsMessage::ShowIconPickerForNewHost => {
+                // A host not saved yet has no row to write: the choice
+                // waits in the form for its first save (issue #306).
+                let ov = self.vaults.cur_mut();
+                ov.icon_picker.icon = ov.editor_form.new_icon.clone();
+                ov.icon_picker.color = ov.editor_form.new_icon_color.clone();
+                ov.icon_picker.hex_input = ov.editor_form.new_icon_color.clone().unwrap_or_default();
+                ov.icon_picker.icon_search.clear();
+                ov.icon_picker.clear_targets();
+                ov.icon_picker.for_new_host = true;
+                ov.panels.icon_picker = true;
+                self.icon_color_popover = None;
             }
             TabsMessage::HideIconPicker => {
                 self.vaults.cur_mut().panels.icon_picker = false;
-                self.vaults.cur_mut().icon_picker.for_id = None;
-                self.vaults.cur_mut().icon_picker.for_group_form = false;
-                self.vaults.cur_mut().icon_picker.for_session_group = false;
-                self.vaults.cur_mut().icon_picker.for_group_edit = false;
-                self.vaults.cur_mut().icon_picker.for_local_terminal = false;
+                self.vaults.cur_mut().icon_picker.clear_targets();
                 self.vaults.cur_mut().icon_picker.icon_search.clear();
                 self.icon_color_popover = None;
             }

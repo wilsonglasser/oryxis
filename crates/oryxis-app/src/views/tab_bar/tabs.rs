@@ -775,14 +775,7 @@ pub(crate) fn session_tab<'a>(
         } else {
             OryxisColors::t().accent
         };
-        let (glyph, mut badge_color) = if let Some(name) = custom_icon {
-            (
-                crate::os_icon::custom_icon_glyph(name),
-                custom_color.unwrap_or(fallback),
-            )
-        } else {
-            crate::os_icon::resolve_icon(detected_os, fallback)
-        };
+        let (glyph, mut badge_color) = badge_glyph(detected_os, custom_icon, custom_color, fallback);
         if is_disconnected {
             badge_color = OryxisColors::t().text_muted;
         }
@@ -1370,11 +1363,7 @@ pub(crate) fn pinned_tab_chip<'a>(
         OryxisColors::t().bg_sidebar,
     );
     let fallback = OryxisColors::t().accent;
-    let (glyph, badge_color) = if let Some(name) = custom_icon {
-        (crate::os_icon::custom_icon_glyph(name), custom_color.unwrap_or(fallback))
-    } else {
-        crate::os_icon::resolve_icon(detected_os, fallback)
-    };
+    let (glyph, badge_color) = badge_glyph(detected_os, custom_icon, custom_color, fallback);
     // A compact pinned chip is icon-only, so it has nowhere to put a
     // prefix: BOTH numbering styles land in the badge here, otherwise the
     // pinned tabs would be the silent gap in an otherwise numbered strip.
@@ -1473,4 +1462,54 @@ pub(crate) fn pinned_tab_chip<'a>(
         .on_exit(Message::Tabs(TabsMessage::TabUnhovered(idx)))
         .on_right_press(Message::Tabs(TabsMessage::ShowTabMenu(idx)))
         .boxed()
+}
+
+/// A chip's badge: the icon the user picked (a host's, a session group's,
+/// a local terminal's) or the detected OS mark, in the picked colour or
+/// else the mark's own; the card's rule (`os_icon::resolve_for`), so the
+/// strip shows what the dashboard does.
+pub(super) fn badge_glyph(
+    detected_os: Option<&str>,
+    custom_icon: Option<&str>,
+    custom_color: Option<Color>,
+    fallback: Color,
+) -> (crate::os_icon::BrandIcon, Color) {
+    match custom_icon {
+        Some(name) => (
+            crate::os_icon::custom_icon_glyph(name),
+            custom_color
+                .or_else(|| crate::os_icon::custom_icon_brand_color(name))
+                .unwrap_or(fallback),
+        ),
+        None => {
+            let (glyph, brand) = crate::os_icon::resolve_icon(detected_os, fallback);
+            (glyph, custom_color.unwrap_or(brand))
+        }
+    }
+}
+
+#[cfg(test)]
+mod badge_tests {
+    use super::badge_glyph;
+    use iced::Color;
+
+    const FALLBACK: Color = Color::from_rgb(0.1, 0.2, 0.3);
+    const PICKED: Color = Color::from_rgb(0.9, 0.3, 0.3);
+
+    #[test]
+    fn a_picked_colour_tints_the_os_mark_and_a_picked_icon() {
+        // Issue #306: the strip showed the OS mark in its brand colour
+        // after the user picked one; the card's rule is the strip's now.
+        assert_eq!(badge_glyph(Some("ubuntu"), None, Some(PICKED), FALLBACK).1, PICKED);
+        assert_eq!(badge_glyph(None, Some("docker"), Some(PICKED), FALLBACK).1, PICKED);
+    }
+
+    #[test]
+    fn with_no_picked_colour_a_brand_keeps_its_own() {
+        let ubuntu = Color::from_rgb8(0xE9, 0x54, 0x20);
+        assert_eq!(badge_glyph(Some("ubuntu"), None, None, FALLBACK).1, ubuntu);
+        assert_eq!(badge_glyph(None, Some("ubuntu"), None, FALLBACK).1, ubuntu);
+        // A plain glyph has no brand: the fallback.
+        assert_eq!(badge_glyph(None, Some("server"), None, FALLBACK).1, FALLBACK);
+    }
 }

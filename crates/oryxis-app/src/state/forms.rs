@@ -235,6 +235,12 @@ pub(crate) struct ConnectionForm {
     pub hotkey: Option<crate::hotkeys::HotkeyBinding>,
     /// The shortcut recorder is armed: the next chord becomes `hotkey`.
     pub hotkey_capturing: bool,
+    /// Icon and colour picked for a host not saved yet (issue #306): the
+    /// picker edits a saved host's row directly, and a new one has no row
+    /// until its first save, which writes these into `custom_icon` /
+    /// `custom_color`. Unused once the host exists.
+    pub new_icon: Option<String>,
+    pub new_icon_color: Option<String>,
     /// Wire protocol picked in the editor. Drives the reduced Telnet /
     /// Serial forms (hide every SSH-only field) and, on save,
     /// `Connection.protocol`.
@@ -835,12 +841,30 @@ pub(crate) struct IconPickerState {
     pub for_group_edit: bool,
     /// Route into the local-terminal add/edit modal form (deferred save).
     pub for_local_terminal: bool,
+    /// Route into the host editor of a host not saved yet (deferred
+    /// save: `ConnectionForm::new_icon` / `new_icon_color`, written by
+    /// its first save).
+    pub for_new_host: bool,
     pub icon: Option<String>,
     pub color: Option<String>,
     pub hex_input: String,
     /// Search query for the full-library Lucide search. Empty shows the
     /// curated preset grid; non-empty shows matches.
     pub icon_search: String,
+}
+
+impl IconPickerState {
+    /// Forget where the picked result goes: every way the picker closes
+    /// (save, auto, cancel, Esc) and every way it opens, so a target left
+    /// over from an earlier opening never receives this one's choice.
+    pub(crate) fn clear_targets(&mut self) {
+        self.for_id = None;
+        self.for_group_form = false;
+        self.for_session_group = false;
+        self.for_group_edit = false;
+        self.for_local_terminal = false;
+        self.for_new_host = false;
+    }
 }
 
 /// SFTP backup target picker state, shown when an export/import is routed
@@ -1363,6 +1387,8 @@ impl Default for ConnectionForm {
             label: String::new(),
             hotkey: None,
             hotkey_capturing: false,
+            new_icon: None,
+            new_icon_color: None,
             protocol: oryxis_core::models::connection::ConnectionProtocol::Ssh,
             serial: None,
             rd_kind: oryxis_core::models::remote_desktop::RemoteDesktopKind::default(),
@@ -1555,5 +1581,27 @@ mod sweep_secrets_tests {
         form.password.set(String::new());
         form.sweep_secrets();
         assert_eq!(form.password.resolve(), Some(""));
+    }
+}
+
+#[cfg(test)]
+mod icon_picker_tests {
+    use super::IconPickerState;
+
+    #[test]
+    fn clearing_the_targets_leaves_none_for_the_next_opening() {
+        let mut p = IconPickerState {
+            for_id: Some(uuid::Uuid::new_v4()),
+            for_group_form: true,
+            for_session_group: true,
+            for_group_edit: true,
+            for_local_terminal: true,
+            for_new_host: true,
+            ..Default::default()
+        };
+        p.clear_targets();
+        assert!(p.for_id.is_none());
+        assert!(!(p.for_group_form || p.for_session_group || p.for_group_edit));
+        assert!(!(p.for_local_terminal || p.for_new_host));
     }
 }

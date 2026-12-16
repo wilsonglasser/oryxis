@@ -248,10 +248,7 @@ impl Oryxis {
                     self.local_terminal_form.color.clone().unwrap_or_default();
                 self.vaults.cur_mut().icon_picker.icon_search = String::new();
                 self.icon_color_popover = None;
-                self.vaults.cur_mut().icon_picker.for_id = None;
-                self.vaults.cur_mut().icon_picker.for_group_form = false;
-                self.vaults.cur_mut().icon_picker.for_session_group = false;
-                self.vaults.cur_mut().icon_picker.for_group_edit = false;
+                self.vaults.cur_mut().icon_picker.clear_targets();
                 self.vaults.cur_mut().icon_picker.for_local_terminal = true;
                 self.vaults.cur_mut().panels.icon_picker = true;
             }

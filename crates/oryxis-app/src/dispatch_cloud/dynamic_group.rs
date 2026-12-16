@@ -252,9 +252,8 @@ impl Oryxis {
                 let color = self.vaults.cur().cloud_dynamic_form.color.trim().to_string();
                 self.vaults.cur_mut().icon_picker.color = if color.is_empty() { None } else { Some(color.clone()) };
                 self.vaults.cur_mut().icon_picker.hex_input = color;
-                self.vaults.cur_mut().icon_picker.for_id = None;
+                self.vaults.cur_mut().icon_picker.clear_targets();
                 self.vaults.cur_mut().icon_picker.for_group_form = true;
-                self.vaults.cur_mut().icon_picker.for_local_terminal = false;
                 self.vaults.cur_mut().panels.icon_picker = true;
             }
             CloudMessage::SaveDynamicGroup => {

@@ -165,6 +165,7 @@ impl Oryxis {
                 | TabsMessage::PaletteQueryChanged(..)
                 | TabsMessage::PaletteActivate(..)
                 | TabsMessage::ShowIconPicker(..)
+                | TabsMessage::ShowIconPickerForNewHost
                 | TabsMessage::HideIconPicker
                 | TabsMessage::IconPickerSelectIcon(..)
                 | TabsMessage::IconPickerIconSearchChanged(..)

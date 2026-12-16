@@ -417,6 +417,12 @@ impl Oryxis {
         let mut conn = original
             .clone()
             .unwrap_or_else(|| Connection::new("", ""));
+        // A host not saved yet carries the icon picked in its editor
+        // (issue #306); a saved one's picker wrote its row directly.
+        if original.is_none() {
+            conn.custom_icon = self.vaults.cur().editor_form.new_icon.clone();
+            conn.custom_color = self.vaults.cur().editor_form.new_icon_color.clone();
+        }
 
         conn.label = self.vaults.cur().editor_form.label.clone();
         conn.protocol = self.vaults.cur().editor_form.protocol;
@@ -824,6 +830,10 @@ impl Oryxis {
             label: conn.label.clone(),
             hotkey: self.host_chord_of(conn.id),
             hotkey_capturing: false,
+            // Read only while the host is not saved yet (a quick host
+            // being saved keeps the icon it had).
+            new_icon: conn.custom_icon.clone(),
+            new_icon_color: conn.custom_color.clone(),
             protocol: conn.protocol,
             serial: conn.serial,
             rd_kind: conn.rd_kind,

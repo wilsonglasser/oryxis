@@ -101,6 +101,8 @@ pub enum TabsMessage {
     /// alone only sets the section, assuming the view is already open).
     OpenSettingsSection(crate::state::SettingsSection),
     ShowIconPicker(Uuid),
+    /// The icon picker for the host editor's host not saved yet.
+    ShowIconPickerForNewHost,
     HideIconPicker,
     IconPickerSelectIcon(String),
     IconPickerSelectColor(String),

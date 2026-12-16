@@ -865,6 +865,18 @@ impl Oryxis {
         crate::state::auto_title_enabled()
     }
 
+    /// The saved host a terminal tab shows: its active pane's ORIGIN
+    /// (id-based, so a renamed host or a title the program set cannot
+    /// repoint it), else the host whose label the tab carries.
+    pub(crate) fn tab_host(
+        &self,
+        tab: &crate::state::TerminalTab,
+        base_label: &str,
+    ) -> Option<&oryxis_core::models::Connection> {
+        self.pane_origin_connection(tab.active().id)
+            .or_else(|| self.vaults.cur().connections.iter().find(|c| c.label == base_label))
+    }
+
     pub(crate) fn tab_detected_os(&self, base_label: &str) -> Option<String> {
         // Saved hosts first, then quick-connect entries (their detection
         // result lives in memory only), then the local/cloud hints.

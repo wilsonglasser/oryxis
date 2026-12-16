@@ -200,56 +200,52 @@ impl Oryxis {
         let editing_conn = self.vaults.cur().editor_form.editing_id.and_then(|id| {
             self.vaults.cur().connections.iter().find(|c| c.id == id)
         });
+        // A host not saved yet shows what its picker chose (the form
+        // holds it until the first save, issue #306).
+        let form = &self.vaults.cur().editor_form;
+        let (custom_icon, custom_color) = match editing_conn {
+            Some(c) => (c.custom_icon.as_deref(), c.custom_color.as_deref()),
+            None => (form.new_icon.as_deref(), form.new_icon_color.as_deref()),
+        };
         let (addr_glyph, addr_color) = crate::os_icon::resolve_for(
             editing_conn.and_then(|c| c.detected_os.as_deref()),
-            editing_conn.and_then(|c| c.custom_icon.as_deref()),
-            editing_conn.and_then(|c| c.custom_color.as_deref()),
+            custom_icon,
+            custom_color,
             editing_conn.and_then(|c| c.username.as_deref()),
             OryxisColors::t().accent,
         );
-        // Icon is a button when we're editing an existing host, clicking it
-        // opens the icon/color picker so the user can override the OS mark.
-        // For new (unsaved) hosts the id doesn't exist yet, so it's just a
-        // static badge until the first save (and not a keyboard row).
-        let icon_element: Element<'_, Message> = if let Some(id) = self.vaults.cur().editor_form.editing_id {
-            self.panel_nav_slot(
-                crate::keynav::RowAction::activate(Message::Tabs(TabsMessage::ShowIconPicker(id))),
-                8.0,
-                button(
-                    container(addr_glyph.view(18.0, Color::WHITE))
-                        .width(Length::Fixed(32.0))
-                        .height(Length::Fixed(32.0))
-                        .center_x(Length::Fixed(32.0))
-                        .center_y(Length::Fixed(32.0)),
-                )
-                .on_press(Message::Tabs(TabsMessage::ShowIconPicker(id)))
-                .padding(0)
-                .style(move |_, status| {
-                    let ring = match status {
-                        BtnStatus::Hovered => Color::from_rgba(1.0, 1.0, 1.0, 0.25),
-                        _ => Color::TRANSPARENT,
-                    };
-                    button::Style {
-                        background: Some(Background::Color(addr_color)),
-                        border: Border { radius: Radius::from(8.0), color: ring, width: 1.5 },
-                        ..Default::default()
-                    }
-                })
-                .boxed(),
-            )
-        } else {
-            container(addr_glyph.view(18.0, Color::WHITE))
-                .width(Length::Fixed(32.0))
-                .height(Length::Fixed(32.0))
-                .center_x(Length::Fixed(32.0))
-                .center_y(Length::Fixed(32.0))
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(addr_color)),
-                    border: Border { radius: Radius::from(8.0), ..Default::default() },
-                    ..Default::default()
-                })
-                .boxed()
+        // The icon opens the icon / color picker, which overrides the OS
+        // mark: a saved host's row is written at once, a new host's
+        // choice waits in the form for its first save.
+        let open_picker = match self.vaults.cur().editor_form.editing_id {
+            Some(id) => Message::Tabs(TabsMessage::ShowIconPicker(id)),
+            None => Message::Tabs(TabsMessage::ShowIconPickerForNewHost),
         };
+        let icon_element: Element<'_, Message> = self.panel_nav_slot(
+            crate::keynav::RowAction::activate(open_picker.clone()),
+            8.0,
+            button(
+                container(addr_glyph.view(18.0, Color::WHITE))
+                    .width(Length::Fixed(32.0))
+                    .height(Length::Fixed(32.0))
+                    .center_x(Length::Fixed(32.0))
+                    .center_y(Length::Fixed(32.0)),
+            )
+            .on_press(open_picker)
+            .padding(0)
+            .style(move |_, status| {
+                let ring = match status {
+                    BtnStatus::Hovered => Color::from_rgba(1.0, 1.0, 1.0, 0.25),
+                    _ => Color::TRANSPARENT,
+                };
+                button::Style {
+                    background: Some(Background::Color(addr_color)),
+                    border: Border { radius: Radius::from(8.0), color: ring, width: 1.5 },
+                    ..Default::default()
+                }
+            })
+            .boxed(),
+        );
 
         // Hostname row (Connection).
         let hostname_row: Element<'_, Message> = dir_row(vec![

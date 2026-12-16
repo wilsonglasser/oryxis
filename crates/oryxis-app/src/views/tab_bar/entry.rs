@@ -321,8 +321,7 @@ impl Oryxis {
             // in the strip (fill, text, borders fall back to the app
             // accent); the badge below keeps its brand colour.
             None
-        } else { self.vaults.cur().connections.iter()
-            .find(|c| c.label == base_label)
+        } else { self.tab_host(tab, base_label)
             // `custom_color` is what the icon picker writes (the
             // user-chosen accent). The legacy `color` field is a
             // dead column today but stays as a fallback so any
@@ -476,8 +475,16 @@ impl Oryxis {
         let lt_color = lt_entry
             .and_then(|e| e.color.as_deref())
             .and_then(crate::widgets::parse_hex_color);
-        let tab_icon = sg_custom_icon.or(lt_icon);
-        let tab_badge_color = sg_custom_color.or(lt_color);
+        // The host's own pick (issue #306: the strip showed the OS mark
+        // after the icon picker changed it), under the group's and the
+        // local terminal's.
+        let host = self.tab_host(tab, base_label);
+        let host_icon = host.and_then(|c| c.custom_icon.as_deref()).filter(|s| !s.is_empty());
+        let host_color = host
+            .and_then(|c| c.custom_color.as_deref())
+            .and_then(crate::widgets::parse_hex_color);
+        let tab_icon = sg_custom_icon.or(lt_icon).or(host_icon);
+        let tab_badge_color = sg_custom_color.or(lt_color).or(host_color);
         let tab_accent = self
             .host_accent_enabled()
             .then(|| sg_custom_color.or(lt_color).or(host_accent))
@@ -639,10 +646,15 @@ impl Oryxis {
             let sg_color = session_group
                 .and_then(|g| g.color.as_deref())
                 .and_then(crate::widgets::parse_hex_color);
+            let host = self.tab_host(tab, &lookup_label);
             let sg_icon = session_group
                 .and_then(|g| g.icon_style.as_deref())
                 .filter(|s| !s.is_empty())
+                .or_else(|| host.and_then(|c| c.custom_icon.as_deref()).filter(|s| !s.is_empty()))
                 .map(|s| s.to_string());
+            let sg_color = sg_color.or_else(|| {
+                host.and_then(|c| c.custom_color.as_deref()).and_then(crate::widgets::parse_hex_color)
+            });
             let accent = sg_color
                 .filter(|_| self.host_accent_enabled())
                 .unwrap_or_else(|| OryxisColors::t().accent);

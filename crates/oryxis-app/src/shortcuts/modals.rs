@@ -109,7 +109,7 @@ impl Oryxis {
             }
             Modal::IconPicker => {
                 self.vaults.cur_mut().panels.icon_picker = false;
-                self.vaults.cur_mut().icon_picker.for_id = None;
+                self.vaults.cur_mut().icon_picker.clear_targets();
             }
             Modal::ThemePicker => self.vaults.cur_mut().panels.theme_picker = false,
             Modal::ChainEditor => self.vaults.cur_mut().panels.chain_editor = false,

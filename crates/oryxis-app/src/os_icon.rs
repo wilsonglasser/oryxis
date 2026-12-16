@@ -660,6 +660,12 @@ pub(crate) fn resolve_icon(os: Option<&str>, fallback_color: Color) -> (BrandIco
     )
 }
 
+/// The brand colour of a picked icon that is a brand mark (`ubuntu`,
+/// `aws`, ...); `None` for a plain glyph.
+pub(crate) fn custom_icon_brand_color(id: &str) -> Option<Color> {
+    canonical_brand_id(id).and_then(brand_color)
+}
+
 /// Resolves (BrandIcon, brand colour) for a connection. Precedence:
 ///   1. `custom_color` / `custom_icon` overrides.
 ///   2. `detected_os` → brand SVG + brand colour.
@@ -675,11 +681,7 @@ pub(crate) fn resolve_for(
     // Custom overrides take priority.
     if custom_icon.is_some() || custom_color.is_some() {
         let (icon, brand_col) = match custom_icon {
-            Some(id) => {
-                let icon = custom_icon_glyph(id);
-                let col = canonical_brand_id(id).and_then(brand_color);
-                (icon, col)
-            }
+            Some(id) => (custom_icon_glyph(id), custom_icon_brand_color(id)),
             None => {
                 let (icon, col) = resolve_icon(detected_os, fallback_color);
                 (icon, Some(col))

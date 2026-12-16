@@ -164,11 +164,8 @@ impl Oryxis {
                     Some(self.vaults.cur().group_edit.color.clone())
                 };
                 self.vaults.cur_mut().icon_picker.hex_input = self.vaults.cur_mut().group_edit.color.clone();
-                self.vaults.cur_mut().icon_picker.for_id = None;
-                self.vaults.cur_mut().icon_picker.for_group_form = false;
-                self.vaults.cur_mut().icon_picker.for_session_group = false;
+                self.vaults.cur_mut().icon_picker.clear_targets();
                 self.vaults.cur_mut().icon_picker.for_group_edit = true;
-                self.vaults.cur_mut().icon_picker.for_local_terminal = false;
                 self.vaults.cur_mut().panels.icon_picker = true;
             }
             TabsMessage::SaveGroupEdit => {

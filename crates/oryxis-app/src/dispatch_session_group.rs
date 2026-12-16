@@ -190,10 +190,8 @@ impl Oryxis {
                     form.icon_style.clone().or_else(|| Some("boxes".to_string()));
                 ov.icon_picker.color = form.color.clone();
                 ov.icon_picker.hex_input = form.color.clone().unwrap_or_default();
-                ov.icon_picker.for_id = None;
-                ov.icon_picker.for_group_form = false;
+                ov.icon_picker.clear_targets();
                 ov.icon_picker.for_session_group = true;
-                ov.icon_picker.for_local_terminal = false;
                 ov.panels.icon_picker = true;
                 Task::none()
             }
