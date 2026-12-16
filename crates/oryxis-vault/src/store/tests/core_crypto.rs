@@ -100,6 +100,9 @@ fn every_encrypted_field_survives_master_password_change() {
     vault.set_ai_api_key("sk-secret-key").unwrap();
     vault.set_sync_sftp_passphrase("sftp-group-pass").unwrap();
     vault.set_sync_webdav_password("webdav-app-pass").unwrap();
+    vault.set_sync_cloud_grant("onedrive", r#"{"refresh_token":"ms-rt"}"#).unwrap();
+    vault.set_sync_cloud_grant("dropbox", r#"{"refresh_token":"db-rt"}"#).unwrap();
+    vault.set_sync_cloud_grant("github", r#"{"refresh_token":"ghr-rt"}"#).unwrap();
     vault
         .set_files_recent_folders(r#"["/srv/logs","/home/me"]"#)
         .unwrap();
@@ -144,10 +147,34 @@ fn every_encrypted_field_survives_master_password_change() {
         vault.get_sync_webdav_password().unwrap().as_deref(),
         Some("webdav-app-pass")
     );
+    for (provider, grant) in [
+        ("onedrive", r#"{"refresh_token":"ms-rt"}"#),
+        ("dropbox", r#"{"refresh_token":"db-rt"}"#),
+        ("github", r#"{"refresh_token":"ghr-rt"}"#),
+    ] {
+        assert_eq!(vault.get_sync_cloud_grant(provider).unwrap().as_deref(), Some(grant), "{provider}");
+    }
     assert_eq!(
         vault.get_files_recent_folders().unwrap().as_deref(),
         Some(r#"["/srv/logs","/home/me"]"#)
     );
+}
+
+/// A cloud transport's grant is sealed (never in clear in the settings
+/// table), cleared by an empty value, and only the three transports that
+/// have one name a row.
+#[test]
+fn a_cloud_sync_grant_is_sealed_and_named_by_its_transport() {
+    let vault = unlocked_vault();
+    vault.set_sync_cloud_grant("github", r#"{"refresh_token":"ghr_secret"}"#).unwrap();
+    let raw = vault.get_setting("sync_github_grant").unwrap().unwrap();
+    assert!(!raw.contains("ghr_secret"), "the grant sits sealed in the table");
+    assert_eq!(vault.get_sync_cloud_grant("github").unwrap().as_deref(), Some(r#"{"refresh_token":"ghr_secret"}"#));
+    assert_eq!(vault.get_sync_cloud_grant("dropbox").unwrap(), None);
+    vault.set_sync_cloud_grant("github", "").unwrap();
+    assert_eq!(vault.get_sync_cloud_grant("github").unwrap(), None);
+    assert!(vault.set_sync_cloud_grant("webdav", "x").is_err());
+    assert!(vault.get_sync_cloud_grant("sync_github").is_err());
 }
 
 // ── Session logs ──

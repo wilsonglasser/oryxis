@@ -220,6 +220,35 @@ impl VaultStore {
         }
     }
 
+    /// Persist a cloud sync transport's grant (`provider` is the
+    /// transport's token: `onedrive`, `dropbox`, `github`) encrypted at
+    /// rest. The grant is what a sign-in with that service left on THIS
+    /// device (a refresh token, or a token that does not expire): an
+    /// account credential like the WebDAV password, never the group
+    /// passphrase. Empty clears it.
+    pub fn set_sync_cloud_grant(&self, provider: &str, grant: &str) -> Result<(), VaultError> {
+        let key = cloud_grant_key(provider)?;
+        if grant.is_empty() {
+            self.db.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
+            return Ok(());
+        }
+        let encrypted = self.encrypt_field(grant)?;
+        self.set_setting(key, &BASE64.encode(&encrypted))
+    }
+
+    /// Retrieve and decrypt a cloud sync transport's grant.
+    pub fn get_sync_cloud_grant(&self, provider: &str) -> Result<Option<String>, VaultError> {
+        match self.get_setting(cloud_grant_key(provider)?)? {
+            Some(encoded) if !encoded.is_empty() => {
+                let encrypted = BASE64
+                    .decode(encoded.as_bytes())
+                    .map_err(|e| VaultError::Crypto(format!("Base64 decode: {}", e)))?;
+                Ok(Some(self.decrypt_field(&encrypted)?))
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Persist the sync `DeviceIdentity` blob encrypted at rest. The
     /// caller (oryxis-sync) is responsible for the byte layout (see
     /// `crypto::DeviceIdentity::to_bytes`). We treat the bytes as
@@ -249,4 +278,14 @@ impl VaultStore {
         }
     }
 
+}
+
+/// The settings row a cloud sync transport's grant is sealed in. Only
+/// the three transports that have one: anything else names no row.
+fn cloud_grant_key(provider: &str) -> Result<&'static str, VaultError> {
+    SYNC_CLOUD_GRANT_KEYS
+        .iter()
+        .find(|key| key.strip_prefix("sync_").and_then(|k| k.strip_suffix("_grant")) == Some(provider))
+        .copied()
+        .ok_or_else(|| VaultError::NotFound(format!("no cloud sync transport named {provider:?}")))
 }

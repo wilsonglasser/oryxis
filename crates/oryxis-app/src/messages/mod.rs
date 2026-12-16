@@ -81,6 +81,8 @@ mod share;
 pub use share::ShareMessage;
 mod sync;
 pub use sync::SyncMessage;
+mod cloud_sync;
+pub use cloud_sync::{CloudFailure, CloudSyncMessage};
 
 /// The four per-class Privacy Mode gates (issue #78 block 1), each
 /// mirroring a `privacy_mask_*` setting. The usernames class covers
@@ -386,6 +388,8 @@ pub enum Message {
 
     // Sync
     Sync(SyncMessage),
+    /// The cloud sync transports (OneDrive, Dropbox, GitHub).
+    CloudSync(CloudSyncMessage),
 
     // Export / Import
     // Export / import / share (handle_share)

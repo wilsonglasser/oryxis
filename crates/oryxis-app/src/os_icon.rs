@@ -88,6 +88,11 @@ const BRAND_ICONS: &[(&str, &[u8])] = &[
     brand_svg!("windows"),
     brand_svg!("oracle"),
     brand_svg!("kubernetes"),
+    // Sync services (Settings > Sync's transport cards), never a host's
+    // OS: kept out of `canonical_brand_id` on purpose.
+    brand_svg!("dropbox"),
+    brand_svg!("github"),
+    brand_svg!("git"),
 ];
 
 fn brand_handle(id: &str) -> Option<Handle> {
@@ -152,6 +157,10 @@ fn brand_color(id: &str) -> Option<Color> {
         "windows" => Color::from_rgb8(0x00, 0x78, 0xD4),
         "oracle" => Color::from_rgb8(0xC7, 0x4A, 0x3D),
         "kubernetes" => Color::from_rgb8(0x32, 0x6C, 0xE5),
+        // Sync services: the colour their mark is drawn in (Dropbox asks
+        // that its glyph is never recoloured).
+        "dropbox" => Color::from_rgb8(0x00, 0x61, 0xFE),
+        "git" => Color::from_rgb8(0xF0, 0x50, 0x32),
         _ => return None,
     })
 }
@@ -638,6 +647,17 @@ pub(crate) fn provider_icon(provider: &str, fallback_color: Color) -> (BrandIcon
     }
 }
 
+/// (BrandIcon, the colour to draw it in) of a sync service that has a
+/// mark of its own (`dropbox`, `github`, `git`); `None` for the rest,
+/// which take a plain glyph. Drawn in the brand's own colour on a
+/// neutral chip, never recoloured: GitHub's mark may only be black or
+/// white, so it takes `monochrome` (the theme's text colour).
+pub(crate) fn service_icon(id: &str, monochrome: Color) -> Option<(BrandIcon, Color)> {
+    let handle = brand_handle(id)?;
+    let color = if id == "github" { monochrome } else { brand_color(id)? };
+    Some((BrandIcon::Svg(handle), color))
+}
+
 /// Resolve an OS id to (BrandIcon, bg_color). Falls back to the bundled
 /// Tux SVG painted at `fallback_color` when the id matches no known
 /// alias.
@@ -705,6 +725,17 @@ pub(crate) fn resolve_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_sync_service_mark_is_bundled_with_its_colour() {
+        for id in ["dropbox", "github", "git"] {
+            assert!(service_icon(id, Color::WHITE).is_some(), "{id}");
+            assert!(canonical_brand_id(id).is_none(), "{id} is not a host OS");
+        }
+        let (_, github) = service_icon("github", Color::BLACK).unwrap();
+        assert_eq!(github, Color::BLACK, "GitHub's mark is black or white, never a brand colour");
+        assert!(service_icon("onedrive", Color::WHITE).is_none(), "OneDrive takes the plain cloud glyph");
+    }
 
     #[test]
     fn lucide_font_exposes_named_glyphs() {

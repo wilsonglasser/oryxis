@@ -83,6 +83,8 @@ oryxis-terminal = { workspace = true }
 oryxis-vault = { workspace = true }
 oryxis-biometric = { workspace = true }
 oryxis-sync = { workspace = true }
+# The cloud sync transports' sign-in (browser and device code).
+oryxis-oauth = { workspace = true }
 oryxis-cloud = { workspace = true }
 oryxis-plugin-protocol = { workspace = true }
 # `oryxis-cloud-aws` is intentionally NOT a dependency, the AWS

@@ -45,6 +45,14 @@ env:
   # builds use.
   ORYXIS_SIGNALING_URL: ${{ secrets.ORYXIS_SIGNALING_URL }}
   ORYXIS_SIGNALING_TOKEN: ${{ secrets.ORYXIS_SIGNALING_TOKEN }}
+  # Oryxis's own app registrations for the cloud sync transports, baked
+  # in at compile time (`oryxis_sync::cloud::App::oryxis`). Public client
+  # ids, not secrets: repository VARIABLES. Unset, the build shows each
+  # transport as unavailable instead of failing.
+  ORYXIS_ONEDRIVE_CLIENT_ID: ${{ vars.ORYXIS_ONEDRIVE_CLIENT_ID }}
+  ORYXIS_DROPBOX_APP_KEY: ${{ vars.ORYXIS_DROPBOX_APP_KEY }}
+  ORYXIS_GITHUB_CLIENT_ID: ${{ vars.ORYXIS_GITHUB_CLIENT_ID }}
+  ORYXIS_GITHUB_APP_SLUG: ${{ vars.ORYXIS_GITHUB_APP_SLUG }}
   # Stamp the binary as a nightly build at the exact commit. `build.rs`
   # bakes these into ORYXIS_CHANNEL / ORYXIS_GIT_SHA so the in-app
   # nightly updater can tell what it's running and compare against the

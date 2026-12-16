@@ -76,6 +76,30 @@ pub(crate) struct SyncState {
     /// in-flight round's progress + last outcome.
     pub(crate) folder: FolderSyncForm,
     pub(crate) webdav: WebdavSyncForm,
+    /// The cloud transports (OneDrive, Dropbox, GitHub): the account
+    /// each signed in to on this device, its grant, a sign-in under way,
+    /// and the round's progress. One form per provider, so switching
+    /// transports keeps each account.
+    pub(crate) onedrive: CloudSyncForm,
+    pub(crate) dropbox: CloudSyncForm,
+    pub(crate) github: CloudSyncForm,
+    /// The vault's own folder in a cloud transport's app folder or
+    /// repository (`oryxis_sync::cloud::Target::folder`): what the field
+    /// shows, the stored choice, a draft being typed, or a suggestion
+    /// from the vault's name.
+    pub(crate) cloud_folder: String,
+    /// Whether `cloud_folder` is the CHOSEN folder (stored in
+    /// `sync_cloud_folder`). A suggestion or a draft is not: until the
+    /// place's folders were looked at (none there, or one by that name)
+    /// or the person picked or confirmed one, no round runs, so a second
+    /// device never starts an empty folder beside the one its vault
+    /// writes, and a half-typed name never becomes a folder.
+    pub(crate) cloud_folder_saved: bool,
+    /// Where the chosen folder was chosen (`sync_targets::cloud_place_key`:
+    /// the provider and account, or the repository). Another account or
+    /// repository is another place: the folder is chosen there again
+    /// (`Oryxis::cloud_folder_settled`).
+    pub(crate) cloud_folder_place: String,
     /// Transient state for the Git sync transport (remote URL) plus the
     /// in-flight round's progress + last outcome.
     pub(crate) git: GitSyncForm,
@@ -244,6 +268,94 @@ impl RelayWizardForm {
     }
 }
 
+/// A sign-in with a cloud provider, as the card shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum CloudSignIn {
+    #[default]
+    Idle,
+    /// Opening the port, or asking the provider for a code.
+    Starting,
+    /// The browser half is under way: the address it was sent to, so the
+    /// card can offer to open it again.
+    Browser { url: String },
+    /// GitHub's device flow: the code the person types, and where.
+    Device { code: String, uri: String },
+}
+
+/// One cloud transport's state in a vault.
+///
+/// The grant is SHARED with the round and sign-in tasks (`SharedGrant`):
+/// a renewed token is saved by the task that renewed it and never rides
+/// a message. The account, the repository and the grant persist (the
+/// grant sealed: `set_sync_cloud_grant`); everything else is transient.
+#[derive(Default)]
+pub(crate) struct CloudSyncForm {
+    /// Who this device signed in as; `None` = not connected.
+    pub account: Option<oryxis_sync::cloud::Account>,
+    pub grant: oryxis_sync::cloud::SharedGrant,
+    pub sign_in: CloudSignIn,
+    /// Bumped by every sign-in start and cancel: news of an older one
+    /// is dropped.
+    pub sign_in_seq: u64,
+    /// The sign-in task, abort-on-drop: Cancel, Disconnect, a lock or a
+    /// new sign-in drops it, which closes the loopback port or stops the
+    /// device poll.
+    pub sign_in_task: Option<iced::task::Handle>,
+    /// The last sign-in's failure, shown under the button.
+    pub sign_in_error: Option<String>,
+    pub in_progress: bool,
+    pub status: Option<Result<String, String>>,
+    /// GitHub: the repository synced with (`owner/name`), empty until
+    /// chosen.
+    pub repo: String,
+    /// GitHub: the repositories the app is installed on, as last listed;
+    /// `None` = not listed yet.
+    pub repos: Option<Result<Vec<oryxis_sync::cloud::Repository>, String>>,
+    pub repos_loading: bool,
+    /// The vault folders already in the account's app folder (GitHub: in
+    /// the chosen repository), as last listed; `None` = not listed yet.
+    pub folders: Option<Result<Vec<String>, String>>,
+    pub folders_loading: bool,
+    /// "Sync now" asked before the folder could be settled: the round
+    /// runs once the listing settles it.
+    pub round_after_listing: bool,
+}
+
+impl CloudSyncForm {
+    /// Whether this device holds an account and a grant for it.
+    pub(crate) fn connected(&self) -> bool {
+        self.account.is_some() && self.grant.lock().is_ok_and(|g| g.is_some())
+    }
+
+    /// End a sign-in under way (dropping its task closes its port or
+    /// stops its poll) and forget what it showed.
+    pub(crate) fn end_sign_in(&mut self) {
+        self.sign_in_task = None;
+        self.sign_in = CloudSignIn::Idle;
+        self.sign_in_seq = self.sign_in_seq.wrapping_add(1);
+    }
+}
+
+impl SyncState {
+    pub(crate) fn cloud(&self, provider: oryxis_sync::cloud::Provider) -> &CloudSyncForm {
+        use oryxis_sync::cloud::Provider;
+        match provider {
+            Provider::OneDrive => &self.onedrive,
+            Provider::Dropbox => &self.dropbox,
+            Provider::GitHub => &self.github,
+        }
+    }
+
+    pub(crate) fn cloud_mut(&mut self, provider: oryxis_sync::cloud::Provider) -> &mut CloudSyncForm {
+        use oryxis_sync::cloud::Provider;
+        match provider {
+            Provider::OneDrive => &mut self.onedrive,
+            Provider::Dropbox => &mut self.dropbox,
+            Provider::GitHub => &mut self.github,
+        }
+    }
+}
+
 /// State for the relay wizard's second level, "Install on one of your
 /// hosts" (E3): the form, the probe's answer, the parked SSH session
 /// between probe and run, the rendered plan the consent modal shows,
@@ -372,6 +484,12 @@ impl Default for SyncState {
             sftp: SftpSyncForm::default(),
             folder: FolderSyncForm::default(),
             webdav: WebdavSyncForm::default(),
+            onedrive: CloudSyncForm::default(),
+            dropbox: CloudSyncForm::default(),
+            github: CloudSyncForm::default(),
+            cloud_folder: String::new(),
+            cloud_folder_saved: false,
+            cloud_folder_place: String::new(),
             git: GitSyncForm::default(),
             passphrase_input: SecretInput::default(),
             passphrase_known: false,

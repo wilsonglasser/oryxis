@@ -853,7 +853,7 @@ vulnerability disclosure policy.
 
 ## Sync
 
-Five transports, one at a time, all carrying the same encrypted payload.
+Eight transports, one at a time, all carrying the same encrypted payload.
 
 - **Peer-to-peer (default).** Sync vault data between devices over QUIC,
   no cloud dependency and no account.
@@ -890,6 +890,18 @@ Five transports, one at a time, all carrying the same encrypted payload.
   DETECTS a conflict rather than healing one afterwards (`If-Match` on
   the ETag), and it warns when a `http://` URL would send the password
   in the clear.
+- **OneDrive, Dropbox, GitHub.** The snapshot in your own account, with
+  no client installed and no Oryxis server in between: you sign in
+  (OneDrive and Dropbox in the browser, GitHub with a code typed on its
+  device page), the access stays sealed in the vault on that device, and
+  the provider only ever stores ciphertext. OneDrive and Dropbox write
+  to the app's own folder (Apps › Oryxis) and nothing else; GitHub
+  commits to a repository you install the Oryxis app on, one commit per
+  change. Each vault syncs in a folder of its own there, picked on the
+  card among the ones the account already holds, so one account carries
+  several vaults. Every write is checked against what was read (an eTag, a rev,
+  the branch head), so two devices writing at once merge instead of
+  overwriting each other.
 - **Auto or manual.** Snapshot transports reconcile on a five-minute
   cadence in Auto, and only on demand in Manual. None of them runs while
   the vault is locked.

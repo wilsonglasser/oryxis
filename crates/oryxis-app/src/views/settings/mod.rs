@@ -39,6 +39,7 @@ mod monitoring;
 mod sftp;
 mod shortcuts;
 mod sync;
+mod sync_cloud;
 mod terminal;
 mod vaults;
 

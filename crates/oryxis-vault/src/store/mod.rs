@@ -468,8 +468,15 @@ pub const ENCRYPTED_SETTING_KEYS: &[&str] = &[
     "files_recent_folders",
     "sync_sftp_passphrase",
     "sync_webdav_password",
+    "sync_onedrive_grant",
+    "sync_dropbox_grant",
+    "sync_github_grant",
     "sync_device_identity",
 ];
+
+/// The rows the cloud sync transports seal their grants in (every one of
+/// them in [`ENCRYPTED_SETTING_KEYS`]).
+pub const SYNC_CLOUD_GRANT_KEYS: [&str; 3] = ["sync_onedrive_grant", "sync_dropbox_grant", "sync_github_grant"];
 
 /// Vault store, manages SQLite database with encrypted secrets.
 pub struct VaultStore {

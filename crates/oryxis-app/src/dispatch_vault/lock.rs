@@ -190,6 +190,7 @@ impl Oryxis {
                         entry.proxy_password = None;
                     }
                     self.sweep_sync_passphrase();
+                    self.sweep_cloud_sync();
                     // Land the keyboard in the unlock field so the user
                     // returning to the machine just types the password:
                     // in the window that shows this vault's lock screen.
@@ -248,6 +249,7 @@ impl Oryxis {
                         // stored value an open edit caches) must not
                         // outlive the key behind the lock screen.
                         self.sweep_sync_passphrase();
+                        self.sweep_cloud_sync();
                         // What this lock severs is THIS vault's: its tabs,
                         // its SFTP tabs. Another open vault's sessions go on
                         // (each vault locks on its own).

@@ -41,13 +41,8 @@ settle
 click (60, 463)
 settle
 expect "Transport"
-# The transport row is the first recorded content row: Tab from the
-# search rings it, and Right cycles p2p -> sftp -> folder.
-click #search-settings
-settle
-type tab
-type right
-type right
+# The transports are cards: pick Folder.
+click "Folder"
 settle
 # Folder card is up. Point it at an existing directory (the snapshot
 # is written as <dir>/oryxis-sync.bin), set the group passphrase and

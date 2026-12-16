@@ -29,6 +29,14 @@ subtle = "2"
 # Same TLS as the app: the OS verifies certificates, aws-lc-rs (the one
 # backend in the tree) does the crypto.
 reqwest = { version = "0.13", features = ["json", "rustls"], default-features = false }
+# The cloud transports (OneDrive, Dropbox, GitHub): the sign-in and the
+# token renewal, and what their APIs need.
+oryxis-oauth = { workspace = true }
+zeroize = { workspace = true }
+base64 = { workspace = true }
+url = "2"
 
 [dev-dependencies]
 tempfile = "3"
+# The cloud transports' tests play each provider's API on this machine.
+axum = "0.8"

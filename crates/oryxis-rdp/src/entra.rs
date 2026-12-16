@@ -30,8 +30,7 @@ use picky::jose::jws::{Jws, JwsAlg};
 use picky::key::PrivateKey;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
+use oryxis_oauth::{Loopback, Ports};
 use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::RdpError;
@@ -45,15 +44,9 @@ const LOGIN_HOST: &str = "https://login.microsoftonline.com";
 /// The authority a multi-tenant app signs in at: any work or school
 /// account, the tenant decided by the account.
 const COMMON: &str = "common";
-const MAX_AUTHORITY_RESPONSE: usize = 64 * 1024;
-const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
-/// CHOSEN: long enough for a password, a second factor and a consent
-/// page; past it the port closes and the dial ends.
-pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// The browser's request at the loopback port: a request line, headers
-/// and (`form_post`) a form. Anything bigger is not Entra's answer.
-const MAX_REQUEST: usize = 16 * 1024;
-const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// Past it the port closes and the dial ends (`oryxis_oauth`'s, CHOSEN
+/// there).
+pub use oryxis_oauth::SIGN_IN_TIMEOUT;
 
 /// The app registration the sign-in runs as.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,19 +102,13 @@ fn resource_uri(host: &str) -> Result<String, RdpError> {
 
 /// The words of the page the browser shows once the answer arrived (the
 /// app's, in the person's language).
-#[derive(Debug, Clone)]
-pub struct SignInPage {
-    /// The sign-in reached the app.
-    pub done: String,
-    /// Entra refused; the reason follows on the page.
-    pub failed: String,
-}
+pub use oryxis_oauth::Page as SignInPage;
 
 /// A sign-in under way: the browser has to be sent to [`Self::url`], then
 /// [`Self::finish`] waits for its answer.
 pub struct EntraSignIn {
     url: String,
-    listeners: Vec<TcpListener>,
+    loopback: Loopback,
     page: SignInPage,
     pending: Pending,
 }
@@ -152,17 +139,16 @@ impl EntraSignIn {
         }
         let authority = app.authority()?;
         let resource_uri = resource_uri(host)?;
-        let listeners = loopback_listeners().await?;
-        let port = listeners[0].local_addr().map_err(|e| RdpError::Entra(e.to_string()))?.port();
+        let loopback = Loopback::open(Ports::Any).await.map_err(|e| RdpError::Entra(e.to_string()))?;
+        let port = loopback.port();
         // Written exactly as registered (`http://localhost`, no path):
         // Entra ignores a loopback redirect's port and nothing else.
         let redirect_uri = format!("http://localhost:{port}");
         let key = tokio::task::spawn_blocking(PopKey::generate)
             .await
             .map_err(|e| RdpError::Entra(format!("the proof-of-possession key: {e}")))??;
-        let state = random_token()?;
-        let code_verifier = Zeroizing::new(random_token()?);
-        let code_challenge = URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(code_verifier.as_bytes()));
+        let state = oryxis_oauth::pkce::random_token().map_err(|e| RdpError::Entra(e.to_string()))?;
+        let pkce = oryxis_oauth::pkce::Pkce::new().map_err(|e| RdpError::Entra(e.to_string()))?;
         let query = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("client_id", app.client_id.trim())
             .append_pair("response_type", "code")
@@ -173,21 +159,21 @@ impl EntraSignIn {
             .append_pair("scope", &resource_uri)
             .append_pair("redirect_uri", &redirect_uri)
             .append_pair("state", &state)
-            .append_pair("code_challenge", &code_challenge)
+            .append_pair("code_challenge", &pkce.challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("prompt", "select_account")
             .finish();
         let url = format!("{authority}/oauth2/v2.0/authorize?{query}");
         Ok(Self {
             url,
-            listeners,
+            loopback,
             page,
             pending: Pending {
                 client_id: app.client_id.trim().to_owned(),
                 authority,
                 redirect_uri,
                 state,
-                code_verifier,
+                code_verifier: pkce.verifier,
                 resource_uri,
                 key,
             },
@@ -203,10 +189,11 @@ impl EntraSignIn {
     /// trade its code for the desktop's token. Dropping the future closes
     /// the port.
     pub async fn finish(self) -> Result<EntraLogin, RdpError> {
-        let code = tokio::time::timeout(SIGN_IN_TIMEOUT, wait_for_code(&self.listeners, &self.pending.state, &self.page))
+        let code = tokio::time::timeout(SIGN_IN_TIMEOUT, self.loopback.wait_for_code(&self.pending.state, &self.page))
             .await
-            .map_err(|_| RdpError::Entra("the sign-in in the browser did not finish in time".into()))??;
-        drop(self.listeners);
+            .map_err(|_| RdpError::Entra("the sign-in in the browser did not finish in time".into()))?
+            .map_err(|e| RdpError::Entra(e.to_string()))?;
+        drop(self.loopback);
         let pending = self.pending;
         let req_cnf = pending.key.req_cnf()?;
         let form = Zeroizing::new(
@@ -346,245 +333,6 @@ pub(crate) async fn exchange(
     Ok(())
 }
 
-/// The loopback port, on IPv4 and (when it can be had) the same port on
-/// IPv6: `localhost` in the browser may resolve to either.
-async fn loopback_listeners() -> Result<Vec<TcpListener>, RdpError> {
-    let v4 = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
-        .await
-        .map_err(|e| RdpError::Entra(format!("opening a port for the browser's answer: {e}")))?;
-    let port = v4.local_addr().map_err(|e| RdpError::Entra(e.to_string()))?.port();
-    let mut listeners = vec![v4];
-    match TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, port)).await {
-        Ok(v6) => listeners.push(v6),
-        Err(e) => tracing::debug!("rdp: entra: no IPv6 loopback on port {port}: {e}"),
-    }
-    Ok(listeners)
-}
-
-/// 32 random bytes, Base64URL: the `state` and the PKCE verifier.
-fn random_token() -> Result<String, RdpError> {
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| RdpError::Entra(format!("the random source: {e}")))?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
-}
-
-/// Accept connections until one carries the answer to THIS sign-in (its
-/// `state`): a code, or Entra's refusal. Anything else (a favicon, a
-/// stray request, another sign-in's answer) is answered and passed over.
-/// Each connection is read on its own, so a browser's idle preconnect
-/// cannot hold up the one that carries the answer.
-async fn wait_for_code(listeners: &[TcpListener], state: &str, page: &SignInPage) -> Result<Zeroizing<String>, RdpError> {
-    let state: std::sync::Arc<str> = state.into();
-    let page = std::sync::Arc::new(page.clone());
-    let mut reading = tokio::task::JoinSet::new();
-    loop {
-        tokio::select! {
-            accepted = accept_any(listeners) => {
-                let stream = accepted.map_err(|e| RdpError::Entra(e.to_string()))?;
-                reading.spawn(serve_request(stream, std::sync::Arc::clone(&state), std::sync::Arc::clone(&page)));
-            }
-            Some(served) = reading.join_next(), if !reading.is_empty() => {
-                match served {
-                    Ok(Some(Ok(code))) => return Ok(code),
-                    Ok(Some(Err(reason))) => return Err(RdpError::Entra(reason)),
-                    Ok(None) | Err(_) => {}
-                }
-            }
-        }
-    }
-}
-
-/// One connection at the loopback port: read, judged, answered. `None`
-/// when it was not this sign-in's answer.
-async fn serve_request(mut stream: TcpStream, state: std::sync::Arc<str>, page: std::sync::Arc<SignInPage>) -> Option<Result<Zeroizing<String>, String>> {
-    let request = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_request(&mut stream)).await {
-        Ok(Ok(request)) => request,
-        Ok(Err(e)) => {
-            tracing::debug!("rdp: entra: a request at the loopback port was not read: {e}");
-            return None;
-        }
-        Err(_) => return None,
-    };
-    match read_answer(&request, &state) {
-        Answer::Code(code) => {
-            respond(&mut stream, "200 OK", &page_html(&page.done, None)).await;
-            Some(Ok(code))
-        }
-        Answer::Refused(reason) => {
-            respond(&mut stream, "200 OK", &page_html(&page.failed, Some(&reason))).await;
-            Some(Err(reason))
-        }
-        Answer::NotThisSignIn => {
-            respond(&mut stream, "400 Bad Request", "").await;
-            None
-        }
-        Answer::NotFound => {
-            respond(&mut stream, "404 Not Found", "").await;
-            None
-        }
-    }
-}
-
-async fn accept_any(listeners: &[TcpListener]) -> std::io::Result<TcpStream> {
-    std::future::poll_fn(|cx| {
-        for listener in listeners {
-            if let std::task::Poll::Ready(accepted) = listener.poll_accept(cx) {
-                return std::task::Poll::Ready(accepted.map(|(stream, _)| stream));
-            }
-        }
-        std::task::Poll::Pending
-    })
-    .await
-}
-
-/// One HTTP request as it arrived: what is needed of it.
-#[derive(Debug)]
-struct Request {
-    method: String,
-    target: String,
-    content_type: String,
-    body: Vec<u8>,
-}
-
-impl Drop for Request {
-    fn drop(&mut self) {
-        // The code rides the target or the body.
-        self.target.zeroize();
-        self.body.zeroize();
-    }
-}
-
-async fn read_request(stream: &mut TcpStream) -> std::io::Result<Request> {
-    let invalid = |what: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, what.to_owned());
-    let mut buffer = Zeroizing::new(Vec::with_capacity(2048));
-    let head_end = loop {
-        if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
-            break end;
-        }
-        if buffer.len() >= MAX_REQUEST {
-            return Err(invalid("request too large"));
-        }
-        let mut chunk = [0u8; 2048];
-        let read = stream.read(&mut chunk).await?;
-        if read == 0 {
-            return Err(invalid("the request ended early"));
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-        chunk.zeroize();
-    };
-    let head = std::str::from_utf8(&buffer[..head_end]).map_err(|_| invalid("the request head is not text"))?;
-    let mut lines = head.split("\r\n");
-    let mut request_line = lines.next().unwrap_or_default().split(' ');
-    let mut request = Request {
-        method: request_line.next().unwrap_or_default().to_owned(),
-        target: request_line.next().unwrap_or_default().to_owned(),
-        content_type: String::new(),
-        body: Vec::new(),
-    };
-    let mut length = 0usize;
-    for line in lines {
-        let Some((name, value)) = line.split_once(':') else { continue };
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("content-length") {
-            length = value.parse().map_err(|_| invalid("a bad content length"))?;
-        } else if name.eq_ignore_ascii_case("content-type") {
-            request.content_type = value.to_ascii_lowercase();
-        }
-    }
-    let body_start = head_end + 4;
-    let body_end = body_start.checked_add(length).filter(|end| *end <= MAX_REQUEST).ok_or_else(|| invalid("request too large"))?;
-    while buffer.len() < body_end {
-        let mut chunk = [0u8; 2048];
-        let read = stream.read(&mut chunk).await?;
-        if read == 0 {
-            return Err(invalid("the request ended early"));
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-        chunk.zeroize();
-    }
-    request.body = buffer[body_start..body_end].to_vec();
-    Ok(request)
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Answer {
-    Code(Zeroizing<String>),
-    /// Entra's `error` (and its description) for this sign-in.
-    Refused(String),
-    /// A request at the right address that is not this sign-in's answer.
-    NotThisSignIn,
-    NotFound,
-}
-
-/// What a request at the loopback port says: the parameters ride the
-/// address (`query`) or a form (`form_post`), at the root path.
-fn read_answer(request: &Request, state: &str) -> Answer {
-    let (path, query) = request.target.split_once('?').unwrap_or((request.target.as_str(), ""));
-    if path != "/" && !path.is_empty() {
-        return Answer::NotFound;
-    }
-    let params: &[u8] = match request.method.as_str() {
-        "GET" => query.as_bytes(),
-        "POST" if request.content_type.starts_with("application/x-www-form-urlencoded") => &request.body,
-        _ => return Answer::NotThisSignIn,
-    };
-    let (mut code, mut returned_state, mut error, mut description) = (None, None, None, None);
-    for (name, value) in url::form_urlencoded::parse(params) {
-        match name.as_ref() {
-            "code" => code = Some(Zeroizing::new(value.into_owned())),
-            "state" => returned_state = Some(value.into_owned()),
-            "error" => error = Some(value.into_owned()),
-            "error_description" => description = Some(value.into_owned()),
-            _ => {}
-        }
-    }
-    if returned_state.as_deref() != Some(state) {
-        return Answer::NotThisSignIn;
-    }
-    match (code, error) {
-        (_, Some(error)) => Answer::Refused(match description {
-            Some(description) => format!("{error}: {description}"),
-            None => error,
-        }),
-        (Some(code), None) if !code.is_empty() => Answer::Code(code),
-        _ => Answer::NotThisSignIn,
-    }
-}
-
-async fn respond(stream: &mut TcpStream, status: &str, body: &str) {
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
-}
-
-fn page_html(headline: &str, detail: Option<&str>) -> String {
-    let detail = detail.map(|d| format!("<p><code>{}</code></p>", escape_html(d))).unwrap_or_default();
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Oryxis</title></head>\
-         <body style=\"font-family:system-ui,sans-serif;margin:3em\"><h2>{}</h2>{detail}</body></html>",
-        escape_html(headline)
-    )
-}
-
-fn escape_html(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 #[derive(Debug)]
 enum AuthorityError {
     Network(String),
@@ -602,50 +350,14 @@ impl fmt::Display for AuthorityError {
     }
 }
 
-/// POST a form to Entra over HTTPS (platform roots, no redirects), the
-/// answer capped. A client per call: the session thread has its own
-/// runtime and a client's pooled connections belong to the one that made
-/// them.
+/// POST a form to Entra (HTTPS, no redirects, the answer capped), its
+/// failure split the way the dial needs it: unreachable or not.
 async fn authority_post(url: &str, form: &[u8]) -> Result<Zeroizing<Vec<u8>>, AuthorityError> {
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(HTTP_TIMEOUT)
-        .build()
-        .map_err(|e| AuthorityError::Other(format!("the HTTPS client: {e}")))?;
-    let network = |e: reqwest::Error| {
-        if e.is_connect() || e.is_timeout() {
-            AuthorityError::Network(e.to_string())
-        } else {
-            AuthorityError::Other(e.to_string())
-        }
-    };
-    let mut response = client
-        .post(url)
-        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(form.to_vec())
-        .send()
-        .await
-        .map_err(network)?;
-    let status = response.status();
-    let mut body = Zeroizing::new(Vec::new());
-    while let Some(chunk) = response.chunk().await.map_err(network)? {
-        if body.len() + chunk.len() > MAX_AUTHORITY_RESPONSE {
-            return Err(AuthorityError::Other("Entra's answer is too large".into()));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    if !status.is_success() {
-        let described = serde_json::from_slice::<ErrorResponse>(&body)
-            .ok()
-            .and_then(|e| e.error_description.or(e.error))
-            .map(|d| d.lines().next().unwrap_or_default().to_owned());
-        return Err(AuthorityError::Refused(match described {
-            Some(text) => text,
-            None => format!("Entra answered HTTP {status}"),
-        }));
-    }
-    Ok(body)
+    oryxis_oauth::post_form(url, form).await.map_err(|e| match e {
+        oryxis_oauth::Error::Network(text) => AuthorityError::Network(text),
+        refused @ oryxis_oauth::Error::Refused { .. } => AuthorityError::Refused(refused.to_string()),
+        other => AuthorityError::Other(other.to_string()),
+    })
 }
 
 fn validate_token(token: &TokenResponse, resource_uri: &str) -> Result<Duration, RdpError> {
@@ -774,24 +486,9 @@ struct NonceResponse {
     nonce: String,
 }
 
-#[derive(Deserialize)]
-struct ErrorResponse {
-    error: Option<String>,
-    error_description: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn request(method: &str, target: &str, content_type: &str, body: &str) -> Request {
-        Request {
-            method: method.into(),
-            target: target.into(),
-            content_type: content_type.into(),
-            body: body.as_bytes().to_vec(),
-        }
-    }
 
     #[test]
     fn the_resource_is_the_desktop_by_name() {
@@ -825,32 +522,7 @@ mod tests {
         assert_eq!(rsa_jwk_thumbprint(&jwk).unwrap(), "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs");
     }
 
-    #[test]
-    fn the_code_is_taken_only_with_this_sign_ins_state() {
-        let ok = read_answer(&request("GET", "/?code=abc&state=s1", "", ""), "s1");
-        assert_eq!(ok, Answer::Code(Zeroizing::new("abc".into())));
-        // Another sign-in's answer, or none at all, is passed over.
-        assert_eq!(read_answer(&request("GET", "/?code=abc&state=other", "", ""), "s1"), Answer::NotThisSignIn);
-        assert_eq!(read_answer(&request("GET", "/?code=abc", "", ""), "s1"), Answer::NotThisSignIn);
-        assert_eq!(read_answer(&request("GET", "/favicon.ico", "", ""), "s1"), Answer::NotFound);
-        // A form_post answer reads the same.
-        let posted = read_answer(
-            &request("POST", "/", "application/x-www-form-urlencoded", "code=xyz&state=s1"),
-            "s1",
-        );
-        assert_eq!(posted, Answer::Code(Zeroizing::new("xyz".into())));
-    }
 
-    #[test]
-    fn entras_refusal_is_reported_with_its_reason() {
-        let refused = read_answer(
-            &request("GET", "/?error=consent_required&error_description=AADSTS65001%3A+no+consent&state=s1", "", ""),
-            "s1",
-        );
-        assert_eq!(refused, Answer::Refused("consent_required: AADSTS65001: no consent".into()));
-        // A refusal for another sign-in is not this one's.
-        assert_eq!(read_answer(&request("GET", "/?error=x&state=s2", "", ""), "s1"), Answer::NotThisSignIn);
-    }
 
     #[test]
     fn the_token_must_be_bound_and_for_this_desktop() {
@@ -879,35 +551,5 @@ mod tests {
         assert_eq!((claims["at"].as_str(), claims["nonce"].as_str()), (Some("the-token"), Some("server-nonce")));
         assert_eq!(claims["client_claims"], r#"{"aad_nonce":"aad-nonce"}"#);
         assert_eq!(rsa_jwk_thumbprint(&claims["cnf"]["jwk"]).unwrap(), key.key_id);
-    }
-
-    #[test]
-    fn the_page_never_carries_markup_from_the_answer() {
-        assert!(!page_html("done", Some("<script>x</script>")).contains("<script>"));
-    }
-
-    #[tokio::test]
-    async fn the_loopback_port_hands_back_the_code() {
-        let listeners = loopback_listeners().await.unwrap();
-        let port = listeners[0].local_addr().unwrap().port();
-        let page = SignInPage { done: "Signed in".into(), failed: "Failed".into() };
-        let waiting = tokio::spawn(async move { wait_for_code(&listeners, "s1", &page).await.map(|c| c.to_string()) });
-        let ask = |target: &'static str| async move {
-            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-            stream
-                .write_all(format!("GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
-                .await
-                .unwrap();
-            let mut answer = String::new();
-            stream.read_to_string(&mut answer).await.unwrap();
-            answer
-        };
-        // An idle connection (a browser's preconnect) holds nothing up.
-        let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        // A stray request: answered, and the port keeps waiting.
-        assert!(ask("/favicon.ico").await.starts_with("HTTP/1.1 404"));
-        let done = ask("/?code=the-code&state=s1").await;
-        assert!(done.starts_with("HTTP/1.1 200") && done.contains("Signed in"), "{done}");
-        assert_eq!(waiting.await.unwrap().unwrap(), "the-code");
     }
 }

@@ -149,7 +149,7 @@ impl Oryxis {
     /// committed. A user who kept typing during the round keeps their
     /// edit (and gets the hint recomputed against the new stored value):
     /// dropping those keystrokes would look like the field eating input.
-    fn settle_sync_passphrase(&mut self, succeeded: bool) {
+    pub(crate) fn settle_sync_passphrase(&mut self, succeeded: bool) {
         let Some(sealed) = self.vaults.cur_mut().sync.passphrase_sealed.take() else {
             return;
         };
@@ -673,6 +673,9 @@ impl Oryxis {
                     self.vaults.cur_mut().sync.folder.status = None;
                     self.vaults.cur_mut().sync.git.status = None;
                     self.vaults.cur_mut().sync.webdav.status = None;
+                    for provider in oryxis_sync::cloud::Provider::ALL {
+                        self.vaults.cur_mut().sync.cloud_mut(provider).status = None;
+                    }
                     if !self.sync_uses_p2p() {
                         self.stop_sync_engine();
                     } else if self.vaults.cur().sync.enabled {
@@ -685,6 +688,18 @@ impl Oryxis {
                 // the git card can be on screen.
                 if self.vaults.cur().sync.transport == "git" {
                     tasks.push(crate::dispatch_git_sync::git_availability_task());
+                }
+                // GitHub's card lists the repositories the app reaches;
+                // list them the first time it shows.
+                if self.vaults.cur().sync.transport == "github" && self.vaults.cur().sync.github.repos.is_none() {
+                    tasks.push(self.handle_cloud_sync(crate::app::CloudSyncMessage::GithubLoadRepos));
+                }
+                // A cloud card shows the vault folders already there; list
+                // them the first time it shows.
+                if let Some(provider) = oryxis_sync::cloud::Provider::from_token(&self.vaults.cur().sync.transport)
+                    && self.vaults.cur().sync.cloud(provider).folders.is_none()
+                {
+                    tasks.push(self.handle_cloud_sync(crate::app::CloudSyncMessage::CloudLoadFolders(provider)));
                 }
                 return if tasks.is_empty() {
                     Task::none()
@@ -914,7 +929,13 @@ impl Oryxis {
                     "webdav" if !self.vaults.cur().sync.webdav.in_progress => {
                         return self.run_webdav_sync_round(SyncRoundTrigger::Auto);
                     }
-                    _ => {}
+                    // The cloud transports: `run_cloud_sync_round`
+                    // checks `in_progress` itself.
+                    other => {
+                        if let Some(provider) = oryxis_sync::cloud::Provider::from_token(other) {
+                            return self.run_cloud_sync_round(provider, SyncRoundTrigger::Auto);
+                        }
+                    }
                 }
             }
             SyncMessage::SftpDone(result) => {

@@ -48,7 +48,7 @@ impl Oryxis {
     /// typed now. Matched on the error text because the failure
     /// arrives as an engine `String`; "Decryption failed" is stable
     /// (pinned by the vault tests).
-    fn sync_passphrase_recovery_hint(
+    pub(super) fn sync_passphrase_recovery_hint(
         &self,
         status: &Result<String, String>,
     ) -> Option<Element<'_, Message>> {
@@ -80,7 +80,7 @@ impl Oryxis {
     /// no passphrase is stored yet. The keynav slot covers the whole
     /// read-only row (activate = change); in edit mode the field and its
     /// reveal eye are the stops.
-    fn sync_passphrase_block(
+    pub(super) fn sync_passphrase_block(
         &self,
         id: &'static str,
         width: Length,
@@ -364,82 +364,137 @@ impl Oryxis {
         sftp_section_col
     }
 
-    /// The transports, in picker order: settings token, label key, and
-    /// whether the config block below the picker belongs to it.
+    /// The transports, as the cards group them: (group label key,
+    /// [(token, name key, one-line key, mark)]).
     ///
     /// A TABLE and not a chain of `if`s, because the chain is what let
     /// the folder and Git transports ship with the P2P surface still
     /// attached: every place that had to name a transport named it by
     /// exclusion instead. Adding one here is a single row.
-    const TRANSPORTS: &'static [(&'static str, &'static str)] = &[
-        ("p2p", "sync_transport_p2p"),
-        ("sftp", "sync_transport_sftp"),
-        ("folder", "sync_transport_folder"),
-        ("git", "sync_transport_git"),
-        ("webdav", "sync_transport_webdav"),
+    const TRANSPORT_GROUPS: &'static [(&'static str, &'static [TransportCard])] = &[
+        (
+            "sync_transport_group_cloud",
+            &[
+                ("dropbox", "sync_transport_dropbox", "sync_transport_sub_app_folder", Mark::Brand("dropbox")),
+                ("onedrive", "sync_transport_onedrive", "sync_transport_sub_app_folder", Mark::Glyph(Glyph::Cloud)),
+                ("github", "sync_transport_github", "sync_transport_sub_github", Mark::Brand("github")),
+            ],
+        ),
+        (
+            "sync_transport_group_server",
+            &[
+                ("sftp", "sync_transport_sftp", "sync_transport_sub_sftp", Mark::Glyph(Glyph::Server)),
+                ("git", "sync_transport_git", "sync_transport_sub_git", Mark::Brand("git")),
+                ("webdav", "sync_transport_webdav", "sync_transport_sub_webdav", Mark::Glyph(Glyph::Globe)),
+            ],
+        ),
+        (
+            "sync_transport_group_local",
+            &[
+                ("p2p", "sync_transport_p2p", "sync_transport_sub_p2p", Mark::Glyph(Glyph::Network)),
+                ("folder", "sync_transport_folder", "sync_transport_sub_folder", Mark::Glyph(Glyph::Folder)),
+            ],
+        ),
     ];
 
-    /// Transport card: the transport picker plus, under it, the
-    /// selected transport's config block.
-    fn sync_transport_card(&self, is_sftp: bool) -> Element<'_, Message> {
-        // Labels are translated, so the picker round-trips through them
-        // and back to the token. Built once and shared by the pick_list
-        // and the Left/Right cycle so the two cannot disagree.
-        let labels: Vec<String> = Self::TRANSPORTS
-            .iter()
-            .map(|(_, key)| crate::i18n::t(key).to_string())
-            .collect();
-        let selected = Self::TRANSPORTS
-            .iter()
-            .position(|(token, _)| *token == self.vaults.cur().sync.transport)
-            // An unknown token (a settings row from a newer build)
-            // shows as P2P rather than an empty picker.
-            .unwrap_or(0);
-        let transport_selected = labels[selected].clone();
+    /// Cards per row. CHOSEN: the largest group's size, so a group is one
+    /// row and every card has the same width.
+    const TRANSPORT_COLUMNS: usize = 3;
 
-        let to_message = {
-            let labels = labels.clone();
-            move |v: String| {
-                let token = labels
-                    .iter()
-                    .position(|l| *l == v)
-                    .map_or("p2p", |idx| Self::TRANSPORTS[idx].0);
-                Message::Sync(SyncMessage::TransportChanged(token.to_string()))
-            }
+    /// One transport's card: its mark, name and one line, the chosen one
+    /// outlined in the accent. A Settings row of its own (Enter picks).
+    fn transport_tile<'a>(&self, card: &'a TransportCard, chosen: bool) -> Element<'a, Message> {
+        let c = OryxisColors::t();
+        let (token, name_key, line_key, mark) = *card;
+        let glyph = match mark {
+            Mark::Brand(id) => match crate::os_icon::service_icon(id, c.text_primary) {
+                Some((icon, color)) => icon.view(18.0, color),
+                None => iced_fonts::lucide::cloud().size(18).color(c.text_primary).boxed(),
+            },
+            Mark::Glyph(glyph) => glyph.text().size(18).color(c.text_primary).boxed(),
         };
-        // Left/Right cycle the transports without opening the dropdown.
-        let (transport_prev, transport_next) = crate::keynav::slots::cycle_pair(
-            &labels,
-            &transport_selected,
-            to_message.clone(),
-        );
-        let transport_pick = pick_list(
-            Some(transport_selected),
-            labels,
-            |s: &String| s.clone(),
-        )
-        .on_select(to_message)
-        .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
-        .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
-        .text_size(13)
-        .padding(10)
-        .style(crate::widgets::rounded_pick_list_style);
-        let transport_row = self.settings_nav_slot_labeled(
-            t("sync_transport_field"),
-            crate::keynav::RowAction::picker(transport_prev, transport_next),
-            8.0,
-            dir_row(vec![
-                text(crate::i18n::t("sync_transport_field"))
-                    .size(13)
-                    .color(OryxisColors::t().text_secondary)
-                    .boxed(),
-                Space::new().width(Length::Fill).boxed(),
-                transport_pick.boxed(),
-            ])
-            .align_y(iced::Alignment::Center)
-            .boxed(),
-        );
-        let mut transport_col = column![transport_row];
+        let chip = c.bg_selected;
+        let chip = container(glyph)
+            .width(36)
+            .height(36)
+            .center_x(36)
+            .center_y(36)
+            .style(move |_: &iced::Theme| container::Style {
+                background: Some(Background::Color(chip)),
+                border: Border { radius: Radius::from(8.0), ..Default::default() },
+                ..Default::default()
+            });
+        let words = column![
+            text(t(name_key)).size(13).color(c.text_primary),
+            Space::new().height(2),
+            text(t(line_key)).size(11).color(c.text_muted),
+        ]
+        .width(Length::Fill)
+        .align_x(dir_align_x());
+        let mut parts = vec![chip.boxed(), Space::new().width(10).boxed(), words.boxed()];
+        if chosen {
+            parts.push(iced_fonts::lucide::circle_check().size(16).color(c.accent).boxed());
+        }
+        let body = dir_row(parts).align_y(iced::Alignment::Center);
+        let msg = Message::Sync(SyncMessage::TransportChanged(token.to_string()));
+        let tile = button(body)
+            .on_press(msg.clone())
+            .padding(10)
+            .width(Length::Fill)
+            .style(move |_: &iced::Theme, status: BtnStatus| {
+                let c = OryxisColors::t();
+                let tint = |t: f32| crate::theme::mix(c.bg_selected, c.accent, t);
+                let background = match (chosen, status) {
+                    (true, BtnStatus::Pressed) => tint(0.26),
+                    (true, BtnStatus::Hovered) => tint(0.18),
+                    (true, _) => tint(0.10),
+                    (false, BtnStatus::Pressed) => tint(0.12),
+                    (false, BtnStatus::Hovered) => c.bg_selected,
+                    (false, _) => c.bg_surface,
+                };
+                button::Style {
+                    background: Some(Background::Color(background)),
+                    text_color: c.text_primary,
+                    border: Border {
+                        radius: Radius::from(8.0),
+                        color: if chosen { c.accent } else { c.border },
+                        width: if chosen { 2.0 } else { 1.0 },
+                    },
+                    ..Default::default()
+                }
+            });
+        self.settings_nav_slot_labeled(t(name_key), crate::keynav::RowAction::activate(msg), 8.0, tile.boxed())
+    }
+
+    /// Transport card: the transports as cards in their groups plus,
+    /// under them, the selected transport's config block.
+    fn sync_transport_card(&self, is_sftp: bool) -> Element<'_, Message> {
+        let c = OryxisColors::t();
+        let current = self.vaults.cur().sync.transport.as_str();
+        // An unknown token (a settings row from a newer build) shows as
+        // P2P rather than as nothing chosen.
+        let known = Self::TRANSPORT_GROUPS.iter().any(|(_, cards)| cards.iter().any(|card| card.0 == current));
+        let chosen = if known { current } else { "p2p" };
+        let mut transport_col = iced::widget::Column::<iced::Element<'_, _>>::new();
+        for (i, (group_key, cards)) in Self::TRANSPORT_GROUPS.iter().enumerate() {
+            if i > 0 {
+                transport_col = transport_col.push(Space::new().height(12).boxed());
+            }
+            let mut row: Vec<Element<'_, Message>> = Vec::new();
+            for slot in 0..Self::TRANSPORT_COLUMNS {
+                if slot > 0 {
+                    row.push(Space::new().width(8).boxed());
+                }
+                row.push(match cards.get(slot) {
+                    Some(card) => container(self.transport_tile(card, card.0 == chosen)).width(Length::FillPortion(1)).boxed(),
+                    None => Space::new().width(Length::FillPortion(1)).boxed(),
+                });
+            }
+            transport_col = transport_col
+                .push(text(t(group_key)).size(11).color(c.text_secondary).boxed())
+                .push(Space::new().height(6).boxed())
+                .push(dir_row(row).boxed());
+        }
         // The selected transport's config joins the Transport card so
         // the picker and its settings read as one theme; built here so
         // the keyboard rows record before Options renders.
@@ -448,11 +503,18 @@ impl Oryxis {
             "folder" => Some(self.sync_folder_card()),
             "git" => Some(self.sync_git_card()),
             "webdav" => Some(self.sync_webdav_card()),
-            _ => None,
+            other => oryxis_sync::cloud::Provider::from_token(other).map(|p| self.sync_cloud_card(p)),
         };
         if let Some(config) = config {
+            // A rule between the choice and the chosen one's settings.
+            let rule = container(Space::new().height(1)).width(Length::Fill).style(|_: &iced::Theme| container::Style {
+                background: Some(Background::Color(OryxisColors::t().border)),
+                ..Default::default()
+            });
             transport_col = transport_col
                 .push(Space::new().height(16).boxed())
+                .push(rule.boxed())
+                .push(Space::new().height(14).boxed())
                 .push(config);
         }
         panel_section(transport_col)
@@ -1744,8 +1806,15 @@ impl Oryxis {
                 .color(OryxisColors::t().text_secondary),
         ]);
 
+        // Sync is the VAULT's, not the app's: said under the switch, with
+        // the vault's name, so a second vault is not read as synced too.
+        let scope_line = text(t("sync_scope_vault").replace("{vault}", &self.vault_name(self.vaults.cur().id)))
+            .size(11)
+            .color(OryxisColors::t().text_muted);
         let mut content_col: iced::widget::Column<iced::Element<'_, Message>> = column![
             enable_card,
+            Space::new().height(6),
+            container(scope_line).padding(Padding { top: 0.0, right: 4.0, bottom: 0.0, left: 4.0 }).width(Length::Fill),
         ]
         .width(Length::Fill)
         .align_x(dir_align_x());
@@ -1797,6 +1866,41 @@ impl Oryxis {
         .on_scroll(|s| Message::Settings(SettingsMessage::SectionScrolled(s.viewport.relative_offset().y)))
         .height(Length::Fill)
         .boxed()
+    }
+}
+
+/// A transport card's row: token, name key, one-line key, mark.
+type TransportCard = (&'static str, &'static str, &'static str, Mark);
+
+/// What a transport card shows beside its name: a service's own mark
+/// (`os_icon::service_icon`: Dropbox's and GitHub's guides allow theirs
+/// to show an integration, unmodified), or a plain glyph. OneDrive takes
+/// the plain cloud: Microsoft's trademark rules ask a license for its
+/// product icons.
+#[derive(Clone, Copy)]
+enum Mark {
+    Brand(&'static str),
+    Glyph(Glyph),
+}
+
+#[derive(Clone, Copy)]
+enum Glyph {
+    Cloud,
+    Server,
+    Globe,
+    Network,
+    Folder,
+}
+
+impl Glyph {
+    fn text(self) -> iced::widget::Text<'static> {
+        match self {
+            Glyph::Cloud => iced_fonts::lucide::cloud(),
+            Glyph::Server => iced_fonts::lucide::server(),
+            Glyph::Globe => iced_fonts::lucide::globe(),
+            Glyph::Network => iced_fonts::lucide::network(),
+            Glyph::Folder => iced_fonts::lucide::folder(),
+        }
     }
 }
 

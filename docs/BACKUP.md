@@ -16,6 +16,7 @@ here.
 | A copy I can restore from if this machine dies | **Export** | One file, one moment in time, restorable on its own |
 | A copy in my cloud drive, kept current | **Sync to a folder** | Your cloud client already syncs that folder |
 | A copy on my Nextcloud / Synology, no client installed | **Sync over WebDAV** | Talks to the server directly, and detects a conflict instead of healing it |
+| A copy in my OneDrive, Dropbox or a GitHub repository, no client installed | **Sync to OneDrive / Dropbox / GitHub** | Signs in to your own account; detects a conflict instead of healing it |
 | A copy in a Telegram chat / an S3 bucket / anywhere exotic | **Sync to a folder + a tool that watches it** | See [Sending a copy somewhere Oryxis does not go](#sending-a-copy-somewhere-oryxis-does-not-go) |
 
 Oryxis has no scheduler and does not run in the background. Nothing
@@ -42,7 +43,7 @@ An export is a snapshot in time. It does not update itself.
 
 ## Sync: the same vault in more than one place
 
-Settings > Sync. Sync is off by default and has five transports. Only
+Settings > Sync. Sync is off by default and has eight transports. Only
 one runs at a time.
 
 ### Peer-to-peer
@@ -99,12 +100,46 @@ A URL ending in `/` is a folder and gets the shared snapshot name; a
 URL naming a file is used as typed, which is how two sync groups share
 one account. If the folder does not exist yet Oryxis creates it once.
 
+### OneDrive, Dropbox and GitHub
+
+The same snapshot in your own account, written by Oryxis directly: no
+desktop client to install, and no Oryxis server anywhere in between.
+
+You sign in once per device. OneDrive and Dropbox open the browser and
+come back to the app on its own; GitHub shows a short code that you
+type on its device page. What the sign-in leaves on the device (the
+access, renewed by itself as it ages) is sealed in the vault like a
+password and never leaves that machine: it is not synced, not exported,
+and Disconnect forgets it. To withdraw the access from the account as
+well, remove Oryxis from the account's connected apps (on GitHub,
+uninstall the app).
+
+- **OneDrive and Dropbox** keep the snapshot in the app's own folder,
+  `Apps/Oryxis`. That folder is all Oryxis can reach in your drive.
+- **GitHub** commits the snapshot to a repository you choose: create a
+  private one, then install the Oryxis app on it ("Install on a
+  repository" on the card) and pick it. Every change is one commit, so
+  the repository keeps the history the Git transport keeps.
+
+Each vault syncs in a **folder of its own** there (`Apps/Oryxis/<folder>`,
+or `<folder>/` in the repository), so one account can carry several
+vaults without their snapshots meeting. The card suggests a name from
+the vault's name and lists the vault folders the account already holds:
+on a second device, pick the folder the first one writes, since the two
+devices may name the vault differently. Until the folder is settled
+(nothing there yet, a folder by that name, or one you picked), no sync
+runs.
+
+Like WebDAV, every write is checked against what was read, so a device
+that writes second merges what the first wrote and writes again rather
+than overwriting it. The provider only ever stores ciphertext, sealed
+with the sync passphrase.
+
 ### Folder
 
 One encrypted snapshot in a directory your machine already has. This is
-the one that quietly covers every cloud provider, because Oryxis does
-not talk to any of them: it writes a file, and whatever owns that
-folder carries it.
+the one that covers every cloud provider without Oryxis talking to any
+of them: it writes a file, and whatever owns that folder carries it.
 
 Point it at:
 

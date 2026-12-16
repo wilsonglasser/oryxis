@@ -6095,6 +6095,7 @@ dependencies = [
  "oryxis-cloud",
  "oryxis-core",
  "oryxis-mosh",
+ "oryxis-oauth",
  "oryxis-plugin-protocol",
  "oryxis-rdp",
  "oryxis-serial",
@@ -6432,6 +6433,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "oryxis-oauth"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.3",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+ "tracing",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "oryxis-plugin-protocol"
 version = "0.1.0"
 dependencies = [
@@ -6478,6 +6495,7 @@ dependencies = [
  "ironrdp-tls",
  "ironrdp-tokio",
  "oryxis-desktop",
+ "oryxis-oauth",
  "picky",
  "reqwest",
  "rustls",
@@ -6560,6 +6578,8 @@ dependencies = [
 name = "oryxis-sync"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64 0.23.1",
  "chacha20poly1305",
  "chrono",
  "ed25519-dalek",
@@ -6568,6 +6588,7 @@ dependencies = [
  "hkdf",
  "mdns-sd",
  "oryxis-core",
+ "oryxis-oauth",
  "oryxis-vault",
  "quinn",
  "rcgen",
@@ -6581,9 +6602,11 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
  "uuid",
  "wincode",
  "x25519-dalek",
+ "zeroize",
 ]
 
 [[package]]

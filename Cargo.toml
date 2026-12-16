@@ -9,6 +9,7 @@ members = [
     "crates/oryxis-serial",
     "crates/oryxis-mosh",
     "crates/oryxis-desktop",
+    "crates/oryxis-oauth",
     "crates/oryxis-rdp",
     "crates/oryxis-vnc",
     "crates/oryxis-zmodem",
@@ -150,6 +151,7 @@ oryxis-fido2 = { path = "crates/oryxis-fido2" }
 oryxis-archive = { path = "crates/oryxis-archive" }
 oryxis-telnet = { path = "crates/oryxis-telnet" }
 oryxis-mosh = { path = "crates/oryxis-mosh" }
+oryxis-oauth = { path = "crates/oryxis-oauth" }
 oryxis-rdp = { path = "crates/oryxis-rdp" }
 oryxis-vnc = { path = "crates/oryxis-vnc" }
 oryxis-serial = { path = "crates/oryxis-serial" }

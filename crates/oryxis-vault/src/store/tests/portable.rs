@@ -703,6 +703,12 @@ fn settings_denylist_blocks_device_local_keys() {
         "sync_git_remote",
         "sync_webdav_url",
         "sync_webdav_user",
+        "sync_onedrive_account",
+        "sync_dropbox_account",
+        "sync_github_account",
+        "sync_github_repo",
+        "sync_cloud_folder",
+        "sync_cloud_folder_place",
         "sync_folder_path",
     ] {
         assert!(!is_portable_setting(denied), "{denied} must not be portable");
@@ -717,6 +723,9 @@ fn settings_denylist_blocks_device_local_keys() {
     for denied in [
         "sync_sftp_passphrase",
         "sync_webdav_password",
+        "sync_onedrive_grant",
+        "sync_dropbox_grant",
+        "sync_github_grant",
         "files_recent_folders",
     ] {
         assert!(

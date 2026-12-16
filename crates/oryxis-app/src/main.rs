@@ -82,6 +82,7 @@ mod dispatch_telnet;
 mod dispatch_terminal;
 mod dispatch_update;
 mod dispatch_webdav_sync;
+mod dispatch_cloud_sync;
 mod dispatch_zmodem;
 mod font_family;
 mod fonts;

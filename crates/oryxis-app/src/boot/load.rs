@@ -8,6 +8,7 @@ impl Oryxis {
         self.load_vault_entities();
         self.load_vault_plugins_and_logs();
         self.load_vault_locale_ai_sync();
+        self.load_cloud_sync();
         self.load_vault_terminal_settings();
         self.load_vault_hotkeys_and_defaults();
         self.vaults.cur_mut().loaded = true;

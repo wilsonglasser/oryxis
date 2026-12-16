@@ -26,11 +26,7 @@ settle
 click (60, 463)
 settle
 expect "Transport"
-click #search-settings
-settle
-type tab
-type right
-type right
+click "Folder"
 settle
 click #sync-folder-path
 type "~/.oryxis"
@@ -64,11 +60,7 @@ settle
 click (60, 463)
 settle
 expect "Transport"
-click #search-settings
-settle
-type tab
-type right
-type right
+click "Folder"
 settle
 click #sync-folder-path
 type "~/.oryxis"

@@ -1,6 +1,6 @@
 # Architecture
 
-Oryxis is a Cargo workspace of 33 crates. The UI layer is an
+Oryxis is a Cargo workspace of 34 crates. The UI layer is an
 [iced](https://iced.rs) application on the wgpu backend; everything below it
 is a set of focused engines (SSH, Telnet, serial, vault, sync, terminal)
 that the app composes.
@@ -40,11 +40,16 @@ that the app composes.
 | oryxis-plugin-protocol    stdio wire contract                      |
 | oryxis-plugin-signer      Ed25519 sign + SHA-256                   |
 +------------------------------+-------------------------------------+
-| P2P sync                     | AI / automation                     |
+| Sync                         | AI / automation                     |
 | oryxis-sync                  | oryxis-mcp                          |
 | quinn QUIC, mDNS, STUN,      | JSON-RPC 2.0 over stdio,            |
 | signaling + relay,           | list / get / exec SSH hosts         |
-| Ed25519/X25519, LWW          | for AI assistants                   |
+| Ed25519/X25519, LWW,         | for AI assistants                   |
+| snapshot transports: SFTP,   |                                     |
+|   folder, Git, WebDAV,       |                                     |
+|   OneDrive, Dropbox, GitHub  |                                     |
+| oryxis-oauth  OAuth for a    |                                     |
+|   desktop app (PKCE, device) |                                     |
 | oryxis-relay (self-host)     |                                     |
 +------------------------------+-------------------------------------+
 | Terminal                     | Core model types                    |
@@ -75,7 +80,8 @@ that the app composes.
 | `oryxis-archive` | SFTP archive operations: remote `tar` / `unzip` / `zip` command synthesis with safe quoting (POSIX + Windows), local zip / tar.gz codecs, zip central-directory browsing over ranged reads |
 | `oryxis-vault` | Encrypted vault: SQLite + Argon2id + ChaCha20-Poly1305 per-field + session logs / recordings + `.oryxis` export/import; the device store (`device.json`: device-level settings and the registry of vaults) |
 | `oryxis-biometric` | Biometric / OS-keyring app unlock: Windows Hello, macOS Touch ID (Keychain user presence), Linux Secret Service |
-| `oryxis-sync` | P2P sync engine: QUIC (quinn) + mDNS + STUN + signaling + HTTP relay fallback + Ed25519/X25519 + LWW conflict resolution |
+| `oryxis-sync` | P2P sync engine: QUIC (quinn) + mDNS + STUN + signaling + HTTP relay fallback + Ed25519/X25519 + LWW conflict resolution; the encrypted snapshot every file transport writes, and the cloud transports (`cloud`: a OneDrive or Dropbox app folder, a GitHub repository) with one round and a compare-and-swap per provider |
+| `oryxis-oauth` | OAuth for a desktop app with no server of its own: the authorization code with PKCE answered at a loopback port (RFC 8252), the device authorization grant (RFC 8628), and the token requests around them. Knows no provider: the RDP Entra login and the cloud sync transports bring their endpoints |
 | `oryxis-relay` | Self-hostable signaling + relay HTTP server (axum + in-memory queues) |
 | `oryxis-mcp` | MCP server binary: JSON-RPC 2.0 over stdio, exposes SSH hosts to AI assistants. Distributed as a plugin, not bundled in the OS installers |
 | `oryxis-cloud` | Cloud provider abstraction: a `CloudProvider` trait split into discovery (list resources) and transport (open a channel: SSH / SSM / ECS Exec / kubectl exec) |

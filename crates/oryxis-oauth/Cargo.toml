@@ -1,0 +1,25 @@
+[package]
+name = "oryxis-oauth"
+version = "0.1.0"
+edition = "2024"
+
+# OAuth for a desktop app with no server of its own: the authorization
+# code with PKCE answered at a loopback port (RFC 8252), the device
+# authorization grant (RFC 8628), and the token requests around them.
+# Nothing here knows a provider: the callers (the RDP Entra login, the
+# cloud sync transports) bring their endpoints, scopes and app ids.
+
+[dependencies]
+tokio = { workspace = true }
+reqwest = { version = "0.13", features = ["rustls"], default-features = false }
+url = "2"
+sha2 = "0.11"
+base64 = { workspace = true }
+getrandom = "0.4"
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full", "test-util"] }

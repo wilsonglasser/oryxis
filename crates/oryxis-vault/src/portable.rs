@@ -387,6 +387,12 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         // Same reasoning as `files_recent_folders` below.
         "sync_sftp_passphrase",
         "sync_webdav_password",
+        // A cloud transport's grant: sealed like the WebDAV password,
+        // and a sign-in on THIS device besides (it would hand the
+        // account to whoever imports the file).
+        "sync_onedrive_grant",
+        "sync_dropbox_grant",
+        "sync_github_grant",
         // The sync-transport ENDPOINTS are per-device config, not vault
         // content, and the Git remote in particular can legitimately
         // carry inline credentials (`https://user:token@host/...`):
@@ -396,6 +402,14 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         "sync_git_remote",
         "sync_webdav_url",
         "sync_webdav_user",
+        // Which account a cloud transport signed in to (and GitHub's
+        // repository): they belong with the grant above.
+        "sync_onedrive_account",
+        "sync_dropbox_account",
+        "sync_github_account",
+        "sync_github_repo",
+        "sync_cloud_folder",
+        "sync_cloud_folder_place",
         "sync_folder_path",
         "sync_enabled",
         "sync_mode",

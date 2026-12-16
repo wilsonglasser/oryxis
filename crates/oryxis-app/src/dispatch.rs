@@ -528,6 +528,7 @@ impl Oryxis {
             Message::Snippet(m) => self.handle_snippets(m),
             Message::Vault(m) => self.handle_vault(m),
             Message::Sync(m) => self.handle_sync(m),
+            Message::CloudSync(m) => self.handle_cloud_sync(m),
             Message::Mcp(m) => self.handle_mcp(m),
             Message::Editor(m) => {
                 // Record the auto-save baseline once per opened host

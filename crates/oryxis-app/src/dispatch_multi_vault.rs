@@ -990,6 +990,13 @@ mod tests {
             "pinned_tabs",
             "sync_enabled",
             "sync_device_identity",
+            // A cloud transport's account and the vault's folder in it:
+            // copied, the new vault would write into the old one's.
+            "sync_cloud_folder",
+            "sync_cloud_folder_place",
+            "sync_dropbox_account",
+            "sync_onedrive_account",
+            "sync_github_repo",
             "ai_api_key",
             "mcp_server_token",
             "mcp_server_enabled",
