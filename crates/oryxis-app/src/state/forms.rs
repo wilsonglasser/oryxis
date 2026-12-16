@@ -1014,7 +1014,8 @@ pub(crate) struct CloudForm {
     /// (= first) and `regions` (= full list) for forward compat.
     pub aws_regions: Vec<String>,
     /// Draft text in the region input box, committed to `aws_regions`
-    /// on Enter.
+    /// on Enter, and by Save and Test ([`CloudForm::commit_region_draft`]):
+    /// a region typed without Enter is what the user asked for too.
     pub aws_region_draft: String,
     /// Access Key auth fields. The secret follows the password-tri-state
     /// convention (`*_touched` differentiates "leave alone" from
@@ -1608,5 +1609,38 @@ mod icon_picker_tests {
         assert!(p.for_id.is_none() && p.for_vault.is_none());
         assert!(!(p.for_group_form || p.for_session_group || p.for_group_edit));
         assert!(!(p.for_local_terminal || p.for_new_host));
+    }
+}
+
+impl CloudForm {
+    /// The region box's text into `aws_regions`, split on commas and
+    /// whitespace so a pasted "us-east-1, us-west-2" lands as two, each
+    /// once; the box is emptied. Enter, Save and Test all go through it,
+    /// so a region typed but not Entered is neither dropped by Save nor
+    /// missing from Test.
+    pub(crate) fn commit_region_draft(&mut self) {
+        let draft = std::mem::take(&mut self.aws_region_draft);
+        for region in draft.split(|c: char| c == ',' || c.is_whitespace()).map(str::trim).filter(|s| !s.is_empty()) {
+            if !self.aws_regions.iter().any(|r| r == region) {
+                self.aws_regions.push(region.to_string());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod cloud_region_draft_tests {
+    use super::CloudForm;
+
+    #[test]
+    fn a_typed_region_is_committed_once_and_the_box_emptied() {
+        let mut form = CloudForm { aws_regions: vec!["us-east-1".into()], ..Default::default() };
+        form.aws_region_draft = " eu-west-1, us-east-1  sa-east-1 ".into();
+        form.commit_region_draft();
+        assert_eq!(form.aws_regions, ["us-east-1", "eu-west-1", "sa-east-1"]);
+        assert!(form.aws_region_draft.is_empty());
+        // Nothing typed: nothing changes.
+        form.commit_region_draft();
+        assert_eq!(form.aws_regions.len(), 3);
     }
 }

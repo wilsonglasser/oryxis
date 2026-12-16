@@ -229,20 +229,7 @@ impl Oryxis {
                 self.vaults.cur_mut().cloud_form.test_state = CloudTestState::Idle;
             }
             CloudMessage::CloudFormAwsRegionAdd => {
-                // Split on comma or whitespace so pasting
-                // "us-east-1, us-west-2" lands as two chips.
-                let parts: Vec<String> = self
-                    .vaults.cur().cloud_form.aws_region_draft
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                for p in parts {
-                    if !self.vaults.cur().cloud_form.aws_regions.contains(&p) {
-                        self.vaults.cur_mut().cloud_form.aws_regions.push(p);
-                    }
-                }
-                self.vaults.cur_mut().cloud_form.aws_region_draft.clear();
+                self.vaults.cur_mut().cloud_form.commit_region_draft();
                 self.vaults.cur_mut().cloud_form.test_state = CloudTestState::Idle;
             }
             CloudMessage::CloudFormAwsRegionRemove(idx) => {
@@ -285,6 +272,8 @@ impl Oryxis {
                 self.vaults.cur_mut().cloud_form.test_state = CloudTestState::Idle;
             }
             CloudMessage::CloudFormTestCredentials => {
+                // A region typed without Enter is tested too.
+                self.vaults.cur_mut().cloud_form.commit_region_draft();
                 let provider_id = self.vaults.cur().cloud_form.provider.id();
                 let registry: Arc<CloudProviderRegistry> =
                     self.cloud_provider_registry.clone();
@@ -314,6 +303,8 @@ impl Oryxis {
                 };
             }
             CloudMessage::SaveCloudProfile => {
+                // A region typed without Enter is saved, never dropped.
+                self.vaults.cur_mut().cloud_form.commit_region_draft();
                 let label = self.vaults.cur().cloud_form.label.trim().to_string();
                 if label.is_empty() {
                     self.vaults.cur_mut().cloud_form.error =
