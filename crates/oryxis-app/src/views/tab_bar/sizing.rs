@@ -82,7 +82,9 @@ impl TabNumber {
 /// `AUTO_TITLE` gate in `state/tabs.rs`: `active_tab_bg` is a free fn
 /// called from every tab/chip renderer, so threading the setting through
 /// each signature would touch the whole family for one gradient flip.
-/// Set from boot + the Settings dispatch; read at render time.
+/// Holds the look of the vault `update` acts on (`StripLook::apply`, from
+/// boot, the Settings dispatch and every vault switch); a window being
+/// built or drawn reads its own vault's from `StripLookScope` first.
 static TAB_BAR_POS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 pub(crate) fn set_tab_bar_pos(pos: TabBarPos) {
@@ -96,6 +98,9 @@ pub(crate) fn set_tab_bar_pos(pos: TabBarPos) {
 }
 
 pub(crate) fn tab_bar_pos() -> TabBarPos {
+    if let Some(look) = scoped_strip_look() {
+        return look.pos;
+    }
     match TAB_BAR_POS.load(std::sync::atomic::Ordering::Relaxed) {
         1 => TabBarPos::Bottom,
         2 => TabBarPos::Left,
@@ -203,11 +208,73 @@ pub(crate) fn set_inactive_tab_style(style: InactiveTabStyle) {
 }
 
 pub(crate) fn inactive_tab_style() -> InactiveTabStyle {
+    if let Some(look) = scoped_strip_look() {
+        return look.inactive;
+    }
     match INACTIVE_TAB_STYLE.load(std::sync::atomic::Ordering::Relaxed) {
         1 => InactiveTabStyle::Border,
         2 => InactiveTabStyle::Underline,
         _ => InactiveTabStyle::None,
     }
+}
+
+/// A vault's tab strip: where it docks and how inactive chips are set
+/// apart. Both are per-vault preferences read by free renderers, so they
+/// work like the theme: the process-wide gates above hold the look of
+/// the vault `update` acts on (`VaultSlots::set_acting` applies it), and
+/// a window being built or drawn reads its own vault's look from the
+/// scope below (`StripLookScope`, `with_strip_look`), so two windows on
+/// two vaults never draw one another's strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct StripLook {
+    pub(crate) pos: TabBarPos,
+    pub(crate) inactive: InactiveTabStyle,
+}
+
+impl StripLook {
+    /// The look the stored preferences of a vault ask for.
+    pub(crate) fn of_prefs(prefs: &crate::state::AppPrefs) -> Self {
+        Self {
+            pos: TabBarPos::from_setting(&prefs.tab_bar_position),
+            inactive: InactiveTabStyle::from_setting(&prefs.inactive_tab_style),
+        }
+    }
+
+    /// Make this the process-wide look (the vault `update` now acts on).
+    pub(crate) fn apply(self) {
+        set_tab_bar_pos(self.pos);
+        set_inactive_tab_style(self.inactive);
+    }
+}
+
+thread_local! {
+    /// The strip look of the window being built or drawn.
+    static STRIP_SCOPE: std::cell::Cell<Option<StripLook>> = const { std::cell::Cell::new(None) };
+}
+
+fn scoped_strip_look() -> Option<StripLook> {
+    STRIP_SCOPE.with(std::cell::Cell::get)
+}
+
+/// Holds `look` in scope until dropped, restoring what was there.
+pub(crate) struct StripLookScope(Option<StripLook>);
+
+impl StripLookScope {
+    pub(crate) fn enter(look: StripLook) -> Self {
+        Self(STRIP_SCOPE.with(|s| s.replace(Some(look))))
+    }
+}
+
+impl Drop for StripLookScope {
+    fn drop(&mut self) {
+        STRIP_SCOPE.with(|s| s.set(self.0));
+    }
+}
+
+/// Run `f` with `look` in scope.
+pub(crate) fn with_strip_look<R>(look: StripLook, f: impl FnOnce() -> R) -> R {
+    let _scope = StripLookScope::enter(look);
+    f()
 }
 
 /// Decide how much horizontal space each tab gets. Returns
@@ -633,16 +700,17 @@ mod tests {
         // pinned chips a side dock parks in the slim top bar carried
         // that sideways wash onto a horizontal bar. Only the stop
         // order flips, so the bottom strip still lights from its frame.
-        let saved = tab_bar_pos();
+        // Read through the window scope, never the process-wide gate:
+        // every vault switch in a parallel test writes that one.
         for (pos, hi_first) in [
             (TabBarPos::Top, true),
             (TabBarPos::Bottom, false),
             (TabBarPos::Left, true),
             (TabBarPos::Right, true),
         ] {
-            set_tab_bar_pos(pos);
+            let look = StripLook { pos, ..StripLook::default() };
             let Background::Gradient(iced::Gradient::Linear(g)) =
-                active_tab_bg(Color::WHITE, false)
+                with_strip_look(look, || active_tab_bg(Color::WHITE, false))
             else {
                 panic!("{pos:?}: expected a gradient fill");
             };
@@ -651,7 +719,36 @@ mod tests {
             let last = g.stops[1].expect("second stop").color.a;
             assert_eq!(first > last, hi_first, "{pos:?}: stop order");
         }
-        set_tab_bar_pos(saved);
+    }
+
+    #[test]
+    fn a_window_reads_its_own_vaults_strip_look() {
+        // Two windows on two vaults: each builds and draws with its own
+        // vault's dock and inactive style in scope, whatever the
+        // process-wide gate says, and the scope nests and restores.
+        let left = StripLook { pos: TabBarPos::Left, inactive: InactiveTabStyle::Border };
+        let bottom = StripLook { pos: TabBarPos::Bottom, inactive: InactiveTabStyle::Underline };
+        with_strip_look(left, || {
+            assert_eq!((tab_bar_pos(), inactive_tab_style()), (left.pos, left.inactive));
+            with_strip_look(bottom, || {
+                assert_eq!((tab_bar_pos(), inactive_tab_style()), (bottom.pos, bottom.inactive));
+            });
+            assert_eq!((tab_bar_pos(), inactive_tab_style()), (left.pos, left.inactive));
+        });
+        assert_eq!(scoped_strip_look(), None);
+    }
+
+    #[test]
+    fn a_vaults_strip_look_is_read_from_its_preferences() {
+        let prefs = crate::state::AppPrefs {
+            tab_bar_position: "right".into(),
+            inactive_tab_style: "underline".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            StripLook::of_prefs(&prefs),
+            StripLook { pos: TabBarPos::Right, inactive: InactiveTabStyle::Underline },
+        );
     }
 
     #[test]

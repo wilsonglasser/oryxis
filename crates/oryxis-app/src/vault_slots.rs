@@ -790,11 +790,14 @@ impl VaultSlots {
     }
 
     /// Act on vault `id`: the outgoing vault keeps the process-wide theme
-    /// it had, the incoming one's becomes it. Returns the outgoing one.
+    /// it had, the incoming one's becomes it, and so does its tab strip
+    /// (dock and inactive-chip style, also read by free renderers).
+    /// Returns the outgoing one.
     fn set_acting(&mut self, id: Uuid) -> Uuid {
         self.cur_mut().ui_theme = crate::theme::ThemeSelection::current();
         let previous = std::mem::replace(&mut self.current, id);
         self.cur().ui_theme.apply();
+        crate::views::tab_bar::StripLook::of_prefs(&self.cur().prefs).apply();
         previous
     }
 

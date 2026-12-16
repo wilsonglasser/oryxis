@@ -6,8 +6,10 @@
 //! with two themes therefore cannot rely on one process-wide theme: each
 //! window's root is wrapped here, and its draw (and the draw of every
 //! overlay it opens: menus, pickers, tooltips) runs with the window's
-//! theme in scope (`theme::with_selection`). Everything else delegates
-//! straight to the content.
+//! theme in scope (`theme::with_selection`). The vault's tab strip look
+//! (dock, inactive-chip style) is read the same way by the strip's style
+//! closures, so it rides along (`tab_bar::with_strip_look`). Everything
+//! else delegates straight to the content.
 
 use iced::Widget as _;
 use iced::advanced::widget::{tree, Operation, Tree, Widget};
@@ -15,18 +17,21 @@ use iced::advanced::{layout, mouse, overlay, renderer, Layout, Shell};
 use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 
 use crate::theme::{with_selection, ThemeSelection};
+use crate::views::tab_bar::{with_strip_look, StripLook};
 
-/// Wrap a window's root so it draws in `theme`.
+/// Wrap a window's root so it draws in `theme` with `strip`'s tab look.
 pub(crate) fn theme_scope<'a, Message: 'a>(
     content: Element<'a, Message>,
     theme: ThemeSelection,
+    strip: StripLook,
 ) -> Element<'a, Message> {
-    ThemeScope { content, theme }.boxed()
+    ThemeScope { content, theme, strip }.boxed()
 }
 
 struct ThemeScope<'a, Message> {
     content: Element<'a, Message>,
     theme: ThemeSelection,
+    strip: StripLook,
 }
 
 impl<Message> iced::advanced::widget::Meta for ThemeScope<'_, Message> {}
@@ -58,7 +63,9 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for ThemeScope<'_, Message>
         viewport: &Rectangle,
     ) {
         with_selection(self.theme, || {
-            self.content.draw(tree, renderer, theme, style, layout, cursor, viewport);
+            with_strip_look(self.strip, || {
+                self.content.draw(tree, renderer, theme, style, layout, cursor, viewport);
+            });
         });
     }
     fn operate(
@@ -102,10 +109,11 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for ThemeScope<'_, Message>
         translation: Vector,
         window: Size,
     ) -> Vec<overlay::Element<'b, Message, Theme, iced::Renderer>> {
-        let theme = self.theme;
+        let (theme, strip) = (self.theme, self.strip);
         scoped_overlays(
             self.content.overlay(tree, layout, renderer, viewport, translation, window),
             theme,
+            strip,
         )
     }
 }
@@ -113,18 +121,20 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for ThemeScope<'_, Message>
 fn scoped_overlays<'b, Message: 'b>(
     overlays: Vec<overlay::Element<'b, Message, Theme, iced::Renderer>>,
     theme: ThemeSelection,
+    strip: StripLook,
 ) -> Vec<overlay::Element<'b, Message, Theme, iced::Renderer>> {
     overlays
         .into_iter()
-        .map(|inner| overlay::Element::new(Box::new(ScopedOverlay { inner, theme })))
+        .map(|inner| overlay::Element::new(Box::new(ScopedOverlay { inner, theme, strip })))
         .collect()
 }
 
 /// An overlay of the window, drawn (with its own nested overlays) in the
-/// window's theme.
+/// window's theme and strip look.
 struct ScopedOverlay<'b, Message> {
     inner: overlay::Element<'b, Message, Theme, iced::Renderer>,
     theme: ThemeSelection,
+    strip: StripLook,
 }
 
 impl<Message> overlay::Overlay<Message, Theme, iced::Renderer> for ScopedOverlay<'_, Message> {
@@ -136,7 +146,9 @@ impl<Message> overlay::Overlay<Message, Theme, iced::Renderer> for ScopedOverlay
         cursor: mouse::Cursor,
     ) {
         with_selection(self.theme, || {
-            self.inner.as_overlay().draw(renderer, theme, style, cursor);
+            with_strip_look(self.strip, || {
+                self.inner.as_overlay().draw(renderer, theme, style, cursor);
+            });
         });
     }
     fn operate(&mut self, renderer: &iced::Renderer, operation: &mut dyn Operation) {
@@ -158,8 +170,8 @@ impl<Message> overlay::Overlay<Message, Theme, iced::Renderer> for ScopedOverlay
         &'c mut self,
         renderer: &iced::Renderer,
     ) -> Vec<overlay::Element<'c, Message, Theme, iced::Renderer>> {
-        let theme = self.theme;
-        scoped_overlays(self.inner.as_overlay_mut().overlay(renderer), theme)
+        let (theme, strip) = (self.theme, self.strip);
+        scoped_overlays(self.inner.as_overlay_mut().overlay(renderer), theme, strip)
     }
     fn index(&self) -> f32 {
         self.inner.as_overlay().index()

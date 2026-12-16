@@ -738,10 +738,13 @@ impl Oryxis {
             let _pass = ViewPass::begin(Viewing::Extra(id), Some(window.vault));
             // The window builds and draws in its own vault's theme.
             let theme = self.vaults.cur().ui_theme;
+            let strip = crate::views::tab_bar::StripLook::of_prefs(&self.vaults.cur().prefs);
             let _scope = crate::theme::SelectionScope::enter(theme);
+            let _strip = crate::views::tab_bar::StripLookScope::enter(strip);
             crate::widgets::theme_scope(
                 self.view().map(move |m| Message::InWindow(id, Box::new(m))).boxed(),
                 theme,
+                strip,
             )
         } else {
             // Any other id is the resident window, which keeps the harness
@@ -754,8 +757,10 @@ impl Oryxis {
             } else {
                 self.vaults.cur().ui_theme
             };
+            let strip = crate::views::tab_bar::StripLook::of_prefs(&self.vaults.cur().prefs);
             let _scope = crate::theme::SelectionScope::enter(theme);
-            crate::widgets::theme_scope(self.view(), theme)
+            let _strip = crate::views::tab_bar::StripLookScope::enter(strip);
+            crate::widgets::theme_scope(self.view(), theme, strip)
         }
     }
 
