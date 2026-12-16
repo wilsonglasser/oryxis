@@ -101,6 +101,28 @@ fn a_file_that_does_not_parse_reads_as_fresh_and_is_never_written_over() {
     assert_eq!(store_in(dir.path()).get("language"), None);
 }
 
+/// A read that fails while a registry is held (a writer replacing the
+/// file can make a reader fail for a moment, on Windows especially) keeps
+/// the registry: caching a fresh device under the new stamp made every
+/// other vault, and the switcher with them, vanish until the file changed
+/// again. The next good file is read as soon as its stamp moves.
+#[test]
+fn a_failed_read_keeps_the_registry_already_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_in(dir.path());
+    let work = store.create_entry("Work").unwrap();
+    assert_eq!(store.vaults().len(), 2);
+    std::fs::write(store.path(), b"{ half written").unwrap();
+    assert_eq!(store.vaults().len(), 2, "the registry read before stays");
+    assert!(store.entry(work.id).is_some());
+    assert!(store.read_problem().is_some(), "a start would still be told");
+    assert!(matches!(store.set("language", "it"), Err(DeviceError::Unparsable { .. })), "writes still refuse");
+    // The writer is done: a whole file, read at once (its stamp moved).
+    let whole = serde_json::to_vec(&DeviceFile::fresh()).unwrap();
+    std::fs::write(store.path(), &whole).unwrap();
+    assert_eq!(store.vaults(), vec![VaultEntry::first()], "the new content is read");
+}
+
 /// A start names the file it could not read (issue #271: a portable
 /// `data` folder on a USB key whose `device.json` was damaged): absent is
 /// a first start, not a problem; a file that reads is none; one that does

@@ -302,7 +302,18 @@ fn stamp_of(path: &Path) -> Stamp {
 struct Cached {
     stamp: Option<Stamp>,
     file: DeviceFile,
+    /// A read that failed while a registry was already held: the stamp
+    /// it failed on and when. The held registry stays (a writer replacing
+    /// the file can make a reader fail for a moment, on Windows
+    /// especially), and the file is read again on a new stamp or once
+    /// [`RETRY_FAILED_READ`] has passed, never on every access.
+    failed: Option<(Stamp, std::time::Instant)>,
 }
+
+/// How long a failed read of a held registry waits before the next try
+/// when the file's stamp has not moved (CHOSEN: views read the registry
+/// every frame, a writer finishes in milliseconds).
+const RETRY_FAILED_READ: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Errors of the device store. Reads never fail (an unreadable file is
 /// reported once and read as fresh); writes do.
@@ -344,7 +355,7 @@ impl DeviceStore {
         Self {
             dir: dir.into(),
             relative_paths: false,
-            cache: Mutex::new(Cached { stamp: None, file: DeviceFile::fresh() }),
+            cache: Mutex::new(Cached { stamp: None, file: DeviceFile::fresh(), failed: None }),
         }
     }
 
@@ -415,9 +426,37 @@ impl DeviceStore {
         let path = self.path();
         let mut cached = self.cache.lock().unwrap_or_else(|p| p.into_inner());
         let now = stamp_of(&path);
-        if cached.stamp != Some(now) {
-            cached.file = read_file(&path);
-            cached.stamp = Some(now);
+        let retry_due = cached
+            .failed
+            .is_none_or(|(stamp, at)| stamp != now || at.elapsed() >= RETRY_FAILED_READ);
+        if cached.stamp != Some(now) && retry_due {
+            match read_disk(&path) {
+                Ok(file) => {
+                    cached.file = file;
+                    cached.stamp = Some(now);
+                    cached.failed = None;
+                }
+                Err(e) => {
+                    // Said once per version of the file, not per retry.
+                    if cached.failed.map(|(stamp, _)| stamp) != Some(now) {
+                        report_unreadable(&path, &e);
+                    }
+                    if cached.stamp.is_some() {
+                        // Keep what was read last and leave the stamp
+                        // behind, so a later access reads again: caching
+                        // a fresh store under the new stamp made every
+                        // other vault vanish until the file changed again.
+                        cached.failed = Some((now, std::time::Instant::now()));
+                    } else {
+                        // Nothing read yet: a fresh device, as a start
+                        // with a broken file has always seen (and says,
+                        // `read_problem`).
+                        cached.file = DeviceFile::fresh();
+                        cached.stamp = Some(now);
+                        cached.failed = Some((now, std::time::Instant::now()));
+                    }
+                }
+            }
         }
         f(&cached.file)
     }
@@ -820,31 +859,36 @@ fn fold_latin(c: char) -> &'static str {
     }
 }
 
-/// The file's content, a fresh device when absent. A file that does not
-/// parse is reported and read as fresh, and a copy of it kept beside
-/// ([`keep_broken_copy`]); a WRITE refuses it ([`parse_file`]): the
-/// registry it holds (every other vault, one on a USB key) would go
-/// with the file.
-fn read_file(path: &Path) -> DeviceFile {
-    parse_file(path).unwrap_or_else(|_| DeviceFile::fresh())
-}
-
-/// [`read_file`] saying why the file could not be read as it is.
-fn parse_file(path: &Path) -> Result<DeviceFile, DeviceError> {
+/// The file's content, a fresh device when absent, or why it cannot be
+/// read as it is: it does not parse, or reading it failed for another
+/// reason than its absence. Says nothing (the callers do).
+fn read_disk(path: &Path) -> Result<DeviceFile, DeviceError> {
     match std::fs::read(path) {
         Ok(bytes) => match serde_json::from_slice::<DeviceFile>(&bytes) {
             Ok(file) => Ok(file.normalized()),
-            Err(e) => {
-                tracing::warn!(error = %e, path = %path.display(), "device store does not parse; reading it as fresh");
-                keep_broken_copy(path);
-                Err(DeviceError::Unparsable { path: path.to_path_buf(), reason: e.to_string() })
-            }
+            Err(e) => Err(DeviceError::Unparsable { path: path.to_path_buf(), reason: e.to_string() }),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeviceFile::fresh()),
-        Err(e) => {
-            tracing::warn!(error = %e, path = %path.display(), "device store unreadable; reading it as fresh");
-            Err(DeviceError::Io { path: path.to_path_buf(), source: e })
+        Err(e) => Err(DeviceError::Io { path: path.to_path_buf(), source: e }),
+    }
+}
+
+/// [`read_disk`], a failure logged and a file that does not parse copied
+/// beside ([`keep_broken_copy`]). A WRITE refuses such a file: the
+/// registry it holds (every other vault, one on a USB key) would go
+/// with it. Reads keep the registry held, or see a fresh device when
+/// none was read yet ([`DeviceStore::with_current`]).
+fn parse_file(path: &Path) -> Result<DeviceFile, DeviceError> {
+    read_disk(path).inspect_err(|e| report_unreadable(path, e))
+}
+
+fn report_unreadable(path: &Path, error: &DeviceError) {
+    match error {
+        DeviceError::Unparsable { .. } => {
+            tracing::warn!(error = %error, path = %path.display(), "device store does not parse");
+            keep_broken_copy(path);
         }
+        _ => tracing::warn!(error = %error, path = %path.display(), "device store unreadable"),
     }
 }
 
