@@ -1280,6 +1280,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Program, kt\u{f3}ry ustawia w\u{142}asny kursor (vim, niekt\u{f3}re prompty), zachowuje go.",
         "terminal_bidi" => "Tekst od prawej do lewej",
         "terminal_bidi_desc" => "Arabski, hebrajski i perski s\u{105} przestawiane i \u{142}\u{105}czone na ekranie. Wy\u{142}\u{105}cz dla programu, kt\u{f3}ry robi to sam (Emacs).",
+        "terminal_bidi_auto" => "Wykrywaj kierunek akapitu",
+        "terminal_bidi_auto_desc" => "Akapit zaczynaj\u{105}cy si\u{119} po arabsku, hebrajsku lub persku biegnie od prawej do lewej od prawej kraw\u{119}dzi. Programy pe\u{142}noekranowe (vim, htop) zostaj\u{105} bez zmian.",
         "snippet_show_in_bar" => "Poka\u{17c} na pasku fragment\u{f3}w",
         "snippet_show_in_bar_desc" => "Przycisk pod terminalem: klikni\u{119}cie uruchamia, prawy przycisk wkleja.",
         "snippet_bar_add" => "Dodaj do paska fragment\u{f3}w",

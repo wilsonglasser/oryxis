@@ -1276,6 +1276,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Program, kter\u{fd} si nastav\u{ed} vlastn\u{ed} kurzor (vim, n\u{11b}kter\u{e9} v\u{fd}zvy), si ho ponech\u{e1}.",
         "terminal_bidi" => "Text zprava doleva",
         "terminal_bidi_desc" => "Arab\u{161}tina, hebrej\u{161}tina a per\u{161}tina se na obrazovce p\u{159}euspo\u{159}\u{e1}daj\u{ed} a spoj\u{ed}. Vypn\u{11b}te pro program, kter\u{fd} to d\u{11b}l\u{e1} s\u{e1}m (Emacs).",
+        "terminal_bidi_auto" => "Rozpozn\u{e1}vat sm\u{11b}r odstavce",
+        "terminal_bidi_auto_desc" => "Odstavec, kter\u{fd} za\u{10d}\u{ed}n\u{e1} arabsky, hebrejsky nebo persky, b\u{11b}\u{17e}\u{ed} zprava doleva od prav\u{e9}ho okraje. Celoobrazovkov\u{e9} programy (vim, htop) z\u{16f}st\u{e1}vaj\u{ed} beze zm\u{11b}ny.",
         "snippet_show_in_bar" => "Zobrazit na li\u{161}t\u{11b} snippet\u{16f}",
         "snippet_show_in_bar_desc" => "Tla\u{10d}\u{ed}tko pod termin\u{e1}lem: kliknut\u{ed} spust\u{ed}, prav\u{e9} tla\u{10d}\u{ed}tko vlo\u{17e}\u{ed}.",
         "snippet_bar_add" => "P\u{159}idat na li\u{161}tu snippet\u{16f}",

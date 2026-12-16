@@ -656,6 +656,9 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("terminal_bidi") {
                 ov.prefs.terminal_bidi = v != "false";
             }
+            if let Ok(Some(v)) = vault.get_setting("terminal_bidi_auto") {
+                ov.prefs.terminal_bidi_auto = v == "true";
+            }
             if let Ok(Some(v)) = vault.get_setting("terminal_option_word_arrows") {
                 ov.prefs.terminal_option_word_arrows = v != "false";
             }

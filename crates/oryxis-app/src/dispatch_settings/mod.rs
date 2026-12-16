@@ -303,6 +303,7 @@ impl Oryxis {
             | SettingsMessage::TerminalCursorShapeChanged(..)
             | SettingsMessage::ToggleTerminalCursorBlink
             | SettingsMessage::ToggleTerminalBidi
+            | SettingsMessage::ToggleTerminalBidiAuto
             | SettingsMessage::ToggleTerminalOptionWordArrows
             | SettingsMessage::TerminalOpacityChanged(..)
             | SettingsMessage::TerminalBgImageBrowse

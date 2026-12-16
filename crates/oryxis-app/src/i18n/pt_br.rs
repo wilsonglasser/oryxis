@@ -1244,6 +1244,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Um programa que define o pr\u{f3}prio cursor (vim, alguns prompts) mant\u{e9}m o dele.",
         "terminal_bidi" => "Texto da direita para a esquerda",
         "terminal_bidi_desc" => "\u{c1}rabe, hebraico e persa s\u{e3}o reordenados e ligados na tela. Desligue para um programa que j\u{e1} faz isso sozinho (Emacs).",
+        "terminal_bidi_auto" => "Detectar a dire\u{e7}\u{e3}o do par\u{e1}grafo",
+        "terminal_bidi_auto_desc" => "Um par\u{e1}grafo que come\u{e7}a em \u{e1}rabe, hebraico ou persa \u{e9} lido da direita para a esquerda, a partir da borda direita. Programas de tela cheia (vim, htop) ficam sempre da esquerda para a direita.",
         "snippet_show_in_bar" => "Mostrar na barra de snippets",
         "snippet_show_in_bar_desc" => "Um bot\u{e3}o embaixo do terminal: o clique executa, o bot\u{e3}o direito cola.",
         "snippet_bar_add" => "Adicionar \u{e0} barra de snippets",

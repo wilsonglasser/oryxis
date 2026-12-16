@@ -1067,6 +1067,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "\u{7a0b}\u{5f0f}\u{81ea}\u{884c}\u{8a2d}\u{5b9a}\u{7684}\u{6e38}\u{6a19}\u{ff08}\u{5982} vim\u{3001}\u{90e8}\u{5206}\u{63d0}\u{793a}\u{5b57}\u{5143}\u{ff09}\u{6703}\u{4fdd}\u{7559}\u{3002}",
         "terminal_bidi" => "\u{7531}\u{53f3}\u{81f3}\u{5de6}\u{7684}\u{6587}\u{5b57}",
         "terminal_bidi_desc" => "\u{963f}\u{62c9}\u{4f2f}\u{6587}\u{3001}\u{5e0c}\u{4f2f}\u{4f86}\u{6587}\u{548c}\u{6ce2}\u{65af}\u{6587}\u{6703}\u{5728}\u{87a2}\u{5e55}\u{4e0a}\u{91cd}\u{65b0}\u{6392}\u{5e8f}\u{4e26}\u{9023}\u{5beb}\u{3002}\u{82e5}\u{7a0b}\u{5f0f}\u{81ea}\u{884c}\u{8655}\u{7406}\u{ff08}\u{5982} Emacs\u{ff09}\u{ff0c}\u{8acb}\u{95dc}\u{9589}\u{3002}",
+        "terminal_bidi_auto" => "\u{5075}\u{6e2c}\u{6bb5}\u{843d}\u{65b9}\u{5411}",
+        "terminal_bidi_auto_desc" => "\u{4ee5}\u{963f}\u{62c9}\u{4f2f}\u{6587}\u{3001}\u{5e0c}\u{4f2f}\u{4f86}\u{6587}\u{6216}\u{6ce2}\u{65af}\u{6587}\u{958b}\u{982d}\u{7684}\u{6bb5}\u{843d}\u{5f9e}\u{53f3}\u{908a}\u{7de3}\u{958b}\u{59cb}\u{7531}\u{53f3}\u{81f3}\u{5de6}\u{986f}\u{793a}\u{3002}\u{5168}\u{87a2}\u{5e55}\u{7a0b}\u{5f0f}\u{ff08}vim\u{3001}htop\u{ff09}\u{7dad}\u{6301}\u{539f}\u{6a23}\u{3002}",
         "snippet_show_in_bar" => "\u{986f}\u{793a}\u{5728}\u{7247}\u{6bb5}\u{5217}",
         "snippet_show_in_bar_desc" => "\u{7d42}\u{7aef}\u{6a5f}\u{4e0b}\u{65b9}\u{7684}\u{6309}\u{9215}\u{ff1a}\u{6309}\u{4e00}\u{4e0b}\u{57f7}\u{884c}\u{ff0c}\u{6309}\u{53f3}\u{9375}\u{8cbc}\u{4e0a}\u{3002}",
         "snippet_bar_add" => "\u{52a0}\u{5165}\u{7247}\u{6bb5}\u{5217}",

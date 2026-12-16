@@ -10,8 +10,14 @@
 //! - a paragraph is the run of rows joined by soft wraps (`WRAPLINE` on a
 //!   row's last cell), laid out by the Unicode Bidirectional Algorithm
 //!   (UAX #9) as one text, then split back into its rows;
-//! - the paragraph direction is LTR, not autodetected (the recommendation's
-//!   default: lists such as `ls` keep their alignment);
+//! - the paragraph direction is LTR (the recommendation's default: lists
+//!   such as `ls` keep their alignment), or, under [`BidiMode::Auto`],
+//!   decided per paragraph by its first strong letter (UAX #9 rules P2 and
+//!   P3) on the primary screen; the alternate screen is always LTR, since
+//!   a full-screen program places every cell itself and a mirrored row
+//!   would scatter its columns. A right-to-left paragraph is drawn from
+//!   the right edge: its blanks are at its logical end, which rule L1
+//!   puts at the paragraph level, on the left;
 //! - a paragraph longer than [`MAX_PARAGRAPH_ROWS`] is drawn as it is
 //!   stored (the recommendation's guard against a cost an attacker
 //!   controls);
@@ -19,7 +25,10 @@
 //!   drawn: each [`RowBidi::islands`] range (cut where its colour changes)
 //!   is handed to the shaper as one string (see `widget/bidi_draw.rs`),
 //!   which joins the letters and mirrors brackets the way UAX #9 rule L4
-//!   asks.
+//!   asks. An island is a run of ONE right-to-left level, so its cells
+//!   are drawn in exactly reversed order, which is what the shaper's own
+//!   right-to-left paragraph gives back; numbers and left-to-right words
+//!   between them are drawn cell by cell where the layout puts them.
 //!
 //! Not done, recorded in `ROADMAP_NOTES.md`: the escape sequences
 //! (BDSM `CSI 8 h/l`, SCP `CSI n SP k`, DECSET 2500 / 2501), which need a
@@ -31,6 +40,34 @@ use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use unicode_bidi::{BidiClass, Level, ParagraphBidiInfo};
+
+/// Whether right-to-left text is laid out, and in which paragraph
+/// direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum BidiMode {
+    /// Every row is drawn in stored order, one glyph per cell.
+    Off,
+    /// Implicit mode, every paragraph left to right (the recommendation's
+    /// default).
+    #[default]
+    Ltr,
+    /// Implicit mode, a paragraph's direction taken from its first strong
+    /// letter on the primary screen; left to right on the alternate one.
+    Auto,
+}
+
+impl BidiMode {
+    /// Whether rows are laid out at all.
+    pub fn is_on(self) -> bool {
+        self != BidiMode::Off
+    }
+
+    /// Whether paragraphs take their direction from their text, on a
+    /// screen that is (`alt_screen`) or is not the alternate one.
+    pub fn detects_direction(self, alt_screen: bool) -> bool {
+        self == BidiMode::Auto && !alt_screen
+    }
+}
 
 /// Paragraphs longer than this many rows are drawn in stored order, per
 /// the recommendation's "Scrollback context lines" note: the BiDi
@@ -59,9 +96,9 @@ pub struct RowBidi {
     /// Logical column -> its resolved level is odd (the glyph reads
     /// right to left).
     rtl: Vec<bool>,
-    /// Logical column ranges whose resolved level is above the paragraph's
-    /// (the runs UAX #9 rule L2 reverses), ascending. Each one is
-    /// contiguous on screen too, and is drawn as ONE shaped string.
+    /// Logical column ranges of one odd (right-to-left) resolved level,
+    /// each as long as that level lasts, ascending. Each one is drawn in
+    /// reversed order on contiguous cells, as ONE shaped string.
     islands: Vec<Range<u16>>,
 }
 
@@ -166,10 +203,11 @@ fn algorithm_char(c: char) -> char {
 
 /// Lay out one paragraph. `rows` are its rows top to bottom, each one
 /// slot per column; `wanted` the rows (indices into `rows`) whose layout
-/// is asked for. Answers one entry per wanted row, `None` for a row the
-/// algorithm leaves as stored. `None` overall when the paragraph has no
-/// right-to-left text.
-pub fn layout_paragraph(rows: &[Vec<Slot>], wanted: Range<usize>) -> Option<Vec<Option<RowBidi>>> {
+/// is asked for; `detect` takes the paragraph direction from its first
+/// strong letter instead of left to right. Answers one entry per wanted
+/// row, `None` for a row the algorithm leaves as stored. `None` overall
+/// when the paragraph has no right-to-left text.
+pub fn layout_paragraph(rows: &[Vec<Slot>], wanted: Range<usize>, detect: bool) -> Option<Vec<Option<RowBidi>>> {
     struct Unit {
         col: u16,
         width: u16,
@@ -193,7 +231,8 @@ pub fn layout_paragraph(rows: &[Vec<Slot>], wanted: Range<usize>) -> Option<Vec<
         row_units.push(first..units.len());
     }
 
-    let info = ParagraphBidiInfo::new(&text, Some(Level::ltr()));
+    // No default level = rules P2 and P3 (first strong letter; none = LTR).
+    let info = ParagraphBidiInfo::new(&text, if detect { None } else { Some(Level::ltr()) });
     if !info.has_rtl() {
         return None;
     }
@@ -237,19 +276,35 @@ pub fn layout_paragraph(rows: &[Vec<Slot>], wanted: Range<usize>) -> Option<Vec<
             x += u.width;
         }
 
-        let mut islands: Vec<Range<u16>> = Vec::new();
+        // (columns, level, the inked columns: first glyph to last)
+        let mut runs: Vec<(Range<u16>, Level, Option<Range<u16>>)> = Vec::new();
         for (li, u) in units[span.clone()].iter().enumerate() {
-            if levels[li].number() == 0 {
+            let level = levels[li];
+            if !level.is_rtl() {
                 continue;
             }
             let end = u.col + u.width;
-            match islands.last_mut() {
-                // Contiguous in logical order: the previous unit ended
-                // exactly here.
-                Some(prev) if prev.end == u.col => prev.end = end,
-                _ => islands.push(u.col..end),
+            let inked = text[u.byte..].chars().next().is_some_and(|c| !c.is_whitespace());
+            let ink = inked.then_some(u.col..end);
+            match runs.last_mut() {
+                // Contiguous in logical order (the previous unit ended
+                // exactly here) and at the same level: a number or a
+                // left-to-right word in between ends the island.
+                Some((prev, at, prev_ink)) if prev.end == u.col && *at == level => {
+                    prev.end = end;
+                    if let Some(ink) = ink {
+                        prev_ink.get_or_insert(ink.clone()).end = ink.end;
+                    }
+                }
+                _ => runs.push((u.col..end, level, ink)),
             }
         }
+        // An island runs from its first glyph to its last: blanks at
+        // either end (a right-to-left paragraph's trailing ones, the one
+        // before a number) are not stretched over, and a run of blanks
+        // alone draws nothing. What is left is still one level, so still
+        // reversed on contiguous cells.
+        let islands = runs.into_iter().filter_map(|(_, _, ink)| ink).collect();
         out.push(Some(RowBidi { visual, logical, rtl, islands }));
     }
     Some(out)
@@ -312,6 +367,7 @@ fn layout_lines(
     grid: &Grid<Cell>,
     (start, end): (Line, Line),
     (first, last): (Line, Line),
+    detect: bool,
 ) -> Option<Vec<Option<RowBidi>>> {
     let span = (end.0 - start.0) as usize + 1;
     let has_rtl = (0..span).any(|i| {
@@ -324,12 +380,13 @@ fn layout_lines(
     let para: Vec<Vec<Slot>> = (0..span).map(|i| slots_of(grid, start + i)).collect();
     let from = (first.0 - start.0) as usize;
     let to = (last.0 - start.0) as usize + 1;
-    layout_paragraph(&para, from..to)
+    layout_paragraph(&para, from..to, detect)
 }
 
 /// The layout of the screen `grid` shows at `display_offset`, over
-/// `screen_lines` visible rows.
-pub fn screen_layout(grid: &Grid<Cell>, display_offset: i32, screen_lines: usize) -> ScreenBidi {
+/// `screen_lines` visible rows; `detect` as in [`layout_paragraph`]
+/// ([`BidiMode::detects_direction`]).
+pub fn screen_layout(grid: &Grid<Cell>, display_offset: i32, screen_lines: usize, detect: bool) -> ScreenBidi {
     let topmost = grid.topmost_line();
     let bottommost = grid.bottommost_line();
     let mut rows: Vec<Option<RowBidi>> = vec![None; screen_lines];
@@ -354,7 +411,7 @@ pub fn screen_layout(grid: &Grid<Cell>, display_offset: i32, screen_lines: usize
         };
         let last_visible = ((bounds.1.0 + display_offset) as usize).min(screen_lines - 1);
         let last = line_of(last_visible);
-        if let Some(laid) = layout_lines(grid, bounds, (first, last)) {
+        if let Some(laid) = layout_lines(grid, bounds, (first, last), detect) {
             for (k, row) in laid.into_iter().enumerate() {
                 rows[visible + k] = row;
             }
@@ -365,13 +422,14 @@ pub fn screen_layout(grid: &Grid<Cell>, display_offset: i32, screen_lines: usize
 }
 
 /// The layout of grid line `line` alone, computed from the grid as it is
-/// now (`None` when the line is drawn as stored).
-pub fn line_layout(grid: &Grid<Cell>, line: Line) -> Option<RowBidi> {
+/// now (`None` when the line is drawn as stored); `detect` as in
+/// [`screen_layout`].
+pub fn line_layout(grid: &Grid<Cell>, line: Line, detect: bool) -> Option<RowBidi> {
     if line < grid.topmost_line() || line > grid.bottommost_line() {
         return None;
     }
     let bounds = paragraph_bounds(grid, line)?;
-    layout_lines(grid, bounds, (line, line))?.pop().flatten()
+    layout_lines(grid, bounds, (line, line), detect)?.pop().flatten()
 }
 
 /// The text of the cells `cols` of one row as the shaper is handed it, in

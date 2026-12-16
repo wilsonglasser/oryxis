@@ -1270,6 +1270,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Program yang mengatur kursornya sendiri (vim, beberapa prompt) tetap memakainya.",
         "terminal_bidi" => "Teks kanan ke kiri",
         "terminal_bidi_desc" => "Arab, Ibrani, dan Persia diurutkan ulang dan disambung di layar. Matikan untuk program yang mengaturnya sendiri (Emacs).",
+        "terminal_bidi_auto" => "Deteksi arah paragraf",
+        "terminal_bidi_auto_desc" => "Paragraf yang diawali bahasa Arab, Ibrani, atau Persia dibaca dari kanan ke kiri mulai dari tepi kanan. Program layar penuh (vim, htop) dibiarkan apa adanya.",
         "snippet_show_in_bar" => "Tampilkan di bilah snippet",
         "snippet_show_in_bar_desc" => "Tombol di bawah terminal: klik untuk menjalankan, klik kanan untuk menempel.",
         "snippet_bar_add" => "Tambahkan ke bilah snippet",

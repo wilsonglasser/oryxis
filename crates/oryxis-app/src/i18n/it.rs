@@ -1054,6 +1054,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Un programma che imposta il proprio cursore (vim, alcuni prompt) lo mantiene.",
         "terminal_bidi" => "Testo da destra a sinistra",
         "terminal_bidi_desc" => "Arabo, ebraico e persiano vengono riordinati e legati sullo schermo. Disattivalo per un programma che lo fa da s\u{e9} (Emacs).",
+        "terminal_bidi_auto" => "Rileva la direzione del paragrafo",
+        "terminal_bidi_auto_desc" => "Un paragrafo che inizia in arabo, ebraico o persiano si legge da destra a sinistra a partire dal bordo destro. I programmi a schermo intero (vim, htop) restano come li disegnano.",
         "snippet_show_in_bar" => "Mostra nella barra dei frammenti",
         "snippet_show_in_bar_desc" => "Un pulsante sotto il terminale: un clic lo esegue, il clic destro lo incolla.",
         "snippet_bar_add" => "Aggiungi alla barra dei frammenti",

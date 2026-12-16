@@ -299,7 +299,7 @@ pub(super) fn plan_island(
     }
 
     let inked = |i: usize| entries.get(i).is_some_and(|&(_, c, _, _, _)| c != ' ' && c != '\0');
-    for piece in pieces(layout, &entries) {
+    for piece in pieces(&entries) {
         // A cut between two letters keeps their joining forms: a ZERO
         // WIDTH JOINER stands in for the letter across the cut on each
         // side, so the shaper picks the medial / final / initial form the
@@ -357,10 +357,10 @@ fn visual_extent(layout: &RowBidi, cells: &[Entry<'_>]) -> (u16, u16) {
 /// colour, each pass clipped to its cells, was the first design; MEASURED
 /// in the harness, nothing drawn inside `Frame::with_clip` on the grid's
 /// frame reached the screen, a plain rectangle under a 5000 px clip
-/// included, whatever the coordinates. A stretch whose cells are not
-/// side by side on screen (a colour change in the middle of a nested
-/// number) is cut again where they part.
-fn pieces(layout: &RowBidi, cells: &[Entry<'_>]) -> Vec<Range<usize>> {
+/// included, whatever the coordinates. A run is ONE right-to-left level
+/// (`RowBidi::islands`), drawn in reversed order on contiguous cells, so
+/// each stretch of it lands on contiguous cells too.
+fn pieces(cells: &[Entry<'_>]) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = Vec::new();
     let mut start = 0;
     while start < cells.len() {
@@ -369,29 +369,7 @@ fn pieces(layout: &RowBidi, cells: &[Entry<'_>]) -> Vec<Range<usize>> {
         while end < cells.len() && cells[end].3 == fg {
             end += 1;
         }
-        let (lo, hi) = visual_extent(layout, &cells[start..end]);
-        let width: u16 = cells[start..end].iter().map(|c| if c.4 { 2 } else { 1 }).sum();
-        if hi - lo == width {
-            // Side by side on screen: the shaper reorders inside it the
-            // way the layout did.
-            out.push(start..end);
-        } else {
-            // Cut where the next cell does not touch the piece so far.
-            let mut piece = start;
-            let (mut plo, mut phi) = visual_extent(layout, &cells[start..start + 1]);
-            for i in start + 1..end {
-                let (clo, chi) = visual_extent(layout, &cells[i..i + 1]);
-                if chi == plo || clo == phi {
-                    plo = plo.min(clo);
-                    phi = phi.max(chi);
-                } else {
-                    out.push(piece..i);
-                    piece = i;
-                    (plo, phi) = (clo, chi);
-                }
-            }
-            out.push(piece..end);
-        }
+        out.push(start..end);
         start = end;
     }
     out

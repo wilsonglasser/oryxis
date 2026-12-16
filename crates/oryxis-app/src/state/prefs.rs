@@ -110,6 +110,12 @@ pub(crate) struct AppPrefs {
     /// `terminal_bidi`; default on, as the terminal-wg BiDi
     /// recommendation asks of implicit mode.
     pub(crate) terminal_bidi: bool,
+    /// Under `terminal_bidi`: each paragraph takes its direction from its
+    /// first strong letter (UAX #9 P2 / P3), so a Persian line is drawn
+    /// from the right edge; the alternate screen stays left to right.
+    /// Persisted as `terminal_bidi_auto`; default off, the terminal-wg
+    /// recommendation's default (a mirrored row breaks column layouts).
+    pub(crate) terminal_bidi_auto: bool,
     /// macOS: Option+Left / Option+Right move by word, sent as `ESC b` /
     /// `ESC f` (Terminal.app and Ghostty send these; issue #300). Off,
     /// they report Option in the xterm form (`ESC [1;3D`). Persisted as
@@ -657,6 +663,7 @@ impl Default for AppPrefs {
             terminal_cursor_shape: crate::util::CursorShapeMode::default(),
             terminal_cursor_blink: false,
             terminal_bidi: true,
+            terminal_bidi_auto: false,
             terminal_option_word_arrows: true,
             terminal_opacity: 100,
             terminal_bg_image: String::new(),
@@ -804,6 +811,18 @@ pub(crate) fn resolve_download_dir(configured: &str) -> std::path::PathBuf {
 }
 
 impl AppPrefs {
+    /// How the terminal lays out right-to-left text: off, every paragraph
+    /// left to right, or each in its own direction (the nested toggle
+    /// counts only under the main one).
+    pub(crate) fn terminal_bidi_mode(&self) -> oryxis_terminal::bidi::BidiMode {
+        use oryxis_terminal::bidi::BidiMode;
+        match (self.terminal_bidi, self.terminal_bidi_auto) {
+            (false, _) => BidiMode::Off,
+            (true, false) => BidiMode::Ltr,
+            (true, true) => BidiMode::Auto,
+        }
+    }
+
     /// A sidebar tab's placement: the user's explicit choice when one
     /// exists, the tab's own default otherwise.
     pub(crate) fn sidebar_tab_placement(

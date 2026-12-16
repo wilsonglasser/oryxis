@@ -420,7 +420,7 @@ struct RenderKey {
     highlight_rules_hash: u64,
     performance: bool,
     smart_contrast: bool,
-    bidi: bool,
+    bidi: crate::bidi::BidiMode,
     bold_is_bright: bool,
     transparent_bg: bool,
     /// Stroke dilation in logical pixels: it changes every glyph on the
@@ -704,9 +704,11 @@ pub struct TerminalView<Message = ()> {
     smart_contrast: bool,
     /// Right-to-left text is laid out by the Unicode Bidirectional
     /// Algorithm and shaped as whole runs (`crate::bidi`, implicit mode
-    /// level 1 of the terminal-wg recommendation). Off draws every row in
-    /// stored order, one glyph per cell. Default true.
-    bidi: bool,
+    /// level 1 of the terminal-wg recommendation), every paragraph left
+    /// to right or each in the direction of its first strong letter.
+    /// `Off` draws every row in stored order, one glyph per cell. Default
+    /// `Ltr`.
+    bidi: crate::bidi::BidiMode,
     /// When true the canvas skips the full-bounds fill it normally
     /// paints with the palette's background colour, because something
     /// behind this widget already carries it: the host container (at

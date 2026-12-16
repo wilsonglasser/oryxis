@@ -301,6 +301,8 @@ pub enum SettingsMessage {
     ToggleTerminalCursorBlink,
     /// Right-to-left text laid out and shaped in the terminal (issue #305).
     ToggleTerminalBidi,
+    /// Right-to-left paragraphs take their direction from their text.
+    ToggleTerminalBidiAuto,
     /// macOS: whether Option+Left / Option+Right send `ESC b` / `ESC f`.
     ToggleTerminalOptionWordArrows,
     TogglePaneBorderInactive,

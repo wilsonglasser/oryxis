@@ -237,7 +237,7 @@ impl Oryxis {
                 .with_privacy_terms(&self.privacy_terms())
                 .with_privacy_classes(self.privacy_classes())
                 .with_smart_contrast(self.vaults.cur().prefs.smart_contrast)
-                .with_bidi(self.vaults.cur().prefs.terminal_bidi)
+                .with_bidi(self.vaults.cur().prefs.terminal_bidi_mode())
                 .with_word_delimiters(&self.vaults.cur().prefs.word_delimiters)
                 // A link in a replay is remote text like a link in a live
                 // pane, so it takes the same confirmation on the way out

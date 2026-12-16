@@ -1054,6 +1054,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Ein Programm, das seinen eigenen Cursor setzt (vim, manche Prompts), beh\u{e4}lt ihn.",
         "terminal_bidi" => "Text von rechts nach links",
         "terminal_bidi_desc" => "Arabisch, Hebr\u{e4}isch und Persisch werden auf dem Bildschirm umgeordnet und verbunden. Ausschalten f\u{fc}r ein Programm, das das selbst macht (Emacs).",
+        "terminal_bidi_auto" => "Absatzrichtung erkennen",
+        "terminal_bidi_auto_desc" => "Ein Absatz, der mit Arabisch, Hebr\u{e4}isch oder Persisch beginnt, l\u{e4}uft vom rechten Rand von rechts nach links. Vollbildprogramme (vim, htop) bleiben, wie sie zeichnen.",
         "snippet_show_in_bar" => "In der Snippet-Leiste anzeigen",
         "snippet_show_in_bar_desc" => "Eine Schaltfl\u{e4}che unter dem Terminal: Klick f\u{fc}hrt aus, Rechtsklick f\u{fc}gt ein.",
         "snippet_bar_add" => "Zur Snippet-Leiste hinzuf\u{fc}gen",

@@ -1277,6 +1277,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "terminal_cursor_desc" => "A program that sets its own cursor (vim, some shell prompts) keeps it.",
         "terminal_bidi" => "Right-to-left text",
         "terminal_bidi_desc" => "Arabic, Hebrew and Persian are reordered and joined on screen. Turn it off for a program that does this itself (Emacs).",
+        "terminal_bidi_auto" => "Detect paragraph direction",
+        "terminal_bidi_auto_desc" => "A paragraph that starts with Arabic, Hebrew or Persian reads right to left from the right edge. Full-screen programs (vim, htop) always stay left to right.",
         "snippet_show_in_bar" => "Show in snippet bar",
         "snippet_show_in_bar_desc" => "A button under the terminal: a click runs it, a right-click pastes it.",
         "snippet_bar_add" => "Add to snippet bar",

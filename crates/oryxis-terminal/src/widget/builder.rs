@@ -29,7 +29,7 @@ impl<Message> TerminalView<Message> {
             privacy_terms: Vec::new(),
             privacy_classes: PrivacyClasses::default(),
             smart_contrast: true,
-            bidi: true,
+            bidi: crate::bidi::BidiMode::default(),
             transparent_bg: false,
             mouse_reporting: true,
             word_delimiters: crate::backend::DEFAULT_WORD_DELIMITERS.to_string(),
@@ -155,10 +155,12 @@ impl<Message> TerminalView<Message> {
     }
 
     /// Lay out right-to-left text (Arabic, Hebrew, Persian, ...) with the
-    /// Unicode Bidirectional Algorithm and shape it as whole runs; off
-    /// draws every row in stored order. On by default.
-    pub fn with_bidi(mut self, on: bool) -> Self {
-        self.bidi = on;
+    /// Unicode Bidirectional Algorithm and shape it as whole runs, every
+    /// paragraph left to right or (`Auto`) each in its own direction on
+    /// the primary screen; `Off` draws every row in stored order. `Ltr` by
+    /// default.
+    pub fn with_bidi(mut self, mode: crate::bidi::BidiMode) -> Self {
+        self.bidi = mode;
         self
     }
 

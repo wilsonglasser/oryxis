@@ -350,8 +350,9 @@ where
             // under the lock from the grid itself, since a paragraph may
             // reach above or below the viewport; a screen with no
             // right-to-left text costs one scan and lays nothing out.
-            let bidi_layout: Arc<crate::bidi::ScreenBidi> = Arc::new(if self.bidi {
-                crate::bidi::screen_layout(grid, scroll_offset, screen_lines)
+            let bidi_layout: Arc<crate::bidi::ScreenBidi> = Arc::new(if self.bidi.is_on() {
+                let detect = self.bidi.detects_direction(in_alt_screen);
+                crate::bidi::screen_layout(grid, scroll_offset, screen_lines, detect)
             } else {
                 crate::bidi::ScreenBidi::default()
             });

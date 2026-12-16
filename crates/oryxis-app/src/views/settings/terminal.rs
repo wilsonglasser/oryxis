@@ -166,6 +166,40 @@ impl Oryxis {
         .boxed()
     }
 
+    /// "Detect paragraph direction", nested under "Right-to-left text"
+    /// and shown only while it is on: with the layout off there is no
+    /// paragraph to give a direction to, so a hidden row is an OFF row
+    /// (`terminal_bidi_mode` reads both). The slot is always pushed.
+    fn bidi_auto_row(&self) -> Element<'_, Message> {
+        if !self.vaults.cur().prefs.terminal_bidi {
+            return Space::new().boxed();
+        }
+        let indent = if crate::i18n::is_rtl_layout() {
+            Padding { right: 22.0, ..Padding::ZERO }
+        } else {
+            Padding { left: 22.0, ..Padding::ZERO }
+        };
+        column![
+            Space::new().height(10),
+            container(self.nav_toggle_row(
+                crate::i18n::t("terminal_bidi_auto"),
+                self.vaults.cur().prefs.terminal_bidi_auto,
+                Message::Settings(SettingsMessage::ToggleTerminalBidiAuto),
+            ))
+            .width(Length::Fill)
+            .padding(indent),
+            Space::new().height(4),
+            container(
+                text(crate::i18n::t("terminal_bidi_auto_desc"))
+                    .size(11)
+                    .color(crate::theme::OryxisColors::t().text_muted),
+            )
+            .width(Length::Fill)
+            .padding(indent),
+        ]
+        .boxed()
+    }
+
     /// Sub-row for the shell-integration key: what it is for, the Copy
     /// button that puts the snippet (key already substituted) on the
     /// clipboard, and Rotate.
@@ -853,6 +887,7 @@ impl Oryxis {
             text(crate::i18n::t("terminal_bidi_desc"))
                 .size(11)
                 .color(OryxisColors::t().text_muted),
+            self.bidi_auto_row(),
             Space::new().height(10),
             // The caret a pane starts with (issue #266). A program that
             // sets its own (vim's modes, a prompt's DECSCUSR) keeps it,

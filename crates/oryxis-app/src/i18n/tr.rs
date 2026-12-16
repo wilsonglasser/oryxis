@@ -1270,6 +1270,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Kendi imlecini ayarlayan bir program (vim, baz\u{131} istemler) onu korur.",
         "terminal_bidi" => "Sa\u{11f}dan sola metin",
         "terminal_bidi_desc" => "Arap\u{e7}a, \u{130}branice ve Fars\u{e7}a ekranda yeniden s\u{131}ralan\u{131}r ve birle\u{15f}tirilir. Bunu kendisi yapan bir program (Emacs) i\u{e7}in kapat\u{131}n.",
+        "terminal_bidi_auto" => "Paragraf y\u{f6}n\u{fc}n\u{fc} alg\u{131}la",
+        "terminal_bidi_auto_desc" => "Arap\u{e7}a, \u{130}branice veya Fars\u{e7}a ba\u{15f}layan bir paragraf sa\u{11f} kenardan sa\u{11f}dan sola okunur. Tam ekran programlar (vim, htop) \u{e7}izdikleri gibi kal\u{131}r.",
         "snippet_show_in_bar" => "Snippet \u{e7}ubu\u{11f}unda g\u{f6}ster",
         "snippet_show_in_bar_desc" => "Terminalin alt\u{131}nda bir d\u{fc}\u{11f}me: t\u{131}klama \u{e7}al\u{131}\u{15f}t\u{131}r\u{131}r, sa\u{11f} t\u{131}klama yap\u{131}\u{15f}t\u{131}r\u{131}r.",
         "snippet_bar_add" => "Snippet \u{e7}ubu\u{11f}una ekle",

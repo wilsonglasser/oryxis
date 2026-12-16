@@ -1067,6 +1067,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Un programme qui choisit son propre curseur (vim, certains prompts) le garde.",
         "terminal_bidi" => "Texte de droite \u{e0} gauche",
         "terminal_bidi_desc" => "L'arabe, l'h\u{e9}breu et le persan sont r\u{e9}ordonn\u{e9}s et li\u{e9}s \u{e0} l'\u{e9}cran. D\u{e9}sactivez-le pour un programme qui s'en charge lui-m\u{ea}me (Emacs).",
+        "terminal_bidi_auto" => "D\u{e9}tecter la direction du paragraphe",
+        "terminal_bidi_auto_desc" => "Un paragraphe qui commence en arabe, en h\u{e9}breu ou en persan se lit de droite \u{e0} gauche depuis le bord droit. Les programmes plein \u{e9}cran (vim, htop) restent tels qu'ils dessinent.",
         "snippet_show_in_bar" => "Afficher dans la barre d'extraits",
         "snippet_show_in_bar_desc" => "Un bouton sous le terminal : un clic l'ex\u{e9}cute, un clic droit le colle.",
         "snippet_bar_add" => "Ajouter \u{e0} la barre d'extraits",

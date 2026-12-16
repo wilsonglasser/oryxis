@@ -341,8 +341,11 @@ coming next, see the [Roadmap](../README.md#roadmap).
   fitted to the run as a whole, so one can sit a fraction of a cell off
   its own). `Settings → Terminal → Right-to-left
   text` (on by default) turns it off for a program that reorders the
-  text itself, such as Emacs. The BiDi escape sequences (BDSM, SCP) are
-  not interpreted yet.
+  text itself, such as Emacs. Under it, `Detect paragraph direction`
+  (off by default) gives each paragraph the direction of its first
+  letter, so a line that starts in Persian is drawn right to left from
+  the right edge; full-screen programs always stay left to right. The
+  BiDi escape sequences (BDSM, SCP) are not interpreted yet.
 - **Paste done right.** X11-style middle-click paste, configurable
   right-click (paste / context menu / xterm-style extend selection), CRLF
   normalization, and a paste guard (see Security below).

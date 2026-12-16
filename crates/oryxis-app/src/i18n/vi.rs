@@ -1270,6 +1270,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Ch\u{1b0}\u{1a1}ng tr\u{ec}nh t\u{1ef1} \u{111}\u{1eb7}t con tr\u{1ecf} ri\u{ea}ng (vim, m\u{1ed9}t s\u{1ed1} d\u{1ea5}u nh\u{1eaf}c) s\u{1ebd} gi\u{1eef} nguy\u{ea}n con tr\u{1ecf} \u{111}\u{f3}.",
         "terminal_bidi" => "V\u{103}n b\u{1ea3}n t\u{1eeb} ph\u{1ea3}i sang tr\u{e1}i",
         "terminal_bidi_desc" => "Ti\u{1ebf}ng \u{1ea2} R\u{1ead}p, Do Th\u{e1}i v\u{e0} Ba T\u{1b0} \u{111}\u{1b0}\u{1ee3}c s\u{1eaf}p x\u{1ebf}p l\u{1ea1}i v\u{e0} n\u{1ed1}i ch\u{1eef} tr\u{ea}n m\u{e0}n h\u{ec}nh. T\u{1eaf}t \u{111}i v\u{1edb}i ch\u{1b0}\u{1a1}ng tr\u{ec}nh t\u{1ef1} l\u{e0}m vi\u{1ec7}c n\u{e0}y (Emacs).",
+        "terminal_bidi_auto" => "Nh\u{1ead}n di\u{1ec7}n h\u{1b0}\u{1edb}ng \u{111}o\u{1ea1}n v\u{103}n",
+        "terminal_bidi_auto_desc" => "\u{110}o\u{1ea1}n v\u{103}n b\u{1eaf}t \u{111}\u{1ea7}u b\u{1eb1}ng ti\u{1ebf}ng \u{1ea2} R\u{1ead}p, Do Th\u{e1}i ho\u{1eb7}c Ba T\u{1b0} \u{111}\u{1b0}\u{1ee3}c hi\u{1ec3}n th\u{1ecb} t\u{1eeb} ph\u{1ea3}i sang tr\u{e1}i, s\u{e1}t l\u{1ec1} ph\u{1ea3}i. C\u{e1}c ch\u{1b0}\u{1a1}ng tr\u{ec}nh to\u{e0}n m\u{e0}n h\u{ec}nh (vim, htop) \u{111}\u{1b0}\u{1ee3}c gi\u{1eef} nguy\u{ea}n.",
         "snippet_show_in_bar" => "Hi\u{1ec7}n tr\u{ea}n thanh \u{111}o\u{1ea1}n l\u{1ec7}nh",
         "snippet_show_in_bar_desc" => "M\u{1ed9}t n\u{fa}t b\u{ea}n d\u{1b0}\u{1edb}i terminal: nh\u{1ea5}p \u{111}\u{1ec3} ch\u{1ea1}y, nh\u{1ea5}p chu\u{1ed9}t ph\u{1ea3}i \u{111}\u{1ec3} d\u{e1}n.",
         "snippet_bar_add" => "Th\u{ea}m v\u{e0}o thanh \u{111}o\u{1ea1}n l\u{1ec7}nh",

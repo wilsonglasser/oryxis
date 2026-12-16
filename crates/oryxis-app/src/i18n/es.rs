@@ -1060,6 +1060,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "terminal_cursor_desc" => "Un programa que define su propio cursor (vim, algunos prompts) lo conserva.",
         "terminal_bidi" => "Texto de derecha a izquierda",
         "terminal_bidi_desc" => "El \u{e1}rabe, el hebreo y el persa se reordenan y enlazan en pantalla. Desact\u{ed}valo para un programa que ya lo hace por su cuenta (Emacs).",
+        "terminal_bidi_auto" => "Detectar la direcci\u{f3}n del p\u{e1}rrafo",
+        "terminal_bidi_auto_desc" => "Un p\u{e1}rrafo que empieza en \u{e1}rabe, hebreo o persa se lee de derecha a izquierda desde el borde derecho. Los programas a pantalla completa (vim, htop) quedan como ellos dibujan.",
         "snippet_show_in_bar" => "Mostrar en la barra de fragmentos",
         "snippet_show_in_bar_desc" => "Un bot\u{f3}n bajo el terminal: un clic lo ejecuta, el clic derecho lo pega.",
         "snippet_bar_add" => "A\u{f1}adir a la barra de fragmentos",
