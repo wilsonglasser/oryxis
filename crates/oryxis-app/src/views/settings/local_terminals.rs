@@ -31,7 +31,7 @@ impl Oryxis {
                     t("rescan_terminals"),
                     crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::RescanLocalTerminals)),
                     6.0,
-                    styled_button(t("rescan_terminals"), Message::Settings(SettingsMessage::RescanLocalTerminals), c.bg_selected),
+                    crate::widgets::outlined_button_owned(t("rescan_terminals").to_string(), Some(Message::Settings(SettingsMessage::RescanLocalTerminals))),
                 ),
                 Space::new().width(8).boxed(),
                 self.settings_nav_slot_labeled(

@@ -80,21 +80,13 @@ impl Oryxis {
                     self.panel_nav_slot(
                         crate::keynav::RowAction::activate(Message::Keys(KeysMessage::CopyGeneratedPublicKey)),
                         6.0,
-                        crate::widgets::styled_button(
-                            t("keygen_copy_public"),
-                            Message::Keys(KeysMessage::CopyGeneratedPublicKey),
-                            OryxisColors::t().bg_selected,
-                        ),
+                        crate::widgets::outlined_button_owned(t("keygen_copy_public").to_string(), Some(Message::Keys(KeysMessage::CopyGeneratedPublicKey))),
                     ),
                     Space::new().width(8).boxed(),
                     self.panel_nav_slot(
                         crate::keynav::RowAction::activate(Message::Keys(KeysMessage::SaveGeneratedPublicKeyFile)),
                         6.0,
-                        crate::widgets::styled_button(
-                            t("keygen_save_pub"),
-                            Message::Keys(KeysMessage::SaveGeneratedPublicKeyFile),
-                            OryxisColors::t().bg_selected,
-                        ),
+                        crate::widgets::outlined_button_owned(t("keygen_save_pub").to_string(), Some(Message::Keys(KeysMessage::SaveGeneratedPublicKeyFile))),
                     ),
                 ]),
                 Space::new().height(20),
@@ -165,11 +157,7 @@ impl Oryxis {
             col = col.push(self.panel_nav_slot(
                 crate::keynav::RowAction::activate(Message::Keys(KeysMessage::ExportGeneratedPrivateKey)),
                 6.0,
-                crate::widgets::styled_button(
-                    t("keygen_export_btn"),
-                    Message::Keys(KeysMessage::ExportGeneratedPrivateKey),
-                    OryxisColors::t().bg_selected,
-                ),
+                crate::widgets::outlined_button_owned(t("keygen_export_btn").to_string(), Some(Message::Keys(KeysMessage::ExportGeneratedPrivateKey))),
             ));
             col.width(Length::Fill).align_x(dir_align_x()).boxed()
         } else {

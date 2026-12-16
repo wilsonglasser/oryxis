@@ -1385,11 +1385,7 @@ impl Oryxis {
                 colors.accent,
             ));
         }
-        actions.push(crate::widgets::styled_button(
-            t("pane_ended_close"),
-            Message::Terminal(TerminalMessage::ClosePane(Some(pane_id))),
-            colors.bg_hover,
-        ));
+        actions.push(crate::widgets::outlined_button_owned(t("pane_ended_close").to_string(), Some(Message::Terminal(TerminalMessage::ClosePane(Some(pane_id))))));
         let buttons = crate::widgets::dir_row(actions).spacing(8);
         let card = container(
             iced::widget::column![

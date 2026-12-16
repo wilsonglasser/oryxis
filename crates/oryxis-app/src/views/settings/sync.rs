@@ -827,11 +827,7 @@ impl Oryxis {
                     SyncMessage::FolderPickDirectory,
                 )),
                 8.0,
-                crate::widgets::styled_button(
-                    t("folder_sync_pick"),
-                    Message::Sync(SyncMessage::FolderPickDirectory),
-                    OryxisColors::t().text_secondary,
-                ),
+                crate::widgets::outlined_button_owned(t("folder_sync_pick").to_string(), Some(Message::Sync(SyncMessage::FolderPickDirectory))),
             ),
         ])
         .align_y(iced::Alignment::Center);

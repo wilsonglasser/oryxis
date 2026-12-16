@@ -38,21 +38,13 @@ impl Oryxis {
                 self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::RevealDebugLog)),
                     6.0,
-                    styled_button(
-                        crate::i18n::open_in_file_manager_label(),
-                        Message::Settings(SettingsMessage::RevealDebugLog),
-                        OryxisColors::t().bg_selected,
-                    ),
+                    crate::widgets::outlined_button_owned(crate::i18n::open_in_file_manager_label().to_string(), Some(Message::Settings(SettingsMessage::RevealDebugLog))),
                 ),
                 Space::new().width(10).boxed(),
                 self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::ClearDebugLog)),
                     6.0,
-                    styled_button(
-                        t("debug_log_clear"),
-                        Message::Settings(SettingsMessage::ClearDebugLog),
-                        OryxisColors::t().bg_selected,
-                    ),
+                    crate::widgets::outlined_button_owned(t("debug_log_clear").to_string(), Some(Message::Settings(SettingsMessage::ClearDebugLog))),
                 ),
             ]),
             // ── Performance HUD ──
@@ -351,16 +343,12 @@ impl Oryxis {
             // the row, so Tab went Test -> URL -> Save.
             let make_test_btn = |app: &Self| -> Element<'_, Message> {
                 if ui.testing {
-                    styled_button_opt(t("download_mirror_test_running"), None, OryxisColors::t().bg_selected)
+                    crate::widgets::outlined_button_owned(t("download_mirror_test_running").to_string(), None)
                 } else {
                     app.settings_nav_slot(
                         crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::DownloadMirrorTest)),
                         6.0,
-                        styled_button(
-                            t("download_mirror_test"),
-                            Message::Settings(SettingsMessage::DownloadMirrorTest),
-                            OryxisColors::t().bg_selected,
-                        ),
+                        crate::widgets::outlined_button_owned(t("download_mirror_test").to_string(), Some(Message::Settings(SettingsMessage::DownloadMirrorTest))),
                     )
                 }
             };

@@ -841,11 +841,7 @@ impl Oryxis {
                             OryxisColors::t().accent,
                         ),
                         Space::new().width(8),
-                        crate::widgets::styled_button(
-                            t("pick_another_host"),
-                            Message::Sftp(SftpMessage::SftpOpenPicker(side)),
-                            OryxisColors::t().text_muted,
-                        ),
+                        crate::widgets::outlined_button_owned(t("pick_another_host").to_string(), Some(Message::Sftp(SftpMessage::SftpOpenPicker(side)))),
                     ],
                 ]
                 .padding(16),

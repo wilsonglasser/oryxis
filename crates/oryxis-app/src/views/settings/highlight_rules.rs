@@ -252,11 +252,7 @@ impl Oryxis {
                         SettingsMessage::HighlightRuleEdit(scope, idx),
                     )),
                     6.0,
-                    styled_button(
-                        t("edit"),
-                        Message::Settings(SettingsMessage::HighlightRuleEdit(scope, idx)),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("edit").to_string(), Some(Message::Settings(SettingsMessage::HighlightRuleEdit(scope, idx)))),
                 ),
                 Space::new().width(8).boxed(),
                 self.hl_nav_slot(
@@ -266,11 +262,7 @@ impl Oryxis {
                         SettingsMessage::HighlightRuleRequestDelete(scope, idx),
                     )),
                     6.0,
-                    styled_button(
-                        t("delete"),
-                        Message::Settings(SettingsMessage::HighlightRuleRequestDelete(scope, idx)),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("delete").to_string(), Some(Message::Settings(SettingsMessage::HighlightRuleRequestDelete(scope, idx)))),
                 ),
             ])
             .align_y(iced::Alignment::Center);
@@ -341,11 +333,7 @@ impl Oryxis {
         let label = if up { "\u{2191}" } else { "\u{2193}" };
         let tip = if up { t("hl_rule_move_up") } else { t("hl_rule_move_down") };
         let msg = Message::Settings(SettingsMessage::HighlightRuleMove(scope, idx, up));
-        let button = styled_button_opt(
-            label,
-            enabled.then_some(msg.clone()),
-            OryxisColors::t().bg_hover,
-        );
+        let button = crate::widgets::outlined_button_owned(label.to_string(), enabled.then_some(msg.clone()));
         if !enabled {
             return button;
         }

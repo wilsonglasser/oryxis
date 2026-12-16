@@ -148,7 +148,7 @@ impl Oryxis {
                 crate::keynav::RowAction::activate(answer(Decision::Once)),
                 6.0,
                 false,
-                styled_button(t("mcp_sudo_once"), answer(Decision::Once), OryxisColors::t().bg_hover),
+                crate::widgets::outlined_button_owned(t("mcp_sudo_once").to_string(), Some(answer(Decision::Once))),
             ),
             Space::new().width(8).boxed(),
             self.modal_nav_slot(

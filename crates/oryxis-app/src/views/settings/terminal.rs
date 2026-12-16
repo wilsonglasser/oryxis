@@ -234,11 +234,7 @@ impl Oryxis {
                 SettingsMessage::RegenerateShellIntegrationNonce,
             )),
             8.0,
-            crate::widgets::styled_button_opt(
-                crate::i18n::t("shell_integration_rotate"),
-                Some(Message::Settings(SettingsMessage::RegenerateShellIntegrationNonce)),
-                crate::theme::OryxisColors::t().text_secondary,
-            ),
+            crate::widgets::outlined_button_owned(crate::i18n::t("shell_integration_rotate").to_string(), Some(Message::Settings(SettingsMessage::RegenerateShellIntegrationNonce))),
         );
         container(
             column![
@@ -365,11 +361,7 @@ impl Oryxis {
             let reset = self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::CommandHistory(CommandHistoryMessage::ClearCommandHistoryDir)),
                 8.0,
-                crate::widgets::styled_button_opt(
-                    crate::i18n::t("reset"),
-                    Some(Message::CommandHistory(CommandHistoryMessage::ClearCommandHistoryDir)),
-                    crate::theme::OryxisColors::t().text_muted,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("reset").to_string(), Some(Message::CommandHistory(CommandHistoryMessage::ClearCommandHistoryDir))),
             );
             row = row.push(Space::new().width(8).boxed()).push(reset);
         }
@@ -409,11 +401,7 @@ impl Oryxis {
             let reset = self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::ClearSnippetOutputDir)),
                 8.0,
-                crate::widgets::styled_button_opt(
-                    crate::i18n::t("reset"),
-                    Some(Message::Settings(SettingsMessage::ClearSnippetOutputDir)),
-                    crate::theme::OryxisColors::t().text_muted,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("reset").to_string(), Some(Message::Settings(SettingsMessage::ClearSnippetOutputDir))),
             );
             row = row.push(Space::new().width(8).boxed()).push(reset);
         }
@@ -770,11 +758,7 @@ impl Oryxis {
                 self.settings_nav_slot(
                     crate::keynav::RowAction::activate(Message::Settings(SettingsMessage::SettingResetWordDelimiters)),
                     6.0,
-                    styled_button(
-                        crate::i18n::t("word_delimiters_reset"),
-                        Message::Settings(SettingsMessage::SettingResetWordDelimiters),
-                        OryxisColors::t().bg_selected,
-                    ),
+                    crate::widgets::outlined_button_owned(crate::i18n::t("word_delimiters_reset").to_string(), Some(Message::Settings(SettingsMessage::SettingResetWordDelimiters))),
                 ),
             ]).align_y(iced::Alignment::Center),
         ];

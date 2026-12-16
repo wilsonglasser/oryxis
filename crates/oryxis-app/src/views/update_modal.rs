@@ -170,11 +170,7 @@ impl Oryxis {
                         RowAction::activate(Message::Update(UpdateMessage::UpdateLater)),
                         6.0,
                         false,
-                        styled_button(
-                            t("update_later"),
-                            Message::Update(UpdateMessage::UpdateLater),
-                            OryxisColors::t().bg_hover,
-                        ),
+                        crate::widgets::outlined_button_owned(t("update_later").to_string(), Some(Message::Update(UpdateMessage::UpdateLater))),
                     ),
                     Space::new().width(8).boxed(),
                     self.modal_nav_slot(
@@ -219,22 +215,14 @@ impl Oryxis {
                         RowAction::activate(Message::Update(UpdateMessage::UpdateSkipVersion)),
                         6.0,
                         false,
-                        styled_button(
-                            t("update_skip_version"),
-                            Message::Update(UpdateMessage::UpdateSkipVersion),
-                            OryxisColors::t().bg_selected,
-                        ),
+                        crate::widgets::outlined_button_owned(t("update_skip_version").to_string(), Some(Message::Update(UpdateMessage::UpdateSkipVersion))),
                     ),
                     Space::new().width(Length::Fill).boxed(),
                     self.modal_nav_slot_default(
                         RowAction::activate(Message::Update(UpdateMessage::UpdateLater)),
                         6.0,
                         false,
-                        styled_button(
-                            t("update_later"),
-                            Message::Update(UpdateMessage::UpdateLater),
-                            OryxisColors::t().bg_hover,
-                        ),
+                        crate::widgets::outlined_button_owned(t("update_later").to_string(), Some(Message::Update(UpdateMessage::UpdateLater))),
                     ),
                     Space::new().width(8).boxed(),
                     self.modal_nav_slot(
@@ -253,11 +241,7 @@ impl Oryxis {
                     RowAction::activate(Message::Update(UpdateMessage::UpdateSkipVersion)),
                     6.0,
                     false,
-                    styled_button(
-                        t("update_skip_version"),
-                        Message::Update(UpdateMessage::UpdateSkipVersion),
-                        OryxisColors::t().bg_selected,
-                    ),
+                    crate::widgets::outlined_button_owned(t("update_skip_version").to_string(), Some(Message::Update(UpdateMessage::UpdateSkipVersion))),
                 ),
                 Space::new().width(Length::Fill).boxed(),
                 // Later is the default row here too: the offer opened
@@ -267,11 +251,7 @@ impl Oryxis {
                     RowAction::activate(Message::Update(UpdateMessage::UpdateLater)),
                     6.0,
                     false,
-                    styled_button(
-                        t("update_later"),
-                        Message::Update(UpdateMessage::UpdateLater),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("update_later").to_string(), Some(Message::Update(UpdateMessage::UpdateLater))),
                 ),
                 Space::new().width(8).boxed(),
                 self.modal_nav_slot(

@@ -109,11 +109,7 @@ impl Oryxis {
                 let edit_btn = self.panel_nav_slot(
                     crate::keynav::RowAction::activate(edit_msg.clone()),
                     6.0,
-                    crate::widgets::styled_button(
-                        t("login_script_edit_steps"),
-                        edit_msg,
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("login_script_edit_steps").to_string(), Some(edit_msg)),
                 );
                 block = block
                     .push(Space::new().height(ROW_GAP).boxed())

@@ -144,11 +144,7 @@ impl Oryxis {
                             SettingsMessage::SettingSftpDefaultEditorBrowse,
                         )),
                         8.0,
-                        crate::widgets::styled_button(
-                            t("browse"),
-                            Message::Settings(SettingsMessage::SettingSftpDefaultEditorBrowse),
-                            OryxisColors::t().bg_selected,
-                        ),
+                        crate::widgets::outlined_button_owned(t("browse").to_string(), Some(Message::Settings(SettingsMessage::SettingSftpDefaultEditorBrowse))),
                     ),
                 ])
                 .align_y(iced::Alignment::Center),
@@ -341,11 +337,7 @@ impl Oryxis {
             let reset = self.settings_nav_slot(
                 crate::keynav::RowAction::activate(Message::Zmodem(ZmodemMessage::ClearZmodemDownloadDir)),
                 8.0,
-                crate::widgets::styled_button_opt(
-                    crate::i18n::t("reset"),
-                    Some(Message::Zmodem(ZmodemMessage::ClearZmodemDownloadDir)),
-                    crate::theme::OryxisColors::t().text_muted,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("reset").to_string(), Some(Message::Zmodem(ZmodemMessage::ClearZmodemDownloadDir))),
             );
             row = row.push(Space::new().width(8).boxed()).push(reset);
         }

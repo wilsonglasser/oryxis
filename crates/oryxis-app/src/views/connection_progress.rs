@@ -333,11 +333,7 @@ impl Oryxis {
                 cancel_msg.clone(),
                 8.0,
                 false,
-                crate::widgets::styled_button(
-                    crate::i18n::t("batch_connect_cancel_remaining"),
-                    cancel_msg,
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("batch_connect_cancel_remaining").to_string(), Some(cancel_msg)),
             );
             crate::widgets::dir_row(vec![queued.boxed(), Space::new().width(Length::Fill).boxed(), cancel])
                 .align_y(iced::Alignment::Center)

@@ -272,11 +272,7 @@ impl Oryxis {
                     line_items.push(self.settings_nav_slot(
                         crate::keynav::RowAction::activate(Message::Update(UpdateMessage::CheckForUpdateManual)),
                         6.0,
-                        styled_button(
-                            t("retry"),
-                            Message::Update(UpdateMessage::CheckForUpdateManual),
-                            OryxisColors::t().text_muted,
-                        ),
+                        crate::widgets::outlined_button_owned(t("retry").to_string(), Some(Message::Update(UpdateMessage::CheckForUpdateManual))),
                     ));
                 }
                 let line = crate::widgets::dir_row(line_items)

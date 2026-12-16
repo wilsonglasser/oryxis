@@ -331,11 +331,7 @@ impl Oryxis {
                 )),
                 6.0,
                 true,
-                styled_button(
-                    crate::i18n::t("trigger_confirm_deny"),
-                    Message::Terminal(TerminalMessage::TriggerConfirmDecision(false)),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("trigger_confirm_deny").to_string(), Some(Message::Terminal(TerminalMessage::TriggerConfirmDecision(false)))),
             ),
             Space::new().width(8).boxed(),
             self.modal_nav_slot(
@@ -455,11 +451,7 @@ impl Oryxis {
                 )),
                 6.0,
                 false,
-                styled_button(
-                    crate::i18n::t("terminal_link_confirm_copy"),
-                    Message::Terminal(TerminalMessage::TerminalLinkCopy),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("terminal_link_confirm_copy").to_string(), Some(Message::Terminal(TerminalMessage::TerminalLinkCopy))),
             ),
             Space::new().width(8).boxed(),
             self.modal_nav_slot(
@@ -539,11 +531,7 @@ impl Oryxis {
                 crate::keynav::RowAction::activate(to(SaveOutputDestination::File)),
                 6.0,
                 false,
-                styled_button(
-                    crate::i18n::t("terminal_save_output_file"),
-                    to(SaveOutputDestination::File),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("terminal_save_output_file").to_string(), Some(to(SaveOutputDestination::File))),
             ),
         ]);
 
@@ -706,11 +694,7 @@ impl Oryxis {
                         )),
                         6.0,
                         false,
-                        styled_button(
-                            crate::i18n::t("import_hub_choose_folder"),
-                            Message::Share(ShareMessage::ImportHubPickFolder),
-                            OryxisColors::t().bg_hover,
-                        ),
+                        crate::widgets::outlined_button_owned(crate::i18n::t("import_hub_choose_folder").to_string(), Some(Message::Share(ShareMessage::ImportHubPickFolder))),
                     ),
                     Space::new().width(8),
                     self.modal_nav_slot(
@@ -822,11 +806,7 @@ impl Oryxis {
             crate::keynav::RowAction::activate(Message::Share(ShareMessage::SshImportSelectAll(false))),
             6.0,
             false,
-            styled_button(
-                crate::i18n::t("deselect_all"),
-                Message::Share(ShareMessage::SshImportSelectAll(false)),
-                OryxisColors::t().text_muted,
-            ),
+            crate::widgets::outlined_button_owned(crate::i18n::t("deselect_all").to_string(), Some(Message::Share(ShareMessage::SshImportSelectAll(false)))),
         );
         let mut list = iced::widget::Column::<iced::Element<'_, _>>::new().spacing(4);
         for (i, (name, detail)) in rows.iter().enumerate() {

@@ -34,7 +34,7 @@ impl Oryxis {
                 t("vault_open_existing"),
                 crate::keynav::RowAction::activate(open_existing.clone()),
                 6.0,
-                styled_button(t("vault_open_existing"), open_existing, c.bg_selected),
+                crate::widgets::outlined_button_owned(t("vault_open_existing").to_string(), Some(open_existing)),
             ),
         ]);
 
@@ -275,7 +275,7 @@ impl Oryxis {
             row.push(self.settings_nav_slot(
                 crate::keynav::RowAction::activate(clear.clone()),
                 6.0,
-                styled_button(t("vault_hotkey_clear"), clear, c.bg_selected),
+                crate::widgets::outlined_button_owned(t("vault_hotkey_clear").to_string(), Some(clear)),
             ));
         }
         dir_row(row).align_y(iced::Alignment::Center).boxed()

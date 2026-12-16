@@ -699,11 +699,7 @@ impl Oryxis {
                     SettingsMessage::ClearSessionLogFileDir,
                 )),
                 8.0,
-                crate::widgets::styled_button_opt(
-                    crate::i18n::t("reset"),
-                    Some(Message::Settings(SettingsMessage::ClearSessionLogFileDir)),
-                    OryxisColors::t().text_muted,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("reset").to_string(), Some(Message::Settings(SettingsMessage::ClearSessionLogFileDir))),
             );
             row = row.push(Space::new().width(8).boxed()).push(reset);
         }
@@ -908,7 +904,7 @@ impl Oryxis {
             t("import_vault"),
             crate::keynav::RowAction::activate(Message::Share(ShareMessage::ImportVault)),
             6.0,
-            styled_button(crate::i18n::t("import_vault"), Message::Share(ShareMessage::ImportVault), OryxisColors::t().text_muted),
+            crate::widgets::outlined_button_owned(crate::i18n::t("import_vault").to_string(), Some(Message::Share(ShareMessage::ImportVault))),
         );
         // Restore from a remote host. Export-to-SFTP is reached from
         // inside the export dialog (it needs the password first).
@@ -916,7 +912,7 @@ impl Oryxis {
             t("import_from_sftp"),
             crate::keynav::RowAction::activate(Message::Share(ShareMessage::ImportFromSftp)),
             6.0,
-            styled_button(crate::i18n::t("import_from_sftp"), Message::Share(ShareMessage::ImportFromSftp), OryxisColors::t().text_muted),
+            crate::widgets::outlined_button_owned(crate::i18n::t("import_from_sftp").to_string(), Some(Message::Share(ShareMessage::ImportFromSftp))),
         );
         // Secrets-free spreadsheet of the host list (the encrypted
         // .oryxis export above stays the only secrets-bearing path).
@@ -924,7 +920,7 @@ impl Oryxis {
             t("export_hosts_csv"),
             crate::keynav::RowAction::activate(Message::Share(ShareMessage::ExportHostsCsv)),
             6.0,
-            styled_button(crate::i18n::t("export_hosts_csv"), Message::Share(ShareMessage::ExportHostsCsv), OryxisColors::t().text_muted),
+            crate::widgets::outlined_button_owned(crate::i18n::t("export_hosts_csv").to_string(), Some(Message::Share(ShareMessage::ExportHostsCsv))),
         );
 
         // The host table back in: the shared import preview, where a
@@ -933,7 +929,7 @@ impl Oryxis {
             t("import_hosts_csv"),
             crate::keynav::RowAction::activate(Message::Share(ShareMessage::ImportHostsCsv)),
             6.0,
-            styled_button(crate::i18n::t("import_hosts_csv"), Message::Share(ShareMessage::ImportHostsCsv), OryxisColors::t().text_muted),
+            crate::widgets::outlined_button_owned(crate::i18n::t("import_hosts_csv").to_string(), Some(Message::Share(ShareMessage::ImportHostsCsv))),
         );
 
         // Exports on one row, imports under them: each export sits

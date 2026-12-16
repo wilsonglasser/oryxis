@@ -63,11 +63,7 @@ impl Oryxis {
                         SettingsMessage::LoginScriptEdit(script.id),
                     )),
                     6.0,
-                    crate::widgets::styled_button(
-                        t("edit"),
-                        Message::Settings(SettingsMessage::LoginScriptEdit(script.id)),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("edit").to_string(), Some(Message::Settings(SettingsMessage::LoginScriptEdit(script.id)))),
                 ),
                 Space::new().width(8).boxed(),
                 self.settings_nav_slot_labeled(
@@ -76,11 +72,7 @@ impl Oryxis {
                         SettingsMessage::LoginScriptRequestDelete(script.id),
                     )),
                     6.0,
-                    crate::widgets::styled_button(
-                        t("delete"),
-                        Message::Settings(SettingsMessage::LoginScriptRequestDelete(script.id)),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("delete").to_string(), Some(Message::Settings(SettingsMessage::LoginScriptRequestDelete(script.id)))),
                 ),
             ])
             .align_y(iced::Alignment::Center);
@@ -166,11 +158,7 @@ impl Oryxis {
                     SettingsMessage::LoginScriptAddStep,
                 )),
                 6.0,
-                crate::widgets::styled_button(
-                    t("login_script_add_step"),
-                    Message::Settings(SettingsMessage::LoginScriptAddStep),
-                    OryxisColors::t().bg_hover,
-                ),
+                crate::widgets::outlined_button_owned(t("login_script_add_step").to_string(), Some(Message::Settings(SettingsMessage::LoginScriptAddStep))),
             ),
             Space::new().width(Length::Fill).boxed(),
             self.settings_nav_slot_labeled(
@@ -343,11 +331,7 @@ impl Oryxis {
                         SettingsMessage::LoginScriptRemoveStep(i),
                     )),
                     6.0,
-                    crate::widgets::styled_button(
-                        t("delete"),
-                        Message::Settings(SettingsMessage::LoginScriptRemoveStep(i)),
-                        OryxisColors::t().bg_hover,
-                    ),
+                    crate::widgets::outlined_button_owned(t("delete").to_string(), Some(Message::Settings(SettingsMessage::LoginScriptRemoveStep(i)))),
                 ),
             ])
             .align_y(iced::Alignment::Center).boxed(),

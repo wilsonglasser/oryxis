@@ -31,11 +31,7 @@ impl Oryxis {
                     SettingsMessage::SettingToggleTabSlotIncludesHome,
                 )),
                 6.0,
-                styled_button(
-                    crate::i18n::t("tab_number_slot_align"),
-                    Message::Settings(SettingsMessage::SettingToggleTabSlotIncludesHome),
-                    OryxisColors::t().bg_selected,
-                ),
+                crate::widgets::outlined_button_owned(crate::i18n::t("tab_number_slot_align").to_string(), Some(Message::Settings(SettingsMessage::SettingToggleTabSlotIncludesHome))),
             ),
         ])
         .align_y(iced::Alignment::Center)

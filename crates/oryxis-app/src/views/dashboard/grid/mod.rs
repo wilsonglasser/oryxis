@@ -609,19 +609,11 @@ impl Oryxis {
         // and the colors carry the grouping, not the spacing.
         let all_btn = self.keynav_toolbar_slot(
             crate::keynav::ToolbarItem::SelectionAll,
-            crate::widgets::styled_button_owned(
-                t("select_all").to_string(),
-                Some(Message::Tabs(TabsMessage::SelectionSelectAll)),
-                OryxisColors::t().bg_hover,
-            ),
+            crate::widgets::outlined_button_owned(t("select_all").to_string(), Some(Message::Tabs(TabsMessage::SelectionSelectAll))),
         );
         let clear_btn = self.keynav_toolbar_slot(
             crate::keynav::ToolbarItem::SelectionClear,
-            crate::widgets::styled_button_owned(
-                t("deselect_all").to_string(),
-                any.then_some(Message::Tabs(TabsMessage::SelectionClear)),
-                OryxisColors::t().bg_hover,
-            ),
+            crate::widgets::outlined_button_owned(t("deselect_all").to_string(), any.then_some(Message::Tabs(TabsMessage::SelectionClear))),
         );
         let connect_btn = self.keynav_toolbar_slot(
             crate::keynav::ToolbarItem::SelectionConnect,
@@ -633,11 +625,7 @@ impl Oryxis {
         );
         let move_btn = self.keynav_toolbar_slot(
             crate::keynav::ToolbarItem::SelectionMove,
-            crate::widgets::styled_button_owned(
-                t("move_to_group").to_string(),
-                any.then_some(Message::Tabs(TabsMessage::MoveHostsPick(selected))),
-                OryxisColors::t().bg_hover,
-            ),
+            crate::widgets::outlined_button_owned(t("move_to_group").to_string(), any.then_some(Message::Tabs(TabsMessage::MoveHostsPick(selected)))),
         );
         // Destructive, so it wears the app's error red and closes the
         // row. It asks before it deletes.

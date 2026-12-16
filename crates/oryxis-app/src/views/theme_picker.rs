@@ -16,7 +16,6 @@ use iced::{Background, Border, Element, Length};
 use crate::app::{EditorMessage, Message, Oryxis};
 use crate::i18n::t;
 use crate::theme::OryxisColors;
-use crate::widgets::styled_button;
 
 /// Widget id of the picker's filter field, so the ring's Enter can
 /// focus it.
@@ -160,7 +159,7 @@ impl Oryxis {
             crate::keynav::RowAction::activate(close_msg.clone()),
             8.0,
             false,
-            styled_button(t("close"), close_msg, OryxisColors::t().bg_hover),
+            crate::widgets::outlined_button_owned(t("close").to_string(), Some(close_msg)),
         );
         // Dismiss action hugs the trailing edge (dialog convention),
         // mirrored under RTL.

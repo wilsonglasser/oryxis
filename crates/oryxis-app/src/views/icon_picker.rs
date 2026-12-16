@@ -170,7 +170,7 @@ impl Oryxis {
 
         // ── Footer actions ──
         let actions = dir_row(vec![
-            styled_button(t("reset_to_auto"), Message::Tabs(TabsMessage::IconPickerResetAuto), OryxisColors::t().bg_selected),
+            crate::widgets::outlined_button_owned(t("reset_to_auto").to_string(), Some(Message::Tabs(TabsMessage::IconPickerResetAuto))),
             Space::new().width(Length::Fill).boxed(),
             crate::widgets::cancel_button(Message::Tabs(TabsMessage::HideIconPicker)),
             Space::new().width(8).boxed(),

@@ -136,11 +136,7 @@ impl Oryxis {
             crate::i18n::t(label_key),
             crate::keynav::RowAction::activate(Message::Settings(msg.clone())),
             6.0,
-            styled_button(
-                crate::i18n::t(label_key),
-                Message::Settings(msg),
-                OryxisColors::t().bg_selected,
-            ),
+            crate::widgets::outlined_button_owned(crate::i18n::t(label_key).to_string(), Some(Message::Settings(msg))),
         )
     }
 
