@@ -70,7 +70,7 @@ impl Oryxis {
                     RowAction::picker(Some(step(-1)), Some(step(1))),
                     6.0,
                     false,
-                    pick_list(selected, choices, |choice: &CopySettingsChoice| choice.to_string())
+                    pick_list(selected, choices, |choice: &CopySettingsChoice| choice.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_select(|choice: CopySettingsChoice| match choice.vault {
                             Some(id) => Message::MultiVault(MultiVaultMessage::HostTransferTargetPicked(id)),
                             None => Message::NoOp,

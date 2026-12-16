@@ -704,7 +704,7 @@ self.keynav_ring_content(kb_selected, card_el)
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-snippet-name")),
                 10.0,
-                text_input("restart-nginx", &self.vaults.cur().snippet_form.label)
+                text_input("restart-nginx", &self.vaults.cur().snippet_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-snippet-name"))
                     .on_input(|v| Message::Snippet(SnippetMessage::SnippetLabelChanged(v)))
                     .padding(10)
@@ -735,7 +735,7 @@ self.keynav_ring_content(kb_selected, card_el)
                         t("group_optional_placeholder"),
                         selection,
                         |v| Message::Snippet(SnippetMessage::SnippetGroupChanged(v)),
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Snippet(SnippetMessage::SnippetGroupChanged(v)))
                     // The fork's combo clears its own input on focus and
                     // restores the committed value on blur ONLY inside
@@ -756,7 +756,7 @@ self.keynav_ring_content(kb_selected, card_el)
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-snippet-tags")),
                 10.0,
-                text_input(t("tags_placeholder"), &self.vaults.cur().snippet_form.tags_input)
+                text_input(t("tags_placeholder"), &self.vaults.cur().snippet_form.tags_input).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-snippet-tags"))
                     .on_input(|v| Message::Snippet(SnippetMessage::SnippetTagsChanged(v)))
                     .padding(10)

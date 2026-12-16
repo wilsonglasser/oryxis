@@ -118,21 +118,21 @@ impl Oryxis {
             // unique focus ids. The remove button is the keyboard row.
             pf_items = pf_items.push(
                 dir_row(vec![
-                    text_input("8080", &pf.local_port)
+                    text_input("8080", &pf.local_port).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Editor(EditorMessage::EditorPortFwdLocalPortChanged(idx, v)))
                         .padding(6)
                         .width(70)
                         .style(crate::widgets::rounded_input_style).align_x(dir_align_x())
                         .boxed(),
                     text(" -> ").size(12).color(OryxisColors::t().text_muted).boxed(),
-                    text_input("localhost", &pf.remote_host)
+                    text_input("localhost", &pf.remote_host).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Editor(EditorMessage::EditorPortFwdRemoteHostChanged(idx, v)))
                         .padding(6)
                         .width(Length::Fill)
                         .style(crate::widgets::rounded_input_style).align_x(dir_align_x())
                         .boxed(),
                     text(":").size(12).color(OryxisColors::t().text_muted).boxed(),
-                    text_input("3306", &pf.remote_port)
+                    text_input("3306", &pf.remote_port).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Editor(EditorMessage::EditorPortFwdRemotePortChanged(idx, v)))
                         .padding(6)
                         .width(70)
@@ -249,7 +249,7 @@ impl Oryxis {
                     text_input(
                         &self.vaults.cur().prefs.keepalive_interval,
                         &self.vaults.cur().editor_form.keepalive_interval,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("editor-keepalive"))
                         .on_input(|v| Message::Editor(EditorMessage::EditorKeepaliveChanged(v)))
                         .on_submit_maybe(self.hp_submit())
@@ -289,7 +289,7 @@ impl Oryxis {
                     text_input(
                         "AA:BB:CC:DD:EE:FF",
                         &self.vaults.cur().editor_form.mac_address,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("editor-mac-address"))
                         .on_input(|v| Message::Editor(EditorMessage::EditorMacAddressChanged(v)))
                         .on_submit_maybe(self.hp_submit())
@@ -326,7 +326,7 @@ impl Oryxis {
                         Some(self.vaults.cur().editor_form.address_family),
                         vec![AddressFamily::Auto, AddressFamily::V4, AddressFamily::V6],
                         |f: &AddressFamily| f.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorAddressFamilyChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-addr-family"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -366,7 +366,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-auto-title")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(auto_title_selected), auto_title_options, |s: &String| s.clone())
+                pick_list(Some(auto_title_selected), auto_title_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorAutoTitleChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-auto-title"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -421,7 +421,7 @@ impl Oryxis {
                 self.panel_nav_slot(
                     crate::keynav::RowAction::input(iced::widget::Id::new(mode_id)),
                     crate::widgets::INPUT_RADIUS,
-                    pick_list(Some(selected), mode_options, |s: &String| s.clone())
+                    pick_list(Some(selected), mode_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_select(mk_mode)
                         .id(iced::widget::Id::new(mode_id))
                         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -505,7 +505,7 @@ impl Oryxis {
                         .map(|pi| format!("📌 {}", pi.label))
                         .unwrap_or_else(|| crate::i18n::t("proxy_type_identity_deleted").into()),
                     other => other.to_string(),
-                })
+                }).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| Message::Editor(EditorMessage::EditorProxyKindChanged(v)))
                 .id(iced::widget::Id::new("editor-pick-proxy-kind"))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -562,7 +562,7 @@ impl Oryxis {
                         text_input(
                             crate::i18n::t("proxy_command_placeholder"),
                             &self.vaults.cur().editor_form.proxy_command,
-                        )
+                        ).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("editor-proxy-command"))
                         .on_input(|v| Message::Editor(EditorMessage::EditorProxyCommandChanged(v)))
                         .on_submit_maybe(self.hp_submit())
@@ -585,7 +585,7 @@ impl Oryxis {
                         text_input(
                             crate::i18n::t("proxy_host_placeholder"),
                             &self.vaults.cur().editor_form.proxy_host,
-                        )
+                        ).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("editor-proxy-host"))
                         .on_input(|v| Message::Editor(EditorMessage::EditorProxyHostChanged(v)))
                         .on_submit_maybe(self.hp_submit())
@@ -600,7 +600,7 @@ impl Oryxis {
                     self.panel_nav_slot(
                         crate::keynav::RowAction::input(iced::widget::Id::new("editor-proxy-port")),
                         10.0,
-                        text_input("1080", &self.vaults.cur().editor_form.proxy_port)
+                        text_input("1080", &self.vaults.cur().editor_form.proxy_port).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("editor-proxy-port"))
                             .on_input(|v| Message::Editor(EditorMessage::EditorProxyPortChanged(v)))
                             .on_submit_maybe(self.hp_submit())
@@ -619,7 +619,7 @@ impl Oryxis {
                         text_input(
                             crate::i18n::t("proxy_username_placeholder"),
                             &self.vaults.cur().editor_form.proxy_username,
-                        )
+                        ).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("editor-proxy-username"))
                         .on_input(|v| Message::Editor(EditorMessage::EditorProxyUsernameChanged(v)))
                         .on_submit_maybe(self.hp_submit())

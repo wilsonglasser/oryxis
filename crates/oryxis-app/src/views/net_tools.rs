@@ -136,7 +136,7 @@ impl Oryxis {
         let (prev, next) = crate::keynav::slots::cycle_pair(&NetTool::ALL, &current, |tool| {
             Message::NetTools(NetToolsMessage::Select(tool))
         });
-        let picker = pick_list(Some(current), NetTool::ALL, |tool: &NetTool| tool.to_string())
+        let picker = pick_list(Some(current), NetTool::ALL, |tool: &NetTool| tool.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|tool| Message::NetTools(NetToolsMessage::Select(tool)))
             .padding(10)
             .width(260)
@@ -151,7 +151,7 @@ impl Oryxis {
     /// Target (+ ports for the port test) and the Run / Cancel button.
     fn target_row(&self, running: bool) -> Element<'_, Message> {
         let tool = self.net_tools.tool;
-        let target = text_input(t(tool.target_placeholder_key()), &self.net_tools.target)
+        let target = text_input(t(tool.target_placeholder_key()), &self.net_tools.target).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new(TARGET_INPUT_ID))
             .on_input(|v| Message::NetTools(NetToolsMessage::Target(v)))
             // Enter runs, which is the whole gesture for a tool like
@@ -171,7 +171,7 @@ impl Oryxis {
         let mut row: Vec<Element<'_, Message>> = vec![container(target).width(Length::Fill).boxed()];
 
         if tool.needs_ports() {
-            let ports = text_input(t("net_ports_ph"), &self.net_tools.ports)
+            let ports = text_input(t("net_ports_ph"), &self.net_tools.ports).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("net-tools-ports"))
                 .on_input(|v| Message::NetTools(NetToolsMessage::Ports(v)))
                 .on_submit(Message::NetTools(NetToolsMessage::Run))

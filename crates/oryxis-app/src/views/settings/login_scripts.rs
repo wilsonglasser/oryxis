@@ -132,7 +132,7 @@ impl Oryxis {
                 t("name"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-login-script-name")),
                 10.0,
-                text_input(t("login_script_name_ph"), &form.name)
+                text_input(t("login_script_name_ph"), &form.name).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-login-script-name"))
                     .on_input(|v| Message::Settings(SettingsMessage::LoginScriptNameChanged(v)))
                     .padding(10)
@@ -236,7 +236,7 @@ impl Oryxis {
         self.settings_nav_record(crate::keynav::RowAction::input(expect_id.clone()));
         // Owned value: `expect_text` is derived per row and text_input
         // borrows its fragments for the element's lifetime.
-        let expect_input = text_input(t("login_script_prompt_ph"), expect_text)
+        let expect_input = text_input(t("login_script_prompt_ph"), expect_text).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(expect_id)
             .on_input(move |v| Message::Settings(SettingsMessage::LoginScriptStepExpect(i, v)))
             .padding(8)
@@ -250,7 +250,7 @@ impl Oryxis {
                 Some(send_label.clone()),
                 send_options.clone(),
                 |s: &String| s.clone(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(move |v| Message::Settings(SettingsMessage::LoginScriptStepSendKind(i, v)))
             .padding(8)
             .boxed(),
@@ -288,7 +288,7 @@ impl Oryxis {
             rows = rows.push(Space::new().height(6).boxed()).push(
                 dir_row(vec![
                     Space::new().width(90).boxed(),
-                    text_input(t("login_script_var_ph"), value)
+                    text_input(t("login_script_var_ph"), value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(id)
                         .on_input(move |v| {
                             Message::Settings(SettingsMessage::LoginScriptStepText(i, v))

@@ -463,7 +463,7 @@ impl Oryxis {
         // select: Tab reaches it, Enter/Space open it, the widget owns
         // arrows/Esc while focused (fork support).
         let kind_options = ForwardKind::ALL.to_vec();
-        let kind_picker = pick_list(Some(self.vaults.cur().port_forward_form.kind), kind_options, |k: &ForwardKind| k.to_string())
+        let kind_picker = pick_list(Some(self.vaults.cur().port_forward_form.kind), kind_options, |k: &ForwardKind| k.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::PortForward(PortForwardMessage::PfKindChanged(v)))
             .id(iced::widget::Id::new("panel-pf-kind"))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -483,7 +483,7 @@ impl Oryxis {
             .iter()
             .map(|c| (c.label.clone(), c.id))
             .collect();
-        let host_picker = pick_list(selected_host_label, host_options, |s: &String| s.clone())
+        let host_picker = pick_list(selected_host_label, host_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(move |label: String| {
                 Message::PortForward(PortForwardMessage::PfHostChanged(host_lookup.get(&label).copied().unwrap_or_default()))
             })
@@ -503,7 +503,7 @@ impl Oryxis {
                 self.panel_nav_slot(
                     crate::keynav::RowAction::input(iced::widget::Id::new(id)),
                     10.0,
-                    text_input(placeholder, value)
+                    text_input(placeholder, value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new(id))
                         .on_input(on_input)
                         .padding(10)

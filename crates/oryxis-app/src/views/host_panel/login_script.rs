@@ -37,7 +37,7 @@ impl Oryxis {
                 selected.clone(),
                 Some(&selected),
                 |v| Message::Editor(EditorMessage::EditorLoginScriptChanged(v)),
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .on_open(Message::Editor(EditorMessage::EditorLoginScriptComboOpened))
             // Restores the committed pick on blur; see auth.rs.
             .on_close(Message::NoOp)
@@ -133,7 +133,7 @@ impl Oryxis {
                     Space::new().height(4),
                     // Owned value: the pair is produced per iteration
                     // and text_input borrows its fragments for 'a.
-                    text_input(t("login_script_var_ph"), value)
+                    text_input(t("login_script_var_ph"), value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(id)
                         .on_input(move |v| {
                             Message::Editor(EditorMessage::EditorLoginScriptVarChanged(
@@ -213,7 +213,7 @@ impl Oryxis {
                 template_label.clone(),
                 Some(&template_label),
                 |v| Message::Editor(EditorMessage::EditorScriptDraftTemplateChanged(v)),
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .padding(10)
             .input_style(crate::widgets::rounded_input_style)
             .menu_style(crate::widgets::combo_menu_style)
@@ -236,7 +236,7 @@ impl Oryxis {
             self.panel_nav_record(crate::keynav::RowAction::input(wid.clone()));
             panel_field(
                 label,
-                text_input(placeholder, value)
+                text_input(placeholder, value).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(wid)
                     .on_input(on_input)
                     .padding(10)

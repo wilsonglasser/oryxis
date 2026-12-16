@@ -745,7 +745,7 @@ impl Oryxis {
                     t("word_delimiters"),
                     crate::keynav::RowAction::input(iced::widget::Id::new("set-terminal-word-delimiters")),
                     10.0,
-                    text_input(oryxis_terminal::DEFAULT_WORD_DELIMITERS, &self.vaults.cur().prefs.word_delimiters)
+                    text_input(oryxis_terminal::DEFAULT_WORD_DELIMITERS, &self.vaults.cur().prefs.word_delimiters).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("set-terminal-word-delimiters"))
                         .on_input(|v| Message::Settings(SettingsMessage::SettingWordDelimitersChanged(v)))
                         .padding(10)
@@ -773,7 +773,7 @@ impl Oryxis {
                 t("scrollback"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-terminal-scrollback")),
                 10.0,
-                text_input("10000", &self.vaults.cur().prefs.scrollback_rows)
+                text_input("10000", &self.vaults.cur().prefs.scrollback_rows).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-terminal-scrollback"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingScrollbackChanged(v)))
                     .padding(10)
@@ -1223,7 +1223,7 @@ impl Oryxis {
                     Some(self.vaults.cur().terminal_font_name.clone()),
                     fonts,
                     |s: &String| s.clone(),
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| Message::Settings(SettingsMessage::TerminalFontChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                 .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -1283,7 +1283,7 @@ impl Oryxis {
                     Some(self.vaults.cur().terminal_font_weight),
                     weights.to_vec(),
                     |w: &crate::fonts::TerminalFontWeight| w.to_string(),
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|w| {
                     Message::Settings(SettingsMessage::TerminalFontWeightChanged(w))
                 })
@@ -1339,7 +1339,7 @@ impl Oryxis {
                     Some(self.vaults.cur().terminal_text_thickness),
                     thicknesses.to_vec(),
                     |v: &crate::fonts::TextThickness| v.to_string(),
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| {
                     Message::Settings(SettingsMessage::TerminalTextThicknessChanged(v))
                 })

@@ -44,7 +44,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("group-default-username")),
                 crate::widgets::INPUT_RADIUS,
-                text_input(t("group_default_inherit"), &self.vaults.cur().group_edit.username)
+                text_input(t("group_default_inherit"), &self.vaults.cur().group_edit.username).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("group-default-username"))
                     .on_input(|v| Message::Tabs(TabsMessage::GroupEditDefaultUsername(v)))
                     .padding(10)
@@ -101,7 +101,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("group-default-port")),
                 crate::widgets::INPUT_RADIUS,
-                text_input(t("group_default_inherit"), &self.vaults.cur().group_edit.port)
+                text_input(t("group_default_inherit"), &self.vaults.cur().group_edit.port).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("group-default-port"))
                     .on_input(|v| Message::Tabs(TabsMessage::GroupEditDefaultPort(v)))
                     .padding(10)
@@ -202,7 +202,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new(id)),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(shown), rows, |s: &String| s.clone())
+                pick_list(Some(shown), rows, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(move |v: String| {
                         // The sentinel row maps back to "unset" rather
                         // than being stored as a label of its own.
@@ -241,7 +241,7 @@ impl Oryxis {
                     // to be `&'static str`, and these are per-index, so
                     // the two inputs stay mouse-only and the remove
                     // button is the keyboard row.
-                    text_input("LC_EXAMPLE", &var.key)
+                    text_input("LC_EXAMPLE", &var.key).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Tabs(TabsMessage::GroupEditEnvKey(idx, v)))
                         .padding(8)
                         .width(Length::FillPortion(2))
@@ -249,7 +249,7 @@ impl Oryxis {
                         .align_x(dir_align_x())
                         .boxed(),
                     Space::new().width(6).boxed(),
-                    text_input(t("env_value_placeholder"), &var.value)
+                    text_input(t("env_value_placeholder"), &var.value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Tabs(TabsMessage::GroupEditEnvValue(idx, v)))
                         .padding(8)
                         .width(Length::FillPortion(3))

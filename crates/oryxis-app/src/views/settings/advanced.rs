@@ -245,7 +245,7 @@ impl Oryxis {
         self.settings_nav_ring_at(
             idx,
             10.0,
-            text_input(placeholder, value)
+            text_input(placeholder, value).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new(id))
                 .on_input(on_input)
                 .on_submit(Message::Settings(SettingsMessage::RdpEntraAppSaved))
@@ -361,7 +361,7 @@ impl Oryxis {
                 let url_field = self.settings_nav_ring_at(
                     url_idx,
                     10.0,
-                    text_input(t("download_mirror_url_placeholder"), &ui.url_input)
+                    text_input(t("download_mirror_url_placeholder"), &ui.url_input).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("set-download-mirror-url"))
                         .on_input(|v| Message::Settings(SettingsMessage::DownloadMirrorUrlEdited(v)))
                         .on_submit(Message::Settings(SettingsMessage::DownloadMirrorUrlCommitted))

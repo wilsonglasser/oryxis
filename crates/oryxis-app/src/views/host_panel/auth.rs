@@ -30,7 +30,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-auth-method")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(auth_selected), auth_options, |s: &String| s.clone())
+                pick_list(Some(auth_selected), auth_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorAuthMethodChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-auth-method"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -135,7 +135,7 @@ impl Oryxis {
                     // OPEN box and filtered the list down to "(none)".
                     self.vaults.cur().editor_form.selected_key.as_ref(),
                     |v| Message::Editor(EditorMessage::EditorKeyChanged(v)),
-                )
+                ).size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_open(Message::Editor(EditorMessage::EditorKeyComboOpened))
                 // Blur has to put the COMMITTED pick back in the box.
                 // The fork restores it inside the `on_close` arm only
@@ -488,7 +488,7 @@ impl Oryxis {
         items = items.push(
             dir_row(vec![
                 Space::new().width(23).boxed(),
-                text_input(t("disk_key_path"), &self.vaults.cur().editor_form.identity_file)
+                text_input(t("disk_key_path"), &self.vaults.cur().editor_form.identity_file).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("editor-identity-file"))
                     .on_input(|v| Message::Editor(EditorMessage::EditorIdentityFileChanged(v)))
                     .on_submit_maybe(self.hp_submit())

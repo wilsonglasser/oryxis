@@ -872,7 +872,7 @@ impl crate::app::Oryxis {
             label,
             RowAction::picker(prev, next),
             crate::widgets::INPUT_RADIUS,
-            iced::widget::pick_list(Some(selected), options, display)
+            iced::widget::pick_list(Some(selected), options, display).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(on_change)
                 // Mouse-opened dropdowns arm the same key guard the
                 // focusable panel pickers use, so Esc closes the menu

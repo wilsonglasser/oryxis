@@ -215,7 +215,7 @@ impl Oryxis {
                     crate::update::UpdateChannel::Stable => t("update_channel_stable").to_string(),
                     crate::update::UpdateChannel::Nightly => t("update_channel_nightly").to_string(),
                 },
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Update(UpdateMessage::SettingUpdateChannelChanged(v)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
             .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))

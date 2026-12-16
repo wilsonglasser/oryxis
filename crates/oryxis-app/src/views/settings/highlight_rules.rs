@@ -68,7 +68,7 @@ impl Oryxis {
         let picker = self.panel_nav_slot(
             crate::keynav::RowAction::picker(prev, next),
             crate::widgets::INPUT_RADIUS,
-            iced::widget::pick_list(Some(selected), options, |l: &String| l.clone())
+            iced::widget::pick_list(Some(selected), options, |l: &String| l.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(on_change)
                 .on_open(Message::Navigation(
                     crate::app::NavigationMessage::PickOpenChanged(true),

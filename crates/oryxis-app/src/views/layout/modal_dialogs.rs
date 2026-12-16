@@ -618,7 +618,7 @@ impl Oryxis {
             let field = iced::widget::text_input(
                 crate::i18n::t("password"),
                 &self.vaults.cur().import_hub_password,
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("import-hub-password"))
             .secure(true)
             .on_input(|v| {

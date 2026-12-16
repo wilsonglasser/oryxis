@@ -265,7 +265,7 @@ impl Oryxis {
             &label,
             crate::keynav::RowAction::input(field_id.clone()),
             crate::widgets::INPUT_RADIUS,
-            text_input(oryxis_sync::cloud::FALLBACK_FOLDER, &sync.cloud_folder)
+            text_input(oryxis_sync::cloud::FALLBACK_FOLDER, &sync.cloud_folder).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(field_id)
                 .on_input(|v| Message::CloudSync(CloudSyncMessage::CloudFolderTyped(v)))
                 .padding(10)

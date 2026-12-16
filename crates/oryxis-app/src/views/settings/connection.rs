@@ -177,7 +177,7 @@ impl Oryxis {
                         t("port"),
                         crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-default-port")),
                         10.0,
-                        text_input("22", &self.vaults.cur().prefs.default_port)
+                        text_input("22", &self.vaults.cur().prefs.default_port).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("set-connection-default-port"))
                             .on_input(|v| Message::Settings(SettingsMessage::DefaultPortChanged(v)))
                             .padding(10).width(120)
@@ -192,7 +192,7 @@ impl Oryxis {
                         t("host_keepalive"),
                         crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-default-keepalive")),
                         10.0,
-                        text_input(&self.vaults.cur().prefs.keepalive_interval, &self.vaults.cur().prefs.default_keepalive)
+                        text_input(&self.vaults.cur().prefs.keepalive_interval, &self.vaults.cur().prefs.default_keepalive).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("set-connection-default-keepalive"))
                             .on_input(|v| Message::Settings(SettingsMessage::DefaultKeepaliveChanged(v)))
                             .padding(10).width(120)
@@ -216,7 +216,7 @@ impl Oryxis {
                         t("username"),
                         crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-default-username")),
                         10.0,
-                        text_input("", &self.vaults.cur().prefs.default_username)
+                        text_input("", &self.vaults.cur().prefs.default_username).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("set-connection-default-username"))
                             .on_input(|v| Message::Settings(SettingsMessage::DefaultUsernameChanged(v)))
                             .padding(10).width(220)
@@ -275,7 +275,7 @@ impl Oryxis {
                 env_block = env_block.push(Space::new().height(8).boxed());
                 env_block = env_block.push(
                     dir_row(vec![
-                        text_input("LC_EXAMPLE", &e.key)
+                        text_input("LC_EXAMPLE", &e.key).size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_input(move |v| Message::Settings(SettingsMessage::DefaultEnvVarKeyChanged(idx, v)))
                             .padding(6)
                             .width(Length::FillPortion(2))
@@ -283,7 +283,7 @@ impl Oryxis {
                             .align_x(dir_align_x())
                             .boxed(),
                         text("=").size(12).color(OryxisColors::t().text_muted).boxed(),
-                        text_input("value", &e.value)
+                        text_input("value", &e.value).size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_input(move |v| Message::Settings(SettingsMessage::DefaultEnvVarValueChanged(idx, v)))
                             .padding(6)
                             .width(Length::FillPortion(3))
@@ -325,7 +325,7 @@ impl Oryxis {
                 t("keepalive_interval"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-keepalive")),
                 10.0,
-                text_input("30", &self.vaults.cur().prefs.keepalive_interval)
+                text_input("30", &self.vaults.cur().prefs.keepalive_interval).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-connection-keepalive"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingKeepaliveChanged(v)))
                     .padding(10)
@@ -343,7 +343,7 @@ impl Oryxis {
                 t("session_open_timeout"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-session-timeout")),
                 10.0,
-                text_input("30", &self.vaults.cur().prefs.ssh_session_timeout)
+                text_input("30", &self.vaults.cur().prefs.ssh_session_timeout).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-connection-session-timeout"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingSshSessionTimeoutChanged(v)))
                     .padding(10)
@@ -379,7 +379,7 @@ impl Oryxis {
                 t("max_reconnect_attempts"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-connection-max-reconnect")),
                 10.0,
-                text_input("5", &self.vaults.cur().prefs.max_reconnect_attempts)
+                text_input("5", &self.vaults.cur().prefs.max_reconnect_attempts).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-connection-max-reconnect"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingMaxReconnectChanged(v)))
                     .padding(10)

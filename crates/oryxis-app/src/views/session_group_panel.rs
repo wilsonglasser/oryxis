@@ -72,7 +72,7 @@ impl Oryxis {
         let name_field: Element<'_, Message> = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("session-group-name")),
             10.0,
-            text_input(t("session_group_label_placeholder"), &form.label)
+            text_input(t("session_group_label_placeholder"), &form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("session-group-name"))
                 .on_input(|v| Message::SessionGroup(SessionGroupMessage::SessionGroupFormLabelChanged(v)))
                 .on_submit(Message::SessionGroup(SessionGroupMessage::SessionGroupFormSave))
@@ -86,7 +86,7 @@ impl Oryxis {
         // save) + chevron opening the shared group-picker popover. Same
         // component as the host editor's Parent Group field. ──
         const COMBO_HEIGHT: f32 = 36.0;
-        let folder_input = text_input(t("group_placeholder"), &form.group_name)
+        let folder_input = text_input(t("group_placeholder"), &form.group_name).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("panel-session-group-folder"))
             .on_input(|v| Message::SessionGroup(SessionGroupMessage::SessionGroupFormGroupChanged(v)))
             .on_submit(Message::SessionGroup(SessionGroupMessage::SessionGroupFormSave))

@@ -40,7 +40,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-key-import-name")),
                 10.0,
-                text_input("my-server-key", &self.vaults.cur().keys_ui.import_form.label)
+                text_input("my-server-key", &self.vaults.cur().keys_ui.import_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-key-import-name"))
                     .on_input(|v| Message::Keys(KeysMessage::KeyImportLabelChanged(v)))
                     .padding(10)

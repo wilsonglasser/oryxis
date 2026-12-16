@@ -167,7 +167,7 @@ impl Oryxis {
             ));
             let label_field = crate::widgets::panel_field(
                 t("keygen_label"),
-                text_input("deploy-key", &form.label)
+                text_input("deploy-key", &form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("keygen-label"))
                     .on_input(|v| Message::Keys(KeysMessage::KeyGenLabelChanged(v)))
                     .padding(10)
@@ -185,7 +185,7 @@ impl Oryxis {
                         Some(form.algo),
                         [KeyGenAlgo::Ed25519, KeyGenAlgo::Rsa, KeyGenAlgo::Ecdsa],
                         |a: &KeyGenAlgo| a.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Keys(KeysMessage::KeyGenAlgoSelected(v)))
                     .id(iced::widget::Id::new("keygen-algo"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -214,7 +214,7 @@ impl Oryxis {
                                     oryxis_vault::RsaBits::B4096,
                                 ],
                                 |b: &oryxis_vault::RsaBits| b.to_string(),
-                            )
+                            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_select(|v| Message::Keys(KeysMessage::KeyGenBitsSelected(v)))
                             .id(iced::widget::Id::new("keygen-bits"))
                             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -240,7 +240,7 @@ impl Oryxis {
                                     oryxis_vault::EcdsaCurveChoice::P521,
                                 ],
                                 |c: &oryxis_vault::EcdsaCurveChoice| c.to_string(),
-                            )
+                            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_select(|v| Message::Keys(KeysMessage::KeyGenCurveSelected(v)))
                             .id(iced::widget::Id::new("keygen-curve"))
                             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -258,7 +258,7 @@ impl Oryxis {
             ));
             let comment_field = crate::widgets::panel_field(
                 t("keygen_comment"),
-                text_input("user@example.com", &form.comment)
+                text_input("user@example.com", &form.comment).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("keygen-comment"))
                     .on_input(|v| Message::Keys(KeysMessage::KeyGenCommentChanged(v)))
                     .padding(10)

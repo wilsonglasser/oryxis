@@ -117,7 +117,7 @@ impl Oryxis {
                 Some(self.vaults.cur().terminal_font_name.clone()),
                 fonts,
                 |s: &String| s.clone(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("sidebar-hostcfg-font"))
             .on_select(|v| Message::Settings(SettingsMessage::TerminalFontChanged(v)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -144,7 +144,7 @@ impl Oryxis {
                 Some(self.vaults.cur().terminal_font_weight),
                 weights.to_vec(),
                 |w: &crate::fonts::TerminalFontWeight| w.to_string(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|w| Message::Settings(SettingsMessage::TerminalFontWeightChanged(w)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
             .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -168,7 +168,7 @@ impl Oryxis {
                 Some(self.vaults.cur().terminal_text_thickness),
                 thicknesses.to_vec(),
                 |v: &crate::fonts::TextThickness| v.to_string(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Settings(SettingsMessage::TerminalTextThicknessChanged(v)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
             .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -253,7 +253,7 @@ impl Oryxis {
             crate::keynav::SidebarRow::input(iced::widget::Id::new("sidebar-hostcfg-encoding")),
             stab,
             crate::widgets::INPUT_RADIUS,
-            pick_list(Some(encoding_selected), encoding_opts, |s: &String| s.clone())
+            pick_list(Some(encoding_selected), encoding_opts, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("sidebar-hostcfg-encoding"))
                 .on_select(|v| Message::Editor(EditorMessage::HostConfigEncodingChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -276,7 +276,7 @@ impl Oryxis {
                 Some(conn.ambiguous_width),
                 vec![AmbiguousWidth::Auto, AmbiguousWidth::Narrow, AmbiguousWidth::Wide],
                 |w: &AmbiguousWidth| t(crate::util::ambiguous_width_key(*w)).to_string(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("sidebar-hostcfg-ambiguous"))
             .on_select(|v| Message::Editor(EditorMessage::HostConfigAmbiguousWidthChanged(v)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -302,7 +302,7 @@ impl Oryxis {
             crate::keynav::SidebarRow::input(iced::widget::Id::new("sidebar-hostcfg-term")),
             stab,
             crate::widgets::INPUT_RADIUS,
-            pick_list(Some(term_selected), term_opts, |s: &String| s.clone())
+            pick_list(Some(term_selected), term_opts, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("sidebar-hostcfg-term"))
                 .on_select(|v| Message::Editor(EditorMessage::HostConfigTerminalTypeChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -328,7 +328,7 @@ impl Oryxis {
             crate::keynav::SidebarRow::input(iced::widget::Id::new("sidebar-hostcfg-title")),
             stab,
             crate::widgets::INPUT_RADIUS,
-            pick_list(Some(title_selected), title_opts, |s: &String| s.clone())
+            pick_list(Some(title_selected), title_opts, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("sidebar-hostcfg-title"))
                 .on_select(|v| Message::Editor(EditorMessage::HostConfigAutoTitleChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))

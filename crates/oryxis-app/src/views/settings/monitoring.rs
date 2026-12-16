@@ -55,7 +55,7 @@ impl Oryxis {
                 t("monitor_interval"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-monitor-interval")),
                 10.0,
-                text_input("5", &self.vaults.cur().prefs.monitor_interval)
+                text_input("5", &self.vaults.cur().prefs.monitor_interval).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-monitor-interval"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingMonitorIntervalChanged(v)))
                     .padding(10)

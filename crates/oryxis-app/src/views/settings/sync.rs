@@ -316,7 +316,7 @@ impl Oryxis {
             text_input(
                 "/home/user/oryxis-sync/",
                 &self.vaults.cur().sync.sftp.remote_path,
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("set-sync-sftp-path"))
             .on_input(|v| Message::Sync(SyncMessage::SftpPathChanged(v)))
             .padding(10)
@@ -554,7 +554,7 @@ impl Oryxis {
             t(label),
             crate::keynav::RowAction::input(iced::widget::Id::new(id)),
             crate::widgets::INPUT_RADIUS,
-            text_input(t(label), value)
+            text_input(t(label), value).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new(id))
                 .on_input(to_msg)
                 .secure(secure)
@@ -738,7 +738,7 @@ impl Oryxis {
                 t("git_sync_remote"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("sync-git-remote")),
                 crate::widgets::INPUT_RADIUS,
-                text_input("git@github.com:me/oryxis-vault.git", &self.vaults.cur().sync.git.remote)
+                text_input("git@github.com:me/oryxis-vault.git", &self.vaults.cur().sync.git.remote).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("sync-git-remote"))
                     .on_input(|v| Message::Sync(SyncMessage::GitRemoteChanged(v)))
                     .padding(10)
@@ -811,7 +811,7 @@ impl Oryxis {
                 t("folder_sync_path"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("sync-folder-path")),
                 crate::widgets::INPUT_RADIUS,
-                text_input(t("folder_sync_path"), &self.vaults.cur().sync.folder.path)
+                text_input(t("folder_sync_path"), &self.vaults.cur().sync.folder.path).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("sync-folder-path"))
                     .on_input(|v| Message::Sync(SyncMessage::FolderPathChanged(v)))
                     .padding(10)
@@ -1102,7 +1102,7 @@ impl Oryxis {
             text_input(
                 crate::i18n::t("sync_device_name_hint"),
                 &self.device_prefs.sync_device_name,
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("set-sync-device-name"))
             .on_input(|v| Message::Sync(SyncMessage::DeviceNameChanged(v)))
             .padding(10)
@@ -1261,7 +1261,7 @@ impl Oryxis {
                     text_input(
                         crate::i18n::t("sync_pairing_code_placeholder"),
                         &self.vaults.cur().sync.pairing.join_code_input,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-sync-pair-code"))
                     .on_input(|v| Message::Sync(SyncMessage::JoinCodeChanged(v)))
                     .padding(8)
@@ -1278,7 +1278,7 @@ impl Oryxis {
                     text_input(
                         crate::i18n::t("sync_pairing_target_placeholder"),
                         &self.vaults.cur().sync.pairing.join_target_input,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-sync-pair-target"))
                     .on_input(|v| Message::Sync(SyncMessage::JoinTargetChanged(v)))
                     .padding(8)
@@ -1316,7 +1316,7 @@ impl Oryxis {
                     text_input(
                         crate::i18n::t("sync_pairing_link_placeholder"),
                         &self.vaults.cur().sync.pairing.join_link_input,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-sync-pair-link"))
                     .on_input(|v| Message::Sync(SyncMessage::JoinLinkChanged(v)))
                     .padding(8)
@@ -1479,7 +1479,7 @@ impl Oryxis {
                 .push(Space::new().height(4).boxed())
                 .push(self.wizard_input_slot(
                     "set-sync-wizard-domain",
-                    text_input("relay.example.com", &w.domain)
+                    text_input("relay.example.com", &w.domain).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("set-sync-wizard-domain"))
                         .on_input_maybe(
                             (!deploy_busy)
@@ -1500,7 +1500,7 @@ impl Oryxis {
                 .push(Space::new().height(4).boxed())
                 .push(self.wizard_input_slot(
                     "set-sync-wizard-port",
-                    text_input("443", &w.port)
+                    text_input("443", &w.port).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("set-sync-wizard-port"))
                         .on_input_maybe(
                             (!deploy_busy)
@@ -1691,7 +1691,7 @@ impl Oryxis {
                 "set-sync-signaling-url",
             )),
             10.0,
-            text_input("https://...", &self.vaults.cur().sync.signaling_url)
+            text_input("https://...", &self.vaults.cur().sync.signaling_url).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("set-sync-signaling-url"))
                 .on_input(|v| Message::Sync(SyncMessage::SignalingUrlChanged(v)))
                 .padding(8)
@@ -1742,7 +1742,7 @@ impl Oryxis {
             t("sync_relay_url"),
             crate::keynav::RowAction::input(iced::widget::Id::new("set-sync-relay-url")),
             10.0,
-            text_input(crate::i18n::t("sync_relay_optional"), &self.vaults.cur().sync.relay_url)
+            text_input(crate::i18n::t("sync_relay_optional"), &self.vaults.cur().sync.relay_url).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("set-sync-relay-url"))
                 .on_input(|v| Message::Sync(SyncMessage::RelayUrlChanged(v)))
                 .padding(8)
@@ -1756,7 +1756,7 @@ impl Oryxis {
                 "set-sync-listen-port",
             )),
             10.0,
-            text_input("0", &self.device_prefs.sync_listen_port)
+            text_input("0", &self.device_prefs.sync_listen_port).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("set-sync-listen-port"))
                 .on_input(|v| Message::Sync(SyncMessage::ListenPortChanged(v)))
                 .padding(8)

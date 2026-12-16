@@ -77,7 +77,7 @@ impl Oryxis {
                 TransportKind::EcsExec => "ECS Exec".to_string(),
                 TransportKind::KubectlExec => "kubectl exec".to_string(),
             },
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Cloud(CloudMessage::DynamicGroupFormTransportChanged(v)))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
         .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -98,7 +98,7 @@ impl Oryxis {
             ),
             key_options,
             |s: &String| s.clone(),
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Cloud(CloudMessage::DynamicGroupFormKeyChanged(v)))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
         .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -119,7 +119,7 @@ impl Oryxis {
             ),
             identity_options,
             |s: &String| s.clone(),
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Cloud(CloudMessage::DynamicGroupFormIdentityChanged(v)))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
         .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -179,7 +179,7 @@ impl Oryxis {
         let parent_input = text_input(
             t("group_placeholder"),
             &self.vaults.cur().cloud_dynamic_form.parent_label,
-        )
+        ).size(crate::widgets::FIELD_TEXT_SIZE)
         .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormParentChanged(v)))
         .padding(10)
         .width(Length::Fill)
@@ -240,7 +240,7 @@ impl Oryxis {
             dir_row(vec![
                 preview_box,
                 Space::new().width(10).boxed(),
-                text_input("group label", &self.vaults.cur().cloud_dynamic_form.label)
+                text_input("group label", &self.vaults.cur().cloud_dynamic_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormLabelChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -272,7 +272,7 @@ impl Oryxis {
                 Some(selector_kind),
                 K8sSelectorKind::ALL.to_vec(),
                 |k| k.to_string(),
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Cloud(CloudMessage::DynamicGroupFormK8sSelectorKindChanged(v)))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
             .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -293,7 +293,7 @@ impl Oryxis {
                     .size(12)
                     .color(OryxisColors::t().text_secondary),
                 Space::new().height(4),
-                text_input(t("cloud_k8s_context_ph"), &self.vaults.cur().cloud_dynamic_form.k8s_context)
+                text_input(t("cloud_k8s_context_ph"), &self.vaults.cur().cloud_dynamic_form.k8s_context).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormK8sContextChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -303,7 +303,7 @@ impl Oryxis {
                     .size(12)
                     .color(OryxisColors::t().text_secondary),
                 Space::new().height(4),
-                text_input("default", &self.vaults.cur().cloud_dynamic_form.namespace)
+                text_input("default", &self.vaults.cur().cloud_dynamic_form.namespace).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormNamespaceChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -315,7 +315,7 @@ impl Oryxis {
                 Space::new().height(4),
                 selector_pick,
                 Space::new().height(8),
-                text_input(value_ph, &self.vaults.cur().cloud_dynamic_form.k8s_selector_value)
+                text_input(value_ph, &self.vaults.cur().cloud_dynamic_form.k8s_selector_value).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormK8sSelectorValueChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -334,7 +334,7 @@ impl Oryxis {
                     .size(12)
                     .color(OryxisColors::t().text_secondary),
                 Space::new().height(4),
-                text_input("my-cluster", &self.vaults.cur().cloud_dynamic_form.cluster)
+                text_input("my-cluster", &self.vaults.cur().cloud_dynamic_form.cluster).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormClusterChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -344,7 +344,7 @@ impl Oryxis {
                     .size(12)
                     .color(OryxisColors::t().text_secondary),
                 Space::new().height(4),
-                text_input("my-service", &self.vaults.cur().cloud_dynamic_form.service)
+                text_input("my-service", &self.vaults.cur().cloud_dynamic_form.service).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormServiceChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -354,7 +354,7 @@ impl Oryxis {
                     .size(12)
                     .color(OryxisColors::t().text_secondary),
                 Space::new().height(4),
-                text_input(t("cloud_dynamic_form_container_ph"), &self.vaults.cur().cloud_dynamic_form.container)
+                text_input(t("cloud_dynamic_form_container_ph"), &self.vaults.cur().cloud_dynamic_form.container).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormContainerChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -386,7 +386,7 @@ impl Oryxis {
                 .size(12)
                 .color(OryxisColors::t().text_secondary),
             Space::new().height(4),
-            text_input("ec2-user", &self.vaults.cur().cloud_dynamic_form.username)
+            text_input("ec2-user", &self.vaults.cur().cloud_dynamic_form.username).size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormUsernameChanged(v)))
                 .padding(10)
                 .style(crate::widgets::rounded_input_style)
@@ -396,7 +396,7 @@ impl Oryxis {
                 .size(12)
                 .color(OryxisColors::t().text_secondary),
             Space::new().height(4),
-            text_input("exec bash", &self.vaults.cur().cloud_dynamic_form.initial_command)
+            text_input("exec bash", &self.vaults.cur().cloud_dynamic_form.initial_command).size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_input(|v| Message::Cloud(CloudMessage::DynamicGroupFormInitialCommandChanged(v)))
                 .padding(10)
                 .style(crate::widgets::rounded_input_style)

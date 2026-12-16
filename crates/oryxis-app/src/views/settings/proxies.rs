@@ -305,7 +305,7 @@ impl Oryxis {
             Some(self.vaults.cur().proxy_identity_form.kind),
             wire_kinds,
             |k: &ProxyKind| k.to_string(),
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::ProxyIdentity(ProxyIdentityMessage::ProxyIdentityFormKindChanged(v)))
         .id(iced::widget::Id::new("panel-proxy-identity-kind"))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -342,7 +342,7 @@ impl Oryxis {
                         "panel-proxy-identity-label",
                     )),
                     10.0,
-                    text_input("home-bastion", &self.vaults.cur().proxy_identity_form.label)
+                    text_input("home-bastion", &self.vaults.cur().proxy_identity_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-proxy-identity-label"))
                         .on_input(|v| Message::ProxyIdentity(ProxyIdentityMessage::ProxyIdentityFormLabelChanged(v)))
                         .padding(10)
@@ -372,7 +372,7 @@ impl Oryxis {
                     text_input(
                         crate::i18n::t("proxy_host_placeholder"),
                         &self.vaults.cur().proxy_identity_form.host,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-proxy-identity-host"))
                     .on_input(|v| Message::ProxyIdentity(ProxyIdentityMessage::ProxyIdentityFormHostChanged(v)))
                     .padding(10)
@@ -388,7 +388,7 @@ impl Oryxis {
                         "panel-proxy-identity-port",
                     )),
                     10.0,
-                    text_input("1080", &self.vaults.cur().proxy_identity_form.port)
+                    text_input("1080", &self.vaults.cur().proxy_identity_form.port).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-proxy-identity-port"))
                         .on_input(|v| Message::ProxyIdentity(ProxyIdentityMessage::ProxyIdentityFormPortChanged(v)))
                         .padding(6)
@@ -408,7 +408,7 @@ impl Oryxis {
                     text_input(
                         crate::i18n::t("proxy_username_placeholder"),
                         &self.vaults.cur().proxy_identity_form.username,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-proxy-identity-username"))
                     .on_input(|v| Message::ProxyIdentity(ProxyIdentityMessage::ProxyIdentityFormUsernameChanged(v)))
                     .padding(10)

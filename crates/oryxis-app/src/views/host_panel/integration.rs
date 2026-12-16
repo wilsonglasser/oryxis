@@ -76,7 +76,7 @@ impl Oryxis {
                     text_input(
                         t("host_sftp_initial_path_placeholder"),
                         &self.vaults.cur().editor_form.sftp_initial_path,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("editor-sftp-initial-path"))
                     .on_input(|v| {
                         Message::Editor(EditorMessage::EditorSftpInitialPathChanged(v))
@@ -249,7 +249,7 @@ impl Oryxis {
         let picker = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-monitor-disks")),
             crate::widgets::INPUT_RADIUS,
-            pick_list(Some(selected), options, |s: &String| s.clone())
+            pick_list(Some(selected), options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(move |v| {
                     Message::Editor(EditorMessage::EditorMonitorDisksCustom(v == custom_label))
                 })
@@ -323,7 +323,7 @@ impl Oryxis {
                 block = block.push(Space::new().height(8).boxed());
                 block = block.push(
                     dir_row(vec![
-                        text_input("/data", mount)
+                        text_input("/data", mount).size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_input(move |v| {
                                 Message::Editor(EditorMessage::EditorMonitorDiskChanged(idx, v))
                             })
@@ -388,7 +388,7 @@ impl Oryxis {
                         Some(self.vaults.cur().editor_form.rd_kind),
                         vec![RemoteDesktopKind::Rdp, RemoteDesktopKind::Vnc],
                         |k: &RemoteDesktopKind| k.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdKindChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-rd-kind"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -429,7 +429,7 @@ impl Oryxis {
                         move |id: &Option<uuid::Uuid>| {
                             gw_labels.get(id).cloned().unwrap_or_default()
                         },
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdGatewayChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-rd-gateway"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -493,7 +493,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-rd-audio")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(options.audio()), RemoteAudioMode::ALL.to_vec(), audio_label)
+                pick_list(Some(options.audio()), RemoteAudioMode::ALL.to_vec(), audio_label).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdAudioChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-rd-audio"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -539,7 +539,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-vnc-quality")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(options.quality()), RemoteQuality::ALL.to_vec(), quality_label)
+                pick_list(Some(options.quality()), RemoteQuality::ALL.to_vec(), quality_label).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdQualityChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-vnc-quality"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -588,7 +588,7 @@ impl Oryxis {
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-vnc-xvp-target")),
             10.0,
             // An example name, not a translatable string (the MAC row's rule).
-            text_input("vm-1", options.xvp_target.as_deref().unwrap_or_default())
+            text_input("vm-1", options.xvp_target.as_deref().unwrap_or_default()).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-vnc-xvp-target"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorRdXvpTargetChanged(v)))
                 .on_submit_maybe(self.hp_submit())
@@ -636,7 +636,7 @@ impl Oryxis {
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-rd-gateway-endpoint")),
             10.0,
             // Example addresses, not translatable strings (the MAC row's rule).
-            text_input("gateway.example.com", options.rd_gateway.as_deref().unwrap_or_default())
+            text_input("gateway.example.com", options.rd_gateway.as_deref().unwrap_or_default()).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-rd-gateway-endpoint"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorRdGatewayEndpointChanged(v)))
                 .on_submit_maybe(self.hp_submit())
@@ -670,7 +670,7 @@ impl Oryxis {
                     t("remote_desktop_rd_gateway_login"),
                     pick(
                         "editor-pick-rd-gateway-login",
-                        pick_list(Some(current), choices, move |id: &Option<uuid::Uuid>| labels.get(id).cloned().unwrap_or_default())
+                        pick_list(Some(current), choices, move |id: &Option<uuid::Uuid>| labels.get(id).cloned().unwrap_or_default()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                             .on_select(|v| Message::Editor(EditorMessage::EditorRdGatewayIdentityChanged(v)))
                             .id(iced::widget::Id::new("editor-pick-rd-gateway-login"))
                             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -699,7 +699,7 @@ impl Oryxis {
             t("remote_desktop_login_mode"),
             pick(
                 "editor-pick-rd-login",
-                pick_list(Some(options.login_mode()), RemoteLoginMode::ALL.to_vec(), mode_label)
+                pick_list(Some(options.login_mode()), RemoteLoginMode::ALL.to_vec(), mode_label).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdLoginModeChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-rd-login"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -714,7 +714,7 @@ impl Oryxis {
             let input = self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-rd-kdc")),
                 10.0,
-                text_input("kdc.example.com", options.kdc.as_deref().unwrap_or_default())
+                text_input("kdc.example.com", options.kdc.as_deref().unwrap_or_default()).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("editor-rd-kdc"))
                     .on_input(|v| Message::Editor(EditorMessage::EditorRdKdcChanged(v)))
                     .on_submit_maybe(self.hp_submit())
@@ -847,14 +847,14 @@ impl Oryxis {
             // the keyboard row.
             env_items = env_items.push(
                 dir_row(vec![
-                    text_input("LC_EXAMPLE", &e.key)
+                    text_input("LC_EXAMPLE", &e.key).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Editor(EditorMessage::EditorEnvVarKeyChanged(idx, v)))
                         .padding(6)
                         .width(Length::FillPortion(2))
                         .style(crate::widgets::rounded_input_style).align_x(dir_align_x())
                         .boxed(),
                     text("=").size(12).color(OryxisColors::t().text_muted).boxed(),
-                    text_input(crate::i18n::t("env_value_placeholder"), &e.value)
+                    text_input(crate::i18n::t("env_value_placeholder"), &e.value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_input(move |v| Message::Editor(EditorMessage::EditorEnvVarValueChanged(idx, v)))
                         .padding(6)
                         .width(Length::FillPortion(3))
@@ -911,7 +911,7 @@ impl Oryxis {
                 startup_selected.clone(),
                 Some(&startup_selected),
                 |v| Message::Editor(EditorMessage::EditorStartupChoiceChanged(v)),
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .on_open(Message::Editor(EditorMessage::EditorStartupComboOpened))
             // Restores the committed pick on blur; see auth.rs.
             .on_close(Message::NoOp)

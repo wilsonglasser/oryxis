@@ -105,7 +105,7 @@ impl Oryxis {
         col = col.push(panel_field(t("host"), host_pick)).push(Space::new().height(8).boxed());
 
         // Relay port.
-        let port_field: Element<'_, Message> = text_input("8080", &d.port)
+        let port_field: Element<'_, Message> = text_input("8080", &d.port).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("set-sync-deploy-port"))
             .on_input_maybe(
                 editable.then_some(|v| Message::Sync(SyncMessage::DeployPortChanged(v))),

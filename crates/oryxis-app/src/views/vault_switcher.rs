@@ -417,7 +417,7 @@ impl Oryxis {
                 RowAction::input(input_id.clone()),
                 crate::widgets::INPUT_RADIUS,
                 false,
-                text_input(placeholder, &form.name)
+                text_input(placeholder, &form.name).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(input_id)
                     .on_input(|v| Message::MultiVault(MultiVaultMessage::VaultDialogNameChanged(v)))
                     .on_submit(submit.clone())
@@ -446,7 +446,7 @@ impl Oryxis {
                     RowAction::picker(Some(prev), Some(next)),
                     6.0,
                     false,
-                    pick_list(selected, choices, |choice: &CopySettingsChoice| choice.to_string())
+                    pick_list(selected, choices, |choice: &CopySettingsChoice| choice.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_select(|choice: CopySettingsChoice| {
                             Message::MultiVault(MultiVaultMessage::NewVaultCopyFromChanged(choice.vault))
                         })

@@ -25,7 +25,7 @@ impl Oryxis {
                         crate::keynav::RowAction::input(input_id.clone()),
                         crate::widgets::INPUT_RADIUS,
                         false,
-                        text_input("", value)
+                        text_input("", value).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(input_id)
                             .on_input(move |v| Message::Snippet(SnippetMessage::SnippetVarChanged(i, v)))
                             .on_submit(Message::Snippet(SnippetMessage::ConfirmSnippetVars))
@@ -344,7 +344,7 @@ impl Oryxis {
                     .width(Length::Fill)
                     .align_x(dir_align_x()),
                 Space::new().height(12),
-                text_input(crate::i18n::t("tab_name"), input)
+                text_input(crate::i18n::t("tab_name"), input).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new(TAB_RENAME_INPUT_ID))
                     .on_input(|v| Message::Tabs(TabsMessage::TabRenameInput(v)))
                     .on_submit(Message::Tabs(TabsMessage::ConfirmTabRename))
@@ -387,7 +387,7 @@ impl Oryxis {
                     .width(Length::Fill)
                     .align_x(dir_align_x()),
                 Space::new().height(12),
-                text_input(crate::i18n::t("folder_name"), input)
+                text_input(crate::i18n::t("folder_name"), input).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Tabs(TabsMessage::FolderRenameInput(v)))
                     .on_submit(Message::Tabs(TabsMessage::ConfirmRenameFolder))
                     .padding(10)

@@ -35,7 +35,7 @@ impl Oryxis {
                     self.panel_nav_slot(
                         crate::keynav::RowAction::input(iced::widget::Id::new("editor-username")),
                         10.0,
-                        text_input(t("username"), &self.vaults.cur().editor_form.username)
+                        text_input(t("username"), &self.vaults.cur().editor_form.username).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("editor-username"))
                             .on_input(|v| Message::Editor(EditorMessage::EditorUsernameChanged(v)))
                             .on_submit_maybe(self.hp_submit())
@@ -364,7 +364,7 @@ impl Oryxis {
                 self.panel_nav_slot(
                     crate::keynav::RowAction::input(iced::widget::Id::new("editor-serial-baud")),
                     radius,
-                    pick_list(Some(p.baud), COMMON_BAUD_RATES.to_vec(), |b: &u32| b.to_string())
+                    pick_list(Some(p.baud), COMMON_BAUD_RATES.to_vec(), |b: &u32| b.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_select(|v| Message::Editor(EditorMessage::EditorSerialBaudChanged(v)))
                         .id(iced::widget::Id::new("editor-serial-baud"))
                         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -381,7 +381,7 @@ impl Oryxis {
                 self.panel_nav_slot(
                     crate::keynav::RowAction::input(iced::widget::Id::new("editor-serial-data")),
                     radius,
-                    pick_list(Some(p.data_bits), vec![8u8, 7, 6, 5], |n: &u8| n.to_string())
+                    pick_list(Some(p.data_bits), vec![8u8, 7, 6, 5], |n: &u8| n.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                         .on_select(|v| Message::Editor(EditorMessage::EditorSerialDataBitsChanged(v)))
                         .id(iced::widget::Id::new("editor-serial-data"))
                         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -402,7 +402,7 @@ impl Oryxis {
                         Some(p.parity),
                         vec![SerialParity::None, SerialParity::Odd, SerialParity::Even],
                         |v: &SerialParity| v.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorSerialParityChanged(v)))
                     .id(iced::widget::Id::new("editor-serial-parity"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -423,7 +423,7 @@ impl Oryxis {
                         Some(p.stop_bits),
                         vec![SerialStopBits::One, SerialStopBits::Two],
                         |v: &SerialStopBits| v.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorSerialStopBitsChanged(v)))
                     .id(iced::widget::Id::new("editor-serial-stop"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -448,7 +448,7 @@ impl Oryxis {
                             SerialFlowControl::Hardware,
                         ],
                         |v: &SerialFlowControl| v.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorSerialFlowChanged(v)))
                     .id(iced::widget::Id::new("editor-serial-flow"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -473,7 +473,7 @@ impl Oryxis {
                             SerialLineEnding::CrLf,
                         ],
                         |v: &SerialLineEnding| v.to_string(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorSerialLineEndingChanged(v)))
                     .id(iced::widget::Id::new("editor-serial-eol"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))

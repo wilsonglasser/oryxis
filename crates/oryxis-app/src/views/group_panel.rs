@@ -88,7 +88,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("group-edit-name")),
                 10.0,
-                text_input(crate::i18n::t("group_placeholder"), &self.vaults.cur().group_edit.label)
+                text_input(crate::i18n::t("group_placeholder"), &self.vaults.cur().group_edit.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("group-edit-name"))
                     .on_input(|v| Message::Tabs(TabsMessage::GroupEditLabelChanged(v)))
                     .on_submit(Message::Tabs(TabsMessage::SaveGroupEdit))
@@ -110,7 +110,7 @@ impl Oryxis {
             text_input(
                 crate::i18n::t("group_placeholder"),
                 &self.vaults.cur().group_edit.parent_label,
-            )
+            ).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new("group-edit-parent"))
             .on_input(|v| Message::Tabs(TabsMessage::GroupEditParentChanged(v)))
             .padding(10)

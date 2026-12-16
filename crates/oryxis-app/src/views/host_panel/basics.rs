@@ -12,7 +12,7 @@ impl Oryxis {
         let label_field: Element<'_, Message> = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-label")),
             10.0,
-            text_input(t("my_server_placeholder"), &self.vaults.cur().editor_form.label)
+            text_input(t("my_server_placeholder"), &self.vaults.cur().editor_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-label"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorLabelChanged(v))).on_submit_maybe(self.hp_submit()).padding(10)
                 .style(crate::widgets::rounded_input_style).align_x(dir_align_x()).boxed(),
@@ -47,7 +47,7 @@ impl Oryxis {
         let parent_input: Element<'_, Message> = text_input(
             t("group_placeholder"),
             &self.vaults.cur().editor_form.group_name,
-        )
+        ).size(crate::widgets::FIELD_TEXT_SIZE)
         .id(iced::widget::Id::new("editor-parent-group"))
         .on_input(|v| Message::Editor(EditorMessage::EditorGroupChanged(v)))
         .on_submit_maybe(self.hp_submit())
@@ -181,7 +181,7 @@ impl Oryxis {
         let tags_field: Element<'_, Message> = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-tags")),
             10.0,
-            text_input(t("tags_placeholder"), &self.vaults.cur().editor_form.tags_text)
+            text_input(t("tags_placeholder"), &self.vaults.cur().editor_form.tags_text).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-tags"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorTagsChanged(v)))
                 .on_submit_maybe(self.hp_submit())
@@ -257,7 +257,7 @@ impl Oryxis {
                 text_input(
                     if is_serial { t("serial_port_path_ph") } else { t("ip_or_hostname") },
                     &self.vaults.cur().editor_form.hostname,
-                )
+                ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("editor-hostname"))
                     .on_input(|v| Message::Editor(EditorMessage::EditorHostnameChanged(v)))
                     .on_submit_maybe(self.hp_submit())
@@ -295,7 +295,7 @@ impl Oryxis {
             let picker = self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-protocol")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(self.vaults.cur().editor_form.protocol), options, |p| p.to_string())
+                pick_list(Some(self.vaults.cur().editor_form.protocol), options, |p| p.to_string()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorProtocolChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-protocol"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -346,7 +346,7 @@ impl Oryxis {
                         TransportKind::Ssm => "SSM Session".to_string(),
                         TransportKind::EcsExec => "ECS Exec".to_string(),
                         TransportKind::KubectlExec => "kubectl exec".to_string(),
-                    })
+                    }).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorCloudTransportChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-cloud-transport"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -385,7 +385,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-port")),
                 10.0,
-                text_input("22", &self.vaults.cur().editor_form.port)
+                text_input("22", &self.vaults.cur().editor_form.port).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("editor-port"))
                     .on_input(|v| Message::Editor(EditorMessage::EditorPortChanged(v)))
                     .on_submit_maybe(self.hp_submit())
@@ -453,7 +453,7 @@ impl Oryxis {
         self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new(id)),
             10.0,
-            text_input(t(placeholder), value)
+            text_input(t(placeholder), value).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new(id))
                 .on_input(move |v| Message::Editor(make(v)))
                 .on_submit_maybe(self.hp_submit())
@@ -573,7 +573,7 @@ impl Oryxis {
         let picker = self.panel_nav_slot(
             crate::keynav::RowAction::picker(prev, next),
             crate::widgets::INPUT_RADIUS,
-            pick_list(Some(selected), labels, |l: &String| l.clone())
+            pick_list(Some(selected), labels, |l: &String| l.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(move |v: String| {
                     Message::Editor(EditorMessage::EditorLocalTerminalChanged(
                         by_label.get(&v).copied().flatten(),
@@ -586,7 +586,7 @@ impl Oryxis {
         let cwd_field = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-local-cwd")),
             10.0,
-            text_input(t("local_cwd_placeholder"), &self.vaults.cur().editor_form.local_cwd)
+            text_input(t("local_cwd_placeholder"), &self.vaults.cur().editor_form.local_cwd).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-local-cwd"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorLocalCwdChanged(v)))
                 .on_submit_maybe(self.hp_submit())

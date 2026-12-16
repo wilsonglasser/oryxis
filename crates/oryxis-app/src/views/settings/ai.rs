@@ -37,7 +37,7 @@ impl Oryxis {
                     Some(current_info.display.to_string()),
                     provider_options,
                     |s: &String| s.clone(),
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| Message::Ai(AiMessage::AiProviderChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                 .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -51,7 +51,7 @@ impl Oryxis {
                 t("model"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-ai-model")),
                 10.0,
-                text_input(t("ai_model_placeholder"), &self.vaults.cur().ai.model)
+                text_input(t("ai_model_placeholder"), &self.vaults.cur().ai.model).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-ai-model"))
                     .on_input(|v| Message::Ai(AiMessage::AiModelChanged(v)))
                     .padding(10)
@@ -100,7 +100,7 @@ impl Oryxis {
                     t("api_url"),
                     crate::keynav::RowAction::input(iced::widget::Id::new("set-ai-url")),
                     10.0,
-                    text_input("https://api.example.com/v1/chat/completions", &self.vaults.cur().ai.api_url)
+                    text_input("https://api.example.com/v1/chat/completions", &self.vaults.cur().ai.api_url).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("set-ai-url"))
                         .on_input(|v| Message::Ai(AiMessage::AiApiUrlChanged(v)))
                         .padding(10)

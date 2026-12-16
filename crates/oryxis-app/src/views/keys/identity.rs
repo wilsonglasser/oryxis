@@ -35,7 +35,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-identity-label")),
                 10.0,
-                text_input(t("my_identity_placeholder"), &self.vaults.cur().identity_form.label)
+                text_input(t("my_identity_placeholder"), &self.vaults.cur().identity_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-identity-label"))
                     .on_input(|v| Message::Keys(KeysMessage::IdentityLabelChanged(v)))
                     .padding(10)
@@ -56,7 +56,7 @@ impl Oryxis {
                 self.panel_nav_slot(
                     crate::keynav::RowAction::input(iced::widget::Id::new("panel-identity-username")),
                     10.0,
-                    text_input("root", &self.vaults.cur().identity_form.username)
+                    text_input("root", &self.vaults.cur().identity_form.username).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-identity-username"))
                         .on_input(|v| Message::Keys(KeysMessage::IdentityUsernameChanged(v)))
                         .padding(10)
@@ -130,7 +130,7 @@ impl Oryxis {
                         Some(key_selected),
                         key_options,
                         |s: &String| s.clone(),
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Keys(KeysMessage::IdentityKeyChanged(v)))
                     .id(iced::widget::Id::new("identity-pick-key"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))

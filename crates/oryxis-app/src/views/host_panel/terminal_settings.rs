@@ -88,7 +88,7 @@ impl Oryxis {
                 };
                 crate::i18n::t(key).to_string()
             },
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Editor(EditorMessage::EditorIconStyleChanged(v)))
         .id(iced::widget::Id::new("editor-pick-icon-style"))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -122,7 +122,7 @@ impl Oryxis {
             .encoding
             .clone()
             .unwrap_or_else(|| "UTF-8".to_string());
-        let encoding_picker = pick_list(Some(encoding_selected), encoding_options, |s: &String| s.clone())
+        let encoding_picker = pick_list(Some(encoding_selected), encoding_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Editor(EditorMessage::EditorEncodingChanged(v)))
             .id(iced::widget::Id::new("editor-pick-encoding"))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -156,7 +156,7 @@ impl Oryxis {
             Some(self.vaults.cur().editor_form.ambiguous_width),
             ambiguous_options,
             |w: &AmbiguousWidth| crate::i18n::t(crate::util::ambiguous_width_key(*w)).to_string(),
-        )
+        ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Editor(EditorMessage::EditorAmbiguousWidthChanged(v)))
         .id(iced::widget::Id::new("editor-pick-ambiguous-width"))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -202,7 +202,7 @@ impl Oryxis {
             .terminal_type
             .clone()
             .unwrap_or_else(|| "xterm-256color".to_string());
-        let term_picker = pick_list(Some(term_selected), term_options, |s: &String| s.clone())
+        let term_picker = pick_list(Some(term_selected), term_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Editor(EditorMessage::EditorTerminalTypeChanged(v)))
             .id(iced::widget::Id::new("editor-pick-term"))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -412,7 +412,7 @@ impl Oryxis {
         selected: String,
         on_select: impl Fn(String) -> Message + 'a,
     ) -> Element<'a, Message> {
-        let picker = pick_list(Some(selected), options, |s: &String| s.clone())
+        let picker = pick_list(Some(selected), options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(on_select)
             .id(iced::widget::Id::new(id))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -493,7 +493,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-privacy-mode")),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(privacy_mode_selected), privacy_mode_options, |s: &String| s.clone())
+                pick_list(Some(privacy_mode_selected), privacy_mode_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorPrivacyModeChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-privacy-mode"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -530,7 +530,7 @@ impl Oryxis {
                     "editor-pick-sidebar-auto-open",
                 )),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(selected), options, |s: &String| s.clone())
+                pick_list(Some(selected), options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorSidebarAutoOpenChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-sidebar-auto-open"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -642,7 +642,7 @@ impl Oryxis {
             self.panel_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new(id)),
                 crate::widgets::INPUT_RADIUS,
-                pick_list(Some(selected), options, |s: &String| s.clone())
+                pick_list(Some(selected), options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(on_select)
                     .id(iced::widget::Id::new(id))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -815,7 +815,7 @@ impl Oryxis {
         let rekey_input: Element<'_, Message> = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("editor-quirk-rekey")),
             crate::widgets::INPUT_RADIUS,
-            text_input(t("quirks_rekey_hint"), &self.vaults.cur().editor_form.rekey_limit_mb)
+            text_input(t("quirks_rekey_hint"), &self.vaults.cur().editor_form.rekey_limit_mb).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("editor-quirk-rekey"))
                 .on_input(|v| Message::Editor(EditorMessage::EditorQuirkRekeyChanged(v)))
                 .width(120)

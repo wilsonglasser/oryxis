@@ -178,7 +178,7 @@ impl Oryxis {
         let name_field: Element<'_, Message> = self.panel_nav_slot(
             crate::keynav::RowAction::input(iced::widget::Id::new("panel-cloud-name")),
             10.0,
-            text_input("prod-aws", &self.vaults.cur().cloud_form.label)
+            text_input("prod-aws", &self.vaults.cur().cloud_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                 .id(iced::widget::Id::new("panel-cloud-name"))
                 .on_input(|v| Message::Cloud(CloudMessage::CloudFormLabelChanged(v)))
                 .padding(10)
@@ -211,7 +211,7 @@ impl Oryxis {
                     CloudProviderChoice::Aliyun => "Alibaba Cloud".to_string(),
                     CloudProviderChoice::Tencent => "Tencent Cloud".to_string(),
                 },
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Cloud(CloudMessage::CloudFormProviderChanged(v)))
             .id(iced::widget::Id::new("cloud-pick-provider"))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -250,7 +250,7 @@ impl Oryxis {
                     CloudAuthChoice::AliyunCli => t("cloud_auth_aliyun_cli").to_string(),
                     CloudAuthChoice::TccliCli => t("cloud_auth_tccli").to_string(),
                 },
-            )
+            ).text_size(crate::widgets::FIELD_TEXT_SIZE)
             .on_select(|v| Message::Cloud(CloudMessage::CloudFormAuthKindChanged(v)))
             .id(iced::widget::Id::new("cloud-pick-auth"))
             .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -308,7 +308,7 @@ impl Oryxis {
                         "panel-cloud-region-draft",
                     )),
                     10.0,
-                    text_input("us-east-1", &self.vaults.cur().cloud_form.aws_region_draft)
+                    text_input("us-east-1", &self.vaults.cur().cloud_form.aws_region_draft).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-region-draft"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsRegionDraftChanged(v)))
                         .on_submit(Message::Cloud(CloudMessage::CloudFormAwsRegionAdd))
@@ -338,7 +338,7 @@ impl Oryxis {
                         "panel-cloud-aws-profile",
                     )),
                     10.0,
-                    text_input("default", &self.vaults.cur().cloud_form.aws_profile_name)
+                    text_input("default", &self.vaults.cur().cloud_form.aws_profile_name).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-aws-profile"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsProfileNameChanged(v)))
                         .padding(10)
@@ -364,7 +364,7 @@ impl Oryxis {
                             "panel-cloud-aws-key-id",
                         )),
                         10.0,
-                        text_input("AKIAIOSFODNN7EXAMPLE", &self.vaults.cur().cloud_form.aws_access_key_id)
+                        text_input("AKIAIOSFODNN7EXAMPLE", &self.vaults.cur().cloud_form.aws_access_key_id).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("panel-cloud-aws-key-id"))
                             .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsAccessKeyIdChanged(v)))
                             .padding(10)
@@ -411,7 +411,7 @@ impl Oryxis {
                             "panel-cloud-aws-session-token",
                         )),
                         10.0,
-                        text_input(t("cloud_aws_access_key_session_token_ph"), &self.vaults.cur().cloud_form.aws_access_key_session_token)
+                        text_input(t("cloud_aws_access_key_session_token_ph"), &self.vaults.cur().cloud_form.aws_access_key_session_token).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("panel-cloud-aws-session-token"))
                             .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsAccessKeySessionTokenChanged(v.into())))
                             .padding(10)
@@ -432,7 +432,7 @@ impl Oryxis {
                         "panel-cloud-sso-start-url",
                     )),
                     10.0,
-                    text_input("https://acme.awsapps.com/start", &self.vaults.cur().cloud_form.aws_sso_start_url)
+                    text_input("https://acme.awsapps.com/start", &self.vaults.cur().cloud_form.aws_sso_start_url).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-sso-start-url"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsSsoStartUrlChanged(v)))
                         .padding(10)
@@ -449,7 +449,7 @@ impl Oryxis {
                         "panel-cloud-sso-region",
                     )),
                     10.0,
-                    text_input("us-east-1", &self.vaults.cur().cloud_form.aws_sso_region)
+                    text_input("us-east-1", &self.vaults.cur().cloud_form.aws_sso_region).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-sso-region"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsSsoRegionChanged(v)))
                         .padding(10)
@@ -466,7 +466,7 @@ impl Oryxis {
                         "panel-cloud-sso-account",
                     )),
                     10.0,
-                    text_input("123456789012", &self.vaults.cur().cloud_form.aws_sso_account_id)
+                    text_input("123456789012", &self.vaults.cur().cloud_form.aws_sso_account_id).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-sso-account"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsSsoAccountIdChanged(v)))
                         .padding(10)
@@ -483,7 +483,7 @@ impl Oryxis {
                         "panel-cloud-sso-role",
                     )),
                     10.0,
-                    text_input("AdministratorAccess", &self.vaults.cur().cloud_form.aws_sso_role_name)
+                    text_input("AdministratorAccess", &self.vaults.cur().cloud_form.aws_sso_role_name).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-sso-role"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormAwsSsoRoleNameChanged(v)))
                         .padding(10)
@@ -507,7 +507,7 @@ impl Oryxis {
                         "panel-cloud-kubeconfig-path",
                     )),
                     10.0,
-                    text_input(t("cloud_k8s_kubeconfig_ph"), &self.vaults.cur().cloud_form.kubeconfig_path)
+                    text_input(t("cloud_k8s_kubeconfig_ph"), &self.vaults.cur().cloud_form.kubeconfig_path).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-kubeconfig-path"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormKubeconfigPathChanged(v)))
                         .padding(10)
@@ -529,7 +529,7 @@ impl Oryxis {
                         "panel-cloud-k8s-context",
                     )),
                     10.0,
-                    text_input(t("cloud_k8s_context_ph"), &self.vaults.cur().cloud_form.context)
+                    text_input(t("cloud_k8s_context_ph"), &self.vaults.cur().cloud_form.context).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-k8s-context"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormContextChanged(v)))
                         .padding(10)
@@ -558,7 +558,7 @@ impl Oryxis {
                         "panel-cloud-gcp-project",
                     )),
                     10.0,
-                    text_input(t("cloud_gcp_project_ph"), &self.vaults.cur().cloud_form.gcp_project)
+                    text_input(t("cloud_gcp_project_ph"), &self.vaults.cur().cloud_form.gcp_project).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-gcp-project"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormGcpProjectChanged(v)))
                         .padding(10)
@@ -590,7 +590,7 @@ impl Oryxis {
                     text_input(
                         t("cloud_azure_subscription_ph"),
                         &self.vaults.cur().cloud_form.azure_subscription,
-                    )
+                    ).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("panel-cloud-azure-subscription"))
                     .on_input(|v| Message::Cloud(CloudMessage::CloudFormAzureSubscriptionChanged(v)))
                     .padding(10)
@@ -619,7 +619,7 @@ impl Oryxis {
                         "panel-cloud-cli-profile",
                     )),
                     10.0,
-                    text_input(t("cloud_cli_profile_ph"), &self.vaults.cur().cloud_form.cli_profile)
+                    text_input(t("cloud_cli_profile_ph"), &self.vaults.cur().cloud_form.cli_profile).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-cli-profile"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormCliProfileChanged(v)))
                         .padding(10)
@@ -641,7 +641,7 @@ impl Oryxis {
                         "panel-cloud-cli-region",
                     )),
                     10.0,
-                    text_input(t("cloud_aliyun_region_ph"), &self.vaults.cur().cloud_form.cli_region)
+                    text_input(t("cloud_aliyun_region_ph"), &self.vaults.cur().cloud_form.cli_region).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-cli-region"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormCliRegionChanged(v)))
                         .padding(10)
@@ -670,7 +670,7 @@ impl Oryxis {
                         "panel-cloud-cli-profile",
                     )),
                     10.0,
-                    text_input(t("cloud_cli_profile_ph"), &self.vaults.cur().cloud_form.cli_profile)
+                    text_input(t("cloud_cli_profile_ph"), &self.vaults.cur().cloud_form.cli_profile).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-cli-profile"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormCliProfileChanged(v)))
                         .padding(10)
@@ -692,7 +692,7 @@ impl Oryxis {
                         "panel-cloud-cli-region",
                     )),
                     10.0,
-                    text_input(t("cloud_tencent_region_ph"), &self.vaults.cur().cloud_form.cli_region)
+                    text_input(t("cloud_tencent_region_ph"), &self.vaults.cur().cloud_form.cli_region).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new("panel-cloud-cli-region"))
                         .on_input(|v| Message::Cloud(CloudMessage::CloudFormCliRegionChanged(v)))
                         .padding(10)

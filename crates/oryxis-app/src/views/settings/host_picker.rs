@@ -156,7 +156,7 @@ pub(super) fn sync_host_picker_modal(app: &Oryxis, target: HostPickerTarget) -> 
             .align_y(iced::Alignment::Center)
             .width(Length::Fill),
             Space::new().height(8),
-            text_input(t("search_hosts"), target.search(app))
+            text_input(t("search_hosts"), target.search(app)).size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_input(move |v| target.search_changed(v))
                 .padding(10)
                 .style(crate::widgets::rounded_input_style)

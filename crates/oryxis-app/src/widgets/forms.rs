@@ -92,6 +92,21 @@ pub(crate) fn password_placeholder(has_existing: bool, touched: bool, empty_hint
     }
 }
 
+/// The text size of every form field: text inputs, pickers and combo
+/// boxes, beside the 12 px labels `panel_field` draws above them. A field
+/// that chose its own size (a search bar, a terminal-facing input) keeps
+/// it; one that chose none would get iced's 16 px, which is what this
+/// replaces. Pass it at the field, never a bare number.
+pub(crate) const FIELD_TEXT_SIZE: f32 = 13.0;
+
+/// A hero field's text (the lock screen, first-run setup): the size
+/// iced's default gave every field before [`FIELD_TEXT_SIZE`].
+pub(crate) const HERO_FIELD_TEXT_SIZE: f32 = 16.0;
+
+/// The inner padding from which the shared password field counts as a
+/// hero field and keeps [`HERO_FIELD_TEXT_SIZE`].
+pub(crate) const HERO_FIELD_PADDING: f32 = 12.0;
+
 /// THE Cancel button, in every dialog, form, confirm and prompt: the
 /// outlined secondary button (no fill, a hairline border, hover and press
 /// fill it), neutral beside any primary, the destructive red included,

@@ -489,7 +489,7 @@ impl Oryxis {
                 t("auto_lock_minutes"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-security-auto-lock")),
                 10.0,
-                text_input("0", &self.vaults.cur().prefs.auto_lock_minutes)
+                text_input("0", &self.vaults.cur().prefs.auto_lock_minutes).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-security-auto-lock"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingAutoLockChanged(v)))
                     .padding(10)
@@ -848,7 +848,7 @@ impl Oryxis {
                         })
                         .to_string()
                     },
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| Message::Settings(SettingsMessage::LogsRetentionChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                 .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -877,7 +877,7 @@ impl Oryxis {
                     Some(size_cap_selected),
                     &SIZE_CAP_CODES[..],
                     |code: &&str| log_size_cap_label(code),
-                )
+                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(|v| Message::Settings(SettingsMessage::LogsSizeCapChanged(v)))
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                 .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -1160,7 +1160,7 @@ impl Oryxis {
                     destination = destination.push(Space::new().height(6).boxed()).push(self.settings_nav_ring_at(
                         name_idx,
                         10.0,
-                        text_input(crate::i18n::t("import_new_vault_name"), &self.vaults.cur().vault_import.new_vault_name)
+                        text_input(crate::i18n::t("import_new_vault_name"), &self.vaults.cur().vault_import.new_vault_name).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("set-import-new-vault-name"))
                             .on_input(|v| Message::Share(ShareMessage::ImportNewVaultNameChanged(v)))
                             .width(300)
@@ -1227,7 +1227,7 @@ impl Oryxis {
             let host_picker = self.settings_nav_slot(
                 crate::keynav::RowAction::picker(host_prev, host_next),
                 8.0,
-                pick_list(selected_host, host_options, |s: &String| s.clone())
+                pick_list(selected_host, host_options, |s: &String| s.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(move |label: String| {
                         Message::Share(ShareMessage::SftpBackupHostSelected(
                             host_lookup.get(&label).copied().unwrap_or(0),
@@ -1243,7 +1243,7 @@ impl Oryxis {
             let path_field = self.settings_nav_slot(
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-security-sftp-path")),
                 10.0,
-                text_input("vault.oryxis", &self.vaults.cur().sftp_backup.path)
+                text_input("vault.oryxis", &self.vaults.cur().sftp_backup.path).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-security-sftp-path"))
                     .on_input(|v| Message::Share(ShareMessage::SftpBackupPathChanged(v)))
                     .on_submit(Message::Share(ShareMessage::SftpBackupConfirm))

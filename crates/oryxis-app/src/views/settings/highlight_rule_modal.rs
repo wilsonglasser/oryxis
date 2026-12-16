@@ -212,7 +212,7 @@ impl Oryxis {
         mono: bool,
         on_input: impl Fn(String) -> Message + 'a,
     ) -> Element<'a, Message> {
-        let mut input = text_input(placeholder, value)
+        let mut input = text_input(placeholder, value).size(crate::widgets::FIELD_TEXT_SIZE)
             .id(iced::widget::Id::new(id))
             .on_input(on_input)
             .padding(10)
@@ -259,7 +259,7 @@ impl Oryxis {
             crate::keynav::RowAction::picker(prev, next),
             crate::widgets::INPUT_RADIUS,
             false,
-            pick_list(Some(selected), options, |l: &String| l.clone())
+            pick_list(Some(selected), options, |l: &String| l.clone()).text_size(crate::widgets::FIELD_TEXT_SIZE)
                 .on_select(on_change)
                 .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
                 .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))

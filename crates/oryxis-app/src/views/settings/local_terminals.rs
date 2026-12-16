@@ -70,7 +70,7 @@ impl Oryxis {
                 .find(|(eid, _)| eid == id)
                 .map(|(_, l)| l.clone())
                 .unwrap_or_else(|| id.to_string()),
-        })
+        }).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Settings(SettingsMessage::SetDefaultLocalTerminal(v)))
         .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
         .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
@@ -284,7 +284,7 @@ impl Oryxis {
             Space::new().height(16),
             panel_field(
                 t("terminal_label"),
-                text_input("PowerShell", &self.local_terminal_form.label)
+                text_input("PowerShell", &self.local_terminal_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Settings(SettingsMessage::LocalTerminalFormLabelChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -294,7 +294,7 @@ impl Oryxis {
             Space::new().height(10),
             panel_field(
                 t("terminal_program"),
-                text_input("/usr/bin/zsh", &self.local_terminal_form.program)
+                text_input("/usr/bin/zsh", &self.local_terminal_form.program).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Settings(SettingsMessage::LocalTerminalFormProgramChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -304,7 +304,7 @@ impl Oryxis {
             Space::new().height(10),
             panel_field(
                 t("terminal_args"),
-                text_input("-l", &self.local_terminal_form.args)
+                text_input("-l", &self.local_terminal_form.args).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Settings(SettingsMessage::LocalTerminalFormArgsChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)
@@ -314,7 +314,7 @@ impl Oryxis {
             Space::new().height(10),
             panel_field(
                 t("tags"),
-                text_input(t("tags_placeholder"), &self.local_terminal_form.tags)
+                text_input(t("tags_placeholder"), &self.local_terminal_form.tags).size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_input(|v| Message::Settings(SettingsMessage::LocalTerminalFormTagsChanged(v)))
                     .padding(10)
                     .style(crate::widgets::rounded_input_style)

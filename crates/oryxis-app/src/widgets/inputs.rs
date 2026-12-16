@@ -277,7 +277,14 @@ where
     } else {
         (inner_padding, trailing)
     };
-    let mut field = text_input(placeholder, value)
+    // A hero field (the lock screen's, the first-run setup's, padded
+    // for it) keeps the large text; every form field takes the one size.
+    let size = if inner_padding >= HERO_FIELD_PADDING {
+        crate::widgets::HERO_FIELD_TEXT_SIZE
+    } else {
+        crate::widgets::FIELD_TEXT_SIZE
+    };
+    let mut field = text_input(placeholder, value).size(size)
         .on_input(on_input)
         .secure(!visible)
         .align_x(dir_align_x())

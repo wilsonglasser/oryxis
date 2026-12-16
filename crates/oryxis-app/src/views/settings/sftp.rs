@@ -24,7 +24,7 @@ impl Oryxis {
                 t("transfer_parallelism"),
                 crate::keynav::RowAction::input(iced::widget::Id::new("set-sftp-concurrency")),
                 10.0,
-                text_input("2", &self.vaults.cur().prefs.sftp_concurrency)
+                text_input("2", &self.vaults.cur().prefs.sftp_concurrency).size(crate::widgets::FIELD_TEXT_SIZE)
                     .id(iced::widget::Id::new("set-sftp-concurrency"))
                     .on_input(|v| Message::Settings(SettingsMessage::SettingSftpConcurrencyChanged(v)))
                     .padding(10)
@@ -55,7 +55,7 @@ impl Oryxis {
                     label,
                     crate::keynav::RowAction::input(iced::widget::Id::new(id)),
                     10.0,
-                    text_input("0", value)
+                    text_input("0", value).size(crate::widgets::FIELD_TEXT_SIZE)
                         .id(iced::widget::Id::new(id))
                         .on_input(on_input)
                         .padding(10)
@@ -129,7 +129,7 @@ impl Oryxis {
                         t("setting_default_editor"),
                         crate::keynav::RowAction::input(iced::widget::Id::new("set-sftp-editor")),
                         10.0,
-                        text_input(t("setting_default_editor_placeholder"), &self.device_prefs.sftp_default_editor)
+                        text_input(t("setting_default_editor_placeholder"), &self.device_prefs.sftp_default_editor).size(crate::widgets::FIELD_TEXT_SIZE)
                             .id(iced::widget::Id::new("set-sftp-editor"))
                             .on_input(|v| Message::Settings(SettingsMessage::SettingSftpDefaultEditorChanged(v)))
                             .padding(10)
