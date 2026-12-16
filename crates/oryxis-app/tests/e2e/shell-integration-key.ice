@@ -1,4 +1,4 @@
-viewport: 1400x2800
+viewport: 1400x3000
 mode: Zen
 -----
 # The shell-integration key (Settings > Terminal). Command history's
@@ -63,7 +63,9 @@ settle
 # action row and its hint joined Split panes too, and 2495 -> 2547 when
 # the Ctrl+wheel zoom row and its hint (#225) joined Appearance, which
 # also pushed the copy row past the old 2600 viewport, and 2547 -> 2650
-# when the cursor shape and blink rows and their hint (#266) joined it.
+# when the cursor shape and blink rows and their hint (#266) joined it,
+# and 2650 -> 2754 when the right-to-left rows and their hints (#305)
+# joined it, which pushed the copy row past the old 2800 viewport.
 #
 # Build the binary you measure with into a target dir of your OWN.
 # Sessions share this repo's `target/`, so a `debug/oryxis` sitting
@@ -82,7 +84,7 @@ settle
 # failure, so three earlier stale tests hid it. Read the row back
 # with `find "Capture command history"` and use label_y + 8 rather
 # than guessing a delta.
-click (1340, 2650)
+click (1340, 2754)
 settle
 absent "Copy shell integration snippet"
 absent "Rotate key"

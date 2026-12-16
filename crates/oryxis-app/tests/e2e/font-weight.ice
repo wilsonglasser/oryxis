@@ -37,16 +37,17 @@ expect "Terminal Font Weight"
 # tunnel, each with a description line) joined the behaviour card above
 # it, then 1310 -> 1362 when the Ctrl+wheel zoom row and its hint
 # (#225) joined Appearance, then 1362 -> 1464 when the cursor shape and
-# blink rows and their hint (#266) joined it too. A miss lands on the card instead of the
+# blink rows and their hint (#266) joined it too, then 1464 -> 1568 when
+# the right-to-left rows and their hints (#305) joined it. A miss lands on the card instead of the
 # picker, leaves the dropdown shut, and fails at the assertion rather
 # than at the click that actually went wrong.
-click (300, 1464)
+click (300, 1568)
 settle 300
 # Dropdown options, top to bottom: Regular / Medium / SemiBold / Bold.
 # It opens UPWARDS over the label, so SemiBold lands above the picker
 # (~82 px up from the picker's centre). They live in an overlay no text
 # selector can see, hence the coordinate.
-click (300, 1382)
+click (300, 1486)
 settle 300
 expect "This font has no face at the selected weight, so the terminal uses the closest one it has."
 # The stroke-widening row lives in the same block, right under the

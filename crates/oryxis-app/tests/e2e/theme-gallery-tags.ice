@@ -1,4 +1,4 @@
-viewport: 1240x2000
+viewport: 1240x2200
 mode: Zen
 -----
 # The terminal-theme gallery filters by MEASURED tags (issue #230): the
@@ -9,6 +9,9 @@ click "Skip"
 click "Continue without password"
 settle
 # Settings (gear) -> Terminal Settings -> the active-theme card opens the gallery.
+# The card sits near y 2060 since the right-to-left rows (#305) joined
+# Appearance: the viewport keeps it on screen (a text click fails on a
+# target the scrollable clipped).
 click (1215, 64)
 settle
 click "Terminal Settings"
