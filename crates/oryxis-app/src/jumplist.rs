@@ -58,6 +58,27 @@ pub(crate) fn tag_window(handle: &dyn iced::Window) {
 
     let result: windows::core::Result<()> = (|| unsafe {
         let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd)?;
+        // An explicit window AUMID makes the taskbar resolve the button's
+        // identity (icon, name, what a pin relaunches) through that id:
+        // from a Start-menu shortcut carrying it, else from the window's
+        // relaunch properties. A portable copy has no such shortcut, and
+        // the installer does not stamp one yet, so without these the
+        // button falls back to the generic application glyph. They point
+        // at the RUNNING binary, so a copied or USB build stays portable.
+        // Microsoft's rules (System.AppUserModel.ID / RelaunchCommand):
+        // set them BEFORE the id (setting it makes the taskbar read them),
+        // and RelaunchCommand only counts together with
+        // RelaunchDisplayNameResource. The icon is the exe's FIRST icon
+        // (positive = index), the one `build.rs` embeds from logo.ico.
+        if let Ok(exe) = std::env::current_exe() {
+            let exe = exe.to_string_lossy();
+            let command = PROPVARIANT::from(format!("\"{exe}\"").as_str());
+            store.SetValue(&imp::PKEY_APPUSERMODEL_RELAUNCH_COMMAND, &command)?;
+            let name = PROPVARIANT::from("Oryxis");
+            store.SetValue(&imp::PKEY_APPUSERMODEL_RELAUNCH_DISPLAY_NAME_RESOURCE, &name)?;
+            let icon = PROPVARIANT::from(format!("{exe},0").as_str());
+            store.SetValue(&imp::PKEY_APPUSERMODEL_RELAUNCH_ICON_RESOURCE, &icon)?;
+        }
         // `From<&str>` builds a BSTR-backed PROPVARIANT, which the property
         // system accepts for these string-valued keys.
         let value = PROPVARIANT::from(AUMID);
@@ -107,6 +128,27 @@ mod imp {
     pub(super) const PKEY_APPUSERMODEL_ID: PROPERTYKEY = PROPERTYKEY {
         fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3),
         pid: 5,
+    };
+
+    /// `PKEY_AppUserModel_RelaunchCommand` (same set, pid 2): what a pin
+    /// of the window's button runs.
+    pub(super) const PKEY_APPUSERMODEL_RELAUNCH_COMMAND: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3),
+        pid: 2,
+    };
+
+    /// `PKEY_AppUserModel_RelaunchIconResource` (same set, pid 3): the
+    /// button's and the pin's icon, `path,index`.
+    pub(super) const PKEY_APPUSERMODEL_RELAUNCH_ICON_RESOURCE: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3),
+        pid: 3,
+    };
+
+    /// `PKEY_AppUserModel_RelaunchDisplayNameResource` (same set, pid 4):
+    /// the pin's name; RelaunchCommand is ignored without it.
+    pub(super) const PKEY_APPUSERMODEL_RELAUNCH_DISPLAY_NAME_RESOURCE: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3),
+        pid: 4,
     };
 
     /// Collect the connection ids the user explicitly removed from a prior
