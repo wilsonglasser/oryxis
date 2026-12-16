@@ -709,6 +709,8 @@ fn settings_denylist_blocks_device_local_keys() {
         "sync_github_repo",
         "sync_cloud_folder",
         "sync_cloud_folder_place",
+        "sync_setup_done",
+        "sync_setup_migrated",
         "sync_folder_path",
     ] {
         assert!(!is_portable_setting(denied), "{denied} must not be portable");

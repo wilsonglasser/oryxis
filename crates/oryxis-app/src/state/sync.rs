@@ -95,6 +95,20 @@ pub(crate) struct SyncState {
     /// device never starts an empty folder beside the one its vault
     /// writes, and a half-typed name never becomes a folder.
     pub(crate) cloud_folder_saved: bool,
+    /// The setup assistant while it is up (`None` = the page). Opened by
+    /// "Set up again", or by itself while `setup_done` is unset.
+    pub(crate) setup: Option<SyncSetup>,
+    /// The assistant was finished or skipped in this vault
+    /// (`sync_setup_done`); a vault that already synced before the
+    /// assistant existed counts as done.
+    pub(crate) setup_done: bool,
+    /// The assistant stood aside this session for an entry point that
+    /// names a row of the page (a pairing link).
+    pub(crate) setup_hidden: bool,
+    /// Records the last round of any snapshot transport brought, for the
+    /// assistant's "nothing came from there" when joining. Reset when
+    /// the method changes.
+    pub(crate) last_pulled: Option<usize>,
     /// Where the chosen folder was chosen (`sync_targets::cloud_place_key`:
     /// the provider and account, or the repository). Another account or
     /// repository is another place: the folder is chosen there again
@@ -490,6 +504,10 @@ impl Default for SyncState {
             cloud_folder: String::new(),
             cloud_folder_saved: false,
             cloud_folder_place: String::new(),
+            setup: None,
+            setup_done: false,
+            setup_hidden: false,
+            last_pulled: None,
             git: GitSyncForm::default(),
             passphrase_input: SecretInput::default(),
             passphrase_known: false,
@@ -504,4 +522,52 @@ impl Default for SyncState {
             signaling_last: None,
         }
     }
+}
+
+/// A step of the sync setup assistant, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SyncSetupStep {
+    /// What sync is, here.
+    #[default]
+    Intro,
+    /// First device, or joining.
+    Role,
+    /// Where the encrypted copy lives (the method cards).
+    Method,
+    /// The method's own settings and the first round (or the pairing).
+    Connect,
+    /// How it runs from now on.
+    Done,
+}
+
+impl SyncSetupStep {
+    pub(crate) const ALL: [SyncSetupStep; 5] =
+        [SyncSetupStep::Intro, SyncSetupStep::Role, SyncSetupStep::Method, SyncSetupStep::Connect, SyncSetupStep::Done];
+
+    /// Its place, from 1.
+    pub(crate) fn number(self) -> usize {
+        Self::ALL.iter().position(|s| *s == self).map_or(1, |i| i + 1)
+    }
+
+    pub(crate) fn next(self) -> Self {
+        Self::ALL.get(self.number()).copied().unwrap_or(self)
+    }
+
+    pub(crate) fn back(self) -> Self {
+        Self::ALL.get(self.number().saturating_sub(2)).copied().unwrap_or(self)
+    }
+}
+
+/// Whether this device starts a sync group or joins one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SyncSetupRole {
+    First,
+    Join,
+}
+
+/// The assistant's state while it is up.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SyncSetup {
+    pub step: SyncSetupStep,
+    pub role: Option<SyncSetupRole>,
 }

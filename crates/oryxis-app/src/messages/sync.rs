@@ -186,5 +186,5 @@ pub enum SyncMessage {
     /// An SFTP-sync round finished. `Ok` carries a short status summary;
     /// `Err` a human-readable failure. A failed round never overwrites
     /// the remote snapshot (see `dispatch_sftp_sync`).
-    SftpDone(Result<String, String>),
+    SftpDone(Result<usize, String>),
 }

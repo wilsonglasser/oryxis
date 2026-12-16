@@ -27,6 +27,9 @@ timeout 1500
 settle
 click (60, 463)
 settle
+# A vault's first visit to Sync opens the setup assistant: skipped here.
+click "Skip setup"
+settle
 expect "Transport"
 # Sync is said to be this vault's, by name.
 expect "These settings belong to the vault “Personal”: each vault syncs on its own, with its own method, folder and passphrase."

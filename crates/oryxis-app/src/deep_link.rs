@@ -146,6 +146,10 @@ impl crate::app::Oryxis {
                 // the user presses Join (and confirms the code) as if
                 // they had pasted the link themselves.
                 self.vaults.cur_mut().sync.pairing.join_link_input = url;
+                // The join field is the page's: the assistant stands
+                // aside for this session.
+                self.vaults.cur_mut().sync.setup = None;
+                self.vaults.cur_mut().sync.setup_hidden = true;
                 Task::done(Message::Tabs(TabsMessage::OpenSettingsSection(
                     crate::state::SettingsSection::Sync,
                 )))

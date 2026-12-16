@@ -223,6 +223,7 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     e(S::Security, "import_from_sftp", "import sftp remote restore backup"),
     e(S::Security, "import_ssh_config_btn", "import ssh config openssh hosts migrate"),
     // ── Sync ───────────────────────────────────────────────────────
+    e(S::Sync, "sync_setup_again", "sync setup assistant wizard guide again start first device join"),
     e(S::Sync, "sync_transport_p2p", "sync transport method p2p peer lan relay device"),
     e(S::Sync, "sync_transport_sftp", "sync transport method sftp ssh host file snapshot server"),
     e(S::Sync, "sync_transport_folder", "folder sync snapshot onedrive dropbox google drive icloud network share usb"),

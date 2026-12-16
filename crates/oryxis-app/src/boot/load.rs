@@ -391,6 +391,21 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("sync_passwords") {
                 ov.sync.passwords = v == "true";
             }
+            // The setup assistant: done when finished or skipped. Once
+            // per vault, a vault whose sync was set up before the
+            // assistant existed is marked done, so an upgrade never
+            // walks an existing setup through it.
+            {
+                use crate::dispatch_sync_setup::{already_set_up, SETUP_DONE_KEY, SETUP_MIGRATED_KEY};
+                let get = |k: &str| vault.get_setting(k).ok().flatten();
+                if get(SETUP_MIGRATED_KEY).is_none() {
+                    if already_set_up(get) {
+                        let _ = vault.set_setting(SETUP_DONE_KEY, "true");
+                    }
+                    let _ = vault.set_setting(SETUP_MIGRATED_KEY, "true");
+                }
+                ov.sync.setup_done = matches!(vault.get_setting(SETUP_DONE_KEY), Ok(Some(v)) if v == "true");
+            }
             if let Ok(Some(v)) = vault.get_setting("flatten_hosts") {
                 ov.flatten_hosts = v == "true";
             }

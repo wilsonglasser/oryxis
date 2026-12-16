@@ -657,6 +657,8 @@ impl Oryxis {
             SyncMessage::TransportChanged(v) => {
                 let mut tasks = Vec::new();
                 if v != self.vaults.cur().sync.transport {
+                    // Another method's last round says nothing of this one.
+                    self.vaults.cur_mut().sync.last_pulled = None;
                     // Leaving P2P: tear the engine down so QUIC/mDNS stop.
                     // Entering P2P (and enabled): bring it up.
                     self.vaults.cur_mut().sync.transport = v.clone();
@@ -812,6 +814,7 @@ impl Oryxis {
                     // so the in-memory lists are stale until this.
                     self.load_data_from_vault();
                 }
+                self.vaults.cur_mut().sync.last_pulled = result.as_ref().ok().copied();
                 self.vaults.cur_mut().sync.webdav.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
                         .replace("{n}", &pulled.to_string())),
@@ -841,6 +844,7 @@ impl Oryxis {
                     // reload. Same reason `SftpDone` does it.
                     self.load_data_from_vault();
                 }
+                self.vaults.cur_mut().sync.last_pulled = result.as_ref().ok().copied();
                 self.vaults.cur_mut().sync.git.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
                         .replace("{n}", &pulled.to_string())),
@@ -889,6 +893,7 @@ impl Oryxis {
                     // reload. Same reason `SftpDone` does it.
                     self.load_data_from_vault();
                 }
+                self.vaults.cur_mut().sync.last_pulled = result.as_ref().ok().copied();
                 self.vaults.cur_mut().sync.folder.status = Some(match result {
                     Ok(pulled) => Ok(crate::i18n::t("snapshot_sync_ok")
                         .replace("{n}", &pulled.to_string())),
@@ -911,6 +916,10 @@ impl Oryxis {
                 if !self.vaults.cur().sync.enabled
                     || self.vaults.cur().sync.mode != "auto"
                     || self.vaults.cur().vault_ui.state != crate::state::VaultState::Unlocked
+                    // A setup still under way (or never finished) runs
+                    // only the rounds the person asks for.
+                    || !self.vaults.cur().sync.setup_done
+                    || self.vaults.cur().sync.setup.is_some()
                 {
                     return Task::none();
                 }
@@ -948,7 +957,10 @@ impl Oryxis {
                     // in-memory lists are stale: reload to reflect it.
                     self.load_data_from_vault();
                 }
-                self.vaults.cur_mut().sync.sftp.status = Some(result);
+                self.vaults.cur_mut().sync.last_pulled = result.as_ref().ok().copied();
+                self.vaults.cur_mut().sync.sftp.status = Some(result.map(|pulled| {
+                    crate::i18n::t("sftp_sync_done").replace("{n}", &pulled.to_string())
+                }));
             }
             SyncMessage::NowFinished(result) => {
                 self.vaults.cur_mut().sync.in_progress = false;

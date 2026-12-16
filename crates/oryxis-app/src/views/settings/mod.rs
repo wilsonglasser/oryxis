@@ -40,6 +40,7 @@ mod sftp;
 mod shortcuts;
 mod sync;
 mod sync_cloud;
+mod sync_setup;
 mod terminal;
 mod vaults;
 

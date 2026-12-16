@@ -40,6 +40,9 @@ settle
 # The sidebar gained "Sync" under SFTP (fixed-height rows: y 463).
 click (60, 463)
 settle
+# A vault's first visit to Sync opens the setup assistant: skipped here.
+click "Skip setup"
+settle
 expect "Transport"
 # The transports are cards: pick Folder.
 click "Folder"

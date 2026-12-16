@@ -25,6 +25,9 @@ timeout 1500
 settle
 click (60, 463)
 settle
+# A vault's first visit to Sync opens the setup assistant: skipped here.
+click "Skip setup"
+settle
 expect "Transport"
 click "Folder"
 settle
@@ -58,6 +61,9 @@ settle
 click (1338, 207)
 settle
 click (60, 463)
+settle
+# A vault's first visit to Sync opens the setup assistant: skipped here.
+click "Skip setup"
 settle
 expect "Transport"
 click "Folder"

@@ -83,6 +83,7 @@ mod dispatch_terminal;
 mod dispatch_update;
 mod dispatch_webdav_sync;
 mod dispatch_cloud_sync;
+mod dispatch_sync_setup;
 mod dispatch_zmodem;
 mod font_family;
 mod fonts;

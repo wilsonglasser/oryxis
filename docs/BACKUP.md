@@ -46,6 +46,15 @@ An export is a snapshot in time. It does not update itself.
 Settings > Sync. Sync is off by default and has eight transports. Only
 one runs at a time.
 
+The first time a vault opens Settings > Sync, a short setup walks
+through it in five steps: what sync is, whether this is the first
+device or one joining devices that already sync, where the encrypted
+copy lives, that method's settings with a first sync, and how it runs
+from then on. A device joining a group points at the same place and
+types the same passphrase; if that first sync brings nothing back, the
+setup says so instead of reporting success. "Set up again" on the page
+walks through it once more, and "Skip setup" goes straight to the page.
+
 ### Peer-to-peer
 
 The default. Your devices find each other on the local network and talk

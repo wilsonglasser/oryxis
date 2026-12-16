@@ -249,7 +249,7 @@ impl Oryxis {
     /// SFTP snapshot-transport config block: host, remote path,
     /// passphrase, and the group/known-host notes. Joins the
     /// Transport card right below the method picker.
-    fn sync_snapshot_card(&self) -> iced::widget::Column<iced::Element<'_, Message>> {
+    pub(super) fn sync_snapshot_card(&self) -> iced::widget::Column<iced::Element<'_, Message>> {
         // Host field opens the same rich "Select a host" modal as
         // the SFTP file browser (OS badge + label + address +
         // search), not a flat dropdown. The trigger shows the
@@ -466,15 +466,19 @@ impl Oryxis {
         self.settings_nav_slot_labeled(t(name_key), crate::keynav::RowAction::activate(msg), 8.0, tile.boxed())
     }
 
-    /// Transport card: the transports as cards in their groups plus,
-    /// under them, the selected transport's config block.
-    fn sync_transport_card(&self, is_sftp: bool) -> Element<'_, Message> {
-        let c = OryxisColors::t();
+    /// The transport the cards show as chosen: the vault's, or P2P for a
+    /// token this build does not know (a settings row from a newer build).
+    pub(super) fn shown_transport(&self) -> &str {
         let current = self.vaults.cur().sync.transport.as_str();
-        // An unknown token (a settings row from a newer build) shows as
-        // P2P rather than as nothing chosen.
         let known = Self::TRANSPORT_GROUPS.iter().any(|(_, cards)| cards.iter().any(|card| card.0 == current));
-        let chosen = if known { current } else { "p2p" };
+        if known { current } else { "p2p" }
+    }
+
+    /// The transports as cards in their groups, `chosen` outlined. With
+    /// `hints` each group carries a line on when it fits (the setup
+    /// assistant's method step).
+    pub(super) fn transport_grid(&self, chosen: &str, hints: bool) -> iced::widget::Column<iced::Element<'_, Message>> {
+        let c = OryxisColors::t();
         let mut transport_col = iced::widget::Column::<iced::Element<'_, _>>::new();
         for (i, (group_key, cards)) in Self::TRANSPORT_GROUPS.iter().enumerate() {
             if i > 0 {
@@ -490,11 +494,24 @@ impl Oryxis {
                     None => Space::new().width(Length::FillPortion(1)).boxed(),
                 });
             }
-            transport_col = transport_col
-                .push(text(t(group_key)).size(11).color(c.text_secondary).boxed())
-                .push(Space::new().height(6).boxed())
-                .push(dir_row(row).boxed());
+            transport_col = transport_col.push(text(t(group_key)).size(11).color(c.text_secondary).boxed());
+            if hints {
+                let hint = match *group_key {
+                    "sync_transport_group_cloud" => "sync_setup_hint_cloud",
+                    "sync_transport_group_server" => "sync_setup_hint_server",
+                    _ => "sync_setup_hint_local",
+                };
+                transport_col = transport_col.push(text(t(hint)).size(11).color(c.text_muted).boxed());
+            }
+            transport_col = transport_col.push(Space::new().height(6).boxed()).push(dir_row(row).boxed());
         }
+        transport_col
+    }
+
+    /// Transport card: the transports as cards in their groups plus,
+    /// under them, the selected transport's config block.
+    fn sync_transport_card(&self, is_sftp: bool) -> Element<'_, Message> {
+        let mut transport_col = self.transport_grid(self.shown_transport(), false);
         // The selected transport's config joins the Transport card so
         // the picker and its settings read as one theme; built here so
         // the keyboard rows record before Options renders.
@@ -558,7 +575,7 @@ impl Oryxis {
     /// different secret from the passphrase under it, and the labels
     /// say so because conflating the two silently puts a device in its
     /// own sync group.
-    fn sync_webdav_card(&self) -> Element<'_, Message> {
+    pub(super) fn sync_webdav_card(&self) -> Element<'_, Message> {
         let busy = self.vaults.cur().sync.webdav.in_progress;
         let mut col = column![
             text(t("webdav_sync_desc"))
@@ -682,7 +699,7 @@ impl Oryxis {
     /// (`GitAvailabilityChecked`) at boot, on transport switch, on
     /// opening the Sync section and after each round; this card only
     /// reads the cached result.
-    fn sync_git_card(&self) -> Element<'_, Message> {
+    pub(super) fn sync_git_card(&self) -> Element<'_, Message> {
         let busy = self.vaults.cur().sync.git.in_progress;
         // `None` = probe in flight: the button waits a moment rather
         // than guessing, and no warning is shown until the probe
@@ -780,7 +797,7 @@ impl Oryxis {
     /// a picker rather than a provider list: adding OneDrive or Drive
     /// here would suggest Oryxis talks to them, when in fact it never
     /// leaves the filesystem.
-    fn sync_folder_card(&self) -> Element<'_, Message> {
+    pub(super) fn sync_folder_card(&self) -> Element<'_, Message> {
         let busy = self.vaults.cur().sync.folder.in_progress;
         let mut col = column![
             text(t("folder_sync_desc"))
@@ -871,7 +888,7 @@ impl Oryxis {
     /// Options card: the Auto/Manual mode picker, the password-sync
     /// toggle, the Sync Now / Cancel action and the status + health
     /// lines under it.
-    fn sync_options_card(&self, is_sftp: bool, is_p2p: bool) -> Element<'_, Message> {
+    pub(super) fn sync_options_card(&self, is_sftp: bool, is_p2p: bool) -> Element<'_, Message> {
         let mode_label = if self.vaults.cur().sync.mode == "auto" { t("sync_mode_auto") } else { t("sync_mode_manual") };
         let auto_label = t("sync_mode_auto").to_string();
         let manual_label = t("sync_mode_manual").to_string();
@@ -1078,7 +1095,7 @@ impl Oryxis {
     /// Devices card (P2P only): the device-name field plus the
     /// pairing block (entry buttons / hosting code / join form per
     /// `sync_pairing.state`) and the paired-devices list.
-    fn sync_devices_card(&self) -> Element<'_, Message> {
+    pub(super) fn sync_devices_card(&self) -> Element<'_, Message> {
         // Device info
         let device_name_input = self.settings_nav_slot_labeled(
             t("sync_device_name"),
@@ -1787,6 +1804,17 @@ impl Oryxis {
         // calls.
         self.keynav_settings_reset();
 
+        // The setup assistant, while it is up, IS the section.
+        if let Some(setup) = self.sync_setup_shown() {
+            return scrollable(
+                container(self.sync_setup_view(&setup)).padding(Padding { top: 24.0, right: 24.0, bottom: 24.0, left: 24.0 }),
+            )
+            .id(iced::widget::Id::new("settings-sync-scroll"))
+            .on_scroll(|s| Message::Settings(SettingsMessage::SectionScrolled(s.viewport.relative_offset().y)))
+            .height(Length::Fill)
+            .boxed();
+        }
+
         let is_sftp = self.vaults.cur().sync.transport == "sftp";
         // Pairing, LAN discovery and the signaling / relay / port
         // fields are the P2P engine's own surface. Asking `!is_sftp`
@@ -1811,10 +1839,25 @@ impl Oryxis {
         let scope_line = text(t("sync_scope_vault").replace("{vault}", &self.vault_name(self.vaults.cur().id)))
             .size(11)
             .color(OryxisColors::t().text_muted);
+        // "Set up again" beside it while sync is on: the assistant from
+        // its first step.
+        let mut scope_row: Vec<Element<'_, Message>> = vec![container(scope_line).width(Length::Fill).boxed()];
+        if self.vaults.cur().sync.enabled {
+            let again = Message::SyncSetup(crate::app::SyncSetupMessage::SetupAgain);
+            scope_row.push(Space::new().width(8).boxed());
+            scope_row.push(self.settings_nav_slot_labeled(
+                t("sync_setup_again"),
+                crate::keynav::RowAction::activate(again.clone()),
+                8.0,
+                crate::widgets::styled_button_opt(t("sync_setup_again"), Some(again), OryxisColors::t().bg_hover),
+            ));
+        }
         let mut content_col: iced::widget::Column<iced::Element<'_, Message>> = column![
             enable_card,
             Space::new().height(6),
-            container(scope_line).padding(Padding { top: 0.0, right: 4.0, bottom: 0.0, left: 4.0 }).width(Length::Fill),
+            container(dir_row(scope_row).align_y(iced::Alignment::Center))
+                .padding(Padding { top: 0.0, right: 4.0, bottom: 0.0, left: 4.0 })
+                .width(Length::Fill),
         ]
         .width(Length::Fill)
         .align_x(dir_align_x());

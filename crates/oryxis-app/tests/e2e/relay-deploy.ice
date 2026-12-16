@@ -46,6 +46,9 @@ timeout 1500
 settle
 click (60, 463)
 settle
+# A vault's first visit to Sync opens the setup assistant: skipped here.
+click "Skip setup"
+settle
 expect "Transport"
 click "Set up your own relay"
 settle

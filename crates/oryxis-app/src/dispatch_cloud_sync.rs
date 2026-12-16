@@ -191,6 +191,7 @@ impl Oryxis {
                         found.sort();
                     }
                 }
+                self.vaults.cur_mut().sync.last_pulled = result.as_ref().ok().copied();
                 self.vaults.cur_mut().sync.cloud_mut(provider).status = Some(match result {
                     Ok(pulled) => Ok(t("snapshot_sync_ok").replace("{n}", &pulled.to_string())),
                     Err(failure) => Err(failure.text),

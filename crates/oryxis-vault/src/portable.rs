@@ -410,6 +410,8 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         "sync_github_repo",
         "sync_cloud_folder",
         "sync_cloud_folder_place",
+        "sync_setup_done",
+        "sync_setup_migrated",
         "sync_folder_path",
         "sync_enabled",
         "sync_mode",
