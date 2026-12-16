@@ -28,9 +28,13 @@ impl Oryxis {
         // panels. Both action glyphs are transparent muted icons (no
         // chip background) so this header reads identically to the
         // standard side-panel header.
-        let header_icon_style = |_: &iced::Theme, _: BtnStatus| button::Style {
-            background: Some(Background::Color(Color::TRANSPARENT)),
-            border: Border::default(),
+        let header_icon_style = |_: &iced::Theme, status: BtnStatus| button::Style {
+            background: Some(Background::Color(match status {
+                BtnStatus::Hovered => OryxisColors::t().bg_hover,
+                BtnStatus::Pressed => OryxisColors::t().bg_selected,
+                _ => Color::TRANSPARENT,
+            })),
+            border: Border { radius: Radius::from(6.0), ..Default::default() },
             ..Default::default()
         };
         let refresh_icon_btn: Element<'_, Message> = self.panel_nav_slot(
@@ -54,19 +58,11 @@ impl Oryxis {
         // The close (X) is intentionally not a keyboard row: Esc
         // already owns panel close, and recording it would make the
         // header the first Down target instead of the results.
-        let close_btn = button(text("\u{00D7}").size(20).color(OryxisColors::t().text_muted))
-            .on_press(Message::Cloud(CloudMessage::HideCloudDiscover))
-            .padding(Padding {
-                top: 4.0,
-                right: 8.0,
-                bottom: 4.0,
-                left: 8.0,
-            })
-            .style(header_icon_style);
+        let close_btn = crate::widgets::panel_close_button(Message::Cloud(CloudMessage::HideCloudDiscover));
         let title = container(
             dir_row(vec![
                 text(t("cloud_discover"))
-                    .size(16)
+                    .size(crate::widgets::PANEL_TITLE_SIZE)
                     .color(OryxisColors::t().text_primary)
                     .boxed(),
                 Space::new().width(Length::Fill).boxed(),

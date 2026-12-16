@@ -31,27 +31,11 @@ impl Oryxis {
         let panel_header = container(
             dir_row(vec![
                 text(title)
-                    .size(18)
+                    .size(crate::widgets::PANEL_TITLE_SIZE)
                     .color(OryxisColors::t().text_primary)
                     .boxed(),
                 Space::new().width(Length::Fill).boxed(),
-                button(text("\u{00D7}").size(20).color(OryxisColors::t().text_muted))
-                    .on_press(Message::Cloud(CloudMessage::HideCloudForm))
-                    .padding(Padding {
-                        top: 4.0,
-                        right: 8.0,
-                        bottom: 4.0,
-                        left: 8.0,
-                    })
-                    .style(|_, _| button::Style {
-                        background: Some(Background::Color(OryxisColors::t().bg_surface)),
-                        border: Border {
-                            radius: Radius::from(6.0),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    })
-                    .boxed(),
+                crate::widgets::panel_close_button(Message::Cloud(CloudMessage::HideCloudForm)),
             ])
             .align_y(iced::Alignment::Center),
         )

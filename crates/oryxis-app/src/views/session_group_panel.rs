@@ -44,19 +44,11 @@ impl Oryxis {
         // The close (×) is not a keyboard row: Esc already owns panel
         // close, and recording it would make the header the first Down
         // target instead of the form.
-        let close_btn = press(
-            container(
-                text("\u{00D7}")
-                    .size(20)
-                    .color(OryxisColors::t().text_muted),
-            )
-            .padding(Padding { top: 4.0, right: 8.0, bottom: 4.0, left: 8.0 }).boxed(),
-            Message::SessionGroup(SessionGroupMessage::SessionGroupFormCancel),
-        );
+        let close_btn = crate::widgets::panel_close_button(Message::SessionGroup(SessionGroupMessage::SessionGroupFormCancel));
         let panel_header = container(
             dir_row(vec![
                 text(title)
-                    .size(16)
+                    .size(crate::widgets::PANEL_TITLE_SIZE)
                     .color(OryxisColors::t().text_primary)
                     .boxed(),
                 Space::new().width(Length::Fill).boxed(),

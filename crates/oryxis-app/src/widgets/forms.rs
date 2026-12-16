@@ -107,6 +107,11 @@ pub(crate) const HERO_FIELD_TEXT_SIZE: f32 = 16.0;
 /// hero field and keeps [`HERO_FIELD_TEXT_SIZE`].
 pub(crate) const HERO_FIELD_PADDING: f32 = 12.0;
 
+/// The title of every side panel's header (host, group, key, identity,
+/// snippet, proxy, port forward, cloud account, session group panels),
+/// beside its [`panel_close_button`](crate::widgets::panel_close_button).
+pub(crate) const PANEL_TITLE_SIZE: f32 = 16.0;
+
 /// THE Cancel button, in every dialog, form, confirm and prompt: the
 /// outlined secondary button (no fill, a hairline border, hover and press
 /// fill it), neutral beside any primary, the destructive red included,
