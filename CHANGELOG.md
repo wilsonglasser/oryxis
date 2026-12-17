@@ -4,6 +4,11 @@ All notable changes to Oryxis are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).
+
 ## [0.24.1] - 2026-12-14
 
 A patch release: with the AI chat open in the sidebar, Enter typed into the terminal reaches the shell again.

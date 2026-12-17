@@ -1,16 +1,16 @@
 {
-    "version": "0.9.0",
+    "version": "0.24.1",
     "description": "Modern SSH client built in Rust (encrypted vault, P2P sync, AI, Kubernetes)",
     "homepage": "https://github.com/wilsonglasser/oryxis",
     "license": "AGPL-3.0-or-later",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/wilsonglasser/oryxis/releases/download/v0.9.0/oryxis-windows-x86_64.zip",
-            "hash": "c2f3f644d71b523a4d84b7428f89661ddd769c7541da8a8a84b32e86537c91bf"
+            "url": "https://github.com/wilsonglasser/oryxis/releases/download/v0.24.1/oryxis-windows-x86_64.zip",
+            "hash": "fb87c2208417789c9200bddbc79d86d712e80bc4dce65d44c9106e3ca7cb6177"
         },
         "arm64": {
-            "url": "https://github.com/wilsonglasser/oryxis/releases/download/v0.9.0/oryxis-windows-aarch64.zip",
-            "hash": "018da9deb12b917da093733134312845a2c7280e664b65c248c4e4be929017e2"
+            "url": "https://github.com/wilsonglasser/oryxis/releases/download/v0.24.1/oryxis-windows-aarch64.zip",
+            "hash": "42fac13ae5b94e531222d4c05075d2a4e8fe704ec786d19e6dd16ae7fba7b76f"
         }
     },
     "bin": "oryxis.exe",
@@ -20,6 +20,7 @@
             "Oryxis"
         ]
     ],
+    "persist": "data",
     "checkver": "github",
     "autoupdate": {
         "architecture": {

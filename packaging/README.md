@@ -46,6 +46,10 @@ Arch machine `.SRCINFO` is regenerated with
 ## Scoop (Windows) — `scoop/`
 
 `oryxis.json` installs the `oryxis-windows-<arch>.zip` release artifact.
+It declares `"persist": "data"`: Scoop unpacks every version into its own
+folder, so the portable `data` folder has to live in `persist\oryxis\data`
+to survive `scoop update` (#308). Keep that line when copying the manifest
+to a bucket; Scoop's autoupdate only rewrites version, URLs and hashes.
 Two ways to ship it:
 
 - **Personal bucket (no review):** add an `oryxis.json` to any git repo with a
