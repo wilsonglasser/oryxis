@@ -377,6 +377,10 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         // describes one machine's socket, so carrying it would have the
         // importing device fight for a port it never chose.
         "sync_listen_port_auto",
+        // Which native remote-desktop client is installed is a fact
+        // about this machine, not a portable preference: a Windows export
+        // must not flip a Linux target to a system client it may lack.
+        "remote_desktop_default_client",
         "sync_signaling_token",
         // Encrypted under THIS vault's master key, so the verbatim
         // value `list_settings` hands out arrives as bytes the target
