@@ -23,9 +23,12 @@
 //!    counts, a dangling junction or a file included: the user asked for
 //!    that folder, and a tree that cannot be used there is reported by
 //!    whatever fails to open in it, never swapped in silence for the
-//!    profile's. The app's own start may CREATE it ([`settle_portable`]:
-//!    the Windows portable zip, when the profile holds no tree yet and
-//!    no package manager owns the folder).
+//!    profile's. One exception: an EMPTY `data` folder in a Scoop install
+//!    while the profile holds a tree is the one Scoop's `persist` linked
+//!    in, not the user's choice ([`persisted_but_unused`]). The app's
+//!    own start may CREATE it ([`settle_portable`]: the Windows portable
+//!    zip, when the profile holds no tree yet and no package manager owns
+//!    the folder).
 //!    Decided ONCE per process, so a folder created while the app runs
 //!    does not move the tree under it.
 //! 4. `.oryxis` under the OS home.
@@ -166,7 +169,8 @@ static PORTABLE: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// The portable folder of this process.
 fn portable_dir() -> Option<PathBuf> {
     PORTABLE.get_or_init(|| match program_anchor() {
-        Some(Anchor::Dir(dir)) => existing_data_entry(&dir),
+        Some(Anchor::Dir(dir)) => existing_data_entry(&dir)
+            .filter(|entry| !persisted_but_unused(&dir, entry, profile_tree().as_deref())),
         Some(Anchor::Translocated) | None => None,
     })
     .clone()
@@ -220,7 +224,7 @@ pub fn settle_portable(create_by_default: bool) -> PortableStart {
     let (decision, outcome) = decide_portable(
         anchor,
         create_by_default,
-        dirs::home_dir().map(|h| h.join(".oryxis")),
+        profile_tree(),
         PortableNaming::host(),
     );
     if PORTABLE.set(decision).is_err() {
@@ -248,6 +252,9 @@ fn decide_portable(
         None => return (None, PortableStart::Off),
     };
     if let Some(found) = portable_entry(&dir, naming) {
+        if let Some(profile) = profile_tree.filter(|p| persisted_but_unused(&dir, &found, Some(p))) {
+            return (None, PortableStart::ProfileKept(profile));
+        }
         return (Some(found.clone()), PortableStart::Found(found));
     }
     if !create_by_default {
@@ -264,6 +271,24 @@ fn decide_portable(
         Ok(()) => (Some(data.clone()), PortableStart::Created(data)),
         Err(e) => (None, PortableStart::CreateFailed { path: data, error: e.to_string() }),
     }
+}
+
+/// The profile's `.oryxis` tree, whether it exists or not.
+fn profile_tree() -> Option<PathBuf> {
+    dirs::home_dir().map(|h| h.join(".oryxis"))
+}
+
+/// A `data` entry the package manager made, not the user: Scoop's
+/// `"persist": "data"` (issue #308) links an EMPTY folder beside the
+/// program on the first install or update that carries it. A Scoop user
+/// whose tree has been the profile's (every copy before the manifest
+/// persisted `data`) keeps the profile's tree; taking the empty folder
+/// would hide the vault in silence. Once a tree lives in the folder it is
+/// not empty, and it is used from then on.
+fn persisted_but_unused(dir: &Path, entry: &Path, profile: Option<&Path>) -> bool {
+    is_package_managed(dir)
+        && profile.is_some_and(|p| p.symlink_metadata().is_ok())
+        && std::fs::read_dir(entry).is_ok_and(|mut it| it.next().is_none())
 }
 
 /// The portable entry in `dir`, when there is one.
@@ -735,6 +760,41 @@ mod tests {
         std::fs::write(app.join("install.json"), b"{}").unwrap();
         // The folder the user made (or the one just made) is found.
         assert!(matches!(decide_portable(anchor(), true, Some(profile.clone()), PortableNaming::Generic), (Some(_), PortableStart::Found(_))));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Scoop's `"persist": "data"` (issue #308) links an empty `data`
+    /// folder beside the program: a user whose tree is the profile's keeps
+    /// it; a fresh user, or one whose tree already lives in the persisted
+    /// folder, uses the folder, so updates no longer strand it.
+    #[test]
+    fn an_empty_persisted_folder_does_not_hide_the_profiles_tree() {
+        let root = tempdir("scoop-persist");
+        let profile = root.join("home").join(".oryxis");
+        let app = root.join("scoop").join("apps").join("oryxis").join("0.24.2");
+        std::fs::create_dir_all(app.join(PORTABLE_DIR_NAME)).unwrap();
+        std::fs::write(app.join("manifest.json"), b"{}").unwrap();
+        std::fs::write(app.join("install.json"), b"{}").unwrap();
+        let anchor = || Some(Anchor::Dir(app.clone()));
+        let decide = || decide_portable(anchor(), true, Some(profile.clone()), PortableNaming::Generic);
+
+        // No profile tree: a fresh Scoop user, the persisted folder holds it.
+        assert!(matches!(decide(), (Some(_), PortableStart::Found(_))));
+
+        // A profile tree and an empty persisted folder: the profile's.
+        std::fs::create_dir_all(&profile).unwrap();
+        let (made, outcome) = decide();
+        assert_eq!(made, None);
+        assert!(matches!(outcome, PortableStart::ProfileKept(ref p) if *p == profile), "{outcome:?}");
+
+        // A tree in the persisted folder wins, whatever the profile holds.
+        std::fs::write(app.join(PORTABLE_DIR_NAME).join(DEVICE_FILE_NAME), b"{}").unwrap();
+        assert!(matches!(decide(), (Some(_), PortableStart::Found(_))));
+
+        // A user's own unpacked copy takes its empty `data` as it always did.
+        std::fs::remove_file(app.join(PORTABLE_DIR_NAME).join(DEVICE_FILE_NAME)).unwrap();
+        std::fs::remove_file(app.join("install.json")).unwrap();
+        assert!(matches!(decide(), (Some(_), PortableStart::Found(_))));
         let _ = std::fs::remove_dir_all(&root);
     }
 
