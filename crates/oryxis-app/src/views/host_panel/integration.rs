@@ -399,7 +399,7 @@ impl Oryxis {
                             Some(RemoteDesktopClientMode::System),
                         ],
                         client_label,
-                    )
+                    ).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorRdClientChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-rd-client"))
                     .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
@@ -478,8 +478,19 @@ impl Oryxis {
             let mac_row = self.hp_row_mac_address(true);
             // What the embedded client shares with the desktop: the
             // clipboard for both kinds, the rest RDP's alone.
+            // A host pinned to the system client never opens the embedded
+            // one, so its options would only mislead: hide them (the saved
+            // values stay). A host that follows the device default keeps
+            // them, since another device's default may be the embedded
+            // client.
             let rdp = self.vaults.cur().editor_form.rd_kind == RemoteDesktopKind::Rdp;
-            let options = self.hp_rdp_options(rdp);
+            let options = if self.vaults.cur().editor_form.rd_options.client_override()
+                == Some(RemoteDesktopClientMode::System)
+            {
+                empty()
+            } else {
+                self.hp_rdp_options(rdp)
+            };
             column![
                 client_row,
                 text(t("remote_desktop_client_desc")).size(11).color(OryxisColors::t().text_muted),

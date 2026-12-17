@@ -65,7 +65,6 @@ impl RemoteDesktopClientMode {
     }
 }
 
-
 /// Where a remote desktop's sound plays (`mstsc`'s three choices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteAudioMode {
