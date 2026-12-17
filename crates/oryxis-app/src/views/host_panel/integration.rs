@@ -377,7 +377,39 @@ impl Oryxis {
         // endpoint (host/port) and login (username/password) reuse the
         // shared fields above.
         let rd_block: Element<'_, Message> = if is_rd {
-            use oryxis_core::models::remote_desktop::RemoteDesktopKind;
+            use oryxis_core::models::remote_desktop::{RemoteDesktopClientMode, RemoteDesktopKind};
+            let client_label = |choice: &Option<RemoteDesktopClientMode>| {
+                t(match choice {
+                    None => "remote_desktop_client_default",
+                    Some(mode) => crate::remote_desktop::client_mode_label_key(*mode),
+                })
+                .to_string()
+            };
+            let client_row = panel_option_row(
+                iced_fonts::lucide::monitor(),
+                t("remote_desktop_client"),
+                self.panel_nav_slot(
+                    crate::keynav::RowAction::input(iced::widget::Id::new("editor-pick-rd-client")),
+                    crate::widgets::INPUT_RADIUS,
+                    pick_list(
+                        Some(self.vaults.cur().editor_form.rd_options.client_override()),
+                        vec![
+                            None,
+                            Some(RemoteDesktopClientMode::Embedded),
+                            Some(RemoteDesktopClientMode::System),
+                        ],
+                        client_label,
+                    )
+                    .on_select(|v| Message::Editor(EditorMessage::EditorRdClientChanged(v)))
+                    .id(iced::widget::Id::new("editor-pick-rd-client"))
+                    .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                    .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                    .width(200)
+                    .padding(10)
+                    .style(crate::widgets::rounded_pick_list_style)
+                    .boxed(),
+                ),
+            );
             let kind_row = panel_option_row(
                 iced_fonts::lucide::monitor_smartphone(),
                 t("remote_desktop_kind"),
@@ -449,6 +481,9 @@ impl Oryxis {
             let rdp = self.vaults.cur().editor_form.rd_kind == RemoteDesktopKind::Rdp;
             let options = self.hp_rdp_options(rdp);
             column![
+                client_row,
+                text(t("remote_desktop_client_desc")).size(11).color(OryxisColors::t().text_muted),
+                Space::new().height(ROW_GAP),
                 kind_row,
                 Space::new().height(ROW_GAP),
                 gw_row,

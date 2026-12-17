@@ -200,8 +200,10 @@ coming next, see the [Roadmap](../README.md#roadmap).
 
 - **The desktop in a tab.** An RDP or VNC host opens in a tab of its own,
   through embedded clients: it splits, moves between windows and follows
-  the pane's size like any other tab. The OS-native client stays one menu
-  item away.
+  the pane's size like any other tab. Settings > Connection picks this
+  computer's default client (built in, or the system client — mstsc on
+  Windows); each host follows that default or overrides it, and an open
+  desktop keeps the system client one menu item away.
 - **RDP.** TLS with NLA (NTLM or Kerberos) or a Microsoft Entra ID
   sign-in, a Remote Desktop Gateway, the clipboard, sound, a shared folder,
   H.264, and a session that reconnects by itself.

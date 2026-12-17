@@ -5,9 +5,10 @@ use iced::widget::column;
 
 impl Oryxis {
     pub(crate) fn view_settings_connection(&self) -> Element<'_, Message> {
-        // Keyboard rows are recorded in visual order. The defaults card
-        // renders first, so the keepalive section (previously built up
-        // here) is now constructed after it, matching the render order.
+        // Keyboard rows are recorded in visual order. The defaults and
+        // remote-desktop cards render first, so the keepalive section
+        // (previously built up here) is now constructed after them,
+        // matching the render order.
         self.keynav_settings_reset();
 
         // Defaults pre-filled into a NEW host form (so the user doesn't
@@ -311,6 +312,34 @@ impl Oryxis {
         }
         let new_conn_defaults_section = panel_section(new_conn_defaults_col);
 
+        // Remote-desktop hosts that follow the device default use the
+        // client picked here. Device-level: which native client exists is
+        // a fact about this machine.
+        use oryxis_core::models::remote_desktop::RemoteDesktopClientMode;
+        let rd_client_section = panel_section(column![
+            self.nav_pick_row(
+                t("remote_desktop_default_client"),
+                RemoteDesktopClientMode::ALL.iter().map(|m| m.code().to_string()).collect(),
+                self.device_prefs.remote_desktop_default_client.code().to_string(),
+                |code: &String| {
+                    RemoteDesktopClientMode::from_code(code)
+                        .map(|m| t(crate::remote_desktop::client_mode_label_key(m)))
+                        .unwrap_or_default()
+                        .to_string()
+                },
+                220.0,
+                |code| {
+                    Message::Settings(SettingsMessage::RemoteDesktopDefaultClientChanged(
+                        RemoteDesktopClientMode::from_code(&code).unwrap_or_default(),
+                    ))
+                },
+            ),
+            Space::new().height(4),
+            text(t("remote_desktop_default_client_desc"))
+                .size(11)
+                .color(OryxisColors::t().text_muted),
+        ]);
+
         // Session behaviour shares one card: keepalive, the shell's
         // open budget, the auto-reconnect pair and OS detection are all
         // "what happens while connected" knobs, so they live together
@@ -402,6 +431,8 @@ impl Oryxis {
             container(
                 column![
                     new_conn_defaults_section,
+                    Space::new().height(12),
+                    rd_client_section,
                     Space::new().height(12),
                     session_section,
                     Space::new().height(12),

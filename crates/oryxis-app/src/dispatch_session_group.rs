@@ -18,7 +18,8 @@ use oryxis_terminal::widget::TerminalState;
 
 use crate::app::{SessionGroupMessage, Message, Oryxis, DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS};
 use crate::session_group_helpers::{
-    apply_scripts, from_split_axis, prune_layout, rows_from_layout, snapshot_tab_layout,
+    apply_scripts, from_split_axis, layout_host_ids, prune_layout, rows_from_layout,
+    snapshot_tab_layout,
 };
 use crate::state::{LocalShellSpec, Pane, PaneOrigin, SessionGroupForm, TerminalTab, View};
 
@@ -404,15 +405,41 @@ impl Oryxis {
             tracing::warn!("marking session group {} as used failed: {e}", group.id);
         }
 
-        // Prune leaves whose host reference no longer resolves.
+        // Hosts that resolve to this device's system client cannot live in
+        // the group's panes: collect them (one launch per host) to open
+        // outside Oryxis and prune their leaves like dangling references.
+        let mut external: Vec<oryxis_core::models::Connection> = Vec::new();
+        for id in layout_host_ids(&group.layout) {
+            let Some(conn) = self.vaults.cur().connections.iter().find(|c| c.id == id)
+            else {
+                continue;
+            };
+            if self.remote_desktop_uses_system_client(conn) {
+                external.push(conn.clone());
+            }
+        }
+        let external_ids: std::collections::HashSet<uuid::Uuid> =
+            external.iter().map(|c| c.id).collect();
+        // Prune leaves whose host reference no longer resolves or that now
+        // opens in the system client.
         let conn_ids: std::collections::HashSet<uuid::Uuid> =
             self.vaults.cur().connections.iter().map(|c| c.id).collect();
         let Some(layout) = prune_layout(group.layout.clone(), &|src| match src {
-            PaneSource::Host(id) => conn_ids.contains(id),
+            PaneSource::Host(id) => conn_ids.contains(id) && !external_ids.contains(id),
             PaneSource::LocalShell { .. } => true,
         }) else {
-            self.set_toast(crate::i18n::t("session_group_empty_on_open").to_string());
-            return toast_clear(4);
+            if external.is_empty() {
+                self.set_toast(crate::i18n::t("session_group_empty_on_open").to_string());
+                return toast_clear(4);
+            }
+            // Every remaining pane went to the system client: launch those
+            // clients without minting an empty group tab.
+            let mut tasks: Vec<Task<Message>> = Vec::new();
+            for conn in external {
+                self.mark_host_used(conn.id);
+                tasks.push(self.launch_remote_desktop(conn));
+            }
+            return Task::batch(tasks);
         };
 
         // Build the full split tree with placeholder terminals up front, then
@@ -493,6 +520,10 @@ impl Oryxis {
             // A session-group tab is split by definition, so these are
             // exactly the local panes whose exit raises the ended card.
             tasks.push(self.local_pane_stream(l.pane_id, l.exited, l.rx));
+        }
+        for conn in external {
+            self.mark_host_used(conn.id);
+            tasks.push(self.launch_remote_desktop(conn));
         }
         tasks.push(self.tab_scroll_to_active());
         Task::batch(tasks)

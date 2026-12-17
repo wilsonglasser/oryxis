@@ -156,6 +156,30 @@ fn apply_scripts_inner(layout: PaneLayout, rows: &[PaneScriptRow], idx: &mut usi
     }
 }
 
+/// Host ids referenced by a layout's leaves, in leaf order, each id once
+/// (a host may occupy more than one pane).
+pub(crate) fn layout_host_ids(layout: &PaneLayout) -> Vec<uuid::Uuid> {
+    let mut ids = Vec::new();
+    collect_host_ids(layout, &mut ids);
+    ids
+}
+
+fn collect_host_ids(layout: &PaneLayout, ids: &mut Vec<uuid::Uuid>) {
+    match layout {
+        PaneLayout::Split { a, b, .. } => {
+            collect_host_ids(a, ids);
+            collect_host_ids(b, ids);
+        }
+        PaneLayout::Leaf(member) => {
+            if let PaneSource::Host(id) = &member.source
+                && !ids.contains(id)
+            {
+                ids.push(*id);
+            }
+        }
+    }
+}
+
 /// Prune leaves whose source fails `keep` (dangling host references on open),
 /// collapsing split nodes whose child disappears. Returns `None` if nothing
 /// survives.
@@ -221,6 +245,24 @@ mod tests {
             }
             _ => panic!("expected split"),
         }
+    }
+
+    #[test]
+    fn layout_host_ids_keeps_leaf_order_without_repeats() {
+        let a = Uuid::new_v4();
+        let b = Uuid::new_v4();
+        let layout = PaneLayout::Split {
+            axis: SplitAxis::Horizontal,
+            ratio: 0.5,
+            a: Box::new(host_leaf(b, None)),
+            b: Box::new(PaneLayout::Split {
+                axis: SplitAxis::Vertical,
+                ratio: 0.5,
+                a: Box::new(host_leaf(a, None)),
+                b: Box::new(host_leaf(b, None)),
+            }),
+        };
+        assert_eq!(layout_host_ids(&layout), vec![b, a]);
     }
 
     #[test]

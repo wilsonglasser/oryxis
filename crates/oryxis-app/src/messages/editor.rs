@@ -110,6 +110,9 @@ pub enum EditorMessage {
     EditorSerialLineEndingChanged(oryxis_core::models::serial::SerialLineEnding),
     EditorSerialLocalEchoToggled,
     EditorRdKindChanged(oryxis_core::models::remote_desktop::RemoteDesktopKind),
+    /// Which client opens the remote desktop: follow the device default
+    /// (`None`), built in, or the system's.
+    EditorRdClientChanged(Option<oryxis_core::models::remote_desktop::RemoteDesktopClientMode>),
     EditorRdGatewayChanged(Option<uuid::Uuid>),
     /// Share the clipboard with the desktop, or not.
     EditorToggleRdClipboard,

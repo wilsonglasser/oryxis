@@ -173,6 +173,7 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     // ── Connection ─────────────────────────────────────────────────
     e(S::Connection, "new_connection_defaults", "new connection defaults host template"),
     e(S::Connection, "forward_ssh_agent", "forward ssh agent forwarding default"),
+    e(S::Connection, "remote_desktop_default_client", "remote desktop rdp vnc client mstsc xfreerdp remmina vncviewer windows system default"),
     e(S::Connection, "setting_connection_reuse", "reuse share ssh connection second tab controlmaster multiplex"),
     e(S::Connection, "port", "default port ssh 22 number"),
     e(S::Connection, "host_keepalive", "keepalive override default interval seconds"),
@@ -384,6 +385,7 @@ pub(crate) static DEVICE_ROWS: &[(&str, &str)] = &[
     ("debug_logging", "debug_logging"),
     ("perf_overlay", "perf_overlay"),
     ("openh264", "openh264_enabled"),
+    ("remote_desktop_default_client", "remote_desktop_default_client"),
     ("plugins_auto_update_global", "plugins_auto_update_global"),
     ("auto_check_updates", "auto_check_updates"),
     ("update_channel", "update_channel"),

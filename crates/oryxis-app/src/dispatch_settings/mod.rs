@@ -439,6 +439,7 @@ impl Oryxis {
             | SettingsMessage::OpenH264Fetched(_)
             | SettingsMessage::SettingToggleNetworkTools
             | SettingsMessage::SettingToggleRemoteDesktop
+            | SettingsMessage::RemoteDesktopDefaultClientChanged(..)
             | SettingsMessage::SettingToggleOfflineMode
             | SettingsMessage::SettingToggleCloseToTray
             | SettingsMessage::SettingToggleMinimizeToTray

@@ -95,6 +95,9 @@ pub const DEVICE_KEYS: &[&str] = &[
     // One codec file on this disk, downloaded from Cisco for this
     // machine (the embedded remote desktop's H.264 on Linux / macOS).
     "openh264_enabled",
+    // Which remote-desktop client runs on THIS machine (mstsc on Windows,
+    // xfreerdp / Remmina elsewhere).
+    "remote_desktop_default_client",
     // One binary, one plugin cache, one network posture.
     "offline_mode",
     "download_mirror",
