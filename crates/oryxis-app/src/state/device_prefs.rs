@@ -78,6 +78,11 @@ pub(crate) struct DevicePrefs {
     /// The sync listener's port as typed (`sync_listen_port`, `"0"` ==
     /// ephemeral): one listener per device, whichever vault syncs.
     pub(crate) sync_listen_port: String,
+    /// This device's default client for remote-desktop hosts that follow
+    /// the device default (`remote_desktop_default_client`). Device-local:
+    /// which native client is installed is a fact about this machine.
+    pub(crate) remote_desktop_default_client:
+        oryxis_core::models::remote_desktop::RemoteDesktopClientMode,
 }
 
 impl Default for DevicePrefs {
@@ -103,6 +108,7 @@ impl Default for DevicePrefs {
             vault_start_picker: false,
             sync_device_name: String::new(),
             sync_listen_port: "0".into(),
+            remote_desktop_default_client: Default::default(),
         }
     }
 }

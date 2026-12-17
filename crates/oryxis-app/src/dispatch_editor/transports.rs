@@ -41,6 +41,9 @@ impl Oryxis {
                 }
                 self.vaults.cur_mut().editor_form.rd_kind = kind;
             }
+            EditorMessage::EditorRdClientChanged(choice) => {
+                self.vaults.cur_mut().editor_form.rd_options.set_client_override(choice);
+            }
             EditorMessage::EditorRdGatewayChanged(id) => {
                 self.vaults.cur_mut().editor_form.rd_gateway_id = id;
             }

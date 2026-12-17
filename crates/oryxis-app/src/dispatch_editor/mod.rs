@@ -1158,6 +1158,7 @@ impl Oryxis {
                 | EditorMessage::EditorSerialLineEndingChanged(..)
                 | EditorMessage::EditorSerialLocalEchoToggled
                 | EditorMessage::EditorRdKindChanged(..)
+                | EditorMessage::EditorRdClientChanged(..)
                 | EditorMessage::EditorRdGatewayChanged(..)
                 | EditorMessage::EditorToggleRdClipboard
                 | EditorMessage::EditorRdAudioChanged(..)

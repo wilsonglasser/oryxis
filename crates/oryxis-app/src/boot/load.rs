@@ -975,6 +975,12 @@ impl Oryxis {
             {
                 self.device_prefs.vault_switcher_place = place;
             }
+            if let Ok(Some(v)) = vault.get_setting("remote_desktop_default_client")
+                && let Some(mode) =
+                    oryxis_core::models::remote_desktop::RemoteDesktopClientMode::from_code(&v)
+            {
+                self.device_prefs.remote_desktop_default_client = mode;
+            }
             if let Ok(Some(v)) = vault.get_setting("close_to_tray") {
                 self.device_prefs.close_to_tray = v == "true";
             }

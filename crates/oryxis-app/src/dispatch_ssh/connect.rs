@@ -135,6 +135,17 @@ impl Oryxis {
         }
     }
 
+    /// Whether a remote desktop opens in this device's own client instead
+    /// of the embedded pane: the host overrides to system, or it follows
+    /// the device default and that default is system.
+    pub(crate) fn remote_desktop_uses_system_client(&self, conn: &oryxis_core::models::Connection) -> bool {
+        conn.protocol == oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop
+            && conn
+                .rd_options
+                .resolved_client_mode(self.device_prefs.remote_desktop_default_client)
+                == oryxis_core::models::remote_desktop::RemoteDesktopClientMode::System
+    }
+
     /// Open a new tab for `conn` and drive the SSH connect pipeline into
     /// it (progress view, host-key / KBI bridges, PTY stream). Shared by
     /// saved hosts (`ConnectSsh`, `origin = Saved(idx)`) and ad-hoc quick
@@ -179,7 +190,12 @@ impl Oryxis {
             }
             oryxis_core::models::connection::ConnectionProtocol::RemoteDesktop => {
                 // A desktop opens in a pane of its own (the embedded RDP or
-                // VNC client).
+                // VNC client), unless the host's choice (or this device's
+                // default, when the host follows it) asks for the device's
+                // own client (mstsc on Windows, etc.).
+                if self.remote_desktop_uses_system_client(&conn) {
+                    return self.launch_remote_desktop(conn);
+                }
                 return self.start_remote_desktop_tab(conn, origin);
             }
             oryxis_core::models::connection::ConnectionProtocol::Ssh => {}
@@ -1198,6 +1214,12 @@ impl Oryxis {
         {
             return self.update(Message::Ssh(SshMessage::ConnectSsh(conn_idx)));
         }
+        // A remote desktop that asks for the system's client cannot live
+        // in a split pane; launch it as the host's normal external session.
+        if self.remote_desktop_uses_system_client(&conn) {
+            self.mark_host_used(conn.id);
+            return self.launch_remote_desktop(conn);
+        }
 
         // Display-only terminal, fed by the SSH stream (same as a normal SSH
         // tab). Seed a "Connecting…" line for immediate feedback.
@@ -1236,6 +1258,10 @@ impl Oryxis {
         let Some(conn) = self.vaults.cur().quick_connects.get(&entry_id).map(|e| e.conn.clone()) else {
             return Task::none();
         };
+        if self.remote_desktop_uses_system_client(&conn) {
+            self.mark_host_used(conn.id);
+            return self.launch_remote_desktop(conn);
+        }
         let Ok(mut term) =
             TerminalState::new_no_pty(DEFAULT_TERM_COLS as u16, DEFAULT_TERM_ROWS as u16)
         else {

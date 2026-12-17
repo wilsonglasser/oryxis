@@ -89,6 +89,10 @@ impl Oryxis {
                 tasks.extend(self.unlock_fetch_tasks());
                 return Ok(Task::batch(tasks));
             }
+            SettingsMessage::RemoteDesktopDefaultClientChanged(mode) => {
+                self.device_prefs.remote_desktop_default_client = mode;
+                self.persist_setting("remote_desktop_default_client", mode.code());
+            }
             SettingsMessage::SettingToggleRemoteDesktop => {
                 self.vaults.cur_mut().remote_desktop_enabled = !self.vaults.cur_mut().remote_desktop_enabled;
                 self.persist_setting(

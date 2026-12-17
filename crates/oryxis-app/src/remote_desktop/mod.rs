@@ -33,7 +33,7 @@ use std::fmt;
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
-use oryxis_core::models::remote_desktop::RemoteDesktopKind;
+use oryxis_core::models::remote_desktop::{RemoteDesktopClientMode, RemoteDesktopKind};
 
 #[cfg(windows)]
 mod windows_cred;
@@ -217,6 +217,14 @@ fn candidates(
             cmd("vinagre", vec![endpoint.clone()]),
             cmd("xtightvncviewer", vec![endpoint.clone()]),
         ],
+    }
+}
+
+/// The picker label for a remote-desktop client mode.
+pub(crate) fn client_mode_label_key(mode: RemoteDesktopClientMode) -> &'static str {
+    match mode {
+        RemoteDesktopClientMode::Embedded => "remote_desktop_client_embedded",
+        RemoteDesktopClientMode::System => "remote_desktop_client_system",
     }
 }
 

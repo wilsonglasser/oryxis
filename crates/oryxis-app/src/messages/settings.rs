@@ -433,6 +433,9 @@ pub enum SettingsMessage {
     SettingToggleNetworkTools,
     /// Toggle the opt-in "remote desktop" feature (`remote_desktop_enabled`).
     SettingToggleRemoteDesktop,
+    /// Settings > Connection: this device's default remote-desktop client
+    /// (`remote_desktop_default_client`).
+    RemoteDesktopDefaultClientChanged(oryxis_core::models::remote_desktop::RemoteDesktopClientMode),
     /// Toggle offline mode (`offline_mode`, `crate::offline`): the app
     /// stops making requests of its own. Switching it off re-fires the
     /// boot-shaped fetches so nothing waits for the next launch.

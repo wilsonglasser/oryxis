@@ -37,6 +37,35 @@ impl std::fmt::Display for RemoteDesktopKind {
     }
 }
 
+/// Which client opens a remote desktop: Oryxis's own (a tab) or this
+/// device's native client (`mstsc` on Windows, `xfreerdp` / Remmina or
+/// Screen Sharing / Windows App elsewhere).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteDesktopClientMode {
+    #[default]
+    Embedded,
+    System,
+}
+
+impl RemoteDesktopClientMode {
+    pub const ALL: [Self; 2] = [Self::Embedded, Self::System];
+
+    /// The word persisted as this device's default client.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Embedded => "embedded",
+            Self::System => "system",
+        }
+    }
+
+    /// The persisted word back; anything else is `None` (the default
+    /// stays).
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.code() == code)
+    }
+}
+
+
 /// Where a remote desktop's sound plays (`mstsc`'s three choices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteAudioMode {
@@ -109,6 +138,12 @@ impl RemoteQuality {
 /// Telnet over TLS.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RemoteDesktopOptions {
+    /// Which client opens the desktop, as a word (`embedded` or
+    /// `system`); `None` = follow this device's default client. A word
+    /// this build does not know reads as following the default and is
+    /// kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     /// Text on the clipboard crosses to and from the desktop. `None` is
     /// the default, on (as `mstsc` has it); only an off is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -167,6 +202,26 @@ impl RemoteDesktopOptions {
     /// an empty column.
     pub fn is_default(&self) -> bool {
         self == &RemoteDesktopOptions::default()
+    }
+
+    /// This host's client override; `None` follows the device default. A
+    /// word this build does not know also reads as following it.
+    pub fn client_override(&self) -> Option<RemoteDesktopClientMode> {
+        self.client.as_deref().and_then(RemoteDesktopClientMode::from_code)
+    }
+
+    /// Override this host's client; following the device default is
+    /// stored as nothing.
+    pub fn set_client_override(&mut self, mode: Option<RemoteDesktopClientMode>) {
+        self.client = mode.map(|mode| mode.code().to_owned());
+    }
+
+    /// Which client actually opens this host, given this device's default.
+    pub fn resolved_client_mode(
+        &self,
+        device_default: RemoteDesktopClientMode,
+    ) -> RemoteDesktopClientMode {
+        self.client_override().unwrap_or(device_default)
     }
 
     /// Where the desktop's sound plays; a word this build does not know
@@ -346,6 +401,37 @@ mod tests {
         let later: RemoteDesktopOptions = serde_json::from_str(r#"{"quality":"hdr"}"#).unwrap();
         assert_eq!(later.quality(), RemoteQuality::Auto);
         assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"quality":"hdr"}"#);
+    }
+
+    #[test]
+    fn the_client_choice_follows_the_device_default_unless_overridden() {
+        let mut opts = RemoteDesktopOptions::default();
+        assert_eq!(opts.client_override(), None);
+        assert_eq!(
+            opts.resolved_client_mode(RemoteDesktopClientMode::System),
+            RemoteDesktopClientMode::System
+        );
+        assert_eq!(
+            opts.resolved_client_mode(RemoteDesktopClientMode::Embedded),
+            RemoteDesktopClientMode::Embedded
+        );
+        opts.set_client_override(Some(RemoteDesktopClientMode::System));
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"client":"system"}"#);
+        opts.set_client_override(Some(RemoteDesktopClientMode::Embedded));
+        assert_eq!(serde_json::to_string(&opts).unwrap(), r#"{"client":"embedded"}"#);
+        assert_eq!(
+            opts.resolved_client_mode(RemoteDesktopClientMode::System),
+            RemoteDesktopClientMode::Embedded
+        );
+        opts.set_client_override(None);
+        assert!(opts.is_default(), "follow device default is stored as nothing");
+        let later: RemoteDesktopOptions = serde_json::from_str(r#"{"client":"browser"}"#).unwrap();
+        assert_eq!(later.client_override(), None);
+        assert_eq!(serde_json::to_string(&later).unwrap(), r#"{"client":"browser"}"#);
+        for mode in RemoteDesktopClientMode::ALL {
+            assert_eq!(RemoteDesktopClientMode::from_code(mode.code()), Some(mode));
+        }
+        assert_eq!(RemoteDesktopClientMode::from_code("browser"), None);
     }
 
     #[test]

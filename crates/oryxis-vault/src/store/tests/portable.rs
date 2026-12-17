@@ -688,6 +688,7 @@ fn settings_denylist_blocks_device_local_keys() {
         "has_user_password",
         "sync_device_name",
         "sync_listen_port",
+        "remote_desktop_default_client",
         "sync_signaling_token",
         "mcp_server_token",
         "sync_enabled",
