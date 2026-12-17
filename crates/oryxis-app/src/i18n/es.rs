@@ -656,6 +656,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Modo de rendimiento",
         "performance_mode_desc" => "Cambia detalles visuales por velocidad en renderizado lento o por software. Desactiva el resaltado en vivo de palabras / URL / IP en la terminal y el degradado de la pestaña activa. El enmascaramiento del Modo Privacidad no se ve afectado.",
         "perf_mode_auto_toast" => "El modo de rendimiento se activó automáticamente para este hardware gráfico. Puedes desactivarlo en Ajustes > Interfaz.",
+        "elevated_drops_blocked" => "Al ejecutarse como administrador, Windows bloquea arrastrar archivos desde el Explorador. Cópielos en el Explorador y péguelos aquí.",
         "perf_overlay" => "HUD de rendimiento de la terminal",
         "perf_overlay_desc" => "Muestra un pequeño indicador de tiempo de fotograma y FPS en la esquina de cada terminal, para diagnosticar lentitud de renderizado. Adjunta una captura al informar un problema de rendimiento.",
         "copy_requires_right_click" => "Requiere clic derecho para copiar",

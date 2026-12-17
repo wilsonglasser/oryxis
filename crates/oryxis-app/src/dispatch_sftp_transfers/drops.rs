@@ -17,7 +17,7 @@ impl Oryxis {
         message: SftpMessage,
         sides: SftpSides,
     ) -> Result<Task<Message>, SftpMessage> {
-        let SftpSides { remote: remote_side, local: _local_side, owner: _ } = sides;
+        let SftpSides { remote: remote_side, local: _local_side, owner } = sides;
         match message {
             SftpMessage::SftpFileHovered => {
                 self.sftp.drop_active = true;
@@ -96,25 +96,47 @@ impl Oryxis {
                 self.sftp.pending_drops.push(path);
             }
             SftpMessage::SftpDropFlush => {
-                let mut paths = std::mem::take(&mut self.sftp.pending_drops);
+                let paths = std::mem::take(&mut self.sftp.pending_drops);
                 // The upload handlers below consume `upload_dest_override`
                 // (set when the burst started) before falling back to the
                 // pane's remote dir.
-                return Ok(match paths.len() {
-                    0 => Task::none(),
-                    // A lone FOLDER keeps its own arm, which picks a
-                    // non-colliding name instead of merging into an
-                    // existing one. A lone FILE rides the batch like every
-                    // other drop: `SftpUpload` creates no `TransferState`,
-                    // so it moved with no progress strip and no cancel.
-                    1 if paths[0].is_dir() => {
-                        Task::done(Message::Sftp(SftpMessage::SftpUploadFolder(paths.remove(0))))
-                    }
-                    _ => Task::done(Message::Sftp(SftpMessage::SftpUploadBatch(paths))),
-                });
+                return Ok(upload_paths(paths, Message::Sftp));
+            }
+            SftpMessage::SftpPasteFilesResolved(paths) => {
+                if paths.is_empty() {
+                    return Ok(Task::none());
+                }
+                let pane = self.cur_sftp().pane(remote_side);
+                if pane.client.is_none() && pane.vnc.is_none() {
+                    self.sftp.pane_mut(remote_side).error = Some(crate::i18n::t("sftp_not_connected").to_string());
+                    return Ok(Task::none());
+                }
+                // A paste goes into the folder the pane shows, never a
+                // row: a selected folder row is where the user is looking
+                // from, not where a file manager would paste.
+                self.sftp.upload_dest_override = None;
+                // The clipboard answered after the key, so the upload is
+                // pinned to the surface that asked, not the one in front.
+                return Ok(upload_paths(paths, move |m| Message::sftp_owned(Some(owner), m)));
             }
             m => return Err(m),
         }
         Ok(Task::none())
+    }
+}
+
+/// Upload local paths into the remote pane: a lone FOLDER keeps its own
+/// arm, which picks a non-colliding name instead of merging into an
+/// existing one; anything else rides the batch, files alone included
+/// (`SftpUpload` creates no `TransferState`, so a lone file would move
+/// with no progress strip and no cancel).
+fn upload_paths(
+    mut paths: Vec<std::path::PathBuf>,
+    wrap: impl Fn(SftpMessage) -> Message,
+) -> Task<Message> {
+    match paths.len() {
+        0 => Task::none(),
+        1 if paths[0].is_dir() => Task::done(wrap(SftpMessage::SftpUploadFolder(paths.remove(0)))),
+        _ => Task::done(wrap(SftpMessage::SftpUploadBatch(paths))),
     }
 }

@@ -656,6 +656,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "性能模式",
         "performance_mode_desc" => "在渲染缓慢或使用软件渲染时，以视觉效果换取速度。关闭终端的实时关键字 / URL / IP 高亮和活动标签页的渐变。隐私模式的遮罩不受影响。",
         "perf_mode_auto_toast" => "已为此显卡自动启用性能模式。你可以在设置 > 界面中关闭它。",
+        "elevated_drops_blocked" => "以管理员身份运行时，Windows 会阻止从资源管理器拖入文件。请在资源管理器中复制文件，然后粘贴到这里。",
         "perf_overlay" => "终端性能 HUD",
         "perf_overlay_desc" => "在每个终端的角落显示一个小的帧时间和 FPS 叠加层，用于诊断渲染卡顿。报告性能问题时请附上截图。",
         "copy_requires_right_click" => "需要右键点击才能复制",

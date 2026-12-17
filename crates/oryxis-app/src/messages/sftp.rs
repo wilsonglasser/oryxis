@@ -165,6 +165,10 @@ pub enum SftpMessage {
     /// Right-click on the empty area of a pane (not a row). Opens the
     /// directory-level context menu anchored at the cursor.
     SftpBackgroundRightClick(crate::state::SftpPaneSide),
+    /// A left press on a pane's blank area (below the rows): the pane
+    /// takes the keyboard, so Ctrl+V and Tab act from it, as in any
+    /// two-pane file manager.
+    SftpPaneFocused(crate::state::SftpPaneSide),
     SftpRowMenuClose,
     /// Copy a full path (row entry or the pane's current directory) to
     /// the clipboard. The string arrives already side-formatted (POSIX
@@ -370,6 +374,9 @@ pub enum SftpMessage {
     SftpFilesHoveredLeft,
     SftpFileDropped(std::path::PathBuf),
     SftpDropFlush,
+    /// The files on the clipboard, read by Ctrl+V over the dual pane:
+    /// uploaded into the remote pane's folder as a drop there would be.
+    SftpPasteFilesResolved(Vec<std::path::PathBuf>),
     SftpUploadFolder(std::path::PathBuf),
     SftpDownloadFolder(String),
     SftpDuplicateFolder(crate::state::SftpPaneSide, String),

@@ -1545,6 +1545,28 @@ where
             };
         }
         let label = if primary { "clipboard primary" } else { "clipboard" };
+        // What a file manager's Copy leaves: a file list and no text.
+        if verb == "files" {
+            let paths = parse_quoted_list(arg).ok_or_else(|| {
+                format!("{label} files wants quoted paths: {label} files \"/a\" \"/b\"")
+            })?;
+            // `~/` is the sandbox's home: a test names a file inside it,
+            // never one of the machine running the harness.
+            let paths = paths
+                .into_iter()
+                .map(|p| match p.strip_prefix("~/") {
+                    Some(rest) => self.home.join(rest),
+                    None => PathBuf::from(p),
+                })
+                .collect();
+            let content = Some(clipboard::Content::Files(paths));
+            if primary {
+                self.emulator.set_clipboard_primary(content);
+            } else {
+                self.emulator.set_clipboard(content);
+            }
+            return Ok("ok".into());
+        }
         if rest.is_empty() {
             let slot = if primary {
                 self.emulator.clipboard_primary()

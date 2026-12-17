@@ -657,6 +657,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "성능 모드",
         "performance_mode_desc" => "느린 렌더링이나 소프트웨어 렌더링에서 시각 효과를 속도와 맞바꿉니다. 터미널의 실시간 키워드 / URL / IP 강조와 활성 탭 그라데이션을 끕니다. 개인정보 보호 모드 마스킹에는 영향이 없습니다.",
         "perf_mode_auto_toast" => "이 그래픽 하드웨어에 맞춰 성능 모드가 자동으로 켜졌습니다. 설정 > 인터페이스에서 끌 수 있습니다.",
+        "elevated_drops_blocked" => "관리자 권한으로 실행 중이라 Windows가 파일 탐색기에서 파일을 끌어오는 것을 차단합니다. 파일 탐색기에서 복사한 뒤 여기에 붙여넣으세요.",
         "perf_overlay" => "터미널 성능 HUD",
         "perf_overlay_desc" => "렌더링 지연을 진단하기 위해 각 터미널 모서리에 프레임 시간과 FPS를 보여주는 작은 오버레이를 그립니다. 성능 문제를 보고할 때 스크린샷을 첨부하세요.",
         "copy_requires_right_click" => "복사하려면 우클릭이 필요합니다",

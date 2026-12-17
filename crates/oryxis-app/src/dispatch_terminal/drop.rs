@@ -8,6 +8,13 @@
 //! A hybrid Files tab therefore keeps the full dual-pane drop behavior:
 //! it IS the SFTP surface while shown.
 //!
+//! Files PASTED into a tab (a clipboard holding a file list and no text)
+//! take the same routes, aimed at the tab's focused pane
+//! (`paste_files_into_tab`). On Windows that is the one way files reach
+//! an elevated window: the system refuses every drag from Explorer into
+//! it (UIPI), and lifting that refusal would let any process of the user
+//! forge a drop into an administrator's shell.
+//!
 //! Routing, per target pane:
 //!
 //! | Transport      | Shell cwd (OSC 7)  | Files       | Folders        |
@@ -120,7 +127,6 @@ impl Oryxis {
         let Some(tab) = self.tabs.get(tab_idx) else {
             return Task::none();
         };
-        let tab_id = tab._id;
         // The pane whose last-drawn canvas rect contains the cursor,
         // falling back to the focused pane: `FileDropped` carries no
         // position, and some platforms stop delivering CursorMoved while
@@ -140,6 +146,35 @@ impl Oryxis {
             .collect();
         let pane_id =
             pane_under(self.cur_mouse(), &rects).unwrap_or_else(|| tab.active().id);
+        self.route_files_into_pane(tab_idx, pane_id, paths)
+    }
+
+    /// Files pasted into a terminal tab (the clipboard held a file list
+    /// and no text): they go where a drop on the tab's FOCUSED pane goes,
+    /// the pane a paste of text would type into. `tab_id` is the tab the
+    /// paste was asked from, captured before the clipboard answered.
+    pub(crate) fn paste_files_into_tab(&mut self, tab_id: Uuid, paths: Vec<PathBuf>) -> Task<Message> {
+        let Some(tab_idx) = self.tabs.iter().position(|t| t._id == tab_id) else {
+            return Task::none();
+        };
+        // Same as a drop: the connect card covers the panes, so there is
+        // no pane to paste into yet.
+        if self.connecting.as_ref().is_some_and(|cp| cp.tab_idx == tab_idx) {
+            return Task::none();
+        }
+        let pane_id = self.tabs[tab_idx].active().id;
+        self.route_files_into_pane(tab_idx, pane_id, paths)
+    }
+
+    /// Send local files to one pane by its transport (the module docs'
+    /// table): SFTP into the directory the user sees, ZMODEM, or the
+    /// quoted paths typed into a local shell. Shared by an OS drop and a
+    /// paste of files.
+    fn route_files_into_pane(&mut self, tab_idx: usize, pane_id: Uuid, paths: Vec<PathBuf>) -> Task<Message> {
+        let Some(tab) = self.tabs.get(tab_idx) else {
+            return Task::none();
+        };
+        let tab_id = tab._id;
         // A file dropped on a pane that is not a terminal has nowhere to
         // go: there is no shell to type into nor a session to send over.
         let Some(pane) = tab.term_by_id(pane_id) else {

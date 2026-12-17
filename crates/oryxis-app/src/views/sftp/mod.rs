@@ -1005,12 +1005,14 @@ impl Oryxis {
         };
 
         // Right-click on the empty area opens the directory-level context
-        // menu. Rows carry their own `on_right_press`, which captures the
-        // event first, so this only fires on the blank space below them.
-        // Gated to browsable panes (local always; remote once mounted).
+        // menu, and a left press there gives the pane the keyboard (a row
+        // press gives it through the row). Rows capture their own presses
+        // first, so both only fire on the blank space below them. Gated to
+        // browsable panes (local always; remote once mounted).
         let browsable = !is_remote || pane.host_label.is_some();
         let body: Element<'_, Message> = if browsable {
             MouseArea::new(body)
+                .on_press(Message::Sftp(SftpMessage::SftpPaneFocused(side)))
                 .on_right_press(Message::Sftp(SftpMessage::SftpBackgroundRightClick(side)))
                 .boxed()
         } else {

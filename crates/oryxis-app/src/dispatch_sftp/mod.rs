@@ -165,6 +165,7 @@ impl Oryxis {
             | SftpMessage::SftpFilesHoveredLeft
             | SftpMessage::SftpFileDropped(..)
             | SftpMessage::SftpDropFlush
+            | SftpMessage::SftpPasteFilesResolved(..)
             | SftpMessage::SftpUploadFolder(..)
             | SftpMessage::SftpDownloadFolder(..)
             | SftpMessage::SftpDuplicateFolder(..)
@@ -337,6 +338,7 @@ impl Oryxis {
                 .unwrap_or_else(crate::dispatch::unrouted),
             m @ (SftpMessage::SftpRowRightClick(..)
             | SftpMessage::SftpBackgroundRightClick(..)
+            | SftpMessage::SftpPaneFocused(..)
             | SftpMessage::SftpRowMenuClose
             | SftpMessage::SftpCopyPath(..)
             | SftpMessage::SftpCopySelectionPaths(..)

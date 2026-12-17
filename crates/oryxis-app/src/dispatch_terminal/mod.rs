@@ -833,7 +833,24 @@ impl Oryxis {
                         self.paste_text_into_tab(tab_id, &text);
                     }
                     Some(_) => paste_trace("resolved", "clipboard empty", "", None),
-                    None => paste_trace("resolved", "clipboard unavailable", "", None),
+                    // No text: a Copy in a file manager leaves only a file
+                    // list (Explorer puts no text at all), so ask for that.
+                    None => {
+                        paste_trace("resolved", "no text, files asked", "", None);
+                        return crate::dispatch_global::read_clipboard_files(move |files| {
+                            Message::Terminal(TerminalMessage::TerminalPasteFilesResolved(
+                                tab_id, files,
+                            ))
+                        });
+                    }
+                }
+            }
+            TerminalMessage::TerminalPasteFilesResolved(tab_id, files) => {
+                if files.is_empty() {
+                    paste_trace("resolved", "clipboard unavailable", "", None);
+                } else {
+                    paste_trace("resolved", "clipboard files", "", None);
+                    return self.paste_files_into_tab(tab_id, files);
                 }
             }
             TerminalMessage::ShowPaneHeaderMenu(pane_id) => {

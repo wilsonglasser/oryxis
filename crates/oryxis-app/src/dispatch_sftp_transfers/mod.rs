@@ -177,7 +177,8 @@ impl Oryxis {
             m @ (SftpMessage::SftpFileHovered
             | SftpMessage::SftpFilesHoveredLeft
             | SftpMessage::SftpFileDropped(..)
-            | SftpMessage::SftpDropFlush) => self
+            | SftpMessage::SftpDropFlush
+            | SftpMessage::SftpPasteFilesResolved(..)) => self
                 .handle_sftp_drops(m, sides)
                 .unwrap_or_else(crate::dispatch::unrouted),
             m @ (SftpMessage::SftpRelay(..)

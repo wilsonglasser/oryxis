@@ -201,6 +201,13 @@ pub enum TerminalMessage {
     /// what the gesture did before a pane had ever been selected in.
     /// Only ever sent where `oryxis_terminal::has_primary_selection` holds.
     TerminalPasteSelectionResolved(Uuid, Option<super::Redacted>, super::Redacted),
+    /// The clipboard held no text for a paste, and these are the files it
+    /// holds instead (a Copy in a file manager: Explorer puts only a file
+    /// list there), for the tab the paste was requested FROM. They go
+    /// where a drop on that tab's focused pane goes. This is how files
+    /// reach an elevated window on Windows, where every drag from
+    /// Explorer is refused by the system.
+    TerminalPasteFilesResolved(Uuid, Vec<std::path::PathBuf>),
     /// Careful-paste confirmation: send the multi-line text held in
     /// `pending_paste` to the tab it was captured for (not the currently
     /// active one, which may have changed since).

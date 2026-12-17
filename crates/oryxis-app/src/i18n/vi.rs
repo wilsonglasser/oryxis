@@ -657,6 +657,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Chế độ hiệu năng",
         "performance_mode_desc" => "Đánh đổi tinh tế hình ảnh lấy tốc độ khi kết xuất chậm hoặc bằng phần mềm. Tắt tô sáng trực tiếp từ khóa / URL / IP trong terminal và dải màu của thẻ đang hoạt động. Việc che của Chế độ riêng tư không bị ảnh hưởng.",
         "perf_mode_auto_toast" => "Chế độ hiệu năng đã được bật tự động cho phần cứng đồ họa này. Bạn có thể tắt nó trong Cài đặt > Giao diện.",
+        "elevated_drops_blocked" => "Khi chạy với quyền quản trị, Windows chặn kéo tệp từ File Explorer vào. Hãy sao chép tệp trong File Explorer rồi dán vào đây.",
         "perf_overlay" => "HUD hiệu năng terminal",
         "perf_overlay_desc" => "Vẽ một lớp phủ nhỏ hiển thị thời gian khung hình và FPS ở góc mỗi terminal, để chẩn đoán kết xuất chậm. Đính kèm ảnh chụp màn hình khi báo cáo sự cố hiệu năng.",
         "copy_requires_right_click" => "Cần nhấp chuột phải để chép",

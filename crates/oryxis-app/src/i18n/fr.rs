@@ -656,6 +656,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Mode performance",
         "performance_mode_desc" => "Échange les fioritures visuelles contre de la vitesse sur un rendu lent ou logiciel. Désactive la coloration en direct des mots / URL / IP du terminal et le dégradé de l'onglet actif. Le masquage du mode Confidentialité n'est pas affecté.",
         "perf_mode_auto_toast" => "Le mode performance a été activé automatiquement pour cette carte graphique. Vous pouvez le désactiver dans Paramètres > Interface.",
+        "elevated_drops_blocked" => "En mode administrateur, Windows bloque le glisser-déposer de fichiers depuis l'Explorateur. Copiez-les dans l'Explorateur et collez-les ici.",
         "perf_overlay" => "HUD de performance du terminal",
         "perf_overlay_desc" => "Affiche un petit indicateur de temps d'image et de FPS dans le coin de chaque terminal, pour diagnostiquer les lenteurs de rendu. Joignez une capture d'écran en signalant un problème de performance.",
         "copy_requires_right_click" => "Nécessite un clic droit pour copier",

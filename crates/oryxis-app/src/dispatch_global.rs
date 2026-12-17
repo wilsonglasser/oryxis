@@ -25,6 +25,18 @@ pub(crate) fn read_clipboard_text(
     })
 }
 
+/// Read the FILES on the system clipboard as a `Task` (a Copy in a file
+/// manager: CF_HDROP on Windows, the URI list elsewhere), empty when it
+/// holds none. Same rule as [`read_clipboard_text`]: the runtime owns the
+/// clipboard, we only ask.
+pub(crate) fn read_clipboard_files(
+    to_message: impl Fn(Vec<std::path::PathBuf>) -> Message + Send + 'static,
+) -> Task<Message> {
+    iced::clipboard::read_files().map(move |result| {
+        to_message(result.map(|files| files.to_vec()).unwrap_or_default())
+    })
+}
+
 /// Write `text` to the system clipboard as a `Task`. Same rule as
 /// [`read_clipboard_text`]: the runtime owns the clipboard, we only ask.
 pub(crate) fn write_clipboard_text(text: String) -> Task<Message> {

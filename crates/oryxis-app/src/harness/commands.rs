@@ -23,6 +23,7 @@ instructions: click [right] \"Text\"|#id|(x, y) / click double <target>
 harness:      screenshot [name] / texts / find \"Text\" / absent \"Text\" (assert)
               order \"A\" \"B\" ... (assert: each once, in reading order)
               clipboard [primary] [\"text\"] / clipboard [primary] is \"text\" (assert)
+              clipboard files \"/a\" \"/b\" (a file manager's Copy: a file list, no text; ~/ = the sandbox home)
               drop hover|leave / drop \"/local/path\" (synthesized OS drag-and-drop)
               pane blank \"Label\" (a pane that is not a terminal, beside the focused one)
               pane rdp (an embedded RDP session to the test server, ORYXIS_RDP_TEST_SERVER)

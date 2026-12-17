@@ -215,6 +215,9 @@ impl Oryxis {
                     y: self.cur_mouse().y,
                 });
             }
+            SftpMessage::SftpPaneFocused(side) => {
+                self.sftp.focused_side = side;
+            }
             SftpMessage::SftpBackgroundRightClick(side) => {
                 // Empty-area right-click: `path` carries the pane's current
                 // directory so the directory-level actions act on it.
@@ -850,6 +853,31 @@ impl Oryxis {
                         self.sftp.suppress_hover = true;
                     }
                     return Ok(Task::none());
+                }
+                // Ctrl+V / Cmd+V on the remote pane: the files a file
+                // manager copied are uploaded into its folder, as a drop
+                // there would be. On the local pane they are already
+                // here, so the key does nothing. The clipboard answers
+                // later, so the answer is pinned to this surface's owner.
+                if !editing
+                    && let iced::keyboard::Event::KeyPressed { key, physical_key, modifiers, .. } = &ke
+                    && (modifiers.control() || modifiers.command())
+                    && !modifiers.alt()
+                    && !modifiers.shift()
+                    && let iced::keyboard::Key::Character(s) =
+                        crate::hotkeys::chord_key(key, physical_key, modifiers)
+                    && s.as_str() == "v"
+                {
+                    let side = self.cur_sftp().focused_side;
+                    if !self.cur_sftp().pane(side).is_remote
+                        || self.cur_sftp().remote_side() != Some(side)
+                    {
+                        return Ok(Task::none());
+                    }
+                    let owner = self.current_sftp_owner();
+                    return Ok(crate::dispatch_global::read_clipboard_files(move |files| {
+                        Message::sftp_owned(owner, SftpMessage::SftpPasteFilesResolved(files))
+                    }));
                 }
                 // Arrow / Enter navigation: move the focused row or open
                 // it (folder -> navigate, file -> open). These are Named

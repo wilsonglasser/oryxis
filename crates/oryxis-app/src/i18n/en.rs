@@ -676,6 +676,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "performance_mode" => "Performance mode",
         "performance_mode_desc" => "Trade visual niceties for speed on slow or software rendering. Turns off the terminal's live keyword / URL / IP highlighting and the active-tab gradient. Privacy Mode masking is unaffected.",
         "perf_mode_auto_toast" => "Performance mode was enabled automatically for this graphics hardware. You can turn it off in Settings > Interface.",
+        "elevated_drops_blocked" => "Running as administrator, so Windows blocks dragging files in from Explorer. Copy them in Explorer and paste them here instead.",
         "perf_overlay" => "Terminal performance HUD",
         "perf_overlay_desc" => "Draw a small frame-timing and FPS overlay in the corner of every terminal, to diagnose rendering slowness. Attach a screenshot when reporting a performance issue.",
         "copy_requires_right_click" => "Requires a right click to copy",

@@ -657,6 +657,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Mode performa",
         "performance_mode_desc" => "Menukar detail visual dengan kecepatan pada rendering lambat atau perangkat lunak. Mematikan penyorotan langsung kata / URL / IP di terminal dan gradien tab aktif. Penyamaran Mode Privasi tidak terpengaruh.",
         "perf_mode_auto_toast" => "Mode performa diaktifkan otomatis untuk perangkat grafis ini. Anda dapat mematikannya di Pengaturan > Antarmuka.",
+        "elevated_drops_blocked" => "Karena berjalan sebagai administrator, Windows memblokir menyeret file dari File Explorer. Salin file di File Explorer, lalu tempel di sini.",
         "perf_overlay" => "HUD performa terminal",
         "perf_overlay_desc" => "Menampilkan overlay kecil berisi waktu frame dan FPS di sudut setiap terminal, untuk mendiagnosis kelambatan rendering. Lampirkan tangkapan layar saat melaporkan masalah performa.",
         "copy_requires_right_click" => "Butuh klik kanan untuk menyalin",

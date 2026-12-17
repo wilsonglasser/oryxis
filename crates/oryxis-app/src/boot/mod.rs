@@ -800,6 +800,9 @@ impl Oryxis {
         // One-time performance-mode auto-enable notice, for the
         // auto-unlocked (no-password) vault. The password path shows it
         // from the `VaultUnlock` handler instead.
+        if open_now {
+            app.say_explorer_drops_blocked();
+        }
         vault_tasks.push(app.take_perf_mode_toast_task());
 
         // The terminal font pack rides `unlock_fetch_tasks`: the picked
@@ -918,6 +921,21 @@ impl Oryxis {
     /// one-time explaining toast and return its auto-clear task.
     /// Returns [`Task::none`] otherwise. Called from every unlock path
     /// so whichever one the user hits shows the notice once.
+    /// Once per start, in a Windows process run elevated: say that drags
+    /// from Explorer cannot arrive and that pasting the copied files does
+    /// (see [`crate::elevation`]). Called as a vault opens, before the
+    /// performance-mode notice, which is rarer and wins the chip; the
+    /// first vault that opens says it.
+    pub(crate) fn say_explorer_drops_blocked(&mut self) {
+        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !crate::elevation::drops_from_explorer_blocked()
+            || SAID.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        self.set_toast_secs(crate::i18n::t("elevated_drops_blocked").to_string(), 10);
+    }
+
     pub(crate) fn take_perf_mode_toast_task(&mut self) -> Task<Message> {
         if !std::mem::take(&mut self.pending_perf_mode_toast) {
             return Task::none();
