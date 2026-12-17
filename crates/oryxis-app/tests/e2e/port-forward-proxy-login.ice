@@ -24,12 +24,12 @@ settle 200
 # keeps it above the fold (the emulator's wheel does not reach panels).
 click "Network"
 settle 400
-click (1137, 1132)
+click (1137, 1095)
 settle 300
 find "Command"
-click (1137, 1092)
+click (1137, 1058)
 settle 400
-click (1028, 1195)
+click (1028, 1163)
 type "sh -c 'echo Open https://sso.example/device in a browser >&2; exec sleep 120'"
 click (1028, 219)
 type "pxhost"
@@ -46,16 +46,16 @@ settle 400
 find "Name"
 click (1028, 145)
 type "px tunnel"
-click (1028, 442)
+click (1028, 425)
 type "18080"
-click (1028, 517)
+click (1028, 495)
 type "127.0.0.1"
-click (1028, 591)
+click (1028, 566)
 type "22"
-click (862, 293)
+click (862, 283)
 settle 300
 find "pxhost"
-click (892, 335)
+click (862, 319)
 settle 300
 click "Save"
 settle 700

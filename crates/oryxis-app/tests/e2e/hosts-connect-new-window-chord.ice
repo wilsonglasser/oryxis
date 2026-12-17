@@ -43,7 +43,7 @@ click "Shortcuts"
 settle
 expect "Connect in New Window"
 expect "Move tab to new window"
-click (251, 790)
+click (251, 784)
 settle 250
 expect "Press a key or mouse button…"
 type ctrl+enter

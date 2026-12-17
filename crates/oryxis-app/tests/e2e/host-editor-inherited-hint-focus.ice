@@ -28,7 +28,7 @@ click "HOST"
 settle 250
 expect "Inherits deploy from Prod"
 # Username: the first keystroke takes the hint away.
-click (1040.00, 708.00)
+click (1040.00, 673.00)
 type "a"
 settle 250
 absent "Inherits deploy from Prod"

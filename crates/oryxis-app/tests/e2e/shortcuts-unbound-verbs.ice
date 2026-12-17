@@ -46,7 +46,7 @@ expect "Clear Scrollback"
 expect "Lock Vault"
 expect "(unbound)"
 # Bind Ctrl+Alt+M to "Move tab to new window", then take it back.
-click (251, 790)
+click (251, 784)
 settle 250
 expect "Press a key or mouse button…"
 type ctrl+alt+m
@@ -72,7 +72,7 @@ expect "bash (default)"
 # Bound again: the chord is the tab menu's "Move to New Window".
 click "Settings"
 settle 250
-click (251, 790)
+click (251, 784)
 settle 250
 expect "Press a key or mouse button…"
 type ctrl+alt+m

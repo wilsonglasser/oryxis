@@ -45,18 +45,18 @@ settle 400
 find "Name"
 click (988, 145)
 type "db tunnel"
-click (988, 442)
+click (988, 425)
 type "8080"
-click (988, 517)
+click (988, 495)
 type "db.internal"
-click (988, 591)
+click (988, 566)
 type "5432"
 # "Via host" is a pick_list; its options are not reachable by text
 # selector, so the single entry is clicked where it drops.
-click (822, 293)
+click (822, 283)
 settle 300
 find "db-prod"
-click (852, 335)
+click (852, 319)
 settle 300
 click "Save"
 settle 700

@@ -33,8 +33,8 @@ click (1175, 64)
 settle
 click "Shortcuts"
 settle
-# The chip of the "Duplicate Tab" row.
-click (251, 714)
+# The chip of the "Reconnect" row.
+click (251, 698)
 settle 250
 expect "Press a key or mouse button…"
 type ctrl+alt+k
@@ -44,7 +44,7 @@ type escape
 settle 250
 absent "Press a key or mouse button"
 # A chord no snippet holds lands at once.
-click (251, 714)
+click (251, 698)
 settle 250
 type ctrl+alt+j
 settle 250

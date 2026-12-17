@@ -20,7 +20,7 @@ expect "Authentication"
 absent "Gateway login"
 absent "Kerberos KDC"
 # The gateway field (read off a screenshot of this viewport).
-click (1080.00, 1213.00)
+click (1080.00, 1164.00)
 type "gw.example.com"
 settle 300
 expect "Gateway login"

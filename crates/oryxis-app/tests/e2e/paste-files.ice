@@ -49,8 +49,12 @@ clipboard files "~/pasted-marker"
 type "touch "
 type ctrl+shift+v
 type enter
-wait 800
+wait 1500
+# The Local pane listed its folder before the shell made the file:
+# Refresh from its background menu reads it again.
 click "SFTP"
-move (300, 400)
 settle
-expect "pasted-marker"
+click right (300, 500)
+settle
+click "Refresh"
+wait "pasted-marker"

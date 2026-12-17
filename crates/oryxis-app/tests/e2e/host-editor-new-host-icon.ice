@@ -11,7 +11,7 @@ expect "Create host"
 click "Continue"
 expect "New Host"
 absent "Custom icon"
-click (830, 455)
+click (830, 436)
 settle 250
 expect "Custom icon"
 expect "Reset to auto"

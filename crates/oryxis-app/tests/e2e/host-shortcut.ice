@@ -19,7 +19,7 @@ find "Label"
 type "127.0.0.1"
 click (1028, 219)
 type "chordhost"
-click (1145, 608)
+click (1145, 582)
 type ctrl+a
 type "1"
 settle 200

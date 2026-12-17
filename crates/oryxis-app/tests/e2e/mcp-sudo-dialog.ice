@@ -31,9 +31,9 @@ expect "New Host"
 click #editor-label
 type "lab-local"
 settle 250
-click (875, 529)
+click (875, 507)
 settle 300
-click (875, 489)
+click (875, 470)
 settle 300
 expect "Local"
 click "Save"

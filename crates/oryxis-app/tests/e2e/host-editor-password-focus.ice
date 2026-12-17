@@ -32,9 +32,9 @@ click (940.00, 145.00)
 type "Prod"
 click "Defaults for hosts in this group"
 settle 250
-click (955.00, 541.00)
+click (955.00, 523.00)
 settle 250
-click (900.00, 622.00)
+click (900.00, 596.00)
 settle 250
 click "Save"
 settle 250
@@ -44,12 +44,12 @@ click "HOST"
 settle 250
 expect "Inherits ops from Prod"
 # Typing in the username raises the suggestions above the password.
-click (1040.00, 708.00)
+click (1040.00, 673.00)
 type "o"
 settle 250
 expect "ops"
 # First password keystroke: suggestions and the inherited line go.
-click (1040.00, 825.00)
+click (1040.00, 786.00)
 type "a"
 settle 250
 absent "Inherits ops from Prod"
