@@ -526,7 +526,21 @@ pub(crate) fn apply_records(
         std::collections::HashMap<Uuid, Option<chrono::DateTime<chrono::Utc>>>,
     > = None;
 
-    for record in records {
+    // `connections.group_id` is an enforced foreign key, and records
+    // arrive in manifest order, hosts first. Folders are saved before
+    // anything that can point at them and deleted after it; otherwise a
+    // fresh device warn-skips every host that sits in a folder. Ordered
+    // here rather than by the sender so snapshots already written, and
+    // peers on an older build, apply cleanly too. The sort is stable:
+    // everything else keeps its wire order.
+    let mut ordered: Vec<&protocol::SyncRecord> = records.iter().collect();
+    ordered.sort_by_key(|r| match (r.entity_type, r.is_deleted) {
+        (EntityType::Group, false) => 0u8,
+        (EntityType::Group, true) => 2,
+        _ => 1,
+    });
+
+    for record in ordered {
         // Defensive LWW, before decrypt and before the delete branch:
         // only apply a record strictly newer than what we already hold.
         // Equal timestamps are a no-op (matches `conflict::resolve`'s
@@ -1218,6 +1232,71 @@ mod lww_tests {
             .into_iter()
             .find(|c| c.id == id)
             .map(|c| c.label)
+    }
+
+    /// `connections.group_id` is a foreign key and the manifest lists
+    /// hosts before groups, so a fresh device used to drop every host
+    /// that sat in a folder, then upload a snapshot without them. The
+    /// matching signature is what keeps that second half from happening.
+    #[test]
+    fn hosts_in_folders_land_on_an_empty_vault() {
+        use crate::engine::{build_full_snapshot, merge_snapshot, vault_signature};
+
+        let a = vault();
+        let group = oryxis_core::models::Group::new("prod");
+        let mut host = Connection::new("web", "10.0.0.9");
+        host.group_id = Some(group.id);
+        {
+            let v = a.lock().unwrap();
+            v.save_group(&group).unwrap();
+            v.save_connection(&host, None).unwrap();
+        }
+        let blob = build_full_snapshot(&a, &SECRET).unwrap();
+
+        let b = vault();
+        merge_snapshot(&b, &blob, &SECRET).unwrap();
+
+        let hosts = b.lock().unwrap().list_connections().unwrap();
+        assert_eq!(hosts.len(), 1, "the host must land with its folder");
+        assert_eq!(hosts[0].id, host.id);
+        assert_eq!(hosts[0].group_id, Some(group.id));
+        assert_eq!(vault_signature(&a).unwrap(), vault_signature(&b).unwrap());
+    }
+
+    /// The same key guards the delete side: a folder cannot go while a
+    /// host still points at it, so its tombstone waits for the host's
+    /// wherever the two sit in the batch.
+    #[test]
+    fn a_folder_deleted_with_its_host_goes_whatever_the_order() {
+        let vault = vault();
+        let group = oryxis_core::models::Group::new("prod");
+        let mut host = Connection::new("web", "10.0.0.9");
+        host.group_id = Some(group.id);
+        {
+            let v = vault.lock().unwrap();
+            v.save_group(&group).unwrap();
+            v.save_connection(&host, None).unwrap();
+        }
+        let tombstone = |entity_type, entity_id| protocol::SyncRecord {
+            entity_type,
+            entity_id,
+            updated_at: Utc::now() + Duration::seconds(60),
+            is_deleted: true,
+            payload: Vec::new(),
+        };
+        apply_records(
+            &vault,
+            &[
+                tombstone(EntityType::Group, group.id),
+                tombstone(EntityType::Connection, host.id),
+            ],
+            Some(&SECRET),
+        )
+        .unwrap();
+
+        let v = vault.lock().unwrap();
+        assert!(v.list_connections().unwrap().is_empty());
+        assert!(v.list_groups().unwrap().is_empty(), "the folder must go too");
     }
 
     /// Recency is per device. A peer's later edit of a host lands with

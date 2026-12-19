@@ -7,6 +7,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Fixed
+- Sync: hosts inside folders arrive on a device syncing for the first time, instead of being dropped and then left out of the snapshot it uploads.
 - Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).
 
 ## [0.24.1] - 2026-12-14
