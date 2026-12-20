@@ -14,6 +14,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Both dialogs work from the keyboard: Tab walks the rows, the list scrolls to keep the ringed row in view, and Enter only acts on a row the keyboard ringed.
 
 ### Fixed
+- Remote desktop: a key pressed as a reconnect finishes reaches the desktop again, instead of being dropped with the keys that queued during the reconnect.
 - Sync: hosts inside folders arrive on a device syncing for the first time, instead of being dropped and then left out of the snapshot it uploads (#311, reported by @Xonhom).
 - Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).
 

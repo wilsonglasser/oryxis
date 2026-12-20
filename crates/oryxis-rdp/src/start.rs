@@ -108,6 +108,7 @@ where
                         Err(error) => return Err(error),
                     };
                     ever_up = true;
+                    crate::session::drop_stale_input(&mut input_rx, &mut carry);
                     let (width, height) = connected.desktop_size();
                     let _ = events.send(RdpEvent::Connected { width, height });
                     let up_since = tokio::time::Instant::now();

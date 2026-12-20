@@ -71,6 +71,23 @@ const DRIVE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
 
 const DISPLAY_CONTROL_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Sift what queued while a connection was being made: it is stale (a key
+/// pressed during a reconnect lands nowhere sensible); only the last size
+/// asked and the last local text still count, kept in `carry` for the
+/// connection's [`run`]. Called before [`RdpEvent::Connected`] goes out,
+/// so input sent once the owner hears of the connection reaches it.
+pub(crate) fn drop_stale_input(input: &mut tokio::sync::mpsc::UnboundedReceiver<crate::RdpInput>, carry: &mut Carry) {
+    while let Ok(queued) = input.try_recv() {
+        match queued {
+            crate::RdpInput::Resize { width, height, scale_percent } => {
+                carry.wanted = Some(Wanted { width, height, scale_percent });
+            }
+            crate::RdpInput::LocalClipboard(text) => carry.clip_local = Some(text),
+            _ => {}
+        }
+    }
+}
+
 /// Run one connection of a session until it ends, `stop` fires, or the
 /// connection is lost (`RdpError::Transport`, which the caller may answer
 /// by connecting again).
@@ -112,19 +129,9 @@ pub(crate) async fn run(
     let mut input_open = true;
     // A new connection's server knows nothing of this side's clipboard:
     // what was announced is announced again once its channel is ready.
+    // (What queued while it was being made was already sifted by
+    // `drop_stale_input`, before the connection was announced.)
     let mut local_pending = carry.clip_local.take();
-    // What queued while the connection was being made is stale (a key
-    // pressed during a reconnect lands nowhere sensible); only the last
-    // size asked and the last local text still count.
-    while let Ok(queued) = input.try_recv() {
-        match queued {
-            crate::RdpInput::Resize { width, height, scale_percent } => {
-                carry.wanted = Some(Wanted { width, height, scale_percent });
-            }
-            crate::RdpInput::LocalClipboard(text) => local_pending = Some(text),
-            _ => {}
-        }
-    }
     let mut scale_now = scale_percent;
     let mut logged_on_at: Option<tokio::time::Instant> = None;
     let (width, height) = (result.desktop_size.width, result.desktop_size.height);
