@@ -29,11 +29,14 @@ impl Oryxis {
                 // Scoped to the dial this card is tracking: a progress
                 // event from a connect whose card was superseded by a
                 // newer tab's dial must not append to that card's
-                // timeline (concurrent connections).
+                // timeline (concurrent connections). Nor may one land on
+                // a card that already failed: the failure reason must stay
+                // the last line, which is what the timeline styles as the
+                // error.
                 if self
                     .connecting
                     .as_ref()
-                    .is_some_and(|p| p.pane_id == pane_id)
+                    .is_some_and(|p| p.pane_id == pane_id && !p.failed)
                     && let Some(ref mut progress) = self.connecting
                 {
                     progress.step = step;

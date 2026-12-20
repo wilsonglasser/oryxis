@@ -743,8 +743,12 @@ impl Oryxis {
         let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(n);
 
         for (i, (step, msg)) in progress.logs.iter().enumerate() {
-            let is_error = msg.starts_with("Error");
             let is_last = i + 1 == n;
+            // A failed card's last line is the failure itself: every path
+            // that sets `failed` pushes its reason right after (see
+            // dispatch_ssh/errors.rs and hostkey.rs). Matching the text
+            // instead ("Error: ...") only caught English and Spanish.
+            let is_error = failed && is_last;
             // The in-flight node pulses only while we're still connecting.
             let is_active = !failed && is_last;
 
@@ -796,8 +800,8 @@ impl Oryxis {
             let connector: Element<'_, Message> = if is_last {
                 Space::new().boxed()
             } else {
-                let (next_step, next_msg) = &progress.logs[i + 1];
-                let next_color = if next_msg.starts_with("Error") {
+                let (next_step, _) = &progress.logs[i + 1];
+                let next_color = if failed && i + 2 == n {
                     OryxisColors::t().error
                 } else {
                     step_color(*next_step)
