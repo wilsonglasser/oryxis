@@ -97,11 +97,12 @@ impl Oryxis {
                 // copying it, not a state the panel keeps while the user
                 // is elsewhere.
                 self.vaults.cur_mut().mcp.token_visible = false;
-                // The "Connect a client" dialog belongs to the MCP page:
-                // leaving it closes the dialog rather than parking it
-                // to reappear on the next visit.
-                if section != crate::state::SettingsSection::Mcp {
+                // The "Connect a client" and "Set a provider" dialogs
+                // belong to the AI page: leaving it closes them rather
+                // than parking them to reappear on the next visit.
+                if section != crate::state::SettingsSection::AI {
                     self.mcp_close_connect();
+                    self.vaults.cur_mut().ai.provider_open = false;
                 }
                 // Leaving the Shortcuts editor cancels any pending
                 // capture; otherwise the next keystroke on the new
@@ -137,10 +138,10 @@ impl Oryxis {
                 if section == crate::state::SettingsSection::Sync && self.vaults.cur().sync.transport == "git" {
                     tasks.push(crate::dispatch_git_sync::git_availability_task());
                 }
-                // The MCP section lists the AI clients by whether they
-                // are installed on this computer: ask again on every
+                // The AI page's MCP block lists the AI clients by whether
+                // they are installed on this computer: ask again on every
                 // visit, a client installed meanwhile moves up.
-                if section == crate::state::SettingsSection::Mcp {
+                if section == crate::state::SettingsSection::AI && self.cloud_provider_installed("mcp") {
                     tasks.push(self.mcp_detect_clients());
                 }
                 // Clicking another matching section while a search is

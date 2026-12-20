@@ -183,6 +183,11 @@ pub(crate) enum Modal {
     /// setup and Done. It holds the vault-password confirm field, so it
     /// blocks input; Esc closes it, which changes nothing.
     McpConnect,
+    /// Settings > AI's "Set a provider" dialog (`ai.provider_open`):
+    /// the providers in groups, the chosen one's model, URL and key,
+    /// and Done. It holds text fields, so it blocks input; Esc closes
+    /// it, dropping a key typed but not saved.
+    AiProvider,
     /// The vault dialog (`vault_dialog`): create (a name and the vault
     /// whose settings it starts with), rename, or delete (the name typed
     /// back and the master password). A form with text fields, so it
@@ -247,6 +252,7 @@ impl Modal {
         Modal::RelayDeployConfirm,
         Modal::SyncHostPicker,
         Modal::McpConnect,
+        Modal::AiProvider,
         Modal::VaultDialog,
         Modal::HostTransfer,
     ];
@@ -324,6 +330,10 @@ impl Modal {
         // Esc = close the client list; nothing is written. Drawn inside
         // the Settings page like the host picker (never both at once).
         Modal::McpConnect,
+        // Esc = close the provider dialog; the provider and model are
+        // already saved as picked, an unsaved key is dropped. Same
+        // page as the client list, never both at once.
+        Modal::AiProvider,
         // Esc = neither reopen nor discard the local copy. Ahead of the
         // save prompt because `layer_sftp_modals` renders it on top: Esc
         // must always answer the dialog the user can actually see.
@@ -408,6 +418,7 @@ impl Modal {
             | Modal::RelayDeployConfirm
             | Modal::SyncHostPicker
             | Modal::McpConnect
+            | Modal::AiProvider
             | Modal::VaultDialog
             | Modal::HostTransfer => true,
         }
@@ -473,11 +484,12 @@ mod tests {
                 | Modal::RelayDeployConfirm
                 | Modal::SyncHostPicker
                 | Modal::McpConnect
+                | Modal::AiProvider
                 | Modal::VaultDialog
                 | Modal::HostTransfer => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 51, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 52, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));

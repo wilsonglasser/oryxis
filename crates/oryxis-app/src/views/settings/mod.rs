@@ -291,7 +291,6 @@ impl Oryxis {
             SettingsSection::About => self.view_settings_about(),
             SettingsSection::Cloud => self.view_cloud_sync_settings(),
             SettingsSection::Plugins => self.view_plugins_panel(),
-            SettingsSection::Mcp => self.view_settings_mcp(),
         };
 
         let layout = container::<_, iced::Theme>(crate::widgets::dir_row(vec![
@@ -324,9 +323,14 @@ impl Oryxis {
         if let Some(target) = picker {
             page = page.push(sync_host_picker_modal(self, target));
         }
-        // Settings > MCP's "Connect a client" dialog, same layer.
+        // Settings > AI's two dialogs, same layer: "Connect a client"
+        // (MCP) and "Set a provider". One button opens each, so never
+        // both at once.
         if self.mcp_connect_shown() {
             page = page.push(mcp::mcp_connect_modal(self));
+        }
+        if self.ai_provider_shown() {
+            page = page.push(ai::ai_provider_modal(self));
         }
         page.boxed()
     }
@@ -335,6 +339,8 @@ impl Oryxis {
 /// A selectable chip (the AI provider picker, the MCP Native / WSL
 /// target): filled with the accent while selected, hover feedback
 /// otherwise.
+// Only the Windows-only WSL target chips use it now.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn chip_btn<'a>(label: Element<'a, Message>, selected: bool, msg: Message) -> Element<'a, Message> {
     button(container(label).padding(Padding { top: 4.0, right: 14.0, bottom: 4.0, left: 14.0 }))
         .on_press(msg)
@@ -356,6 +362,8 @@ pub(crate) fn chip_btn<'a>(label: Element<'a, Message>, selected: bool, msg: Mes
 }
 
 /// Text colour on a chip: inverted on the accent fill.
+// Only the Windows-only WSL target chips use it now.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn chip_text_color(selected: bool) -> Color {
     if selected {
         OryxisColors::t().bg_primary
@@ -395,7 +403,6 @@ pub(crate) fn settings_section_icon(section: SettingsSection) -> iced::widget::T
         SettingsSection::Vaults => lucide::database(),
         SettingsSection::Plugins => lucide::puzzle(),
         SettingsSection::AI => lucide::sparkles(),
-        SettingsSection::Mcp => lucide::plug_zap(),
         SettingsSection::Sftp => lucide::folder_sync(),
         SettingsSection::Monitoring => lucide::activity(),
         SettingsSection::Sync => lucide::refresh_cw(),
@@ -419,7 +426,6 @@ pub(crate) fn settings_section_group(section: SettingsSection) -> u8 {
         SettingsSection::Security | SettingsSection::Vaults => 1,
         SettingsSection::Plugins
         | SettingsSection::AI
-        | SettingsSection::Mcp
         | SettingsSection::Sftp
         | SettingsSection::Monitoring
         | SettingsSection::Sync
@@ -445,4 +451,81 @@ pub(crate) fn category_label_key(c: oryxis_vault::ExportCategory) -> &'static st
         C::SessionGroups => "cat_session_layouts",
         C::Settings => "cat_settings",
     }
+}
+
+/// A thin horizontal rule across a dialog.
+pub(super) fn hairline<'a>() -> Element<'a, Message> {
+    container(Space::new().height(1))
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(OryxisColors::t().border)),
+            ..Default::default()
+        })
+        .boxed()
+}
+
+/// The footer every Settings dialog ends with: Done on the trailing
+/// edge, the last stop of the keyboard ring.
+pub(super) fn dialog_done_footer<'a>(app: &Oryxis, done: Message) -> Element<'a, Message> {
+    let done_btn = app.modal_nav_slot(
+        crate::keynav::RowAction::activate(done.clone()),
+        6.0,
+        true,
+        styled_button(t("done"), done, OryxisColors::t().accent),
+    );
+    container(dir_row(vec![Space::new().width(Length::Fill).boxed(), done_btn]))
+        .padding(Padding { top: 12.0, right: 24.0, bottom: 16.0, left: 24.0 })
+        .boxed()
+}
+
+/// A Settings dialog's frame over the whole page: `body` in a rounded
+/// card `width` wide and as tall as the window allows (up to 720 px),
+/// centred on a scrim whose click sends `close`.
+pub(super) fn settings_dialog<'a>(
+    app: &Oryxis,
+    body: Element<'a, Message>,
+    width: f32,
+    close: Message,
+) -> Element<'a, Message> {
+    let dialog = container(body)
+        .width(Length::Fixed(width))
+        // The centring container pads 32 px on each side.
+        .height(Length::Fixed((app.cur_window_size().height - 64.0).clamp(360.0, 720.0)))
+        .style(|_: &iced::Theme| container::Style {
+            background: Some(Background::Color(OryxisColors::t().bg_surface)),
+            border: Border {
+                radius: Radius::from(14.0),
+                color: OryxisColors::t().border,
+                width: 1.0,
+            },
+            ..Default::default()
+        });
+
+    let scrim: Element<'a, Message> = iced::widget::opaque(
+        iced::widget::MouseArea::new(
+            container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|_| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.5))),
+                    ..Default::default()
+                }),
+        )
+        .on_press(close),
+    )
+    .boxed();
+
+    let centered = container::<_, iced::Theme>(iced::widget::MouseArea::new(dialog).on_press(Message::NoOp))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(32)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill);
+
+    iced::widget::Stack::<iced::Element<'a, _>>::new()
+        .push(scrim)
+        .push(iced::widget::opaque(centered).boxed())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed()
 }

@@ -18,6 +18,7 @@ impl Oryxis {
                 // on any tab would have no reachable stop control.
                 if !self.vaults.cur().ai.enabled {
                     self.abort_all_chat_tasks();
+                    self.ai_close_provider();
                 }
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.set_setting("ai_enabled", if self.vaults.cur().ai.enabled { "true" } else { "false" });
@@ -51,6 +52,12 @@ impl Oryxis {
                         if self.vaults.cur().ai.reasoning { "true" } else { "false" },
                     );
                 }
+            }
+            AiMessage::OpenAiProvider => {
+                self.vaults.cur_mut().ai.provider_open = true;
+            }
+            AiMessage::CloseAiProvider => {
+                self.ai_close_provider();
             }
             AiMessage::AiProviderChanged(provider) => {
                 // Accept either a display name (from the dropdown) or the
@@ -122,5 +129,15 @@ impl Oryxis {
             m => return crate::dispatch::unrouted(m),
         }
         Task::none()
+    }
+
+    /// Close the "Set a provider" dialog. A key typed but never saved
+    /// goes with it, and a revealed one is masked again: the dialog
+    /// is the only place either was on screen.
+    pub(crate) fn ai_close_provider(&mut self) {
+        let vault = self.vaults.cur_mut();
+        vault.ai.provider_open = false;
+        vault.ai.api_key.clear();
+        vault.revealed_secrets.remove(&crate::state::SecretField::AiApiKey);
     }
 }

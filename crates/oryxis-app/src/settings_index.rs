@@ -253,19 +253,18 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     e(S::Sync, "sync_wizard_button", "set up relay self host server wizard compose"),
     e(S::Sync, "relay_deploy_button", "install relay host ssh deploy systemd one click caddy"),
     // ── AI ─────────────────────────────────────────────────────────
-    e(S::AI, "provider", "ai provider openai anthropic ollama llm"),
-    e(S::AI, "model", "ai model name gpt claude llama"),
-    e(S::AI, "api_url", "ai custom api url endpoint base"),
-    e(S::AI, "api_key", "ai api key secret token"),
+    // The model, key and URL live in the "Set a provider" dialog (not
+    // indexed, like every modal field): their words lead to its button.
+    e(S::AI, "provider", "ai provider openai anthropic gemini mistral deepseek openrouter groq ollama llm model name gpt claude llama api key secret token custom url endpoint base"),
     e(S::AI, "ai_reasoning", "ai reasoning thinking chain of thought deepseek gemini cost tokens"),
     e(S::AI, "ai_save_history", "ai chat conversations save history vault privacy record transcript"),
     e(S::AI, "additional_system_prompt", "ai system prompt instructions custom persona"),
     // ── MCP ────────────────────────────────────────────────────────
-    e(S::Mcp, "mcp_server", "mcp server enable model context protocol port"),
-    e(S::Mcp, "mcp_allow_writes", "mcp allow writes create edit add hosts agent write"),
-    e(S::Mcp, "mcp_allow_transfers", "mcp allow transfers upload send files sftp agent"),
-    e(S::Mcp, "mcp_allow_downloads", "mcp allow downloads download save files sftp agent"),
-    e(S::Mcp, "mcp_connect_title", "mcp connect client setup guide help install config register claude code desktop codex cursor gemini copilot windsurf token regenerate rotate auth"),
+    e(S::AI, "mcp_server", "mcp server enable model context protocol port"),
+    e(S::AI, "mcp_allow_writes", "mcp allow writes create edit add hosts agent write"),
+    e(S::AI, "mcp_allow_transfers", "mcp allow transfers upload send files sftp agent"),
+    e(S::AI, "mcp_allow_downloads", "mcp allow downloads download save files sftp agent"),
+    e(S::AI, "mcp_connect_title", "mcp connect client setup guide help install config register claude code desktop codex cursor gemini copilot windsurf token regenerate rotate auth"),
     // ── SFTP ───────────────────────────────────────────────────────
     e(S::Sftp, "setting_sftp_dir_double_click", "sftp double click folder directory open enter transfer filezilla action"),
     e(S::Sftp, "setting_sftp_file_double_click", "sftp double click file open edit transfer download upload filezilla action"),

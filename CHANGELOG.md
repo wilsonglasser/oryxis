@@ -8,8 +8,10 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - Settings: every section in the sidebar has an icon, and the sections sit in groups (everyday, security, features, system).
-- Settings > MCP Server: "Connect a client…" opens a dialog with each AI client's logo. The clients on this computer come first, the ones Oryxis is already installed in at the top (Installed, with Reinstall), then the others with Copy; selecting a client shows its setup by hand below the list. The page says which clients Oryxis is installed in.
-- Settings > AI Assistant: the providers are picked, with their logos, from groups (model providers, inference platforms, your own endpoint) instead of a dropdown; picking the active provider again no longer resets the model.
+- Settings: AI Assistant and MCP Server are one section, "AI & MCP": the assistant on top, the MCP server under it.
+- Settings > AI & MCP: the provider is a card with "Set a provider…", which opens a dialog listing the providers with their logos, in groups (model providers, inference platforms, your own endpoint), beside the chosen one's model, URL and API key; picking the active provider again no longer resets the model.
+- Settings > AI & MCP: "Connect a client…" opens a dialog with each AI client's logo. The clients on this computer come first, the ones Oryxis is already installed in at the top (Installed, with Reinstall), then the others with Copy; selecting a client shows its setup by hand below the list. The page says which clients Oryxis is installed in.
+- Both dialogs work from the keyboard: Tab walks the rows, the list scrolls to keep the ringed row in view, and Enter only acts on a row the keyboard ringed.
 
 ### Fixed
 - Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).

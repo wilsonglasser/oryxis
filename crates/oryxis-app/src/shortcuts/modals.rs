@@ -85,6 +85,7 @@ impl Oryxis {
             // The render site's predicate: the dialog draws on the
             // Settings page only.
             Modal::McpConnect => self.mcp_connect_shown(),
+            Modal::AiProvider => self.ai_provider_shown(),
             Modal::VaultDialog => self.vault_dialog.is_some(),
             Modal::HostTransfer => self.host_transfer.is_some(),
         }
@@ -275,6 +276,8 @@ impl Oryxis {
             }
             // Mirrors CloseMcpConnect.
             Modal::McpConnect => self.mcp_close_connect(),
+            // Mirrors CloseAiProvider.
+            Modal::AiProvider => self.ai_close_provider(),
             // Mirrors CancelVaultDialog: nothing was made.
             Modal::VaultDialog => self.vault_dialog = None,
             // Mirrors CancelHostTransfer: a worker already writing still

@@ -27,6 +27,10 @@ pub enum AiMessage {
     /// off stops new turns from being written and leaves what is already
     /// stored alone (the History screen keeps its own delete).
     ToggleAiSaveHistory,
+    /// Open the "Set a provider" dialog (Settings > AI).
+    OpenAiProvider,
+    /// Close it (Done, Esc, a click on the scrim).
+    CloseAiProvider,
     AiProviderChanged(String),
     AiModelChanged(String),
     AiApiKeyChanged(super::Redacted),

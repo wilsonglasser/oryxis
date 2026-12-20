@@ -1,4 +1,4 @@
-//! Settings -> MCP Server section view: the server toggles, a card
+//! Settings -> AI, the MCP block: the server toggles, a card
 //! saying which AI clients already have Oryxis with the button that
 //! opens the "Connect a client" dialog, and that dialog (the client
 //! list with logos, installed first, and the selected client's setup by
@@ -11,11 +11,10 @@ use crate::mcp::{client_path_hint, client_path_hint_short, mcp_config_snippet_di
 use crate::mcp_clients::McpClient;
 
 impl Oryxis {
-    /// Standalone MCP Server settings section: the server and its
-    /// opt-ins, then the "Connect a client" card.
-    pub(super) fn view_settings_mcp(&self) -> Element<'_, Message> {
-        // Keyboard rows are recorded in visual order.
-        self.keynav_settings_reset();
+    /// The MCP block of Settings > AI: the server and its opt-ins, then
+    /// the "Connect a client" card. Records its keyboard rows after
+    /// the assistant's, in visual order.
+    pub(super) fn view_settings_mcp_block(&self) -> Element<'_, Message> {
         // The MCP plugin is managed (installed / updated) from the
         // Plugins screen; the server's own on/off lives here.
         let mcp_col = column![
@@ -56,24 +55,13 @@ impl Oryxis {
             text(crate::i18n::t("mcp_allow_downloads_desc")).size(11).color(OryxisColors::t().text_muted),
         ];
 
-        let page = column![
+        column![
             panel_section(mcp_col),
-            Space::new().height(24),
+            Space::new().height(16),
             mcp_connect_card(self),
-            Space::new().height(24),
         ]
         .width(Length::Fill)
-        .align_x(dir_align_x());
-
-        scrollable(
-            container(page)
-                .padding(Padding { top: 24.0, right: 24.0, bottom: 24.0, left: 24.0 }),
-        )
-        // Stable id so the keyboard router can keep the selected row
-        // in view.
-        .id(iced::widget::Id::new("settings-mcp-scroll"))
-        .on_scroll(|s| Message::Settings(SettingsMessage::SectionScrolled(s.viewport.relative_offset().y)))
-        .height(Length::Fill)
+        .align_x(dir_align_x())
         .boxed()
     }
 }
@@ -93,7 +81,7 @@ pub(super) fn client_logo<'a>(client: McpClient, size: f32) -> Element<'a, Messa
 
 /// The logo in a fixed square, so names line up whatever the mark's
 /// proportions.
-fn logo_box<'a>(logo: Element<'a, Message>, side: f32) -> Element<'a, Message> {
+pub(super) fn logo_box<'a>(logo: Element<'a, Message>, side: f32) -> Element<'a, Message> {
     container(logo)
         .width(side)
         .height(side)
@@ -367,24 +355,13 @@ fn client_list(app: &Oryxis) -> Element<'_, Message> {
     col.padding(Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 0.0 }).boxed()
 }
 
-/// A thin horizontal rule across the dialog.
-fn hairline<'a>() -> Element<'a, Message> {
-    container(Space::new().height(1))
-        .width(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(Background::Color(OryxisColors::t().border)),
-            ..Default::default()
-        })
-        .boxed()
-}
-
 impl Oryxis {
     /// Whether the "Connect a client" dialog is on screen: open, and the
     /// page that draws it is the one showing.
     pub(crate) fn mcp_connect_shown(&self) -> bool {
         self.vaults.cur().mcp.connect_open
             && self.cur_view() == crate::state::View::Settings
-            && self.settings_section == SettingsSection::Mcp
+            && self.settings_section == SettingsSection::AI
     }
 }
 
@@ -467,76 +444,27 @@ pub(super) fn mcp_connect_modal(app: &Oryxis) -> Element<'_, Message> {
         .boxed()
     };
 
-    let done_btn = app.modal_nav_slot(
-        crate::keynav::RowAction::activate(Message::Mcp(McpMessage::CloseMcpConnect)),
-        6.0,
-        true,
-        styled_button(crate::i18n::t("done"), Message::Mcp(McpMessage::CloseMcpConnect), OryxisColors::t().accent),
-    );
-
-    let dialog = container(
-        column![
-            container(header).padding(Padding { top: 24.0, right: 24.0, bottom: 16.0, left: 24.0 }),
-            hairline(),
-            container(
-                scrollable(client_list(app))
-                    .id(iced::widget::Id::new("mcp-connect-list-scroll"))
-                    .height(Length::Fill),
-            )
-            .height(Length::FillPortion(5))
-            .padding(Padding { top: 12.0, right: 12.0, bottom: 8.0, left: 24.0 }),
-            hairline(),
-            container(detail)
-                .height(if mcp.show_info { Length::FillPortion(6) } else { Length::Shrink })
-                .padding(Padding { top: 16.0, right: 12.0, bottom: 8.0, left: 24.0 }),
-            hairline(),
-            container(dir_row(vec![Space::new().width(Length::Fill).boxed(), done_btn]))
-                .padding(Padding { top: 12.0, right: 24.0, bottom: 16.0, left: 24.0 }),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .width(Length::Fixed(720.0))
-    // As tall as the window allows, up to 720 px (the centring container
-    // pads 32 px on each side).
-    .height(Length::Fixed((app.cur_window_size().height - 64.0).clamp(360.0, 720.0)))
-    .style(|_: &iced::Theme| container::Style {
-        background: Some(Background::Color(OryxisColors::t().bg_surface)),
-        border: Border {
-            radius: Radius::from(14.0),
-            color: OryxisColors::t().border,
-            width: 1.0,
-        },
-        ..Default::default()
-    });
-
-    let scrim: Element<'_, Message> = iced::widget::opaque(
-        iced::widget::MouseArea::new(
-            container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(|_| container::Style {
-                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.5))),
-                    ..Default::default()
-                }),
+    let body = column![
+        container(header).padding(Padding { top: 24.0, right: 24.0, bottom: 16.0, left: 24.0 }),
+        hairline(),
+        container(
+            scrollable(client_list(app))
+                .id(iced::widget::Id::new("mcp-connect-list-scroll"))
+                .height(Length::Fill),
         )
-        .on_press(Message::Mcp(McpMessage::CloseMcpConnect)),
-    )
-    .boxed();
+        .height(Length::FillPortion(5))
+        .padding(Padding { top: 12.0, right: 12.0, bottom: 8.0, left: 24.0 }),
+        hairline(),
+        container(detail)
+            .height(if mcp.show_info { Length::FillPortion(6) } else { Length::Shrink })
+            .padding(Padding { top: 16.0, right: 12.0, bottom: 8.0, left: 24.0 }),
+        hairline(),
+        dialog_done_footer(app, Message::Mcp(McpMessage::CloseMcpConnect)),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill);
 
-    let centered = container::<_, iced::Theme>(iced::widget::MouseArea::new(dialog).on_press(Message::NoOp))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(32)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill);
-
-    iced::widget::Stack::<iced::Element<'_, _>>::new()
-        .push(scrim)
-        .push(iced::widget::opaque(centered).boxed())
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    settings_dialog(app, body.boxed(), 720.0, Message::Mcp(McpMessage::CloseMcpConnect))
 }
 
 /// Monospaced code block widget.
