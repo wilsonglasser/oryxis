@@ -93,6 +93,21 @@ const BRAND_ICONS: &[(&str, &[u8])] = &[
     brand_svg!("dropbox"),
     brand_svg!("github"),
     brand_svg!("git"),
+    // AI clients and providers (Settings > MCP's client list, Settings >
+    // AI's provider picker), never a host's OS either. Simple Icons
+    // (CC0) has no mark for OpenAI, Groq, Together, Fireworks or
+    // Cerebras: those take a monogram (`ai_brand_icon` returns None).
+    brand_svg!("claude"),
+    brand_svg!("anthropic"),
+    brand_svg!("cursor"),
+    brand_svg!("googlegemini"),
+    brand_svg!("githubcopilot"),
+    brand_svg!("windsurf"),
+    brand_svg!("mistralai"),
+    brand_svg!("perplexity"),
+    brand_svg!("openrouter"),
+    brand_svg!("deepseek"),
+    brand_svg!("x"),
 ];
 
 fn brand_handle(id: &str) -> Option<Handle> {
@@ -658,6 +673,31 @@ pub(crate) fn service_icon(id: &str, monochrome: Color) -> Option<(BrandIcon, Co
     Some((BrandIcon::Svg(handle), color))
 }
 
+/// (BrandIcon, the colour to draw it in) of an AI client or provider:
+/// an MCP client key (`claude_code`, `cursor`, ...) or an AI provider id
+/// (`anthropic`, `gemini`, ...). Marks whose brand colour is black (or
+/// near it) take `monochrome`, the theme's text colour, so they stay
+/// visible on a dark surface; the rest keep their brand colour. `None`
+/// for the ones with no bundled mark, which the caller draws as a
+/// monogram.
+pub(crate) fn ai_brand_icon(id: &str, monochrome: Color) -> Option<(BrandIcon, Color)> {
+    let (mark, color) = match id {
+        "claude_code" | "claude_desktop" => ("claude", Some(Color::from_rgb8(0xD9, 0x77, 0x57))),
+        "anthropic" => ("anthropic", None),
+        "cursor" => ("cursor", None),
+        "gemini_cli" | "gemini" => ("googlegemini", Some(Color::from_rgb8(0x8E, 0x75, 0xB2))),
+        "copilot" => ("githubcopilot", None),
+        "windsurf" => ("windsurf", None),
+        "mistral" => ("mistralai", Some(Color::from_rgb8(0xFA, 0x52, 0x0F))),
+        "perplexity" => ("perplexity", Some(Color::from_rgb8(0x1F, 0xB8, 0xCD))),
+        "openrouter" => ("openrouter", None),
+        "deepseek" => ("deepseek", Some(Color::from_rgb8(0x57, 0x86, 0xFE))),
+        "xai" => ("x", None),
+        _ => return None,
+    };
+    Some((BrandIcon::Svg(brand_handle(mark)?), color.unwrap_or(monochrome)))
+}
+
 /// Resolve an OS id to (BrandIcon, bg_color). Falls back to the bundled
 /// Tux SVG painted at `fallback_color` when the id matches no known
 /// alias.
@@ -735,6 +775,22 @@ mod tests {
         let (_, github) = service_icon("github", Color::BLACK).unwrap();
         assert_eq!(github, Color::BLACK, "GitHub's mark is black or white, never a brand colour");
         assert!(service_icon("onedrive", Color::WHITE).is_none(), "OneDrive takes the plain cloud glyph");
+    }
+
+    #[test]
+    fn every_ai_mark_is_bundled() {
+        for id in [
+            "claude_code", "claude_desktop", "anthropic", "cursor", "gemini_cli", "gemini",
+            "copilot", "windsurf", "mistral", "perplexity", "openrouter", "deepseek", "xai",
+        ] {
+            assert!(ai_brand_icon(id, Color::WHITE).is_some(), "{id}");
+        }
+        for id in ["openai", "codex", "groq", "custom"] {
+            assert!(ai_brand_icon(id, Color::WHITE).is_none(), "{id} has no bundled mark");
+        }
+        for mark in ["claude", "cursor", "googlegemini", "githubcopilot", "x"] {
+            assert!(canonical_brand_id(mark).is_none(), "{mark} is not a host OS");
+        }
     }
 
     #[test]

@@ -515,6 +515,33 @@ pub(crate) fn detect_native_clients() -> Vec<McpClient> {
         .collect()
 }
 
+/// The clients on this machine whose config already carries the
+/// `oryxis` entry (native target). Blocking (reads each config); call
+/// from a task, never from `view()`.
+pub(crate) fn detect_native_installed() -> Vec<McpClient> {
+    McpClient::available()
+        .into_iter()
+        .filter(|c| client_has_entry(*c))
+        .collect()
+}
+
+/// The same for the WSL distro, given the markers its detection found.
+/// Only Windows has a distro to ask.
+pub(crate) fn detect_wsl_installed(markers: &[String]) -> Vec<McpClient> {
+    #[cfg(target_os = "windows")]
+    {
+        McpClient::available_in_wsl()
+            .into_iter()
+            .filter(|c| wsl_client_has_entry(*c, markers))
+            .collect()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = markers;
+        Vec::new()
+    }
+}
+
 /// `CREATE_NO_WINDOW`: keeps `wsl.exe` from flashing a console over
 /// the app.
 #[cfg(target_os = "windows")]

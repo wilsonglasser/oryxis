@@ -35,7 +35,13 @@ impl Oryxis {
                     let selected = info.id == current_info.id;
                     let msg = Message::Ai(AiMessage::AiProviderChanged(info.id.to_string()));
                     let chip = chip_btn(
-                        text(info.display).size(12).color(chip_text_color(selected)).boxed(),
+                        dir_row(vec![
+                            provider_logo(info, selected),
+                            Space::new().width(7).boxed(),
+                            text(info.display).size(12).color(chip_text_color(selected)).boxed(),
+                        ])
+                        .align_y(iced::Alignment::Center)
+                        .boxed(),
                         selected,
                         msg.clone(),
                     );
@@ -252,4 +258,32 @@ impl Oryxis {
         .height(Length::Fill)
         .boxed()
     }
+}
+
+/// A provider's logo on its chip: the brand mark where one is bundled
+/// (in its brand colour, or the chip's text colour on the filled active
+/// chip), a plug for your own endpoint, else a monogram of its initial.
+fn provider_logo<'a>(info: &crate::ai::ProviderInfo, selected: bool) -> Element<'a, Message> {
+    const SIDE: f32 = 14.0;
+    let ink = chip_text_color(selected);
+    if let Some((icon, color)) = crate::os_icon::ai_brand_icon(info.id, OryxisColors::t().text_primary) {
+        return icon.view(SIDE, if selected { ink } else { color });
+    }
+    if info.kind == crate::ai::ProviderKind::Custom {
+        return iced_fonts::lucide::plug().size(SIDE).color(ink).boxed();
+    }
+    let initial: String = info.display.chars().take(1).collect();
+    container(text(initial).size(9).color(ink).font(iced::Font {
+        weight: iced::font::Weight::Bold,
+        ..iced::Font::DEFAULT
+    }))
+    .width(SIDE)
+    .height(SIDE)
+    .center_x(SIDE)
+    .center_y(SIDE)
+    .style(move |_| container::Style {
+        border: Border { radius: Radius::from(SIDE / 2.0), color: ink, width: 1.0 },
+        ..Default::default()
+    })
+    .boxed()
 }

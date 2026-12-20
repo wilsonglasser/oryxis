@@ -324,6 +324,10 @@ impl Oryxis {
         if let Some(target) = picker {
             page = page.push(sync_host_picker_modal(self, target));
         }
+        // Settings > MCP's "Connect a client" dialog, same layer.
+        if self.mcp_connect_shown() {
+            page = page.push(mcp::mcp_connect_modal(self));
+        }
         page.boxed()
     }
 }

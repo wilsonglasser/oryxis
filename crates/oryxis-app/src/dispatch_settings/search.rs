@@ -97,6 +97,12 @@ impl Oryxis {
                 // copying it, not a state the panel keeps while the user
                 // is elsewhere.
                 self.vaults.cur_mut().mcp.token_visible = false;
+                // The "Connect a client" dialog belongs to the MCP page:
+                // leaving it closes the dialog rather than parking it
+                // to reappear on the next visit.
+                if section != crate::state::SettingsSection::Mcp {
+                    self.mcp_close_connect();
+                }
                 // Leaving the Shortcuts editor cancels any pending
                 // capture; otherwise the next keystroke on the new
                 // section would silently rebind the action.

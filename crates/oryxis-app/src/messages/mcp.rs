@@ -10,6 +10,9 @@ pub enum McpMessage {
     /// Flip the opt-in that lets the server save host files on this
     /// computer (`sftp_download`).
     ToggleMcpAllowDownloads,
+    /// Open / close the "Connect a client" dialog.
+    OpenMcpConnect,
+    CloseMcpConnect,
     /// Close the selected client's setup panel.
     HideMcpInfo,
     CopyMcpConfig,
@@ -37,6 +40,8 @@ pub enum McpMessage {
     McpClientsDetected {
         wsl: bool,
         found: Vec<crate::mcp_clients::McpClient>,
+        /// The clients whose config already has the `oryxis` entry.
+        installed: Vec<crate::mcp_clients::McpClient>,
         markers: Vec<String>,
     },
     /// Generate a fresh random MCP server token and persist it. Wipes

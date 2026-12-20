@@ -176,6 +176,10 @@ impl Oryxis {
                     // shared builder, Enter picks the ringed host, and
                     // the search field keeps the caret (`has_input`).
                     | Modal::SyncHostPicker
+                    // "Connect a client": the client rows and their
+                    // Install / Copy, the selected client's setup, Done.
+                    // No default row: Enter must not install anywhere.
+                    | Modal::McpConnect
                     // The "New vault" form: its name field, the settings
                     // picker, Create (the default row) and Cancel.
                     | Modal::VaultDialog
@@ -247,6 +251,8 @@ impl Oryxis {
                     | Modal::HighlightRuleEditor
                     // The host picker's search field.
                     | Modal::SyncHostPicker
+                    // The vault-password confirm field.
+                    | Modal::McpConnect
                     // The theme picker's filter field.
                     | Modal::ThemePicker
                     // The vault's name field.

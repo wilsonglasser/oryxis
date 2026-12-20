@@ -64,6 +64,19 @@ impl Oryxis {
                     if self.vaults.cur().mcp.allow_downloads { "true" } else { "false" },
                 );
             }
+            McpMessage::OpenMcpConnect => {
+                let mcp = &mut self.vaults.cur_mut().mcp;
+                mcp.connect_open = true;
+                mcp.show_info = false;
+                mcp.config_copied = false;
+                mcp.install_status = None;
+                // Fresh answer on every open: a client installed (or an
+                // entry added by hand) since the last look moves up.
+                return self.mcp_detect_clients();
+            }
+            McpMessage::CloseMcpConnect => {
+                self.mcp_close_connect();
+            }
             McpMessage::HideMcpInfo => {
                 self.vaults.cur_mut().mcp.show_info = false;
                 self.vaults.cur_mut().mcp.config_copied = false;
@@ -135,7 +148,7 @@ impl Oryxis {
                 self.mcp_select_client_quietly(client);
                 return self.handle_mcp(McpMessage::InstallMcpConfig);
             }
-            McpMessage::McpClientsDetected { wsl, found, markers } => {
+            McpMessage::McpClientsDetected { wsl, found, installed, markers } => {
                 // An answer for the other target is stale: the toggle
                 // moved while the distro was being asked.
                 if wsl != self.vaults.cur().mcp.target_wsl {
@@ -143,6 +156,7 @@ impl Oryxis {
                 }
                 self.vaults.cur_mut().mcp.detecting = false;
                 self.vaults.cur_mut().mcp.detected = found;
+                self.vaults.cur_mut().mcp.installed = installed;
                 self.vaults.cur_mut().mcp.wsl_markers = markers;
                 // A client that cannot exist on this target (the desktop
                 // app inside a distro) falls back to the default row.
@@ -153,6 +167,14 @@ impl Oryxis {
                 }
             }
             McpMessage::InstallMcpConfigResult(result) => {
+                // The config now carries the entry: the row moves up to
+                // the installed ones without waiting for a re-detection.
+                if result.is_ok() {
+                    let client = self.vaults.cur().mcp.client;
+                    if !self.vaults.cur().mcp.installed.contains(&client) {
+                        self.vaults.cur_mut().mcp.installed.push(client);
+                    }
+                }
                 self.vaults.cur_mut().mcp.install_status = Some(result);
             }
             McpMessage::RegenerateMcpToken => {
@@ -283,6 +305,19 @@ impl Oryxis {
         self.vaults.cur_mut().mcp.server_token = token;
     }
 
+    /// Close the "Connect a client" dialog (Done, the scrim, Esc). The
+    /// revealed token is masked again: the reveal is for the moment of
+    /// copying it, not a state the page keeps.
+    pub(crate) fn mcp_close_connect(&mut self) {
+        let mcp = &mut self.vaults.cur_mut().mcp;
+        mcp.connect_open = false;
+        mcp.show_info = false;
+        mcp.config_copied = false;
+        mcp.token_visible = false;
+        mcp.vault_pw_prompt = None;
+        mcp.vault_pw_error = false;
+    }
+
     /// Point Copy / Install at `client` from its row on the list. The
     /// open setup panel follows (it shows the selected client), but a
     /// closed one stays closed. The verdict of the previous client's
@@ -307,12 +342,15 @@ impl Oryxis {
             async move {
                 if wsl {
                     let (found, markers) = crate::mcp::detect_wsl_clients();
-                    (found, markers)
+                    let installed = crate::mcp::detect_wsl_installed(&markers);
+                    (found, installed, markers)
                 } else {
-                    (crate::mcp::detect_native_clients(), Vec::new())
+                    (crate::mcp::detect_native_clients(), crate::mcp::detect_native_installed(), Vec::new())
                 }
             },
-            move |(found, markers)| Message::Mcp(McpMessage::McpClientsDetected { wsl, found, markers }),
+            move |(found, installed, markers)| {
+                Message::Mcp(McpMessage::McpClientsDetected { wsl, found, installed, markers })
+            },
         )
     }
 }

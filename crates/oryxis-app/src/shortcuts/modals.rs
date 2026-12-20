@@ -82,6 +82,9 @@ impl Oryxis {
             Modal::SyncHostPicker => {
                 self.vaults.cur().sync.sftp.picker_open || self.vaults.cur().sync.relay_deploy.picker_open
             }
+            // The render site's predicate: the dialog draws on the
+            // Settings page only.
+            Modal::McpConnect => self.mcp_connect_shown(),
             Modal::VaultDialog => self.vault_dialog.is_some(),
             Modal::HostTransfer => self.host_transfer.is_some(),
         }
@@ -270,6 +273,8 @@ impl Oryxis {
                 self.vaults.cur_mut().sync.relay_deploy.picker_open = false;
                 self.vaults.cur_mut().sync.relay_deploy.picker_search.clear();
             }
+            // Mirrors CloseMcpConnect.
+            Modal::McpConnect => self.mcp_close_connect(),
             // Mirrors CancelVaultDialog: nothing was made.
             Modal::VaultDialog => self.vault_dialog = None,
             // Mirrors CancelHostTransfer: a worker already writing still
