@@ -5,44 +5,26 @@
 use super::*;
 use iced::widget::column;
 
-use crate::mcp::{client_path_hint, mcp_config_snippet_display, token_mask};
+use crate::mcp::{client_path_hint, client_path_hint_short, mcp_config_snippet_display, token_mask};
 use crate::mcp_clients::McpClient;
 
 impl Oryxis {
-    /// Standalone MCP Server settings section. Was nested inside the
-    /// Security panel in 0.6 when MCP shipped with the installer; in
-    /// 0.7 it lives in its own Settings sidebar entry because the
-    /// plugin distribution + setup-guide affordances deserve room
-    /// without competing with the Security toggles.
+    /// Standalone MCP Server settings section: the server and its
+    /// opt-ins on top, then the "Connect a client" list (the AI clients
+    /// found on this computer first, each with Install; the others with
+    /// Copy), then the selected client's setup by hand.
     pub(super) fn view_settings_mcp(&self) -> Element<'_, Message> {
-        // Keyboard rows are recorded in visual order: the guide button
-        // is defined here but only recorded (slot-wrapped) at its use
-        // site below, after the server toggle.
+        // Keyboard rows are recorded in visual order.
         self.keynav_settings_reset();
         // The MCP plugin is managed (installed / updated) from the
         // Plugins screen; the server's own on/off lives here.
-        let mcp_guide_btn = button(
-            container(text(crate::i18n::t("mcp_setup_guide")).size(12).color(OryxisColors::t().accent))
-                .padding(Padding { top: 6.0, right: 16.0, bottom: 6.0, left: 16.0 }),
-        )
-        .on_press(if self.vaults.cur().mcp.show_info { Message::Mcp(McpMessage::HideMcpInfo) } else { Message::Mcp(McpMessage::ShowMcpInfo) })
-        .style(|_, status| {
-            let bg = match status {
-                BtnStatus::Hovered => Color { a: 0.1, ..OryxisColors::t().accent },
-                _ => Color::TRANSPARENT,
-            };
-            button::Style {
-                background: Some(Background::Color(bg)),
-                border: Border { radius: Radius::from(6.0), color: OryxisColors::t().accent, width: 1.0 },
-                ..Default::default()
-            }
-        });
-        let mut mcp_col = column![
+        let mcp_col = column![
             self.nav_toggle_row(
                 crate::i18n::t("mcp_server"),
                 self.vaults.cur().mcp.server_enabled,
                 Message::Mcp(McpMessage::ToggleMcpServer),
             ),
+            text(crate::i18n::t("mcp_server_desc")).size(11).color(OryxisColors::t().text_muted),
             Space::new().height(12),
             // The write opt-in: the server reads the setting per call, so
             // flipping it needs no restart on either side.
@@ -72,38 +54,39 @@ impl Oryxis {
                 Message::Mcp(McpMessage::ToggleMcpAllowDownloads),
             ),
             text(crate::i18n::t("mcp_allow_downloads_desc")).size(11).color(OryxisColors::t().text_muted),
-            Space::new().height(12),
-            dir_row(vec![
-                text(crate::i18n::t("mcp_server_desc")).size(11).color(OryxisColors::t().text_muted).boxed(),
-                Space::new().width(Length::Fill).boxed(),
-                self.settings_nav_slot_labeled(
-                    crate::i18n::t("mcp_setup_guide"),
-                    crate::keynav::RowAction::activate(if self.vaults.cur().mcp.show_info {
-                        Message::Mcp(McpMessage::HideMcpInfo)
-                    } else {
-                        Message::Mcp(McpMessage::ShowMcpInfo)
-                    }),
-                    6.0,
-                    mcp_guide_btn.boxed(),
-                ),
-            ]).align_y(iced::Alignment::Center),
         ];
+
+        let mut page = column![
+            panel_section(mcp_col),
+            Space::new().height(24),
+            mcp_clients_panel(self),
+        ]
+        .width(Length::Fill)
+        .align_x(dir_align_x());
+
+        // The selected client's setup by hand (token, snippet, path,
+        // vault password), or a line saying a row opens it.
+        page = page.push(Space::new().height(16).boxed());
         if self.vaults.cur().mcp.show_info {
-            mcp_col = mcp_col
-                .push(Space::new().height(12).boxed())
-                .push(mcp_info_panel(self));
+            page = page.push(mcp_info_panel(self));
+        } else {
+            page = page.push(
+                container(
+                    text(crate::i18n::t("mcp_select_client_hint"))
+                        .size(12)
+                        .color(OryxisColors::t().text_muted),
+                )
+                .width(Length::Fill)
+                .center_x(Length::Fill)
+                .padding(Padding { top: 12.0, right: 0.0, bottom: 12.0, left: 0.0 })
+                .boxed(),
+            );
         }
+        page = page.push(Space::new().height(24).boxed());
 
         scrollable(
-            container(
-                column![
-                    panel_section(mcp_col),
-                    Space::new().height(24),
-                ]
-                .width(Length::Fill)
-                .align_x(dir_align_x()),
-            )
-            .padding(Padding { top: 24.0, right: 24.0, bottom: 24.0, left: 24.0 }),
+            container(page)
+                .padding(Padding { top: 24.0, right: 24.0, bottom: 24.0, left: 24.0 }),
         )
         // Stable id so the keyboard router can keep the selected row
         // in view.
@@ -114,35 +97,244 @@ impl Oryxis {
     }
 }
 
-/// A selectable chip (the Native / WSL target and the AI client rows):
-/// filled with the accent while selected, hover feedback otherwise.
-fn chip_btn<'a>(label: Element<'a, Message>, selected: bool, msg: Message) -> Element<'a, Message> {
-    button(container(label).padding(Padding { top: 4.0, right: 14.0, bottom: 4.0, left: 14.0 }))
-        .on_press(msg)
-        .style(move |_, status| {
-            let bg = if selected {
-                OryxisColors::t().accent
-            } else if matches!(status, BtnStatus::Hovered) {
-                OryxisColors::t().bg_hover
-            } else {
-                Color::TRANSPARENT
-            };
-            button::Style {
-                background: Some(Background::Color(bg)),
-                border: Border { radius: Radius::from(6.0), color: OryxisColors::t().border, width: 1.0 },
-                ..Default::default()
-            }
-        })
-        .boxed()
+/// The client's icon on the "Connect a client" list. Lucide has no
+/// brand marks (bar GitHub's), so each gets the closest generic glyph.
+fn client_icon(client: McpClient) -> iced::widget::Text<'static> {
+    use iced_fonts::lucide;
+    match client {
+        McpClient::ClaudeCode => lucide::square_terminal(),
+        McpClient::ClaudeDesktop => lucide::app_window(),
+        McpClient::Codex => lucide::code_xml(),
+        McpClient::Cursor => lucide::mouse_pointer_two(),
+        McpClient::GeminiCli => lucide::sparkles(),
+        McpClient::Copilot => lucide::github(),
+        McpClient::Windsurf => lucide::wind(),
+    }
 }
 
-/// Text colour on a chip: inverted on the accent fill.
-fn chip_text_color(selected: bool) -> Color {
-    if selected {
-        OryxisColors::t().bg_primary
+/// A small outlined action button (Install / Copy on a client row).
+fn row_action_btn<'a>(label: String, color: Color, msg: Option<Message>) -> Element<'a, Message> {
+    button(
+        container(text(label).size(12).color(color))
+            .padding(Padding { top: 5.0, right: 14.0, bottom: 5.0, left: 14.0 }),
+    )
+    .on_press_maybe(msg)
+    .style(move |_, status| {
+        let bg = match status {
+            BtnStatus::Hovered => Color { a: 0.12, ..color },
+            BtnStatus::Pressed => Color { a: 0.2, ..color },
+            _ => OryxisColors::t().bg_surface,
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            border: Border { radius: Radius::from(6.0), color: OryxisColors::t().border, width: 1.0 },
+            ..Default::default()
+        }
+    })
+    .boxed()
+}
+
+/// One client on the "Connect a client" list: icon, name and where its
+/// config lives, then the action. A detected client gets Install (it
+/// writes into the client's own file); an undetected one says so and
+/// offers Copy. Clicking the row itself opens the client's setup below.
+fn client_row<'a>(app: &'a Oryxis, client: McpClient, detected: bool, first: bool) -> Element<'a, Message> {
+    let mcp = &app.vaults.cur().mcp;
+    let selected = mcp.show_info && mcp.client == client;
+    let path = client_path_hint_short(client, mcp.target_wsl, &mcp.wsl_markers);
+    let subtitle = if detected {
+        crate::i18n::t_fill("mcp_row_edits", &[("path", &path)])
     } else {
-        OryxisColors::t().text_secondary
+        crate::i18n::t_fill("mcp_row_copy_into", &[("path", &path)])
+    };
+    let name_color = if selected { OryxisColors::t().accent } else { OryxisColors::t().text_primary };
+
+    let info = dir_row(vec![
+        container(client_icon(client).size(18).color(name_color))
+            .width(28)
+            .center_x(28)
+            .boxed(),
+        Space::new().width(10).boxed(),
+        column![
+            text(client.name()).size(13).color(name_color),
+            Space::new().height(2),
+            text(subtitle).size(11).color(OryxisColors::t().text_muted),
+        ]
+        .width(Length::Fill)
+        .align_x(dir_align_x())
+        .boxed(),
+    ])
+    .align_y(iced::Alignment::Center);
+
+    let select_msg = Message::Mcp(McpMessage::SetMcpClient(client));
+    let select_btn: Element<'_, Message> = button(
+        container(info)
+            .width(Length::Fill)
+            .padding(Padding { top: 10.0, right: 8.0, bottom: 10.0, left: 8.0 }),
+    )
+    .on_press(select_msg.clone())
+    .padding(0)
+    .width(Length::Fill)
+    .style(move |_, status| {
+        let bg = if selected {
+            Color { a: 0.12, ..OryxisColors::t().accent }
+        } else {
+            match status {
+                BtnStatus::Hovered => OryxisColors::t().bg_hover,
+                BtnStatus::Pressed => Color { a: 0.18, ..OryxisColors::t().accent },
+                _ => Color::TRANSPARENT,
+            }
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            border: Border { radius: Radius::from(8.0), ..Default::default() },
+            ..Default::default()
+        }
+    })
+    .boxed();
+    // The first row carries the section's search label, so a search for
+    // "connect a client" (or a client's name, via the keywords) lands
+    // on the list.
+    let select_slot = if first {
+        app.settings_nav_slot_labeled(
+            crate::i18n::t("mcp_connect_title"),
+            crate::keynav::RowAction::activate(select_msg),
+            8.0,
+            select_btn,
+        )
+    } else {
+        app.settings_nav_slot(crate::keynav::RowAction::activate(select_msg), 8.0, select_btn)
+    };
+
+    // The verdict of the last Install / Copy belongs to the client it
+    // was for, which is always the selected one (both select it).
+    let this_client = mcp.client == client;
+    let mut items: Vec<Element<'_, Message>> = vec![select_slot, Space::new().width(8).boxed()];
+    if detected {
+        let install_msg = Message::Mcp(McpMessage::InstallMcpConfigFor(client));
+        let (label, color) = match &mcp.install_status {
+            Some(Ok(_)) if this_client => (crate::i18n::t("mcp_installed").to_string(), OryxisColors::t().success),
+            Some(Err(_)) if this_client => (crate::i18n::t("mcp_install_failed").to_string(), OryxisColors::t().error),
+            _ => (crate::i18n::t("mcp_install").to_string(), OryxisColors::t().text_primary),
+        };
+        items.push(app.settings_nav_slot(
+            crate::keynav::RowAction::activate(install_msg.clone()),
+            6.0,
+            row_action_btn(label, color, Some(install_msg)),
+        ));
+    } else {
+        items.push(
+            text(crate::i18n::t("mcp_not_found"))
+                .size(12)
+                .color(OryxisColors::t().text_muted)
+                .boxed(),
+        );
+        items.push(Space::new().width(10).boxed());
+        let copy_msg = Message::Mcp(McpMessage::CopyMcpConfigFor(client));
+        let (label, color) = if mcp.config_copied && this_client {
+            (crate::i18n::t("mcp_copied").to_string(), OryxisColors::t().success)
+        } else {
+            (crate::i18n::t("mcp_token_copy").to_string(), OryxisColors::t().text_primary)
+        };
+        items.push(app.settings_nav_slot(
+            crate::keynav::RowAction::activate(copy_msg.clone()),
+            6.0,
+            row_action_btn(label, color, Some(copy_msg)),
+        ));
     }
+    dir_row(items).align_y(iced::Alignment::Center).boxed()
+}
+
+/// "Connect a client": the AI clients this target can hold, split into
+/// the ones found on this computer (Install) and the rest (Copy).
+fn mcp_clients_panel(app: &Oryxis) -> Element<'_, Message> {
+    let mcp = &app.vaults.cur().mcp;
+    let mut col = column![
+        text(crate::i18n::t("mcp_connect_title")).size(15).color(OryxisColors::t().text_primary),
+        Space::new().height(4),
+        text(crate::i18n::t("mcp_connect_desc")).size(12).color(OryxisColors::t().text_secondary),
+    ]
+    .width(Length::Fill)
+    .align_x(dir_align_x());
+
+    // Target toggle (Native / WSL): only relevant on Windows, where the
+    // binary is an `.exe` a WSL-resident client reaches via `/mnt/c`.
+    // On other platforms there is a single target, so the toggle is
+    // omitted and `target_wsl` stays false.
+    #[cfg(target_os = "windows")]
+    {
+        let target_wsl = mcp.target_wsl;
+        fn target_btn<'a>(label: &'a str, selected: bool, msg: Message) -> Element<'a, Message> {
+            chip_btn(
+                text(label).size(11).color(chip_text_color(selected)).boxed(),
+                selected,
+                msg,
+            )
+        }
+
+        let target_row = crate::widgets::dir_row(vec![
+            text(crate::i18n::t("mcp_target_label"))
+                .size(11)
+                .color(OryxisColors::t().text_muted)
+                .boxed(),
+            Space::new().width(8).boxed(),
+            app.settings_nav_slot(
+                crate::keynav::RowAction::activate(Message::Mcp(McpMessage::SetMcpTarget(false))),
+                6.0,
+                target_btn(crate::i18n::t("mcp_target_native"), !target_wsl, Message::Mcp(McpMessage::SetMcpTarget(false))),
+            ),
+            Space::new().width(6).boxed(),
+            app.settings_nav_slot(
+                crate::keynav::RowAction::activate(Message::Mcp(McpMessage::SetMcpTarget(true))),
+                6.0,
+                target_btn(crate::i18n::t("mcp_target_wsl"), target_wsl, Message::Mcp(McpMessage::SetMcpTarget(true))),
+            ),
+        ])
+        .align_y(iced::Alignment::Center);
+
+        col = col.push(Space::new().height(12).boxed()).push(target_row.boxed());
+    }
+
+    if mcp.detecting {
+        col = col.push(Space::new().height(8).boxed()).push(
+            text(crate::i18n::t("mcp_client_detecting"))
+                .size(11)
+                .color(OryxisColors::t().text_muted)
+                .boxed(),
+        );
+    }
+
+    let clients: Vec<McpClient> = if mcp.target_wsl {
+        McpClient::available_in_wsl()
+    } else {
+        McpClient::available()
+    };
+    let (found, other): (Vec<McpClient>, Vec<McpClient>) =
+        clients.into_iter().partition(|c| mcp.detected.contains(c));
+
+    let mut first = true;
+    if !found.is_empty() {
+        col = col
+            .push(Space::new().height(14).boxed())
+            .push(group_heading(crate::i18n::t("mcp_on_this_computer")))
+            .push(Space::new().height(4).boxed());
+        for c in found {
+            col = col.push(client_row(app, c, true, first)).push(Space::new().height(2).boxed());
+            first = false;
+        }
+    }
+    if !other.is_empty() {
+        col = col
+            .push(Space::new().height(14).boxed())
+            .push(group_heading(crate::i18n::t("mcp_other_clients")))
+            .push(Space::new().height(4).boxed());
+        for c in other {
+            col = col.push(client_row(app, c, false, first)).push(Space::new().height(2).boxed());
+            first = false;
+        }
+    }
+
+    panel_section(col)
 }
 
 /// Monospaced code block widget.
@@ -163,7 +355,8 @@ fn code_block<'a>(content: &str) -> Element<'a, Message> {
     .boxed()
 }
 
-/// The expandable MCP info panel shown inside the MCP Server settings.
+/// The selected client's setup by hand, under the client list: token,
+/// snippet, config path, vault password, and Install / Copy / Close.
 /// Takes the app so every interactive control can record a settings
 /// keynav slot, which also means construction below strictly follows
 /// visual order.
@@ -310,119 +503,20 @@ fn mcp_info_panel(app: &crate::app::Oryxis) -> Element<'_, Message> {
         .boxed()
     }
 
+    // Header: the selected client, with the line from the detection
+    // when it was not found (Install is unavailable for it).
     let mut info_col = column![
-        text(crate::i18n::t("mcp_info_title")).size(14).color(OryxisColors::t().text_primary),
-        Space::new().height(8),
-        text(crate::i18n::t("mcp_info_desc")).size(12).color(OryxisColors::t().text_secondary),
-    ];
-
-    // Target toggle (Native / WSL): only relevant on Windows, where the
-    // binary is an `.exe` a WSL-resident client reaches via `/mnt/c`.
-    // On other platforms there is a single target, so the toggle is
-    // omitted and `target_wsl` stays false.
-    #[cfg(target_os = "windows")]
-    {
-        fn target_btn<'a>(label: &'a str, selected: bool, msg: Message) -> Element<'a, Message> {
-            chip_btn(
-                text(label).size(11).color(chip_text_color(selected)).boxed(),
-                selected,
-                msg,
-            )
-        }
-
-        let target_row = crate::widgets::dir_row(vec![
-            text(crate::i18n::t("mcp_target_label"))
-                .size(11)
-                .color(OryxisColors::t().text_muted)
-                .boxed(),
+        dir_row(vec![
+            client_icon(client).size(16).color(OryxisColors::t().accent).boxed(),
             Space::new().width(8).boxed(),
-            app.settings_nav_slot(
-                crate::keynav::RowAction::activate(Message::Mcp(McpMessage::SetMcpTarget(false))),
-                6.0,
-                target_btn(crate::i18n::t("mcp_target_native"), !target_wsl, Message::Mcp(McpMessage::SetMcpTarget(false))),
-            ),
-            Space::new().width(6).boxed(),
-            app.settings_nav_slot(
-                crate::keynav::RowAction::activate(Message::Mcp(McpMessage::SetMcpTarget(true))),
-                6.0,
-                target_btn(crate::i18n::t("mcp_target_wsl"), target_wsl, Message::Mcp(McpMessage::SetMcpTarget(true))),
-            ),
+            text(client.name()).size(14).color(OryxisColors::t().text_primary).boxed(),
         ])
-        .align_y(iced::Alignment::Center);
-
-        info_col = info_col.push(Space::new().height(12).boxed()).push(target_row.boxed());
-    }
-
-    // Client row: one chip per AI client this target can hold, the
-    // detected ones marked, the selected one filled. The first chip
-    // carries the labeled slot so the settings search can reveal the
-    // row. Below it, one line says what the detection found about the
-    // selected client (or that it is still looking).
-    let clients: Vec<McpClient> = if target_wsl {
-        McpClient::available_in_wsl()
-    } else {
-        McpClient::available()
-    };
-    let mut client_items: Vec<Element<'_, Message>> = vec![
-        text(crate::i18n::t("mcp_clients_label"))
-            .size(11)
-            .color(OryxisColors::t().text_muted)
-            .boxed(),
-        Space::new().width(8).boxed(),
+        .align_y(iced::Alignment::Center),
     ];
-    for (i, c) in clients.iter().copied().enumerate() {
-        let selected = c == client;
-        let detected = app.vaults.cur().mcp.detected.contains(&c);
-        let msg = Message::Mcp(McpMessage::SetMcpClient(c));
-        let mut label_items: Vec<Element<'_, Message>> = Vec::new();
-        if detected {
-            // A dot a reader scans faster than a word; the word is the
-            // tooltip.
-            label_items.push(
-                text("\u{25CF}")
-                    .size(9)
-                    .color(if selected { OryxisColors::t().bg_primary } else { OryxisColors::t().success })
-                    .boxed(),
-            );
-            label_items.push(Space::new().width(5).boxed());
-        }
-        label_items.push(text(c.name()).size(11).color(chip_text_color(selected)).boxed());
-        let chip = chip_btn(
-            crate::widgets::dir_row(label_items).align_y(iced::Alignment::Center).boxed(),
-            selected,
-            msg.clone(),
-        );
-        let chip = if detected {
-            crate::views::terminal::icon_tooltip(chip, crate::i18n::t("mcp_client_detected"))
-        } else {
-            chip
-        };
-        let action = crate::keynav::RowAction::activate(msg);
-        let slot = if i == 0 {
-            app.settings_nav_slot_labeled(crate::i18n::t("mcp_clients_label"), action, 6.0, chip)
-        } else {
-            app.settings_nav_slot(action, 6.0, chip)
-        };
-        if i > 0 {
-            client_items.push(Space::new().width(6).boxed());
-        }
-        client_items.push(slot);
-    }
-    let client_row = crate::widgets::dir_row(client_items)
-        .align_y(iced::Alignment::Center)
-        .wrap();
-    info_col = info_col.push(Space::new().height(12).boxed()).push(client_row.boxed());
-    if app.vaults.cur().mcp.detecting {
-        info_col = info_col.push(Space::new().height(4).boxed()).push(
-            text(crate::i18n::t("mcp_client_detecting"))
-                .size(10)
-                .color(OryxisColors::t().text_muted)
-                .boxed(),
-        );
-    } else if !client_detected {
-        info_col = info_col.push(Space::new().height(4).boxed()).push(
+    if !client_detected && !app.vaults.cur().mcp.detecting {
+        info_col = info_col.push(Space::new().height(6).boxed()).push(
             text(crate::i18n::t("mcp_client_not_detected").replace("{client}", client.name()))
-                .size(10)
+                .size(11)
                 .color(OryxisColors::t().warning)
                 .boxed(),
         );

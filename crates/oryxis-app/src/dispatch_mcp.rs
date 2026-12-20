@@ -64,11 +64,6 @@ impl Oryxis {
                     if self.vaults.cur().mcp.allow_downloads { "true" } else { "false" },
                 );
             }
-            McpMessage::ShowMcpInfo => {
-                self.vaults.cur_mut().mcp.show_info = true;
-                self.vaults.cur_mut().mcp.config_copied = false;
-                return self.mcp_detect_clients();
-            }
             McpMessage::HideMcpInfo => {
                 self.vaults.cur_mut().mcp.show_info = false;
                 self.vaults.cur_mut().mcp.config_copied = false;
@@ -120,9 +115,25 @@ impl Oryxis {
                 return self.mcp_detect_clients();
             }
             McpMessage::SetMcpClient(client) => {
-                self.vaults.cur_mut().mcp.client = client;
-                self.vaults.cur_mut().mcp.config_copied = false;
-                self.vaults.cur_mut().mcp.install_status = None;
+                let mcp = &mut self.vaults.cur_mut().mcp;
+                if mcp.show_info && mcp.client == client {
+                    mcp.show_info = false;
+                } else {
+                    mcp.show_info = true;
+                    if mcp.client != client {
+                        mcp.client = client;
+                        mcp.config_copied = false;
+                        mcp.install_status = None;
+                    }
+                }
+            }
+            McpMessage::CopyMcpConfigFor(client) => {
+                self.mcp_select_client_quietly(client);
+                return self.handle_mcp(McpMessage::CopyMcpConfig);
+            }
+            McpMessage::InstallMcpConfigFor(client) => {
+                self.mcp_select_client_quietly(client);
+                return self.handle_mcp(McpMessage::InstallMcpConfig);
             }
             McpMessage::McpClientsDetected { wsl, found, markers } => {
                 // An answer for the other target is stale: the toggle
@@ -272,11 +283,24 @@ impl Oryxis {
         self.vaults.cur_mut().mcp.server_token = token;
     }
 
+    /// Point Copy / Install at `client` from its row on the list. The
+    /// open setup panel follows (it shows the selected client), but a
+    /// closed one stays closed. The verdict of the previous client's
+    /// Copy / Install would read as this one's, so it goes.
+    fn mcp_select_client_quietly(&mut self, client: crate::mcp_clients::McpClient) {
+        let mcp = &mut self.vaults.cur_mut().mcp;
+        if mcp.client != client {
+            mcp.client = client;
+            mcp.config_copied = false;
+            mcp.install_status = None;
+        }
+    }
+
     /// Ask which AI clients are installed for the current target, off
     /// the UI thread: the native check is a few `stat`s, the WSL one a
     /// `wsl.exe` spawn. The answer carries the target it was asked
     /// about so a toggle flipped meanwhile drops it.
-    fn mcp_detect_clients(&mut self) -> Task<Message> {
+    pub(crate) fn mcp_detect_clients(&mut self) -> Task<Message> {
         self.vaults.cur_mut().mcp.detecting = true;
         let wsl = self.vaults.cur().mcp.target_wsl;
         Task::perform(

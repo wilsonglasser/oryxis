@@ -26,18 +26,19 @@ impl Oryxis {
                 // Land the cursor on the first match in the OPEN section
                 // if it has one (don't yank the user's section); else
                 // open the document-first matching section.
+                let mut switched = Task::none();
                 match ordered.iter().position(|(s, _)| *s == self.settings_section) {
                     Some(idx) => self.settings_active_match = idx,
                     None => {
                         self.settings_active_match = 0;
-                        self.switch_settings_section_for_search(ordered[0].0);
+                        switched = self.switch_settings_section_for_search(ordered[0].0);
                     }
                 }
                 // Keep the active match in view as the query narrows
                 // (JetBrains-style). Scrolling the content pane doesn't
                 // touch the search input's caret, so this is safe on
                 // every change.
-                return Ok(self.schedule_settings_scroll());
+                return Ok(Task::batch([switched, self.schedule_settings_scroll()]));
             }
             SettingsMessage::SettingsSearchStep(forward) => {
                 let ordered = self.settings_ordered_matches(&self.settings_search);
@@ -51,10 +52,11 @@ impl Oryxis {
                     (self.settings_active_match + n - 1) % n
                 };
                 let section = ordered[self.settings_active_match].0;
+                let mut switched = Task::none();
                 if section != self.settings_section {
-                    self.switch_settings_section_for_search(section);
+                    switched = self.switch_settings_section_for_search(section);
                 }
-                return Ok(self.schedule_settings_scroll());
+                return Ok(Task::batch([switched, self.schedule_settings_scroll()]));
             }
             SettingsMessage::RevealSetting(section, label_key) => {
                 // Palette entry point: put the setting's label in the
@@ -128,6 +130,12 @@ impl Oryxis {
                 // reopen actually re-checking.
                 if section == crate::state::SettingsSection::Sync && self.vaults.cur().sync.transport == "git" {
                     tasks.push(crate::dispatch_git_sync::git_availability_task());
+                }
+                // The MCP section lists the AI clients by whether they
+                // are installed on this computer: ask again on every
+                // visit, a client installed meanwhile moves up.
+                if section == crate::state::SettingsSection::Mcp {
+                    tasks.push(self.mcp_detect_clients());
                 }
                 // Clicking another matching section while a search is
                 // active scrolls that section's first match into view.

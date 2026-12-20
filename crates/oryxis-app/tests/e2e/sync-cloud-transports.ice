@@ -25,7 +25,7 @@ click (1338, 207)
 # per-instruction timeout instead of reporting done.
 timeout 1500
 settle
-click (60, 463)
+click (60, 487)
 settle
 # A vault's first visit to Sync opens the setup assistant: skipped here.
 click "Skip setup"

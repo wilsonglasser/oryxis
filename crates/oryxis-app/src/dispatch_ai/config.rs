@@ -58,6 +58,12 @@ impl Oryxis {
                 // the value can't be resolved.
                 let info = crate::ai::provider_from_display(&provider)
                     .unwrap_or_else(|| crate::ai::provider_info(&provider));
+                // Picking the provider already active (its chip again)
+                // changes nothing: without this guard it would put the
+                // default model back over the one the user typed.
+                if info.id == self.vaults.cur().ai.provider {
+                    return Task::none();
+                }
                 self.vaults.cur_mut().ai.provider = info.id.to_string();
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.set_setting("ai_provider", &self.vaults.cur().ai.provider);

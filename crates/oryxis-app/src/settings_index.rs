@@ -265,9 +265,8 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     e(S::Mcp, "mcp_allow_writes", "mcp allow writes create edit add hosts agent write"),
     e(S::Mcp, "mcp_allow_transfers", "mcp allow transfers upload send files sftp agent"),
     e(S::Mcp, "mcp_allow_downloads", "mcp allow downloads download save files sftp agent"),
-    e(S::Mcp, "mcp_setup_guide", "mcp setup guide help config claude cursor"),
     e(S::Mcp, "mcp_token_regenerate", "mcp token regenerate rotate reset auth"),
-    e(S::Mcp, "mcp_clients_label", "mcp install client claude code desktop codex cursor gemini copilot windsurf config register"),
+    e(S::Mcp, "mcp_connect_title", "mcp connect client setup guide help install config register claude code desktop codex cursor gemini copilot windsurf"),
     // ── SFTP ───────────────────────────────────────────────────────
     e(S::Sftp, "setting_sftp_dir_double_click", "sftp double click folder directory open enter transfer filezilla action"),
     e(S::Sftp, "setting_sftp_file_double_click", "sftp double click file open edit transfer download upload filezilla action"),

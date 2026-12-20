@@ -162,7 +162,16 @@ impl Oryxis {
                 );
             }
 
+            let mut prev_group: Option<u8> = None;
             for (label, section) in items {
+                // Breathing room between groups (everyday, security,
+                // features, system): the tree reads as a few short lists
+                // instead of one long one, without headers to translate.
+                let group = settings_section_group(section);
+                if prev_group.is_some_and(|g| g != group) {
+                    col = col.push(Space::new().height(10).boxed());
+                }
+                prev_group = Some(group);
                 let is_active = self.settings_section == section;
                 let kb_selected = kb_sel == Some(section);
                 let hits = counts.get(&section).copied().unwrap_or(0);
@@ -181,8 +190,11 @@ impl Oryxis {
                 } else {
                     OryxisColors::t().text_secondary
                 };
-                let mut row_items: Vec<Element<'_, Message>> =
-                    vec![text(label).size(13).color(fg).boxed()];
+                let mut row_items: Vec<Element<'_, Message>> = vec![
+                    settings_section_icon(section).size(15).color(fg).boxed(),
+                    Space::new().width(10).boxed(),
+                    text(label).size(13).color(fg).boxed(),
+                ];
                 if searching && hits > 0 {
                     // Match-count badge: the tree's "this section
                     // contains matches" signal.
@@ -198,7 +210,7 @@ impl Oryxis {
                     container(dir_row(row_items).align_y(iced::Alignment::Center))
                         .width(Length::Fill)
                         .align_x(crate::widgets::dir_align_x())
-                        .padding(Padding { top: 12.0, right: 16.0, bottom: 12.0, left: 16.0 }),
+                        .padding(Padding { top: 10.0, right: 14.0, bottom: 10.0, left: 14.0 }),
                 )
                 .on_press(Message::Settings(SettingsMessage::ChangeSettingsSection(section)))
                 // Zero the button's default padding so the container's
@@ -313,6 +325,103 @@ impl Oryxis {
             page = page.push(sync_host_picker_modal(self, target));
         }
         page.boxed()
+    }
+}
+
+/// A selectable chip (the AI provider picker, the MCP Native / WSL
+/// target): filled with the accent while selected, hover feedback
+/// otherwise.
+pub(crate) fn chip_btn<'a>(label: Element<'a, Message>, selected: bool, msg: Message) -> Element<'a, Message> {
+    button(container(label).padding(Padding { top: 4.0, right: 14.0, bottom: 4.0, left: 14.0 }))
+        .on_press(msg)
+        .style(move |_, status| {
+            let bg = if selected {
+                OryxisColors::t().accent
+            } else if matches!(status, BtnStatus::Hovered) {
+                OryxisColors::t().bg_hover
+            } else {
+                Color::TRANSPARENT
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                border: Border { radius: Radius::from(6.0), color: OryxisColors::t().border, width: 1.0 },
+                ..Default::default()
+            }
+        })
+        .boxed()
+}
+
+/// Text colour on a chip: inverted on the accent fill.
+pub(crate) fn chip_text_color(selected: bool) -> Color {
+    if selected {
+        OryxisColors::t().bg_primary
+    } else {
+        OryxisColors::t().text_secondary
+    }
+}
+
+/// A muted group heading over a block of rows, with the hairline under
+/// it (the MCP client list's "On this computer" / "Other clients", the
+/// AI provider groups).
+pub(crate) fn group_heading<'a>(label: &'a str) -> Element<'a, Message> {
+    iced::widget::column![
+        container(text(label).size(12).color(OryxisColors::t().text_muted))
+            .padding(Padding { top: 6.0, right: 4.0, bottom: 6.0, left: 4.0 }),
+        container(Space::new().height(1))
+            .width(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(OryxisColors::t().border)),
+                ..Default::default()
+            }),
+    ]
+    .width(Length::Fill)
+    .align_x(dir_align_x())
+    .boxed()
+}
+
+/// The sidebar icon of a settings section (lucide, like the main nav rail).
+pub(crate) fn settings_section_icon(section: SettingsSection) -> iced::widget::Text<'static> {
+    use iced_fonts::lucide;
+    match section {
+        SettingsSection::Interface => lucide::palette(),
+        SettingsSection::Terminal => lucide::square_terminal(),
+        SettingsSection::Connection => lucide::cable(),
+        SettingsSection::Shortcuts => lucide::keyboard(),
+        SettingsSection::Security => lucide::shield(),
+        SettingsSection::Vaults => lucide::database(),
+        SettingsSection::Plugins => lucide::puzzle(),
+        SettingsSection::AI => lucide::sparkles(),
+        SettingsSection::Mcp => lucide::plug_zap(),
+        SettingsSection::Sftp => lucide::folder_sync(),
+        SettingsSection::Monitoring => lucide::activity(),
+        SettingsSection::Sync => lucide::refresh_cw(),
+        SettingsSection::Agent => lucide::key_round(),
+        SettingsSection::Cloud => lucide::cloud(),
+        SettingsSection::Advanced => lucide::wrench(),
+        SettingsSection::About => lucide::info(),
+    }
+}
+
+/// Which visual group a section sits in on the settings sidebar: the
+/// everyday configuration, security and vaults, the feature sections,
+/// then the system ones. `settings_section_items` already lists them in
+/// this order; the sidebar only adds a gap where the group changes.
+pub(crate) fn settings_section_group(section: SettingsSection) -> u8 {
+    match section {
+        SettingsSection::Interface
+        | SettingsSection::Terminal
+        | SettingsSection::Connection
+        | SettingsSection::Shortcuts => 0,
+        SettingsSection::Security | SettingsSection::Vaults => 1,
+        SettingsSection::Plugins
+        | SettingsSection::AI
+        | SettingsSection::Mcp
+        | SettingsSection::Sftp
+        | SettingsSection::Monitoring
+        | SettingsSection::Sync
+        | SettingsSection::Agent
+        | SettingsSection::Cloud => 2,
+        SettingsSection::Advanced | SettingsSection::About => 3,
     }
 }
 

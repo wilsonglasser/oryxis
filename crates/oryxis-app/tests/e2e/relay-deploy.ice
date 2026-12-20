@@ -44,7 +44,7 @@ click (1338, 207)
 # instructions (82s -> 43s from 5 s, two clean local passes, 2026-10-20).
 timeout 1500
 settle
-click (60, 463)
+click (60, 487)
 settle
 # A vault's first visit to Sync opens the setup assistant: skipped here.
 click "Skip setup"

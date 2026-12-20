@@ -226,6 +226,12 @@ impl Oryxis {
                     {
                         tasks.push(crate::dispatch_git_sync::git_availability_task());
                     }
+                    // Same door for the MCP section: its client list
+                    // sorts by what is installed, so it needs a fresh
+                    // detection each time it is shown.
+                    if self.settings_section == crate::state::SettingsSection::Mcp {
+                        tasks.push(self.mcp_detect_clients());
+                    }
                     tasks
                 } else {
                     Vec::new()

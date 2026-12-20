@@ -19,33 +19,53 @@ impl Oryxis {
 
         if self.vaults.cur().ai.enabled {
             let current_info = crate::ai::provider_info(&self.vaults.cur().ai.provider);
-            let provider_options: Vec<String> = crate::ai::PROVIDERS
-                .iter()
-                .map(|p| p.display.to_string())
-                .collect();
-
-            let (prov_prev, prov_next) = crate::keynav::slots::cycle_pair(
-                &provider_options,
-                &current_info.display.to_string(),
-                |v| Message::Ai(AiMessage::AiProviderChanged(v)),
-            );
-            let provider_pick: Element<'_, Message> = self.settings_nav_slot_labeled(
-                t("provider"),
-                crate::keynav::RowAction::picker(prov_prev, prov_next),
-                10.0,
-                pick_list(
-                    Some(current_info.display.to_string()),
-                    provider_options,
-                    |s: &String| s.clone(),
-                ).text_size(crate::widgets::FIELD_TEXT_SIZE)
-                .on_select(|v| Message::Ai(AiMessage::AiProviderChanged(v)))
-                .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
-                .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
-                .width(220)
-                .padding(10)
-                .style(crate::widgets::rounded_pick_list_style)
-                .boxed(),
-            );
+            // The providers in groups, like an app's "add a provider"
+            // menu: the labs that make the models, the platforms that
+            // serve open models, then your own endpoint. One chip each,
+            // the active one filled; the first chip carries the
+            // "Provider" search label.
+            let mut provider_groups = iced::widget::Column::<iced::Element<'_, _>>::new()
+                .width(Length::Fill)
+                .align_x(dir_align_x());
+            let mut first = true;
+            for (heading, ids) in crate::ai::PROVIDER_GROUPS {
+                let mut chips: Vec<Element<'_, Message>> = Vec::new();
+                for id in *ids {
+                    let info = crate::ai::provider_info(id);
+                    let selected = info.id == current_info.id;
+                    let msg = Message::Ai(AiMessage::AiProviderChanged(info.id.to_string()));
+                    let chip = chip_btn(
+                        text(info.display).size(12).color(chip_text_color(selected)).boxed(),
+                        selected,
+                        msg.clone(),
+                    );
+                    let action = crate::keynav::RowAction::activate(msg);
+                    let slot = if first {
+                        self.settings_nav_slot_labeled(t("provider"), action, 6.0, chip)
+                    } else {
+                        self.settings_nav_slot(action, 6.0, chip)
+                    };
+                    first = false;
+                    if !chips.is_empty() {
+                        chips.push(Space::new().width(6).boxed());
+                    }
+                    chips.push(slot);
+                }
+                provider_groups = provider_groups
+                    .push(group_heading(t(heading)))
+                    .push(Space::new().height(8).boxed())
+                    .push(dir_row(chips).align_y(iced::Alignment::Center).wrap().boxed())
+                    .push(Space::new().height(12).boxed());
+            }
+            if current_info.kind == crate::ai::ProviderKind::Custom {
+                provider_groups = provider_groups.push(
+                    text(t("ai_providers_custom_desc"))
+                        .size(11)
+                        .color(OryxisColors::t().text_muted)
+                        .boxed(),
+                );
+            }
+            let provider_pick: Element<'_, Message> = provider_groups.boxed();
 
             let model_input: Element<'_, Message> = self.settings_nav_slot_labeled(
                 t("model"),

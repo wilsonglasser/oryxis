@@ -75,12 +75,19 @@ impl Oryxis {
     /// Switch the open Settings section during a search (auto-open /
     /// find-next crossing a section boundary): same teardown as a
     /// manual `ChangeSettingsSection` minus the message round-trip.
-    fn switch_settings_section_for_search(&mut self, section: crate::state::SettingsSection) {
+    /// Returns the MCP client detection when the search lands on that
+    /// section (its client list needs it, as on a manual switch).
+    fn switch_settings_section_for_search(&mut self, section: crate::state::SettingsSection) -> Task<Message> {
         self.settings_section = section;
         self.keynav.pick_open = false;
         self.keynav.focus = None;
         self.keynav_clear_content();
         self.keynav.settings_row_actions.borrow_mut().clear();
+        if section == crate::state::SettingsSection::Mcp {
+            self.mcp_detect_clients()
+        } else {
+            Task::none()
+        }
     }
 
     /// Fire `RevealSettingScroll` after a short delay so the target

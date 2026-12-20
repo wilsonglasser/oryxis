@@ -427,6 +427,23 @@ fn client_config_path(client: McpClient) -> Result<std::path::PathBuf, String> {
         .ok_or_else(|| format!("{} is not available on this platform", client.name()))
 }
 
+/// [`client_path_hint`] with the home folder written as `~`, the
+/// compact form the client list's rows show (the setup panel keeps the
+/// full path, which is the one to paste into a file dialog).
+pub(crate) fn client_path_hint_short(client: McpClient, wsl: bool, wsl_markers: &[String]) -> String {
+    let full = client_path_hint(client, wsl, wsl_markers);
+    if wsl {
+        return full;
+    }
+    match home_dir_for_config() {
+        Ok(home) => match std::path::Path::new(&full).strip_prefix(&home) {
+            Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+            Err(_) => full,
+        },
+        Err(_) => full,
+    }
+}
+
 /// The on-screen hint for where `client`'s config lives: the resolved
 /// native path, or the distro-relative one for the WSL target.
 pub(crate) fn client_path_hint(client: McpClient, wsl: bool, wsl_markers: &[String]) -> String {
