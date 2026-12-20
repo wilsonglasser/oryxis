@@ -286,6 +286,17 @@ pub(crate) fn cycle_pair<T: Clone + PartialEq>(
     )
 }
 
+/// Stable ids for the modal-layer rows, by recording index, so a
+/// keep-in-view operation can find the ringed row in the laid-out tree
+/// (`widget::Id::new` only takes `&'static str`). Rows past the table
+/// are simply not scrolled to.
+const MODAL_NAV_ROW_IDS: [&str; 64] = ["modal-nav-row-0", "modal-nav-row-1", "modal-nav-row-2", "modal-nav-row-3", "modal-nav-row-4", "modal-nav-row-5", "modal-nav-row-6", "modal-nav-row-7", "modal-nav-row-8", "modal-nav-row-9", "modal-nav-row-10", "modal-nav-row-11", "modal-nav-row-12", "modal-nav-row-13", "modal-nav-row-14", "modal-nav-row-15", "modal-nav-row-16", "modal-nav-row-17", "modal-nav-row-18", "modal-nav-row-19", "modal-nav-row-20", "modal-nav-row-21", "modal-nav-row-22", "modal-nav-row-23", "modal-nav-row-24", "modal-nav-row-25", "modal-nav-row-26", "modal-nav-row-27", "modal-nav-row-28", "modal-nav-row-29", "modal-nav-row-30", "modal-nav-row-31", "modal-nav-row-32", "modal-nav-row-33", "modal-nav-row-34", "modal-nav-row-35", "modal-nav-row-36", "modal-nav-row-37", "modal-nav-row-38", "modal-nav-row-39", "modal-nav-row-40", "modal-nav-row-41", "modal-nav-row-42", "modal-nav-row-43", "modal-nav-row-44", "modal-nav-row-45", "modal-nav-row-46", "modal-nav-row-47", "modal-nav-row-48", "modal-nav-row-49", "modal-nav-row-50", "modal-nav-row-51", "modal-nav-row-52", "modal-nav-row-53", "modal-nav-row-54", "modal-nav-row-55", "modal-nav-row-56", "modal-nav-row-57", "modal-nav-row-58", "modal-nav-row-59", "modal-nav-row-60", "modal-nav-row-61", "modal-nav-row-62", "modal-nav-row-63"];
+
+/// The id [`crate::app::Oryxis::modal_nav_ring_at`] gives row `idx`.
+pub(crate) fn modal_nav_row_id(idx: usize) -> Option<&'static str> {
+    MODAL_NAV_ROW_IDS.get(idx).copied()
+}
+
 impl crate::app::Oryxis {
     /// Clear the modal-layer recording. Every navigable modal / menu
     /// view calls this first (only one such surface renders per
@@ -387,7 +398,14 @@ impl crate::app::Oryxis {
                 crate::theme::OryxisColors::t().accent
             }
         });
-        crate::widgets::select_ring_opt(el, radius, color)
+        let el = crate::widgets::select_ring_opt(el, radius, color);
+        // Every row reports its bounds under its index's id (always, so
+        // the tree keeps one shape): the ring moving into a scrolled
+        // list scrolls just enough to keep the row on screen.
+        match modal_nav_row_id(idx) {
+            Some(id) => crate::widgets::report_container_id(id, el),
+            None => el,
+        }
     }
 
     /// `modal_nav_slot` that also marks this row as the surface

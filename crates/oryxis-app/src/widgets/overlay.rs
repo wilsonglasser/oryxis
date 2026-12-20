@@ -580,6 +580,108 @@ pub(crate) fn scroll_into_view_task(
     .discard()
 }
 
+/// Scroll whichever scrollable holds the row marked `target_id` (via
+/// [`report_container_id`]) just enough to show the whole row with
+/// `margin` px to spare, and not at all when it already shows: the
+/// keyboard ring walking a list inside a dialog. With nested
+/// scrollables the innermost one holding the row moves. Two passes like
+/// [`scroll_into_view_task`]: measure during `operate`, then scroll.
+pub(crate) fn keep_in_view_task(target_id: &'static str, margin: f32) -> iced::Task<crate::app::Message> {
+    use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, Scrollable};
+    use iced::advanced::widget::operation::{Animation, Outcome};
+    use iced::advanced::widget::{Id, Operation};
+    use iced::{Rectangle, Size, Vector};
+
+    struct Pane {
+        id: Id,
+        viewport_h: f32,
+        offset_y: f32,
+        content: Option<Rectangle>,
+    }
+    struct Measure {
+        target_id: Id,
+        margin: f32,
+        panes: Vec<Pane>,
+        row: Option<Rectangle>,
+    }
+    impl Operation for Measure {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+        fn scrollable(
+            &mut self,
+            id: Option<&Id>,
+            bounds: Rectangle,
+            _content: Size,
+            translation: Vector,
+            _state: &mut dyn Scrollable,
+        ) {
+            if let Some(id) = id {
+                self.panes.push(Pane { id: id.clone(), viewport_h: bounds.height, offset_y: translation.y, content: None });
+            }
+        }
+        fn container(&mut self, id: Option<&Id>, bounds: Rectangle, _viewport: &Rectangle) {
+            let Some(id) = id else { return };
+            if *id == self.target_id {
+                self.row = Some(bounds);
+            } else if let Some(pane) = self.panes.iter_mut().rev().find(|p| p.id == *id && p.content.is_none()) {
+                // The scrollable announces its content's bounds as a
+                // container under its own id, right after `scrollable`.
+                pane.content = Some(bounds);
+            }
+        }
+        fn finish(&self) -> Outcome<()> {
+            let Some(row) = self.row else { return Outcome::None };
+            let center = row.center();
+            let Some((pane, content)) = self
+                .panes
+                .iter()
+                .filter_map(|p| p.content.map(|c| (p, c)))
+                .filter(|(_, c)| c.contains(center))
+                .min_by(|(_, a), (_, b)| (a.width * a.height).total_cmp(&(b.width * b.height)))
+            else {
+                return Outcome::None;
+            };
+            let top = row.y - content.y;
+            let bottom = top + row.height;
+            let target = if top - self.margin < pane.offset_y {
+                (top - self.margin).max(0.0)
+            } else if bottom + self.margin > pane.offset_y + pane.viewport_h {
+                bottom + self.margin - pane.viewport_h
+            } else {
+                return Outcome::None;
+            };
+            Outcome::Chain(Box::new(DoScroll { scroll_id: pane.id.clone(), target }))
+        }
+    }
+
+    struct DoScroll {
+        scroll_id: Id,
+        target: f32,
+    }
+    impl Operation for DoScroll {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+        fn scrollable(
+            &mut self,
+            id: Option<&Id>,
+            bounds: Rectangle,
+            content: Size,
+            _translation: Vector,
+            state: &mut dyn Scrollable,
+        ) {
+            if id == Some(&self.scroll_id) {
+                // Instant: the ring is drawn in the very next frame.
+                state.scroll_to(AbsoluteOffset { x: None, y: Some(self.target) }, Animation::Instant, bounds, content);
+            }
+        }
+    }
+
+    iced::advanced::widget::operate(Measure { target_id: Id::new(target_id), margin, panes: Vec::new(), row: None })
+        .discard()
+}
+
 /// The terminal pane the OS input method falls back to: its drawn rect
 /// (`bounds_reporter`, filled by the pane's last draw), its emulator (for
 /// the caret cell) and the font the grid is drawn in.

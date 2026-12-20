@@ -176,6 +176,13 @@ impl Oryxis {
                     // shared builder, Enter picks the ringed host, and
                     // the search field keeps the caret (`has_input`).
                     | Modal::SyncHostPicker
+                    // "Connect a client": the client rows and their
+                    // Install / Copy, the selected client's setup, Done.
+                    // No default row: Enter must not install anywhere.
+                    | Modal::McpConnect
+                    // "Set a provider": the provider rows, the model,
+                    // URL and key fields, Save, Done. No default row.
+                    | Modal::AiProvider
                     // The "New vault" form: its name field, the settings
                     // picker, Create (the default row) and Cancel.
                     | Modal::VaultDialog
@@ -247,6 +254,10 @@ impl Oryxis {
                     | Modal::HighlightRuleEditor
                     // The host picker's search field.
                     | Modal::SyncHostPicker
+                    // The vault-password confirm field.
+                    | Modal::McpConnect
+                    // The model, URL and key fields.
+                    | Modal::AiProvider
                     // The theme picker's filter field.
                     | Modal::ThemePicker
                     // The vault's name field.
@@ -333,6 +344,14 @@ impl Oryxis {
                 // and a chord on Enter falls through to the table.
                 if surface == ModalSurface::Modal(Modal::NewTabPicker) {
                     return Some(Task::done(Message::Tabs(TabsMessage::NewTabPickerSubmit)));
+                }
+                // The Settings dialogs have no default row: Enter acts on
+                // a row the keyboard ringed, and otherwise goes on to the
+                // focused field (the API key's Save, the vault password's
+                // confirm). Falling back to row 0 would switch the
+                // provider to the first one, or toggle the first client.
+                if matches!(surface, ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider)) && !ring_shown {
+                    return None;
                 }
                 self.modal_nav_activate(surface)
             }
@@ -439,6 +458,13 @@ impl Oryxis {
     fn modal_nav_reveal(&mut self, surface: ModalSurface) -> Task<Message> {
         match surface {
             ModalSurface::Modal(Modal::McpSudoConfirm) => self.mcp_sudo_scroll_card(true),
+            // The Settings dialogs hold long lists (AI clients,
+            // providers) in their own scrollables: keep the ringed row
+            // in view, scrolling only when it is not.
+            ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider) => self
+                .modal_nav_effective(surface)
+                .and_then(crate::keynav::slots::modal_nav_row_id)
+                .map_or_else(Task::none, |id| crate::widgets::keep_in_view_task(id, 8.0)),
             _ => Task::none(),
         }
     }

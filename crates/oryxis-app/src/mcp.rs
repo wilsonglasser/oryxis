@@ -427,6 +427,23 @@ fn client_config_path(client: McpClient) -> Result<std::path::PathBuf, String> {
         .ok_or_else(|| format!("{} is not available on this platform", client.name()))
 }
 
+/// [`client_path_hint`] with the home folder written as `~`, the
+/// compact form the client list's rows show (the setup panel keeps the
+/// full path, which is the one to paste into a file dialog).
+pub(crate) fn client_path_hint_short(client: McpClient, wsl: bool, wsl_markers: &[String]) -> String {
+    let full = client_path_hint(client, wsl, wsl_markers);
+    if wsl {
+        return full;
+    }
+    match home_dir_for_config() {
+        Ok(home) => match std::path::Path::new(&full).strip_prefix(&home) {
+            Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+            Err(_) => full,
+        },
+        Err(_) => full,
+    }
+}
+
 /// The on-screen hint for where `client`'s config lives: the resolved
 /// native path, or the distro-relative one for the WSL target.
 pub(crate) fn client_path_hint(client: McpClient, wsl: bool, wsl_markers: &[String]) -> String {
@@ -496,6 +513,33 @@ pub(crate) fn detect_native_clients() -> Vec<McpClient> {
         .into_iter()
         .filter(|c| c.detected(&home))
         .collect()
+}
+
+/// The clients on this machine whose config already carries the
+/// `oryxis` entry (native target). Blocking (reads each config); call
+/// from a task, never from `view()`.
+pub(crate) fn detect_native_installed() -> Vec<McpClient> {
+    McpClient::available()
+        .into_iter()
+        .filter(|c| client_has_entry(*c))
+        .collect()
+}
+
+/// The same for the WSL distro, given the markers its detection found.
+/// Only Windows has a distro to ask.
+pub(crate) fn detect_wsl_installed(markers: &[String]) -> Vec<McpClient> {
+    #[cfg(target_os = "windows")]
+    {
+        McpClient::available_in_wsl()
+            .into_iter()
+            .filter(|c| wsl_client_has_entry(*c, markers))
+            .collect()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = markers;
+        Vec::new()
+    }
 }
 
 /// `CREATE_NO_WINDOW`: keeps `wsl.exe` from flashing a console over

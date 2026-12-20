@@ -97,6 +97,8 @@ pub(crate) struct AiState {
     /// default, because the reader was asked for and a conversation that
     /// dies with its tab is what the issue complained about.
     pub(crate) save_history: bool,
+    /// The "Set a provider" dialog over Settings > AI is open.
+    pub(crate) provider_open: bool,
 }
 
 impl Default for AiState {
@@ -111,6 +113,7 @@ impl Default for AiState {
             system_prompt: text_editor::Content::new(),
             reasoning: false,
             save_history: true,
+            provider_open: false,
         }
     }
 }

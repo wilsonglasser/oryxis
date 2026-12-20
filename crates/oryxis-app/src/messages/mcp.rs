@@ -10,10 +10,18 @@ pub enum McpMessage {
     /// Flip the opt-in that lets the server save host files on this
     /// computer (`sftp_download`).
     ToggleMcpAllowDownloads,
-    ShowMcpInfo,
+    /// Open / close the "Connect a client" dialog.
+    OpenMcpConnect,
+    CloseMcpConnect,
+    /// Close the selected client's setup panel.
     HideMcpInfo,
     CopyMcpConfig,
     InstallMcpConfig,
+    /// Copy / Install straight from a client's row on the "Connect a
+    /// client" list: selects that client (without opening its setup)
+    /// and runs the same action.
+    CopyMcpConfigFor(crate::mcp_clients::McpClient),
+    InstallMcpConfigFor(crate::mcp_clients::McpClient),
     InstallMcpConfigResult(Result<String, String>),
     /// Pick which client the snippet, Copy, and Install target: the
     /// native client (`false`) or one running inside WSL (`true`).
@@ -22,7 +30,8 @@ pub enum McpMessage {
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     SetMcpTarget(bool),
     /// Pick which AI client the snippet, path hint, Copy and Install
-    /// are for (the client row on the setup panel).
+    /// are for, and open its setup (a client row on the list). The
+    /// open client's own row closes it again.
     SetMcpClient(crate::mcp_clients::McpClient),
     /// The detection task's answer: which clients are installed for
     /// the target it was asked about (`wsl`), plus the distro's marker
@@ -31,6 +40,8 @@ pub enum McpMessage {
     McpClientsDetected {
         wsl: bool,
         found: Vec<crate::mcp_clients::McpClient>,
+        /// The clients whose config already has the `oryxis` entry.
+        installed: Vec<crate::mcp_clients::McpClient>,
         markers: Vec<String>,
     },
     /// Generate a fresh random MCP server token and persist it. Wipes

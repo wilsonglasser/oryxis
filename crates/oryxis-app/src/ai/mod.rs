@@ -162,6 +162,16 @@ pub const PROVIDERS: &[ProviderInfo] = &[
     },
 ];
 
+/// The provider picker's groups, as (heading i18n key, provider ids):
+/// the labs that make the models, the platforms that serve open models,
+/// then an endpoint of your own. Every id in [`PROVIDERS`] appears in
+/// exactly one group (pinned by a test).
+pub const PROVIDER_GROUPS: &[(&str, &[&str])] = &[
+    ("ai_providers_labs", &["anthropic", "openai", "gemini", "xai", "mistral", "deepseek"]),
+    ("ai_providers_platforms", &["openrouter", "groq", "together", "fireworks", "cerebras", "perplexity"]),
+    ("ai_providers_custom", &["custom"]),
+];
+
 pub fn provider_info(id: &str) -> &'static ProviderInfo {
     PROVIDERS
         .iter()
@@ -695,4 +705,26 @@ where
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod provider_group_tests {
+    use super::{PROVIDERS, PROVIDER_GROUPS};
+
+    #[test]
+    fn every_provider_is_in_exactly_one_group() {
+        for p in PROVIDERS {
+            let hits = PROVIDER_GROUPS
+                .iter()
+                .flat_map(|(_, ids)| ids.iter())
+                .filter(|id| **id == p.id)
+                .count();
+            assert_eq!(hits, 1, "provider {} is in {hits} picker groups", p.id);
+        }
+        for (_, ids) in PROVIDER_GROUPS {
+            for id in *ids {
+                assert!(PROVIDERS.iter().any(|p| p.id == *id), "unknown provider id {id} in a picker group");
+            }
+        }
+    }
 }

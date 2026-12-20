@@ -527,6 +527,8 @@ impl Oryxis {
                 AiMessage::ToggleAiEnabled
                 | AiMessage::ToggleAiSaveHistory
                 | AiMessage::ToggleAiReasoning
+                | AiMessage::OpenAiProvider
+                | AiMessage::CloseAiProvider
                 | AiMessage::AiProviderChanged(..)
                 | AiMessage::AiModelChanged(..)
                 | AiMessage::AiApiKeyChanged(..)

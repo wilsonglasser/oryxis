@@ -226,6 +226,14 @@ impl Oryxis {
                     {
                         tasks.push(crate::dispatch_git_sync::git_availability_task());
                     }
+                    // Same door for the AI page's MCP block: its client
+                    // list sorts by what is installed, so it needs a
+                    // fresh detection each time it is shown.
+                    if self.settings_section == crate::state::SettingsSection::AI
+                        && self.cloud_provider_installed("mcp")
+                    {
+                        tasks.push(self.mcp_detect_clients());
+                    }
                     tasks
                 } else {
                     Vec::new()

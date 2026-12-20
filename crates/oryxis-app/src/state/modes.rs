@@ -756,17 +756,17 @@ pub(crate) enum SettingsSection {
     /// Host monitoring config (issue #83), shown only while the
     /// monitoring feature is enabled in Features & Plugins.
     Monitoring,
+    /// The AI page: the assistant (provider summary with the "Set a
+    /// provider" dialog, toggles, system prompt) and, under it, the MCP
+    /// server (its opt-ins and the "Connect a client" dialog). MCP had
+    /// its own section until both moved under one roof; each block
+    /// shows only while its feature is on (AI enabled / MCP plugin
+    /// installed).
     AI,
     /// Visual + layout preferences. Absorbs the legacy "Theme" section
     /// and adds toggles for status bar visibility and (in later PRs)
     /// layout mode, tab close button position, host icon style, etc.
     Interface,
-    /// MCP server (Model Context Protocol). Was bundled into the
-    /// installer in 0.6 and lived inside the Security section; in
-    /// 0.7 it's distributed as a plugin and gets its own section
-    /// in the Settings sidebar so the setup-guide affordances and
-    /// the enable toggle aren't buried.
-    Mcp,
     Shortcuts,
     Security,
     /// Every vault this device knows: state, file, rename / lock /
@@ -810,7 +810,6 @@ impl SettingsSection {
             SettingsSection::Monitoring => "settings-monitoring-scroll",
             SettingsSection::AI => "settings-ai-scroll",
             SettingsSection::Interface => "settings-interface-scroll",
-            SettingsSection::Mcp => "settings-mcp-scroll",
             SettingsSection::Shortcuts => "settings-shortcuts-scroll",
             SettingsSection::Security => "settings-security-scroll",
             SettingsSection::Vaults => "settings-vaults-scroll",

@@ -38,7 +38,7 @@ click (1338, 207)
 timeout 1500
 settle
 # The sidebar gained "Sync" under SFTP (fixed-height rows: y 463).
-click (60, 463)
+click (60, 487)
 settle
 # A vault's first visit to Sync opens the setup assistant: skipped here.
 click "Skip setup"
@@ -75,7 +75,7 @@ click (19, 20)
 settle
 click "Settings"
 settle
-click (60, 463)
+click (60, 487)
 settle
 click "••••••••"
 settle

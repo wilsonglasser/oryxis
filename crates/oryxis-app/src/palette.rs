@@ -202,11 +202,10 @@ impl Oryxis {
             (t("vaults"), S::Vaults),
             (t("features_and_plugins"), S::Plugins),
         ];
-        if self.vaults.cur().ai.enabled {
-            items.push((t("ai_assistant"), S::AI));
-        }
-        if self.cloud_provider_installed("mcp") {
-            items.push((t("mcp_server"), S::Mcp));
+        // One page for the assistant and the MCP server, shown while
+        // either is on; each block on it has its own gate.
+        if self.vaults.cur().ai.enabled || self.cloud_provider_installed("mcp") {
+            items.push((t("settings_ai_mcp"), S::AI));
         }
         if self.vaults.cur().sftp_enabled {
             items.push(("SFTP", S::Sftp));

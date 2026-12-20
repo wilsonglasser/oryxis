@@ -106,6 +106,19 @@ impl McpClient {
         }
     }
 
+    /// The key its logo is looked up by (`os_icon::ai_brand_icon`).
+    pub(crate) fn brand_key(self) -> &'static str {
+        match self {
+            McpClient::ClaudeCode => "claude_code",
+            McpClient::ClaudeDesktop => "claude_desktop",
+            McpClient::Codex => "codex",
+            McpClient::Cursor => "cursor",
+            McpClient::GeminiCli => "gemini_cli",
+            McpClient::Copilot => "copilot",
+            McpClient::Windsurf => "windsurf",
+        }
+    }
+
     pub(crate) fn format(self) -> ConfigFormat {
         match self {
             McpClient::Codex => ConfigFormat::TomlMcpServers,

@@ -23,7 +23,10 @@ pub(crate) struct McpState {
     /// default, separate from `allow_transfers` because it WRITES the local
     /// disk; the server reads it per call.
     pub(crate) allow_downloads: bool,
-    /// Whether the "how to connect" info block is expanded.
+    /// Whether the "Connect a client" dialog is open.
+    pub(crate) connect_open: bool,
+    /// Whether the dialog shows the selected client's setup by hand
+    /// (a row was clicked); otherwise a line says a row opens it.
     pub(crate) show_info: bool,
     /// Latched true briefly after the user copies the client config snippet.
     pub(crate) config_copied: bool,
@@ -47,6 +50,10 @@ pub(crate) struct McpState {
     /// off when it opens or the target changes. Install is only offered
     /// for these; the others keep Copy.
     pub(crate) detected: Vec<crate::mcp_clients::McpClient>,
+    /// The clients whose config already carries the `oryxis` entry for
+    /// the current target: listed first, marked Installed. Filled by the
+    /// same detection task, and on a successful Install.
+    pub(crate) installed: Vec<crate::mcp_clients::McpClient>,
     /// The distro's marker folders the WSL detection found, which decide
     /// the config path of a client that moved folders (Windsurf).
     pub(crate) wsl_markers: Vec<String>,

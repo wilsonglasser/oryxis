@@ -18,6 +18,7 @@ impl Oryxis {
                 // on any tab would have no reachable stop control.
                 if !self.vaults.cur().ai.enabled {
                     self.abort_all_chat_tasks();
+                    self.ai_close_provider();
                 }
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.set_setting("ai_enabled", if self.vaults.cur().ai.enabled { "true" } else { "false" });
@@ -52,12 +53,24 @@ impl Oryxis {
                     );
                 }
             }
+            AiMessage::OpenAiProvider => {
+                self.vaults.cur_mut().ai.provider_open = true;
+            }
+            AiMessage::CloseAiProvider => {
+                self.ai_close_provider();
+            }
             AiMessage::AiProviderChanged(provider) => {
                 // Accept either a display name (from the dropdown) or the
                 // internal id. Fall back to keeping the current provider if
                 // the value can't be resolved.
                 let info = crate::ai::provider_from_display(&provider)
                     .unwrap_or_else(|| crate::ai::provider_info(&provider));
+                // Picking the provider already active (its chip again)
+                // changes nothing: without this guard it would put the
+                // default model back over the one the user typed.
+                if info.id == self.vaults.cur().ai.provider {
+                    return Task::none();
+                }
                 self.vaults.cur_mut().ai.provider = info.id.to_string();
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.set_setting("ai_provider", &self.vaults.cur().ai.provider);
@@ -116,5 +129,15 @@ impl Oryxis {
             m => return crate::dispatch::unrouted(m),
         }
         Task::none()
+    }
+
+    /// Close the "Set a provider" dialog. A key typed but never saved
+    /// goes with it, and a revealed one is masked again: the dialog
+    /// is the only place either was on screen.
+    pub(crate) fn ai_close_provider(&mut self) {
+        let vault = self.vaults.cur_mut();
+        vault.ai.provider_open = false;
+        vault.ai.api_key.clear();
+        vault.revealed_secrets.remove(&crate::state::SecretField::AiApiKey);
     }
 }
