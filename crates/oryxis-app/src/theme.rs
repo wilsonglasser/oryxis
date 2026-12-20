@@ -12,10 +12,18 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 // Cyrillic, Greek and Vietnamese in one family (so all of our Latin/Cyrillic
 // languages render from the bundle); Arabic script comes from the bundled
 // Noto Sans Arabic and CJK is downloaded on demand. cosmic-text resolves the
-// "Noto Sans" family from the fonts we register in `main.rs` via fontdb, and
-// falls back per-codepoint to the Arabic / CJK / Nerd faces as needed.
+// family from the fonts we register in `main.rs` via fontdb, and falls back
+// per-codepoint to the Arabic / CJK / Nerd faces as needed.
+//
+// The bundled files answer to "Oryxis Noto Sans", not "Noto Sans": their
+// `name` table is rewritten (glyphs, metrics and hinting untouched). The
+// font system loads the machine's fonts BEFORE ours and a family query
+// keeps the first face that ties on weight, stretch and style, so under the
+// plain name any Noto Sans the user has installed replaced ours across the
+// whole UI, in whatever version it happened to be. A name only we ship
+// cannot be shadowed.
 
-pub const SYSTEM_UI_FAMILY: &str = "Noto Sans";
+pub const SYSTEM_UI_FAMILY: &str = "Oryxis Noto Sans";
 
 /// System UI font at Regular (400), the default for body text, labels,
 /// inputs and sidebar items.

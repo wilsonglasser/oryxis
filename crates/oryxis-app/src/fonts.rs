@@ -45,8 +45,11 @@ use crate::messages::{Message, SettingsMessage};
 ///   system fonts. Covers Latin, Latin Extended, Cyrillic, Greek and
 ///   Vietnamese, so most shipped languages render from the bundle
 ///   with no system font dependency. The three weights share the
-///   "Noto Sans" typographic family (name ID 16), so weight selection
-///   resolves to the right file. SIL OFL 1.1 (resources/fonts/OFL.txt).
+///   "Oryxis Noto Sans" typographic family (name ID 16), so weight
+///   selection resolves to the right file. The family is renamed from
+///   "Noto Sans" so an installed Noto Sans can't shadow ours (see
+///   `theme::SYSTEM_UI_FAMILY`). SIL OFL 1.1 (resources/fonts/OFL.txt),
+///   which reserves no font name.
 /// - Noto Sans Arabic / Hebrew / Thai / Devanagari: small script
 ///   fonts (17-185 KB per weight) bundled so Arabic, Persian, Hebrew,
 ///   Thai and Hindi render offline; cosmic-text falls back to them
@@ -1051,20 +1054,20 @@ mod tests {
     fn resolve_weight(db: &Database, weight: Weight) -> Weight {
         let id = db
             .query(&Query {
-                families: &[Family::Name("Noto Sans")],
+                families: &[Family::Name(crate::theme::SYSTEM_UI_FAMILY)],
                 weight,
                 stretch: Stretch::Normal,
                 style: Style::Normal,
             })
-            .expect("the \"Noto Sans\" family must resolve");
+            .expect("the bundled UI family must resolve");
         db.face(id).expect("face for id").weight
     }
 
     /// The three bundled Noto Sans files must group under one family
-    /// ("Noto Sans") so the UI's Regular (400), SemiBold (600) and Bold
-    /// (700) each resolve to the right file. SemiBold's legacy family-1
-    /// name is "Noto Sans SemiBold"; the grouping relies on fontdb
-    /// reading the typographic family (name ID 16 = "Noto Sans"). If
+    /// ("Oryxis Noto Sans") so the UI's Regular (400), SemiBold (600) and
+    /// Bold (700) each resolve to the right file. SemiBold's legacy
+    /// family-1 name is "Oryxis Noto Sans SemiBold"; the grouping relies
+    /// on fontdb reading the typographic family (name ID 16). If
     /// that breaks, weight 600 would fall back to 400/700 and every
     /// heading / tab / active chip would render at the wrong weight on
     /// every platform, the exact regression this guards headless.
@@ -1074,6 +1077,42 @@ mod tests {
         assert_eq!(resolve_weight(&db, Weight::NORMAL), Weight::NORMAL);
         assert_eq!(resolve_weight(&db, Weight::SEMIBOLD), Weight::SEMIBOLD);
         assert_eq!(resolve_weight(&db, Weight::BOLD), Weight::BOLD);
+    }
+
+    /// A Noto Sans installed on the machine must not replace the bundled
+    /// UI font. The font system loads system fonts first and a query
+    /// keeps the first face that ties, so while ours answered to plain
+    /// "Noto Sans" any installed copy, in whatever version, drew the
+    /// whole UI. The stand-in "system" face is a bundled script font
+    /// renamed to "Noto Sans" and loaded ahead of ours, as the system
+    /// scan would be.
+    #[test]
+    fn an_installed_noto_sans_does_not_shadow_the_ui_font() {
+        let mut system =
+            include_bytes!("../../../resources/fonts/NotoSansHebrew-Regular.ttf").to_vec();
+        assert!(crate::font_family::set_family(&mut system, "Noto Sans"));
+
+        let mut db = Database::new();
+        db.load_font_data(system);
+        db.load_font_data(
+            include_bytes!("../../../resources/fonts/NotoSans-Regular.ttf").to_vec(),
+        );
+
+        let postscript = |family| {
+            let id = db
+                .query(&Query {
+                    families: &[Family::Name(family)],
+                    weight: Weight::NORMAL,
+                    stretch: Stretch::Normal,
+                    style: Style::Normal,
+                })
+                .expect("family resolves");
+            db.face(id).expect("face for id").post_script_name.clone()
+        };
+        // The scenario is real: the plain name goes to the system face...
+        assert_eq!(postscript("Noto Sans"), "NotoSans");
+        // ...and the UI family still reaches the bundled one.
+        assert_eq!(postscript(crate::theme::SYSTEM_UI_FAMILY), "OryxisNotoSans-Regular");
     }
 
     /// Every downloadable font pin must be well-formed: lowercase-hex
