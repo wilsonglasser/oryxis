@@ -1864,6 +1864,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "ทิศทางเลย์เอาต์",
+        "ui_font" => "แบบอักษรของอินเทอร์เฟซ",
+        "ui_font_default" => "Noto Sans (ค่าเริ่มต้น)",
         "layout_dir_auto" => "อัตโนมัติ (ตามภาษา)",
         "layout_dir_ltr" => "ซ้ายไปขวา",
         "layout_dir_rtl" => "ขวาไปซ้าย",

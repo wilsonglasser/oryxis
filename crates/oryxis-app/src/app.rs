@@ -175,10 +175,20 @@ pub(crate) fn enumerate_terminal_fonts() -> &'static [String] {
     &font_scan().names
 }
 
+/// Every installed family, sorted, for the interface font picker. Unlike
+/// the terminal list this keeps proportional faces, and it holds only
+/// what the system has: the bundled UI family is the picker's "default"
+/// entry, not a name in here.
+pub(crate) fn enumerate_ui_fonts() -> &'static [String] {
+    &font_scan().ui_names
+}
+
 /// The one-time system font scan: the picker's family list plus the
 /// weights each family can actually serve.
 struct FontScan {
     names: Vec<String>,
+    /// Every family the system has, monospace or not (`enumerate_ui_fonts`).
+    ui_names: Vec<String>,
     /// Weights (CSS numbers) keyed by family name. Every name a face
     /// reports is a key, not just the one the picker lists: the same
     /// family is spelled differently per language inside patched Nerd
@@ -198,7 +208,18 @@ fn font_scan() -> &'static FontScan {
             std::collections::BTreeSet::new();
         let mut weights: std::collections::HashMap<String, Vec<u16>> =
             std::collections::HashMap::new();
+        let mut ui_names: std::collections::BTreeSet<String> =
+            std::collections::BTreeSet::new();
         for face in db.faces() {
+            // The interface picker takes any family. Names starting with
+            // a dot are private system faces (macOS `.SF NS`), not meant
+            // to be picked by name.
+            if let Some((family, _lang)) = face.families.first() {
+                let trimmed = family.trim();
+                if !trimmed.is_empty() && !trimmed.starts_with('.') {
+                    ui_names.insert(trimmed.to_string());
+                }
+            }
             // Weights are collected BEFORE the monospace filter, and
             // under every alias. Font matching consults neither: it
             // resolves a family by any of its names and then picks the
@@ -269,6 +290,7 @@ fn font_scan() -> &'static FontScan {
                     .map(|s| s.to_string())
                     .chain(TERMINAL_FONT_FALLBACK.iter().map(|s| s.to_string()))
                     .collect(),
+                ui_names: ui_names.into_iter().collect(),
                 weights,
             };
         }
@@ -282,7 +304,7 @@ fn font_scan() -> &'static FontScan {
                 out.push(n);
             }
         }
-        FontScan { names: out, weights }
+        FontScan { names: out, ui_names: ui_names.into_iter().collect(), weights }
     })
 }
 

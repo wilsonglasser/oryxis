@@ -1857,6 +1857,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Arah Tata Letak",
+        "ui_font" => "Font antarmuka",
+        "ui_font_default" => "Noto Sans (bawaan)",
         "layout_dir_auto" => "Otomatis (ikuti bahasa)",
         "layout_dir_ltr" => "Kiri ke Kanan",
         "layout_dir_rtl" => "Kanan ke Kiri",

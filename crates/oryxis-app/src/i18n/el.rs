@@ -1863,6 +1863,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Κατεύθυνση διάταξης",
+        "ui_font" => "Γραμματοσειρά διεπαφής",
+        "ui_font_default" => "Noto Sans (προεπιλογή)",
         "layout_dir_auto" => "Αυτόματα (ακολουθεί τη γλώσσα)",
         "layout_dir_ltr" => "Από αριστερά προς τα δεξιά",
         "layout_dir_rtl" => "Από δεξιά προς τα αριστερά",

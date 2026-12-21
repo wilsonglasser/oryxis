@@ -412,7 +412,7 @@ impl Oryxis {
             .size(15)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary),
         )
@@ -756,7 +756,7 @@ fn pill_button<'a>(
                 .color(label_color)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 }),
         )
         .padding(Padding { top: 5.0, right: 12.0, bottom: 5.0, left: 12.0 }),

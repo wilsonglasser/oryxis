@@ -1867,6 +1867,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Kierunek układu",
+        "ui_font" => "Czcionka interfejsu",
+        "ui_font_default" => "Noto Sans (domyślna)",
         "layout_dir_auto" => "Auto (zgodnie z językiem)",
         "layout_dir_ltr" => "Od lewej do prawej",
         "layout_dir_rtl" => "Od prawej do lewej",

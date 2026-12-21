@@ -1863,6 +1863,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Směr rozložení",
+        "ui_font" => "Písmo rozhraní",
+        "ui_font_default" => "Noto Sans (výchozí)",
         "layout_dir_auto" => "Automaticky (podle jazyka)",
         "layout_dir_ltr" => "Zleva doprava",
         "layout_dir_rtl" => "Zprava doleva",

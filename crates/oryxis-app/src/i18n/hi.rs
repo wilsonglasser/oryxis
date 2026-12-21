@@ -1863,6 +1863,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "लेआउट दिशा",
+        "ui_font" => "इंटरफ़ेस फ़ॉन्ट",
+        "ui_font_default" => "Noto Sans (डिफ़ॉल्ट)",
         "layout_dir_auto" => "ऑटो (भाषा के अनुसार)",
         "layout_dir_ltr" => "बाएं से दाएं",
         "layout_dir_rtl" => "दाएं से बाएं",

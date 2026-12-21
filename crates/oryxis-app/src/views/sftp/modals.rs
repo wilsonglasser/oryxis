@@ -222,7 +222,7 @@ pub(crate) fn edit_reopen_modal<'a>(
             .size(15)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary),
         Space::new().height(6),
@@ -326,7 +326,7 @@ pub(crate) fn drag_ghost_with_icon<'a>(
                 .color(Color::WHITE)
                 .font(iced::Font {
                     weight: iced::font::Weight::Medium,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 }),
         ]
         .align_y(iced::Alignment::Center),
@@ -445,7 +445,7 @@ pub(crate) fn properties_modal<'a>(
                 .size(11)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(OryxisColors::t().text_secondary),
         )
@@ -490,7 +490,7 @@ pub(crate) fn properties_modal<'a>(
             .size(15)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary),
         Space::new().height(4),
@@ -671,7 +671,7 @@ pub(crate) fn edit_prompt_modal<'a>(
             .size(15)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary),
         Space::new().height(6),
@@ -744,7 +744,7 @@ pub(crate) fn overwrite_modal<'a>(
             .size(15)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary),
         Space::new().height(4),
@@ -882,7 +882,7 @@ pub(crate) fn primary_button<'a>(label: &'a str, msg: Message, color: Color) -> 
             .size(12)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(fg),
     )
@@ -954,7 +954,7 @@ pub(crate) fn footer_button<'a>(
             .size(12)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(fg)
             .width(Length::Fill)

@@ -1,4 +1,4 @@
-//! Language and layout direction.
+//! Language, layout direction and the interface font.
 //!
 //! Switching to a CJK language may need a font downloaded first, so the
 //! change lands in two steps and the picker stays honest about which one
@@ -50,6 +50,23 @@ impl Oryxis {
                     }
                     return Ok(crate::fonts::ensure_task(lang));
                 }
+            }
+            SettingsMessage::UiFontChanged(token) => {
+                // "default" is the bundled family; anything else must be
+                // a family this machine has, or the pick is dropped
+                // rather than saved as a name that resolves to nothing.
+                let family = if token == "default" {
+                    String::new()
+                } else if crate::app::enumerate_ui_fonts().contains(&token) {
+                    token
+                } else {
+                    return Ok(Task::none());
+                };
+                self.device_prefs.ui_font = family;
+                if let Some(vault) = &self.vaults.cur().store {
+                    let _ = vault.set_setting("ui_font", &self.device_prefs.ui_font);
+                }
+                return Ok(crate::theme::apply_ui_font(Some(&self.device_prefs.ui_font)));
             }
             SettingsMessage::CjkFontReady(code, result) => match result {
                 Ok(bytes) => {

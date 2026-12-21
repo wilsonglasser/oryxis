@@ -415,7 +415,7 @@ impl Oryxis {
                 .size(13)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(OryxisColors::t().text_primary),
             text(breadcrumb).size(11).color(OryxisColors::t().text_muted),
@@ -508,7 +508,7 @@ fn destination_card<'a>(badge: Element<'a, Message>, label: String) -> Element<'
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),
@@ -567,7 +567,7 @@ fn pick_row<'a>(
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),

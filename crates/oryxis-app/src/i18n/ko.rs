@@ -1857,6 +1857,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "레이아웃 방향",
+        "ui_font" => "인터페이스 글꼴",
+        "ui_font_default" => "Noto Sans (기본값)",
         "layout_dir_auto" => "자동 (언어 따름)",
         "layout_dir_ltr" => "왼쪽에서 오른쪽",
         "layout_dir_rtl" => "오른쪽에서 왼쪽",

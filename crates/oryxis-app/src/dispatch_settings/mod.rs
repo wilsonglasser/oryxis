@@ -396,6 +396,7 @@ impl Oryxis {
             ) => self.handle_settings_search(m).unwrap_or_else(crate::dispatch::unrouted),
             m @ (
             SettingsMessage::LanguageChanged(..)
+            | SettingsMessage::UiFontChanged(..)
             | SettingsMessage::CjkFontReady(..)
             | SettingsMessage::LayoutDirectionChanged(..)
             ) => self.handle_settings_locale(m).unwrap_or_else(crate::dispatch::unrouted),

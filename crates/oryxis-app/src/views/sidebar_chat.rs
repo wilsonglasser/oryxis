@@ -246,7 +246,7 @@ impl Oryxis {
                                 .font(iced::Font {
                                     weight: iced::font::Weight::Semibold,
                                     ..iced::Font::new(
-                                        crate::theme::SYSTEM_UI_FAMILY
+                                        crate::theme::ui_family()
                                     )
                                 })
                                 .color(OryxisColors::t().text_primary),
@@ -523,7 +523,7 @@ pub(crate) fn chat_mode_picker<'a>(current: crate::state::ChatMode) -> Element<'
             .size(11)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(if selected {
                 OryxisColors::t().button_text
@@ -589,7 +589,7 @@ fn pending_tool_btn<'a>(
                 .size(12)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(fg),
         )

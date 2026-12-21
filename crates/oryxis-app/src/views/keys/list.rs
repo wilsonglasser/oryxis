@@ -38,12 +38,12 @@ impl Oryxis {
                 dir_row(vec![
                     text("+").size(13).font(iced::Font {
                         weight: iced::font::Weight::Bold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     }).color(OryxisColors::t().button_text).boxed(),
                     Space::new().width(4).boxed(),
                     text(t("add_btn")).size(11).font(iced::Font {
                         weight: iced::font::Weight::Bold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     }).color(OryxisColors::t().button_text).boxed(),
                 ])
                 .align_y(iced::Alignment::Center),

@@ -99,6 +99,31 @@ impl Oryxis {
             |v| Message::Settings(SettingsMessage::LayoutDirectionChanged(v)),
         );
 
+        // Interface font. Token-as-value like the language: "default"
+        // is the bundled family and leads the list; the rest are the
+        // families installed on this machine. Applies live.
+        let mut ui_font_options: Vec<String> = vec!["default".to_string()];
+        ui_font_options.extend(crate::app::enumerate_ui_fonts().iter().cloned());
+        let active_ui_font = if self.device_prefs.ui_font.is_empty() {
+            "default".to_string()
+        } else {
+            self.device_prefs.ui_font.clone()
+        };
+        let ui_font_row = self.nav_pick_row(
+            crate::i18n::t("ui_font"),
+            ui_font_options,
+            active_ui_font,
+            |s: &String| {
+                if s == "default" {
+                    crate::i18n::t("ui_font_default").to_string()
+                } else {
+                    s.clone()
+                }
+            },
+            240.0,
+            |v| Message::Settings(SettingsMessage::UiFontChanged(v)),
+        );
+
         // Layout mode picker: same token-as-value pattern as
         // the close-button picker. The display closure
         // translates the token to the localized label.
@@ -107,12 +132,14 @@ impl Oryxis {
             "vertical".to_string(),
         ];
         // One card for the whole General group (language, layout
-        // direction, navigation): the rows share a theme, so they
+        // direction, interface font, navigation): the rows share a theme, so they
         // share a container instead of one box per row.
         let general_section = panel_section(column![
             language_row,
             Space::new().height(16),
             layout_dir_row,
+            Space::new().height(16),
+            ui_font_row,
             Space::new().height(16),
             self.nav_pick_row(
                 crate::i18n::t("nav_orientation"),

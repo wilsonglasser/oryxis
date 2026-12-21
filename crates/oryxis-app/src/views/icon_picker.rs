@@ -110,7 +110,7 @@ impl Oryxis {
         let icons_block = column![
             text(t("icon")).size(12).font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_secondary),
             Space::new().height(8),
             icon_search,
@@ -157,7 +157,7 @@ impl Oryxis {
         let colors_block = column![
             text(t("background_color")).size(12).font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_secondary),
             Space::new().height(8),
             dir_row(vec![
@@ -187,7 +187,7 @@ impl Oryxis {
             column![
                 text(t("custom_icon")).size(16).font(iced::Font {
                     weight: iced::font::Weight::Bold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 }).color(OryxisColors::t().text_primary),
                 Space::new().height(4),
                 // A vault has no OS to detect: its line says where the

@@ -1776,6 +1776,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction
         "layout_direction" => "レイアウト方向",
+        "ui_font" => "インターフェースのフォント",
+        "ui_font_default" => "Noto Sans（デフォルト）",
         "layout_dir_auto" => "自動（言語に従う）",
         "layout_dir_ltr" => "左から右",
         "layout_dir_rtl" => "右から左",

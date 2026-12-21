@@ -43,7 +43,7 @@ pub(crate) fn measure_text_width(s: &str, size: f32) -> f32 {
         size: iced::Pixels(size),
         line_height: iced::advanced::text::LineHeight::default(),
         // The app's configured default UI font (Noto Sans); see main.rs.
-        font: crate::theme::SYSTEM_UI,
+        font: crate::theme::system_ui(),
         align_x: iced::advanced::text::Alignment::Default,
         align_y: iced::alignment::Vertical::Top,
         // Matches the `text()` widget default so the measurement lines up

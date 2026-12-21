@@ -49,7 +49,7 @@ pub(crate) fn drag_ghost<'a>(
                 .size(12)
                 .line_height(1.0)
                 .wrapping(iced::widget::text::Wrapping::None)
-                .font(SYSTEM_UI_SEMIBOLD)
+                .font(crate::theme::system_ui_semibold())
                 .color(label_fg)
                 .boxed(),
         ])
@@ -112,7 +112,7 @@ pub(crate) fn sftp_drag_ghost<'a>(
                 .size(12)
                 .line_height(1.0)
                 .wrapping(iced::widget::text::Wrapping::None)
-                .font(SYSTEM_UI_SEMIBOLD)
+                .font(crate::theme::system_ui_semibold())
                 .color(label_fg)
                 .boxed(),
         ])
@@ -164,7 +164,7 @@ pub(crate) fn panel_drag_ghost<'a>(
             .size(12)
             .line_height(1.0)
             .wrapping(iced::widget::text::Wrapping::None)
-            .font(SYSTEM_UI_SEMIBOLD)
+            .font(crate::theme::system_ui_semibold())
             .color(OryxisColors::t().text_primary)
             .boxed(),
     ])

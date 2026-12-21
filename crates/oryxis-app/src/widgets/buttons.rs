@@ -14,7 +14,7 @@ pub(crate) fn cta_button<'a>(label: String, msg: Message) -> Element<'a, Message
                 .size(14)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(fg),
         )
@@ -85,7 +85,7 @@ pub(crate) fn styled_button_owned<'a>(
         container(
             text(label).size(12).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(fg),
         )
         .padding(Padding { top: 5.0, right: 18.0, bottom: 5.0, left: 18.0 }),
@@ -153,7 +153,7 @@ fn outlined_button_sized<'a>(
         container(
             text(label).size(12).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(fg)
             .align_x(iced::alignment::Horizontal::Center)
             .width(if width.is_some() { Length::Fill } else { Length::Shrink }),
@@ -209,7 +209,7 @@ pub(crate) fn styled_icon_button<'a>(
                     .size(12)
                     .font(iced::Font {
                         weight: iced::font::Weight::Bold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     })
                     .color(fg)
                     .boxed(),

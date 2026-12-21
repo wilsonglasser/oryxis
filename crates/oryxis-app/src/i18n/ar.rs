@@ -1993,6 +1993,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction
         "layout_direction" => "اتجاه التخطيط",
+        "ui_font" => "خط الواجهة",
+        "ui_font_default" => "Noto Sans (افتراضي)",
         "layout_dir_auto" => "تلقائي (يتبع اللغة)",
         "layout_dir_ltr" => "من اليسار إلى اليمين",
         "layout_dir_rtl" => "من اليمين إلى اليسار",
