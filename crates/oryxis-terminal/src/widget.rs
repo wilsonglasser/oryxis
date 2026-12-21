@@ -158,6 +158,36 @@ pub fn take_privacy_mask_drawn() -> bool {
     PRIVACY_MASK_DRAWN.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
+thread_local! {
+    /// See [`with_text_field_focus`].
+    static TEXT_FIELD_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `dispatch` (the delivery of one key press to a window's widgets)
+/// with the canvas told whether a text field of that window has the
+/// keyboard.
+///
+/// A canvas is handed every key press, and it is usually laid out ahead
+/// of the field, so the field's own capture comes too late to stop it;
+/// `focused` on the view says which PANE is active, not who is typed
+/// into. The host measures it at the window root and says it here. The
+/// answer holds for the one dispatch: it is put back on the way out, so
+/// it cannot go stale or reach another window.
+pub fn with_text_field_focus<R>(focused: bool, dispatch: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEXT_FIELD_FOCUSED.set(self.0);
+        }
+    }
+    let _restore = Restore(TEXT_FIELD_FOCUSED.replace(focused));
+    dispatch()
+}
+
+fn text_field_focused() -> bool {
+    TEXT_FIELD_FOCUSED.get()
+}
+
 #[derive(Default)]
 pub struct TerminalWidgetState {
     selecting: bool,
