@@ -893,7 +893,7 @@ fn scrollbar_geom(
 /// and the cached reference is handed back on every later call. The
 /// previous approach leaked a fresh copy per view pass per pane, which
 /// added up over a long session.
-fn intern_font_name(name: &str) -> &'static str {
+pub fn intern_font_name(name: &str) -> &'static str {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static FONT_NAMES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
