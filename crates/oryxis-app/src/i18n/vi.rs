@@ -1857,6 +1857,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Hướng bố cục",
+        "ui_font" => "Phông chữ giao diện",
+        "ui_font_default" => "Noto Sans (mặc định)",
         "layout_dir_auto" => "Tự động (theo ngôn ngữ)",
         "layout_dir_ltr" => "Trái sang phải",
         "layout_dir_rtl" => "Phải sang trái",

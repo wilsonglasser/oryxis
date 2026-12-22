@@ -171,7 +171,7 @@ impl Oryxis {
             Space::new().height(24),
             text(t(title_key)).size(30).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_primary),
             Space::new().height(18),
             body,
@@ -275,7 +275,7 @@ impl Oryxis {
             Space::new().height(20),
             text(t("onboarding_features_title")).size(30).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_primary),
             Space::new().height(10),
             text(t("onboarding_features_body"))
@@ -313,7 +313,7 @@ impl Oryxis {
             Space::new().height(20),
             text(t("onboarding_import_title")).size(30).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_primary),
             Space::new().height(12),
             text(t("onboarding_import_body"))
@@ -367,7 +367,7 @@ impl Oryxis {
             .size(30)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_primary),
             Space::new().height(14),
             text(t("vault_importance_desc"))

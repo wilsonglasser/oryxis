@@ -1863,6 +1863,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "כיוון פריסה",
+        "ui_font" => "גופן הממשק",
+        "ui_font_default" => "Noto Sans (ברירת מחדל)",
         "layout_dir_auto" => "אוטומטי (לפי השפה)",
         "layout_dir_ltr" => "משמאל לימין",
         "layout_dir_rtl" => "מימין לשמאל",

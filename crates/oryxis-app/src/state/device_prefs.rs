@@ -54,6 +54,10 @@ pub(crate) struct DevicePrefs {
     /// Settings picker selection so "Auto (OS)" survives restarts as a
     /// choice instead of collapsing into the detected language.
     pub(crate) language_choice: String,
+    /// Interface font family as persisted in `ui_font`; empty means the
+    /// bundled one (`theme::BUNDLED_UI_FAMILY`). Device-local: it names a
+    /// family installed on this machine.
+    pub(crate) ui_font: String,
     /// Folder those files live in; `None` = `~/.oryxis/session-logs/`.
     /// Persisted as `session_log_file_dir` (a set value only).
     pub(crate) session_log_file_dir: Option<String>,
@@ -99,6 +103,7 @@ impl Default for DevicePrefs {
             close_to_tray: false,
             minimize_to_tray: false,
             language_choice: "auto".into(),
+            ui_font: String::new(),
             snippet_output_dir: None,
             session_log_file_dir: None,
             auto_check_updates: true,

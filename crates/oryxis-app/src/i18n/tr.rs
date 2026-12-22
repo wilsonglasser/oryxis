@@ -1857,6 +1857,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Düzen Yönü",
+        "ui_font" => "Arayüz yazı tipi",
+        "ui_font_default" => "Noto Sans (varsayılan)",
         "layout_dir_auto" => "Otomatik (dili izle)",
         "layout_dir_ltr" => "Soldan Sağa",
         "layout_dir_rtl" => "Sağdan Sola",

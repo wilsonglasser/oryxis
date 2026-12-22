@@ -617,7 +617,7 @@ impl Oryxis {
                     .size(15)
                     .font(iced::Font {
                         weight: iced::font::Weight::Semibold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     })
                     .color(status_color),
             )
@@ -741,6 +741,15 @@ impl Oryxis {
     ) -> Element<'_, Message> {
         let n = progress.logs.len();
         let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(n);
+        // The log reads like terminal output (host, port, errors from the
+        // transport), so it is set in the font picked for the terminal,
+        // family and weight, rather than the UI font.
+        let log_font = iced::Font {
+            weight: self.vaults.cur().terminal_font_weight.font_weight(),
+            ..iced::Font::new(oryxis_terminal::widget::intern_font_name(
+                &self.vaults.cur().terminal_font_name,
+            ))
+        };
 
         for (i, (step, msg)) in progress.logs.iter().enumerate() {
             let is_last = i + 1 == n;
@@ -876,6 +885,7 @@ impl Oryxis {
                 iced::widget::text::Span::new(self.redact_progress(progress, msg))
                     .color(OryxisColors::t().text_secondary);
             let message = iced::widget::rich_text::<(), Message, _>([span])
+                .font(log_font)
                 .size(13)
                 .selectable(true);
             let message_cell = container(message).width(Length::Fill).padding(Padding {
@@ -1008,7 +1018,7 @@ impl Oryxis {
                         .size(13)
                         .font(iced::Font {
                             weight: iced::font::Weight::Semibold,
-                            ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                            ..iced::Font::new(crate::theme::ui_family())
                         })
                         .color(fg),
                 )

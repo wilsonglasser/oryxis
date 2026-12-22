@@ -7,8 +7,8 @@ mode: Zen
 # under it jumped up on pickup).
 #
 # Three local shells, then Settings > Interface > Tab bar position =
-# Left (the pick sits at y 388 with the fields at one text size, and its
-# menu opens upward there: Left is at y 314). Rows
+# Left (the pick sits at y 440 with the fields at one text size, and its
+# menu opens upward there: Left is at y 367). Rows
 # (each ~37 px): alpha, beta, gamma, Settings. alpha dragged
 # onto gamma's lower half lands after gamma; beta (now first) dragged
 # onto alpha's lower half lands last. Each release selects the tab.
@@ -62,9 +62,9 @@ scroll (0, 60) (600, 400)
 settle 200
 scroll pixels (0, -950) (600, 400)
 settle 300
-click (1068, 388)
+click (1068, 440)
 settle 300
-click (1068, 314)
+click (1068, 367)
 settle 500
 click "alpha"
 settle 500

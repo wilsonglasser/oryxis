@@ -61,6 +61,7 @@ use SettingsSection as S;
 pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     // ── Interface ──────────────────────────────────────────────────
     e(S::Interface, "language", "language locale translation idioma"),
+    e(S::Interface, "ui_font", "interface ui font typeface family text fonte"),
     e(S::Interface, "layout_direction", "layout direction rtl ltr right left"),
     e(S::Interface, "nav_orientation", "navigation orientation horizontal vertical rail pills"),
     e(S::Interface, "flatten_hosts_label", "flatten hosts root groups folders dashboard"),
@@ -360,6 +361,7 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
 pub(crate) static DEVICE_ROWS: &[(&str, &str)] = &[
     ("language", "language"),
     ("layout_direction", "layout_direction"),
+    ("ui_font", "ui_font"),
     ("renderer_backend", "renderer_backend"),
     ("close_to_tray", "close_to_tray"),
     ("minimize_to_tray", "minimize_to_tray"),

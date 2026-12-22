@@ -78,6 +78,8 @@ pub const DEVICE_KEYS: &[&str] = &[
     // speak two languages.
     "language",
     "layout_direction",
+    // The interface font names a family installed on THIS machine.
+    "ui_font",
     // One remembered geometry, one tray.
     "window_width",
     "window_height",

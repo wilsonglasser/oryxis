@@ -1284,7 +1284,7 @@ impl Oryxis {
                     .size(17)
                     .font(iced::Font {
                         weight: iced::font::Weight::Semibold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     })
                     .color(c.text_primary),
                 Space::new().height(8),
@@ -1378,7 +1378,7 @@ impl Oryxis {
                 .size(17)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(c.text_primary),
             Space::new().height(8),

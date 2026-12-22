@@ -40,7 +40,7 @@ settle
 click "Settings"
 settle
 expect "Interface"
-click (1182, 418)
+click (1182, 460)
 settle
 click (57, 20)
 settle

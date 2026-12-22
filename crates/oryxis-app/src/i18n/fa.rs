@@ -1858,6 +1858,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction
         "layout_direction" => "جهت چیدمان",
+        "ui_font" => "فونت رابط کاربری",
+        "ui_font_default" => "Noto Sans (پیش‌فرض)",
         "layout_dir_auto" => "خودکار (پیروی از زبان)",
         "layout_dir_ltr" => "چپ به راست",
         "layout_dir_rtl" => "راست به چپ",

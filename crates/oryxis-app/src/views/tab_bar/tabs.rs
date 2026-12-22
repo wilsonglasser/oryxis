@@ -73,7 +73,7 @@ pub(crate) fn area_tab<'a>(
                         .size(12)
                         .line_height(1.0)
                         .wrapping(iced::widget::text::Wrapping::None)
-                        .font(SYSTEM_UI_SEMIBOLD)
+                        .font(crate::theme::system_ui_semibold())
                         .color(fg)
                         .boxed(),
                 ])
@@ -145,7 +145,7 @@ pub(crate) fn vault_home_tab<'a>(
                     .size(12)
                     .line_height(1.0)
                     .wrapping(iced::widget::text::Wrapping::None)
-                    .font(SYSTEM_UI_SEMIBOLD)
+                    .font(crate::theme::system_ui_semibold())
                     .color(fg)
                     .boxed(),
             ])
@@ -287,7 +287,7 @@ pub(crate) fn sftp_session_tab<'a>(
     // SFTP, not mistaken for a terminal), tinted with the mounted host's color
     // (custom or OS-brand) so it still "inherits" the host's hue.
     let badge_glyph: Element<'_, Message> = match number_in_badge(number) {
-        Some(n) => text(n.to_string()).size(10).font(SYSTEM_UI_SEMIBOLD).color(Color::WHITE).boxed(),
+        Some(n) => text(n.to_string()).size(10).font(crate::theme::system_ui_semibold()).color(Color::WHITE).boxed(),
         None => iced_fonts::lucide::folder_tree().size(12).color(Color::WHITE).boxed(),
     };
     let badge = container(badge_glyph)
@@ -305,7 +305,7 @@ pub(crate) fn sftp_session_tab<'a>(
         .size(12)
         .line_height(1.0)
         .wrapping(iced::widget::text::Wrapping::None)
-        .font(SYSTEM_UI_SEMIBOLD)
+        .font(crate::theme::system_ui_semibold())
         .color(fg)
         .width(Length::Fill);
     // Close X as a MouseArea (so it nests inside the select button), inside the
@@ -432,7 +432,7 @@ pub(crate) fn panel_tab<'a>(
         let glyph: Element<'a, Message> = match number_in_badge(number) {
             Some(n) => text(n.to_string())
                 .size(10)
-                .font(SYSTEM_UI_SEMIBOLD)
+                .font(crate::theme::system_ui_semibold())
                 .color(Color::WHITE)
                 .boxed(),
             None => panel_icon(kind).size(12).color(Color::WHITE).boxed(),
@@ -492,7 +492,7 @@ pub(crate) fn panel_tab<'a>(
         .size(12)
         .line_height(1.0)
         .wrapping(iced::widget::text::Wrapping::None)
-        .font(SYSTEM_UI_SEMIBOLD)
+        .font(crate::theme::system_ui_semibold())
         .color(fg)
         .width(Length::Fill);
     let mut items: Vec<Element<'a, Message>> = vec![
@@ -550,7 +550,7 @@ pub(crate) fn sftp_pinned_chip<'a>(idx: usize, is_active: bool, badge_accent: Co
     // the identity survives `tab_accent_color = "app"`. Icon-only, so a
     // number takes the glyph's place under either numbering style.
     let badge_glyph: Element<'_, Message> = match number {
-        Some(n) => text(n.value.to_string()).size(10).font(SYSTEM_UI_SEMIBOLD).color(Color::WHITE).boxed(),
+        Some(n) => text(n.value.to_string()).size(10).font(crate::theme::system_ui_semibold()).color(Color::WHITE).boxed(),
         None => iced_fonts::lucide::folder_tree().size(12).color(Color::WHITE).boxed(),
     };
     let badge = container(badge_glyph)
@@ -847,7 +847,7 @@ pub(crate) fn session_tab<'a>(
             text(pane_count.to_string())
                 .size(10)
                 .line_height(1.0)
-                .font(SYSTEM_UI_SEMIBOLD)
+                .font(crate::theme::system_ui_semibold())
                 .color(fg),
         )
         .center_x(Length::Fixed(COUNT_DISC))
@@ -920,7 +920,7 @@ pub(crate) fn session_tab<'a>(
         .size(12)
         .line_height(1.0)
         .wrapping(iced::widget::text::Wrapping::None)
-        .font(SYSTEM_UI_SEMIBOLD)
+        .font(crate::theme::system_ui_semibold())
         .color(fg)
         .width(Length::Fill);
 
@@ -933,7 +933,7 @@ pub(crate) fn session_tab<'a>(
             .size(10)
             .line_height(1.0)
             .wrapping(iced::widget::text::Wrapping::None)
-            .font(SYSTEM_UI_SEMIBOLD)
+            .font(crate::theme::system_ui_semibold())
             .color(Color { a: 0.60, ..fg })
             .width(Length::Fill)
             .boxed()

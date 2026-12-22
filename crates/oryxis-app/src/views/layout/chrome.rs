@@ -20,7 +20,7 @@ pub(crate) fn dialog_action_button<'a>(label: String, danger: bool) -> Element<'
         container(
             text(label).size(12).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(fg),
         )
         .padding(Padding { top: 5.0, right: 18.0, bottom: 5.0, left: 18.0 }),
@@ -50,7 +50,7 @@ pub(crate) fn open_link_button<'a>(label: String, url: String) -> Element<'a, Me
         container(
             text(label).size(12).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(fg),
         )
         .padding(Padding { top: 5.0, right: 18.0, bottom: 5.0, left: 18.0 }),
@@ -103,7 +103,7 @@ pub(crate) fn folder_choice_card<'a>(
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(c.text_primary),
         Space::new().height(2),

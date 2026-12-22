@@ -250,7 +250,7 @@ impl Oryxis {
                     .size(11)
                     .font(iced::Font {
                         weight: iced::font::Weight::Bold,
-                        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                        ..iced::Font::new(crate::theme::ui_family())
                     })
                     .color(OryxisColors::t().button_text),
             )
@@ -678,7 +678,7 @@ impl Oryxis {
                     container(
                         text(crate::i18n::t("close")).size(11).font(iced::Font {
                             weight: iced::font::Weight::Bold,
-                            ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                            ..iced::Font::new(crate::theme::ui_family())
                         }).color(OryxisColors::t().text_muted),
                     )
                     .center_y(Length::Fixed(24.0))
@@ -1253,7 +1253,7 @@ pub(super) fn viewer_header_btn<'a>(
                 .size(11)
                 .font(iced::Font {
                     weight: iced::font::Weight::Bold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(OryxisColors::t().text_secondary)
                 .boxed(),

@@ -13,7 +13,7 @@ use iced::{Background, Border, Color, Element, Length, Padding};
 use crate::app::{TabsMessage, Message, Oryxis};
 use crate::i18n::t;
 use crate::palette::{PaletteCategory, PaletteRow, PALETTE_INPUT_ID};
-use crate::theme::{OryxisColors, SYSTEM_UI_SEMIBOLD};
+use crate::theme::OryxisColors;
 use crate::widgets::{dir_align_x, dir_row};
 
 /// Leading glyph for a category, tooltipped with the category name so
@@ -79,7 +79,7 @@ impl Oryxis {
             text(t("command_palette_title"))
                 .size(11)
                 .color(OryxisColors::t().accent)
-                .font(SYSTEM_UI_SEMIBOLD),
+                .font(crate::theme::system_ui_semibold()),
         )
         .padding(Padding { top: 3.0, right: 8.0, bottom: 3.0, left: 8.0 })
         .style(|_| container::Style {

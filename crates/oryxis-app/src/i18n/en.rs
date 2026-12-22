@@ -1864,6 +1864,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Layout Direction",
+        "ui_font" => "Interface Font",
+        "ui_font_default" => "Noto Sans (default)",
         "layout_dir_auto" => "Auto (follow language)",
         "layout_dir_ltr" => "Left to Right",
         "layout_dir_rtl" => "Right to Left",

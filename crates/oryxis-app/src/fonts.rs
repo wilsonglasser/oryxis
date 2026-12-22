@@ -48,7 +48,7 @@ use crate::messages::{Message, SettingsMessage};
 ///   "Oryxis Noto Sans" typographic family (name ID 16), so weight
 ///   selection resolves to the right file. The family is renamed from
 ///   "Noto Sans" so an installed Noto Sans can't shadow ours (see
-///   `theme::SYSTEM_UI_FAMILY`). SIL OFL 1.1 (resources/fonts/OFL.txt),
+///   `theme::BUNDLED_UI_FAMILY`). SIL OFL 1.1 (resources/fonts/OFL.txt),
 ///   which reserves no font name.
 /// - Noto Sans Arabic / Hebrew / Thai / Devanagari: small script
 ///   fonts (17-185 KB per weight) bundled so Arabic, Persian, Hebrew,
@@ -1054,7 +1054,7 @@ mod tests {
     fn resolve_weight(db: &Database, weight: Weight) -> Weight {
         let id = db
             .query(&Query {
-                families: &[Family::Name(crate::theme::SYSTEM_UI_FAMILY)],
+                families: &[Family::Name(crate::theme::BUNDLED_UI_FAMILY)],
                 weight,
                 stretch: Stretch::Normal,
                 style: Style::Normal,
@@ -1112,7 +1112,7 @@ mod tests {
         // The scenario is real: the plain name goes to the system face...
         assert_eq!(postscript("Noto Sans"), "NotoSans");
         // ...and the UI family still reaches the bundled one.
-        assert_eq!(postscript(crate::theme::SYSTEM_UI_FAMILY), "OryxisNotoSans-Regular");
+        assert_eq!(postscript(crate::theme::BUNDLED_UI_FAMILY), "OryxisNotoSans-Regular");
     }
 
     /// Every downloadable font pin must be well-formed: lowercase-hex

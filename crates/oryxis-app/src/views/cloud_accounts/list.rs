@@ -28,7 +28,7 @@ impl Oryxis {
                             .size(13)
                             .font(iced::Font {
                                 weight: iced::font::Weight::Bold,
-                                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                                ..iced::Font::new(crate::theme::ui_family())
                             })
                             .color(fg)
                             .boxed(),
@@ -37,7 +37,7 @@ impl Oryxis {
                             .size(11)
                             .font(iced::Font {
                                 weight: iced::font::Weight::Bold,
-                                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                                ..iced::Font::new(crate::theme::ui_family())
                             })
                             .color(fg)
                             .boxed(),

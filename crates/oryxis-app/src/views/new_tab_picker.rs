@@ -541,7 +541,7 @@ impl Oryxis {
                 .size(13)
                 .font(iced::Font {
                     weight: iced::font::Weight::Semibold,
-                    ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                    ..iced::Font::new(crate::theme::ui_family())
                 })
                 .color(OryxisColors::t().text_primary)
                 .boxed(),
@@ -646,7 +646,7 @@ fn local_shell_row<'a>(shortcut: Option<String>) -> Element<'a, Message> {
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),
@@ -677,7 +677,7 @@ fn sftp_row<'a>(shortcut: Option<String>) -> Element<'a, Message> {
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Semibold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),
@@ -702,7 +702,7 @@ fn section_header<'a>(label: &str) -> Element<'a, Message> {
             .size(13)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),
@@ -726,7 +726,7 @@ fn back_header<'a>(label: &str) -> Element<'a, Message> {
             .size(14)
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             })
             .color(OryxisColors::t().text_primary)
             .boxed(),
@@ -953,7 +953,7 @@ fn picker_row<'a>(
 ) -> Element<'a, Message> {
     let label_text = text(label.to_string()).size(13).font(iced::Font {
         weight: iced::font::Weight::Semibold,
-        ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+        ..iced::Font::new(crate::theme::ui_family())
     }).color(OryxisColors::t().text_primary);
 
     let breadcrumb_text = text(breadcrumb).size(12).color(OryxisColors::t().accent);

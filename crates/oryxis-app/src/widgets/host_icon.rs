@@ -81,7 +81,7 @@ pub(crate) fn host_icon_text<'a>(
     container(
         text(label.to_string())
             .size(font_size)
-            .font(crate::theme::SYSTEM_UI_SEMIBOLD)
+            .font(crate::theme::system_ui_semibold())
             .color(fg),
     )
         .center_x(Length::Fixed(size))

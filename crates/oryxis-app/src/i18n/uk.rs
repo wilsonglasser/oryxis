@@ -1857,6 +1857,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction (Settings → Appearance)
         "layout_direction" => "Напрямок компонування",
+        "ui_font" => "Шрифт інтерфейсу",
+        "ui_font_default" => "Noto Sans (типовий)",
         "layout_dir_auto" => "Авто (за мовою)",
         "layout_dir_ltr" => "Зліва направо",
         "layout_dir_rtl" => "Справа наліво",

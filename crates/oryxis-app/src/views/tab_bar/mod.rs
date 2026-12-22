@@ -17,7 +17,7 @@ pub(crate) use iced::{Background, Border, Color, Element, Length, Padding};
 
 pub(crate) use crate::app::{SftpMessage, TabsMessage, NavigationMessage, Message, Oryxis, AiMessage};
 pub(crate) use crate::state::View;
-pub(crate) use crate::theme::{OryxisColors, SYSTEM_UI_SEMIBOLD};
+pub(crate) use crate::theme::OryxisColors;
 
 /// One rendered slot of the unified strip, resolved from `tab_order`
 /// against the live storage. A typed enum rather than the old

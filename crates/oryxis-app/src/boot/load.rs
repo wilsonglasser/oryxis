@@ -289,6 +289,25 @@ impl Oryxis {
                 self.device_prefs.language_choice = choice;
             }
 
+            // Interface font, applied like the language: always, a
+            // missing row (or a family the machine no longer has) being
+            // the bundled one, so a choice never outlives the store that
+            // held it (the harness reuses one process across sandboxes).
+            // `main` already handed the same family to the renderer
+            // before the first window.
+            {
+                let name = vault
+                    .get_setting("ui_font")
+                    .ok()
+                    .flatten()
+                    .filter(|n| {
+                        !n.is_empty() && crate::app::enumerate_ui_fonts().iter().any(|f| f == n)
+                    })
+                    .unwrap_or_default();
+                crate::theme::set_ui_family(Some(&name));
+                self.device_prefs.ui_font = name;
+            }
+
             // Layout direction (Auto / LTR / RTL). Re-hydrated after
             // unlock alongside the other UI settings so the choice
             // survives restarts. A missing row is Auto, applied like the

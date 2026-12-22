@@ -163,14 +163,14 @@ impl Oryxis {
                     dir_row(vec![
                         text("+").size(13).font(iced::Font {
                             weight: iced::font::Weight::Bold,
-                            ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                            ..iced::Font::new(crate::theme::ui_family())
                         }).color(fg).boxed(),
                         Space::new().width(4).boxed(),
                         text(crate::i18n::t("new_proxy_identity"))
                             .size(11)
                             .font(iced::Font {
                                 weight: iced::font::Weight::Bold,
-                                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                                ..iced::Font::new(crate::theme::ui_family())
                             })
                             .color(fg)
                             .boxed(),

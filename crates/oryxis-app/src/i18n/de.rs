@@ -1763,6 +1763,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Layout direction
         "layout_direction" => "Layout-Richtung",
+        "ui_font" => "Schriftart der Oberfläche",
+        "ui_font_default" => "Noto Sans (Standard)",
         "layout_dir_auto" => "Automatisch (folgt der Sprache)",
         "layout_dir_ltr" => "Links nach rechts",
         "layout_dir_rtl" => "Rechts nach links",

@@ -346,6 +346,15 @@ fn main() -> iced::Result {
         }
         Ok(vault) => {
             renderer_mode = vault.get_setting("renderer_backend").ok().flatten();
+            // Interface font: applied before the first window so the UI
+            // opens in it instead of switching after boot. A family this
+            // machine no longer has keeps the bundled one.
+            if let Some(name) = vault.get_setting("ui_font").ok().flatten()
+                && !name.is_empty()
+                && app::enumerate_ui_fonts().contains(&name)
+            {
+                theme::set_ui_family(Some(&name));
+            }
             if let (Some(w), Some(h)) = (
                 vault.get_setting("window_width").ok().flatten(),
                 vault.get_setting("window_height").ok().flatten(),
@@ -843,7 +852,7 @@ fn main() -> iced::Result {
             .copied()
             .map(std::borrow::Cow::Borrowed)
             .collect(),
-        font: theme::SYSTEM_UI,
+        font: theme::system_ui(),
         line_height: iced::widget::text::LineHeight::Relative(1.3),
         antialiasing: true,
         ..iced::Settings::default()

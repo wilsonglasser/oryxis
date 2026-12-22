@@ -29,7 +29,7 @@ impl Oryxis {
         let header = column![
             text(t("terminal_theme")).size(16).font(iced::Font {
                 weight: iced::font::Weight::Bold,
-                ..iced::Font::new(crate::theme::SYSTEM_UI_FAMILY)
+                ..iced::Font::new(crate::theme::ui_family())
             }).color(OryxisColors::t().text_primary),
             Space::new().height(4),
             text(t("host_terminal_theme_desc"))

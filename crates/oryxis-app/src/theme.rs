@@ -22,26 +22,61 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 // plain name any Noto Sans the user has installed replaced ours across the
 // whole UI, in whatever version it happened to be. A name only we ship
 // cannot be shadowed.
+//
+// The user can set the UI in another installed family instead; the
+// bundled one stays the default and what "default" goes back to.
 
-pub const SYSTEM_UI_FAMILY: &str = "Oryxis Noto Sans";
+/// The bundled UI family, and the UI family until the user picks another
+/// one (Settings > Interface > Interface font).
+pub const BUNDLED_UI_FAMILY: &str = "Oryxis Noto Sans";
+
+/// The UI family in use. Process-wide like the language: every window
+/// draws with it, and `iced::font::set_defaults` swaps the renderer's
+/// default to match whenever it changes (see `set_ui_family`).
+static UI_FAMILY: std::sync::RwLock<&'static str> = std::sync::RwLock::new(BUNDLED_UI_FAMILY);
+
+/// The family every piece of UI text is set in.
+pub fn ui_family() -> &'static str {
+    *UI_FAMILY.read().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Switch the UI family: `None` (or an empty name) restores the bundled
+/// one. Only this side changes here; the caller also hands
+/// `system_ui()` to `iced::font::set_defaults` so text that names no
+/// font follows, or to `iced::Settings::font` before the first window.
+pub fn set_ui_family(name: Option<&str>) {
+    let family = match name.map(str::trim) {
+        Some(n) if !n.is_empty() => oryxis_terminal::widget::intern_font_name(n),
+        _ => BUNDLED_UI_FAMILY,
+    };
+    *UI_FAMILY.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = family;
+}
+
+/// Switch the UI family and the renderer's default font together, live:
+/// `iced::font::set_defaults` rebuilds every window's renderer and lays
+/// the interface out again, so text that names no font follows too. The
+/// text size stays the one the app starts with.
+pub fn apply_ui_font<Message: Send + 'static>(name: Option<&str>) -> iced::Task<Message> {
+    set_ui_family(name);
+    iced::font::set_defaults(system_ui(), iced::Settings::default().text_size)
+}
 
 /// System UI font at Regular (400), the default for body text, labels,
 /// inputs and sidebar items.
-pub const SYSTEM_UI: Font = Font {
-    family: Family::Name(SYSTEM_UI_FAMILY),
-    weight: Weight::Normal,
-    stretch: iced::font::Stretch::Normal,
-    style: iced::font::Style::Normal,
-};
+pub fn system_ui() -> Font {
+    Font {
+        family: Family::Name(ui_family()),
+        weight: Weight::Normal,
+        stretch: iced::font::Stretch::Normal,
+        style: iced::font::Style::Normal,
+    }
+}
 
 /// System UI font at SemiBold (600), for elements that need presence:
 /// tabs, active chips, headings, important buttons.
-pub const SYSTEM_UI_SEMIBOLD: Font = Font {
-    family: Family::Name(SYSTEM_UI_FAMILY),
-    weight: Weight::Semibold,
-    stretch: iced::font::Stretch::Normal,
-    style: iced::font::Style::Normal,
-};
+pub fn system_ui_semibold() -> Font {
+    Font { weight: Weight::Semibold, ..system_ui() }
+}
 
 
 /// Global app theme index.

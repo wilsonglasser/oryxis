@@ -528,6 +528,9 @@ pub enum SettingsMessage {
     AutoReconnectTick,
     ConnectAnimTick,
     LanguageChanged(String),
+    /// User picked an interface font: `"default"` (the bundled family) or
+    /// an installed family name.
+    UiFontChanged(String),
     /// User picked a layout-direction option (Auto / LTR / RTL).
     /// The string is the localized label shown in the picker; the
     /// dispatch handler maps it back to a `LayoutDirection` value.
