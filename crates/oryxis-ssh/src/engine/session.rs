@@ -275,6 +275,19 @@ impl SshSession {
         crate::sftp::SftpClient::open_on(self.transport.handle(), self.sftp_open_timeout, "sftp").await
     }
 
+    /// [`Self::open_sftp`] for a caller that keeps only the client: the
+    /// client owns the connection too, so it works after this session is
+    /// dropped and the connection closes with the client.
+    ///
+    /// The plain `open_sftp` leaves the connection to the session, which
+    /// is right for a pane (closing it must cut the link) and wrong for
+    /// a background flow that dials, takes the client and lets the
+    /// session go: the link went down under the first request, which
+    /// read as "sender dropped" (issue #317).
+    pub async fn open_sftp_owned(&self) -> Result<crate::sftp::SftpClient, SshError> {
+        Ok(self.open_sftp().await?.owning(Arc::clone(&self.transport)))
+    }
+
     /// Open a `-L` forward on THIS session's existing connection, bound
     /// to a caller-chosen local port.
     ///
