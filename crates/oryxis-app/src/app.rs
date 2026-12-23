@@ -1371,6 +1371,9 @@ pub struct Oryxis {
     /// Search needle of the sidebar Hosts tree. While non-empty the
     /// tree shows every match with its ancestor chain force-expanded.
     pub(crate) hosts_tree_search: String,
+    /// Parsed notes of the hosts whose sidebar Note tab is on screen,
+    /// by host id (`views/sidebar_note.rs`).
+    pub(crate) sidebar_notes: std::collections::HashMap<uuid::Uuid, crate::state::SidebarNote>,
 
     // ── SSH-agent server (B1): expose vault keys over the standard
     // ssh-agent socket. Feature-gated (off by default), in-core (the

@@ -605,6 +605,7 @@ impl Oryxis {
                 sidebar_search_open: false,
                 hosts_tree_expanded: std::collections::HashSet::new(),
                 hosts_tree_search: String::new(),
+                sidebar_notes: std::collections::HashMap::new(),
             },
             Task::none(),
         );

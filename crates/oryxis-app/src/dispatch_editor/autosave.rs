@@ -215,6 +215,7 @@ impl Oryxis {
         );
         let ov = self.vaults.cur_mut();
         ov.editor_form = form;
+        ov.set_editor_note(conn.notes.as_deref());
         let cmd = conn.initial_command.as_deref().unwrap_or_default();
         ov.editor_initial_command =
             iced::widget::text_editor::Content::with_text(cmd);

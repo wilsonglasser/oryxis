@@ -29,8 +29,11 @@ mod integration;
 mod inherited;
 mod login_script;
 mod network;
+mod note;
 mod sections;
 mod terminal_settings;
+
+pub(crate) use note::HOST_NOTE_SECTION_ID;
 
 /// Empty placeholder element for gated-off (hidden) rows: the reduced
 /// Telnet / Serial / RemoteDesktop forms drop the SSH-only widgets, and
@@ -333,6 +336,13 @@ impl Oryxis {
         // while its section is open, so a closed section builds (and
         // keyboard-records) nothing.
         use crate::state::HostEditorSection as S;
+        // The note belongs to the host, not to a protocol: every kind of
+        // host has the section, right under its essential cards.
+        // Marked so `EditHostNote` can scroll the panel to it.
+        let note_section = crate::widgets::report_container_id(
+            HOST_NOTE_SECTION_ID,
+            self.hp_section(S::Note, || self.hp_note_block(is_ssh)),
+        );
         let auth_section = is_ssh.then(|| {
             self.hp_section(S::Authentication, || {
                 let row_auth_method = self.hp_row_auth_method(true);
@@ -488,6 +498,7 @@ impl Oryxis {
         // ── Layout ──
         let mut form_col = column![host_section, Space::new().height(10), protocol_section];
         for section in [
+            Some(note_section),
             auth_section,
             network_section,
             compat_section,

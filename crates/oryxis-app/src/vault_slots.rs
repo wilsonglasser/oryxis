@@ -228,6 +228,11 @@ pub(crate) struct OpenVault {
     /// Multi-line buffer for the host's initial command. Kept out of the
     /// form struct because `text_editor::Content` isn't Clone.
     pub(crate) editor_initial_command: iced::widget::text_editor::Content,
+    /// Multi-line buffer for the host's note. Every path that fills
+    /// `editor_form` sets it too ([`Self::set_editor_note`]): a save
+    /// writes this buffer, so one left over from another host would
+    /// overwrite this host's note.
+    pub(crate) editor_note: iced::widget::text_editor::Content,
     pub(crate) host_panel_error: Option<String>,
     pub(crate) editor_session_group: crate::state::SessionGroupForm,
     /// Multi-line buffer for the currently-shown pane's startup script. Kept
@@ -495,6 +500,11 @@ pub(crate) struct OpenVault {
 }
 
 impl OpenVault {
+    /// Load a host's note into the editor's buffer (`None` empties it).
+    pub(crate) fn set_editor_note(&mut self, note: Option<&str>) {
+        self.editor_note = iced::widget::text_editor::Content::with_text(note.unwrap_or_default());
+    }
+
     /// Its `auto_lock_minutes`, `None` while off (`"0"` or unparseable).
     pub(crate) fn auto_lock_after(&self) -> Option<std::time::Duration> {
         self.prefs
@@ -579,6 +589,7 @@ impl OpenVault {
             ui_theme: crate::theme::ThemeSelection::current(),
             editor_form: crate::state::ConnectionForm::default(),
             editor_initial_command: iced::widget::text_editor::Content::new(),
+            editor_note: iced::widget::text_editor::Content::new(),
             host_panel_error: None,
             editor_session_group: crate::state::SessionGroupForm::default(),
             session_group_script_editor: iced::widget::text_editor::Content::new(),

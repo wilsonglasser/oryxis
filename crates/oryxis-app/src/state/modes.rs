@@ -39,6 +39,8 @@ pub enum TerminalSidebarTab {
     /// Per-host appearance/behavior settings for the focused pane's
     /// connection, edited live with the terminal visible alongside.
     HostConfig,
+    /// The focused pane's host note, rendered as Markdown (issue #321).
+    Note,
     /// mRemoteNG-style tree view of the vault's groups + hosts
     /// (issue #102): expand/collapse nested folders, click a host to
     /// open a session. Session-independent like Snippets, so a region
@@ -125,7 +127,7 @@ impl SidebarPlacement {
 impl TerminalSidebarTab {
     /// Every tab, in strip order. Backs the "Default sidebar tab"
     /// picker (issue #85).
-    pub const ALL: [TerminalSidebarTab; 8] = [
+    pub const ALL: [TerminalSidebarTab; 9] = [
         TerminalSidebarTab::HostsTree,
         TerminalSidebarTab::Chat,
         TerminalSidebarTab::Snippets,
@@ -133,6 +135,7 @@ impl TerminalSidebarTab {
         TerminalSidebarTab::Files,
         TerminalSidebarTab::Monitor,
         TerminalSidebarTab::Tmux,
+        TerminalSidebarTab::Note,
         TerminalSidebarTab::HostConfig,
     ];
 
@@ -146,6 +149,7 @@ impl TerminalSidebarTab {
             TerminalSidebarTab::Monitor => "monitor",
             TerminalSidebarTab::Tmux => "tmux",
             TerminalSidebarTab::HostConfig => "hostconfig",
+            TerminalSidebarTab::Note => "note",
             TerminalSidebarTab::HostsTree => "hosts",
         }
     }
@@ -167,6 +171,7 @@ impl TerminalSidebarTab {
             TerminalSidebarTab::Monitor => "tab_tip_monitor",
             TerminalSidebarTab::Tmux => "tab_tip_tmux",
             TerminalSidebarTab::HostConfig => "tab_tip_host_config",
+            TerminalSidebarTab::Note => "host_note",
             TerminalSidebarTab::HostsTree => "tab_tip_hosts",
         }
     }

@@ -56,13 +56,14 @@ impl Oryxis {
             TerminalSidebarTab::Snippets
             | TerminalSidebarTab::History
             | TerminalSidebarTab::HostConfig
+            | TerminalSidebarTab::Note
             | TerminalSidebarTab::HostsTree => true,
         }
     }
 
     /// Whether a sidebar tab is offered at all for the active terminal
     /// tab: its feature toggles plus the focused pane's transport.
-    /// Snippets / History / Host config / Hosts never gate, so a
+    /// Snippets / History / Host config / Note / Hosts never gate, so a
     /// region holding any of them survives any pane. (Placement is a
     /// separate axis: a HIDDEN tab never reaches the region filters,
     /// available or not.)

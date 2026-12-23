@@ -94,6 +94,11 @@ pub enum EditorMessage {
     /// pending auto-save rename re-sorts the list), same rationale as
     /// `DeleteConnection`.
     EditConnection(uuid::Uuid),
+    /// [`Self::EditConnection`] with the Note section open and focused
+    /// (the sidebar Note tab's edit button).
+    EditHostNote(uuid::Uuid),
+    /// An edit in the host editor's multi-line note.
+    EditorNoteChanged(text_editor::Action),
     EditorLabelChanged(String),
     /// Host editor: comma-separated tags field.
     EditorTagsChanged(String),

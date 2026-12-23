@@ -482,7 +482,11 @@ impl Oryxis {
         // The login the dial will use (folder default, identity), not
         // the raw field: it names the row and hints the OS badge.
         let username = self.effective_username(conn);
-        let subtitle = if self.vaults.cur().prefs.show_host_address {
+        let subtitle = if let Some(note) =
+            self.note_match_subtitle(conn, username.as_deref(), idx, privacy_terms)
+        {
+            note
+        } else if self.vaults.cur().prefs.show_host_address {
             use oryxis_core::models::connection::ConnectionProtocol;
             let address = crate::util::host_address_label(conn, username.as_deref());
             let address = if self.privacy_active(conn) && self.cur_nav().hover.card != Some(idx) {

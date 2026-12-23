@@ -149,6 +149,7 @@ impl Oryxis {
         self.vaults.cur_mut().panels.host_panel = true;
         self.panel_nav_clear();
         self.vaults.cur_mut().editor_form = self.new_connection_form();
+        self.vaults.cur_mut().set_editor_note(None);
         self.vaults.cur_mut().editor_form.protocol = protocol;
         if let Some(p) = protocol.default_port() {
             self.vaults.cur_mut().editor_form.port = p.to_string();
@@ -425,6 +426,10 @@ impl Oryxis {
         }
 
         conn.label = self.vaults.cur().editor_form.label.clone();
+        // `.text()` ends in a newline of its own; a note of blanks is no
+        // note.
+        let note = self.vaults.cur().editor_note.text();
+        conn.notes = (!note.trim().is_empty()).then(|| note.trim_end().to_string());
         conn.protocol = self.vaults.cur().editor_form.protocol;
         // Serial params are only meaningful on a Serial host; clear them
         // otherwise so a host switched away from Serial doesn't carry a
@@ -1030,6 +1035,8 @@ impl Oryxis {
             m @ (
                 EditorMessage::ShowNewConnection
                 | EditorMessage::EditConnection(..)
+                | EditorMessage::EditHostNote(..)
+                | EditorMessage::EditorNoteChanged(..)
                 | EditorMessage::SaveQuickHost(..)
                 | EditorMessage::EditQuickHost(..)
                 | EditorMessage::EditorSave

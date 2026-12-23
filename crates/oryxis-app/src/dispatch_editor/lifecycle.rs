@@ -51,6 +51,23 @@ impl Oryxis {
                     ));
                 }
             }
+            EditorMessage::EditHostNote(id) => {
+                self.host_editor_open_sections
+                    .insert(crate::state::HostEditorSection::Note);
+                // Chained, not batched: opening the editor focuses the
+                // address, and the note has to be the one that stays.
+                return self
+                    .update(Message::Editor(EditorMessage::EditConnection(id)))
+                    .chain(crate::widgets::focus_input(iced::widget::Id::new("editor-note")))
+                    .chain(crate::widgets::scroll_into_view_task(
+                        "side-panel-scroll",
+                        crate::views::host_panel::HOST_NOTE_SECTION_ID,
+                        10.0,
+                    ));
+            }
+            EditorMessage::EditorNoteChanged(action) => {
+                self.vaults.cur_mut().editor_note.perform(action);
+            }
             EditorMessage::SaveQuickHost(id) => {
                 // Same guard as EditConnection: an existing host's
                 // pending auto-save must not die with the form swap.
@@ -89,6 +106,7 @@ impl Oryxis {
                     form.proxy_password.set(pw);
                 }
                 self.vaults.cur_mut().editor_form = form;
+                self.vaults.cur_mut().set_editor_note(entry.conn.notes.as_deref());
                 let cmd = entry.conn.initial_command.as_deref().unwrap_or_default();
                 self.vaults.cur_mut().editor_initial_command =
                     iced::widget::text_editor::Content::with_text(cmd);

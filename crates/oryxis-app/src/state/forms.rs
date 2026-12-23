@@ -497,6 +497,7 @@ pub(crate) struct ConnectionForm {
 /// keeps the sections the user was working in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum HostEditorSection {
+    Note,
     Authentication,
     Network,
     Compatibility,
@@ -533,6 +534,7 @@ impl HostEditorSection {
     /// i18n key for the section's header title.
     pub(crate) fn title_key(self) -> &'static str {
         match self {
+            Self::Note => "host_note",
             Self::Authentication => "authentication",
             Self::Network => "network",
             Self::Compatibility => "section_compatibility",

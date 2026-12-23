@@ -268,6 +268,17 @@ pub(crate) struct ToolExchange {
     pub thought_signature: Option<String>,
 }
 
+/// A host's note as the sidebar Note tab draws it. Markdown is parsed
+/// once per note, not per frame: the view borrows the items.
+#[derive(Debug)]
+pub(crate) struct SidebarNote {
+    /// The note the items came from; anything else is stale.
+    pub(crate) source: String,
+    /// Whether the items came from the Privacy Mode redaction of it.
+    pub(crate) redacted: bool,
+    pub(crate) items: Vec<iced::widget::markdown::Item>,
+}
+
 /// A single message in the AI chat sidebar.
 #[derive(Debug, Clone)]
 pub(crate) struct ChatMessage {

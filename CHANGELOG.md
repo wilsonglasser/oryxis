@@ -6,6 +6,9 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A saved host has a note: a multi-line field in its own section of the host editor, for every kind of host. A new Note tab in the terminal sidebar shows it as Markdown beside the session, with an edit button, and the host search finds hosts by it. Notes written by the importers (PuTTY, ssh_config and others) show there too (#321, requested by @shahidi).
+
 ### Changed
 - Settings: every section in the sidebar has an icon, and the sections sit in groups (everyday, security, features, system).
 - Settings: AI Assistant and MCP Server are one section, "AI & MCP": the assistant on top, the MCP server under it.
