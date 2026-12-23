@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use oryxis_core::models::{
-    CloudProfile, Connection, CustomTerminalTheme, Group, Identity, KnownHost, LoginScript,
+    CloudProfile, Connection, CustomTerminalTheme, Group, Identity, CustomField, CustomFieldValue, KnownHost, LoginScript,
     PortForwardRule, ProxyIdentity, RdpCertificate, SessionGroup, Snippet, SshKey,
 };
 
@@ -66,6 +66,10 @@ struct ExportPayload {
     /// empty for backwards compat with older export files.
     #[serde(default)]
     login_scripts: Vec<LoginScript>,
+    /// Definitions of the person's own host fields; the values travel
+    /// with each host. Defaults to empty for older export files.
+    #[serde(default)]
+    custom_fields: Vec<CustomField>,
     /// Portable application preferences (theme, language, terminal +
     /// SFTP + cloud prefs, AI provider/model/key, …). Device-local and
     /// security-sensitive keys are filtered out on the way in and out
@@ -112,6 +116,9 @@ struct ExportConnection {
     /// import of older files.
     #[serde(default)]
     target_password: Option<String>,
+    /// Values of the host's secret custom fields.
+    #[serde(default)]
+    custom_field_secrets: Vec<CustomFieldValue>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -503,6 +510,8 @@ pub struct ImportResult {
     pub session_groups_skipped: usize,
     pub login_scripts_added: usize,
     pub login_scripts_skipped: usize,
+    pub custom_fields_added: usize,
+    pub custom_fields_skipped: usize,
     /// Portable preferences written (or overwritten) on import. Settings
     /// have no `updated_at`, so an imported value always wins, hence a
     /// single counter rather than added/updated/skipped.
@@ -810,6 +819,7 @@ fn collect_payload(store: &VaultStore, options: &ExportOptions) -> Result<Export
                 proxy_password: proxy_pw,
                 totp_secret: totp,
                 target_password: target_pw,
+                custom_field_secrets: store.host_field_secrets(&conn.id).unwrap_or_default(),
             });
         }
     }
@@ -869,6 +879,23 @@ fn collect_payload(store: &VaultStore, options: &ExportOptions) -> Result<Export
             .iter()
             .filter(|s| !is_filtered || dep_ids.contains(&s.id))
             .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    // Field definitions ride the Connections category for the login
+    // scripts' reason: a value without its field is never shown.
+    let custom_fields: Vec<CustomField> = if options.selection.connections {
+        store
+            .list_custom_fields()?
+            .into_iter()
+            .filter(|f| {
+                !is_filtered
+                    || filtered_connections
+                        .iter()
+                        .any(|c| c.custom_fields.iter().any(|v| v.field_id == f.id))
+            })
             .collect()
     } else {
         Vec::new()
@@ -982,6 +1009,7 @@ fn collect_payload(store: &VaultStore, options: &ExportOptions) -> Result<Export
         rdp_certificates,
         session_groups,
         login_scripts,
+        custom_fields,
         settings,
         custom_terminal_themes,
     };
@@ -1101,6 +1129,7 @@ fn apply_payload(
     if !selection.connections {
         payload.connections.clear();
         payload.login_scripts.clear();
+        payload.custom_fields.clear();
     }
     if !selection.groups { payload.groups.clear(); }
     if !selection.keys { payload.keys.clear(); }
@@ -1146,6 +1175,8 @@ fn apply_payload(
         session_groups_skipped: 0,
         login_scripts_added: 0,
         login_scripts_skipped: 0,
+        custom_fields_added: 0,
+        custom_fields_skipped: 0,
         settings_imported: 0,
         custom_themes_added: 0,
         custom_themes_skipped: 0,
@@ -1390,6 +1421,19 @@ fn apply_payload(
         }
     }
 
+    // Custom host fields (skip if exists), before the hosts: saving one
+    // that was deleted here lifts the deletion, which would otherwise
+    // strip its values from the hosts below.
+    let existing_custom_fields = store.list_custom_fields()?;
+    for field in &payload.custom_fields {
+        if existing_custom_fields.iter().any(|f| f.id == field.id) {
+            result.custom_fields_skipped += 1;
+        } else {
+            store.save_custom_field(field)?;
+            result.custom_fields_added += 1;
+        }
+    }
+
     // Connections (LWW by updated_at). After save, restore the proxy
     // password into its own encrypted column, `save_connection` only
     // touches the main connection password.
@@ -1427,6 +1471,10 @@ fn apply_payload(
             store.set_connection_target_password(
                 &export_conn.connection.id,
                 export_conn.target_password.as_deref(),
+            )?;
+            store.replace_host_field_secrets(
+                &export_conn.connection.id,
+                &export_conn.custom_field_secrets,
             )?;
         }
     }

@@ -141,6 +141,7 @@ impl Oryxis {
                 {
                     tokens.push(crate::util::elide_chars(line, NOTE_SUMMARY_CHARS));
                 }
+                tokens.extend(self.editor_fields().map(|(def, _)| def.name.clone()));
             }
             HostEditorSection::Authentication => {
                 // An identity announces itself in the always-visible

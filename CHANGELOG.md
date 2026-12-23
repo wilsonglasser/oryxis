@@ -8,8 +8,10 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - A saved host has a note: a multi-line field in its own section of the host editor, for every kind of host. A new Note tab in the terminal sidebar shows it as Markdown beside the session, with an edit button, and the host search finds hosts by it. Notes written by the importers (PuTTY, ssh_config and others) show there too (#321, requested by @shahidi).
+- Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
 
 ### Changed
+- Sync protocol 14 (snapshot format 10) carries the custom host fields: update every synced device, an older one is refused at the handshake.
 - Settings: every section in the sidebar has an icon, and the sections sit in groups (everyday, security, features, system).
 - Settings: AI Assistant and MCP Server are one section, "AI & MCP": the assistant on top, the MCP server under it.
 - Settings > AI & MCP: the provider is a card with "Set a provider…", which opens a dialog listing the providers with their logos, in groups (model providers, inference platforms, your own endpoint), beside the chosen one's model, URL and API key; picking the active provider again no longer resets the model.

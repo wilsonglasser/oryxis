@@ -991,6 +991,12 @@ Eight transports, one at a time, all carrying the same encrypted payload.
   (server role, maintenance window, commands to remember). The Note
   sidebar tab renders it as Markdown beside the session, and the host
   search looks inside it.
+- **Custom host fields.** Make your own fields in Settings > Connection
+  (text, long text, link, list, date, secret) and fill them in on each
+  host: datacenter, management link, renewal date. They show under the
+  note, in the editor and beside the session, with copy and open. A
+  secret is encrypted like a password, and stays out of the search and
+  of what MCP clients read.
 - **Hosts tree.** An mRemoteNG-style tree of the vault as a sidebar tab
   beside your session (folders fold in place, hosts connect on click,
   saved arrangements and dynamic cloud groups included), and the same

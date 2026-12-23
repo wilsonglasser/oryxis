@@ -112,7 +112,13 @@ use uuid::Uuid;
 /// Remote Desktop Gateway), a field a v12 build drops on its next save of
 /// the pin: LWW would carry the route-less copy everywhere and it would
 /// read as a direct pin. `SNAPSHOT_VERSION` moves 8 -> 9 in lockstep.
-pub const PROTOCOL_VERSION: u32 = 13;
+///
+/// v14 is v8's audit again: `EntityType` gained `CustomField` (the
+/// person's own host fields, issue #321). It covers the values too:
+/// `Connection.custom_fields` is a field a v13 build would drop on its
+/// next save of the host. `SNAPSHOT_VERSION` moves 9 -> 10 in lockstep.
+/// A new field TYPE needs no bump, see `CustomFieldKind::Other`.
+pub const PROTOCOL_VERSION: u32 = 14;
 
 /// Entity types that can be synced.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, SchemaWrite, SchemaRead)]
@@ -152,6 +158,10 @@ pub enum EntityType {
     /// so the bare model travels; a peer may introduce a pin, never
     /// replace one (see `apply_records`).
     RdpCertificate,
+    /// Definitions of the person's own host fields. Name, type and list
+    /// options only (a host's values travel with the host), so the bare
+    /// model travels.
+    CustomField,
 }
 
 impl std::fmt::Display for EntityType {
@@ -169,6 +179,7 @@ impl std::fmt::Display for EntityType {
             Self::SessionGroup => write!(f, "session_group"),
             Self::LoginScript => write!(f, "login_script"),
             Self::RdpCertificate => write!(f, "rdp_certificate"),
+            Self::CustomField => write!(f, "custom_field"),
         }
     }
 }
@@ -177,7 +188,7 @@ impl EntityType {
     /// Every variant, for the round-trip test. Kept honest by
     /// `wire_index` below: a new variant forces an arm there, and the
     /// arm's index forces this list to grow.
-    pub const ALL: [EntityType; 12] = [
+    pub const ALL: [EntityType; 13] = [
         Self::Connection,
         Self::SshKey,
         Self::Identity,
@@ -190,6 +201,7 @@ impl EntityType {
         Self::SessionGroup,
         Self::LoginScript,
         Self::RdpCertificate,
+        Self::CustomField,
     ];
 
     /// Position of a variant in [`Self::ALL`]. Exists only so the
@@ -212,6 +224,7 @@ impl EntityType {
             Self::SessionGroup => 9,
             Self::LoginScript => 10,
             Self::RdpCertificate => 11,
+            Self::CustomField => 12,
         }
     }
 
@@ -234,6 +247,7 @@ impl EntityType {
             "session_group" => Some(Self::SessionGroup),
             "login_script" => Some(Self::LoginScript),
             "rdp_certificate" => Some(Self::RdpCertificate),
+            "custom_field" => Some(Self::CustomField),
             _ => None,
         }
     }
@@ -442,6 +456,13 @@ pub struct SyncConnection {
     /// Target password was explicitly removed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub target_password_cleared: bool,
+    /// Values of the host's secret custom fields, gated by
+    /// `sync_passwords` like every other credential. `None` = preserve
+    /// what the receiver has; a list, even an empty one, is all of them.
+    /// Which secret fields the host HAS travels in
+    /// `Connection.custom_fields` either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_field_secrets: Option<Vec<oryxis_core::models::CustomFieldValue>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -625,6 +646,7 @@ mod tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let v = serde_json::to_value(&cleared).unwrap();
         assert_eq!(v["password_cleared"], serde_json::json!(true));
@@ -648,6 +670,7 @@ mod tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let back: SyncConnection =
             serde_json::from_value(serde_json::to_value(&set).unwrap()).unwrap();
@@ -814,6 +837,7 @@ mod tests {
             totp_secret_cleared: false,
             target_password: Some("asset-pw".into()),
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let bytes = serde_json::to_vec(&wrapper).unwrap();
         let back: SyncConnection = serde_json::from_slice(&bytes).unwrap();
@@ -850,6 +874,7 @@ mod tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let bytes = serde_json::to_vec(&wrapper).unwrap();
         let back: SyncConnection = serde_json::from_slice(&bytes).unwrap();
@@ -892,6 +917,7 @@ mod tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let json = serde_json::to_string(&wrapper).unwrap();
         assert!(
@@ -1017,8 +1043,8 @@ mod tests {
     /// that peers on the old version would go silently out of sync.
     #[test]
     fn a_new_entity_type_is_a_wire_break_and_needs_a_version_bump() {
-        let bytes = wincode::config::serialize(&EntityType::RdpCertificate, WIRE).unwrap();
-        assert_eq!(bytes, vec![11, 0, 0, 0], "variant index is the wire form");
+        let bytes = wincode::config::serialize(&EntityType::CustomField, WIRE).unwrap();
+        assert_eq!(bytes, vec![12, 0, 0, 0], "variant index is the wire form");
         let unknown = wincode::config::deserialize::<EntityType, _>(&[
             u8::try_from(EntityType::ALL.len()).unwrap(),
             0,
@@ -1031,7 +1057,7 @@ mod tests {
         );
         assert_eq!(
             (EntityType::ALL.len(), PROTOCOL_VERSION),
-            (12, 13),
+            (13, 14),
             "adding an EntityType variant is a wire break: bump PROTOCOL_VERSION \
              (and SNAPSHOT_VERSION in lockstep) and update this pin"
         );

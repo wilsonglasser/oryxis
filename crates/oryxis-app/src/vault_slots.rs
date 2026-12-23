@@ -100,6 +100,9 @@ pub(crate) struct OpenVault {
     // Created from the host editor (where the user is already looking at
     // the host that needs one) and managed in Settings → Connection.
     pub(crate) login_scripts: Vec<oryxis_core::models::LoginScript>,
+    /// Definitions of the person's own host fields, in the order a host
+    /// shows them. Made in Settings > Connection.
+    pub(crate) custom_fields: Vec<oryxis_core::models::CustomField>,
     // Cloud Accounts, CloudProfile rows + the wizard form. Wizard is
     // intentionally minimal in v0.6 PR 3: provider + AWS profile auth
     // only. Access key + SSO + the discover-and-pick step land in
@@ -233,6 +236,9 @@ pub(crate) struct OpenVault {
     /// writes this buffer, so one left over from another host would
     /// overwrite this host's note.
     pub(crate) editor_note: iced::widget::text_editor::Content,
+    /// The multi-line custom fields' buffers, by field. The form's own
+    /// `value` follows each edit, so a save never reads these.
+    pub(crate) editor_field_texts: std::collections::HashMap<Uuid, iced::widget::text_editor::Content>,
     pub(crate) host_panel_error: Option<String>,
     pub(crate) editor_session_group: crate::state::SessionGroupForm,
     /// Multi-line buffer for the currently-shown pane's startup script. Kept
@@ -285,6 +291,7 @@ pub(crate) struct OpenVault {
     pub(crate) identity_context_menu: Option<usize>,
     pub(crate) proxy_identity_form: crate::state::ProxyIdentityForm,
     pub(crate) login_script_form: crate::state::LoginScriptForm,
+    pub(crate) custom_fields_ui: crate::state::CustomFieldsUi,
     /// Settings > Terminal: the inline editor for one highlight rule.
     /// The list itself is a preference (`prefs.highlight_rules`).
     pub(crate) highlight_rule_form: crate::state::HighlightRuleForm,
@@ -500,9 +507,18 @@ pub(crate) struct OpenVault {
 }
 
 impl OpenVault {
-    /// Load a host's note into the editor's buffer (`None` empties it).
+    /// Fill the editor's note buffer (`None` empties it) and the custom
+    /// fields' ones, from the form as it is now. `Content` is not `Clone`,
+    /// so neither can live in the form.
     pub(crate) fn set_editor_note(&mut self, note: Option<&str>) {
-        self.editor_note = iced::widget::text_editor::Content::with_text(note.unwrap_or_default());
+        use iced::widget::text_editor::Content;
+        self.editor_note = Content::with_text(note.unwrap_or_default());
+        self.editor_field_texts = self
+            .editor_form
+            .custom_fields
+            .iter()
+            .map(|f| (f.field_id, Content::with_text(&f.value)))
+            .collect();
     }
 
     /// Its `auto_lock_minutes`, `None` while off (`"0"` or unparseable).
@@ -559,6 +575,7 @@ impl OpenVault {
             identities_with_password: std::collections::HashSet::new(),
             proxy_identities: Vec::new(),
             login_scripts: Vec::new(),
+            custom_fields: Vec::new(),
             snippets: Vec::new(),
             cloud_profiles: Vec::new(),
             port_forward_rules: Vec::new(),
@@ -590,6 +607,7 @@ impl OpenVault {
             editor_form: crate::state::ConnectionForm::default(),
             editor_initial_command: iced::widget::text_editor::Content::new(),
             editor_note: iced::widget::text_editor::Content::new(),
+            editor_field_texts: Default::default(),
             host_panel_error: None,
             editor_session_group: crate::state::SessionGroupForm::default(),
             session_group_script_editor: iced::widget::text_editor::Content::new(),
@@ -601,6 +619,7 @@ impl OpenVault {
             identity_context_menu: None,
             proxy_identity_form: crate::state::ProxyIdentityForm::default(),
             login_script_form: crate::state::LoginScriptForm::default(),
+            custom_fields_ui: crate::state::CustomFieldsUi::default(),
             highlight_rule_form: crate::state::HighlightRuleForm::default(),
             cloud_form: crate::state::CloudForm::default(),
             cloud_dynamic_form: crate::state::CloudDynamicForm::default(),

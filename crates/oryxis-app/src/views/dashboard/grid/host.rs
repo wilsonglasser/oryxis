@@ -28,13 +28,17 @@ impl Oryxis {
         privacy_terms: &[String],
     ) -> Option<String> {
         let needle = self.cur_nav().host_search.to_lowercase();
-        let line = crate::util::note_search_excerpt(conn, username, &needle)?;
-        let line = if self.privacy_active(conn) && self.cur_nav().hover.card != Some(idx) {
+        let line = crate::util::note_search_excerpt(
+            conn,
+            &self.vaults.cur().custom_fields,
+            username,
+            &needle,
+        )?;
+        Some(if self.privacy_active(conn) && self.cur_nav().hover.card != Some(idx) {
             crate::widgets::redact_for_display(&line, privacy_terms, self.privacy_classes())
         } else {
             line
-        };
-        Some(format!("{}: {line}", t("host_note")))
+        })
     }
 
     /// One host card, exactly as the grid / list renders it (icon

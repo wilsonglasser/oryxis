@@ -514,6 +514,7 @@ mod identities;
 mod inheritance;
 mod keys;
 mod known_hosts;
+mod custom_fields;
 mod login_scripts;
 mod logs;
 mod mcp_consent;
@@ -1171,6 +1172,7 @@ impl VaultStore {
             ("connections", "id", "proxy_password"),
             ("connections", "id", "totp_secret"),
             ("connections", "id", "target_password"),
+            ("custom_field_secrets", "id", "value"),
             ("keys", "id", "private_key"),
             ("identities", "id", "password"),
             ("proxy_identities", "id", "password"),

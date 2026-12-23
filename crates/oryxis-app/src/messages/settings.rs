@@ -654,6 +654,8 @@ pub enum SettingsMessage {
     LoginScriptRequestDelete(uuid::Uuid),
     LoginScriptCancelDelete,
     LoginScriptDelete(uuid::Uuid),
+    /// Settings > Connection: the person's own host fields.
+    CustomFields(CustomFieldsMessage),
     // ── Highlight rules (C6) ──
     // The user's own colouring rules and the action a match may fire.
     // ONE editor serves two lists: the global one in Settings > Terminal
@@ -686,4 +688,28 @@ pub enum SettingsMessage {
     HighlightRuleActionChanged(String),
     /// Which snippet the "send a snippet" action runs, by label.
     HighlightRuleSnippetChanged(String),
+}
+
+/// The "Custom fields" dialog (issue #321).
+#[derive(Debug, Clone)]
+pub enum CustomFieldsMessage {
+    /// Open the dialog on Settings > Connection, from wherever it was
+    /// asked for (its card there, the host editor).
+    OpenDialog,
+    CloseDialog,
+    /// The Done button: closes, after creating a new field that already
+    /// has a name.
+    FinishDialog,
+    SelectField(uuid::Uuid),
+    New,
+    NameChanged(String),
+    KindChanged(oryxis_core::models::CustomFieldKind),
+    OptionInputChanged(String),
+    AddOption,
+    RemoveOption(usize),
+    /// Save the new field.
+    CreateField,
+    RequestDelete,
+    CancelDelete,
+    Delete,
 }

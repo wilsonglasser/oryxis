@@ -24,6 +24,7 @@ const ROW_GAP: f32 = 10.0;
 mod auth;
 mod basics;
 mod credentials;
+mod fields;
 mod footer;
 mod integration;
 mod inherited;
@@ -341,7 +342,7 @@ impl Oryxis {
         // Marked so `EditHostNote` can scroll the panel to it.
         let note_section = crate::widgets::report_container_id(
             HOST_NOTE_SECTION_ID,
-            self.hp_section(S::Note, || self.hp_note_block(is_ssh)),
+            self.hp_section(S::Note, || self.hp_note_and_fields(is_ssh)),
         );
         let auth_section = is_ssh.then(|| {
             self.hp_section(S::Authentication, || {

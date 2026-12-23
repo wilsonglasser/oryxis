@@ -194,6 +194,7 @@ pub(crate) static SETTINGS_INDEX: &[SettingsIndexEntry] = &[
     e(S::Connection, "max_reconnect_attempts", "max reconnect attempts retries limit"),
     e(S::Connection, "os_detection", "os detection detect remote operating system probe"),
     e(S::Connection, "login_scripts", "login automation script bastion jumpserver expect send prompt jump box"),
+    e(S::Connection, "custom_fields", "custom fields host metadata note datacenter link date secret inventory cmdb"),
     // ── Security ───────────────────────────────────────────────────
     e(S::Security, "vault_password", "vault password master encryption protect"),
     e(S::Security, "lock_vault", "lock vault now secure"),

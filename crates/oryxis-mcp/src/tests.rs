@@ -1366,6 +1366,43 @@ mod tests {
     /// update_host changes only what it is given: the rest of the row,
     /// the stored password included, stays; `null` clears a field, and a
     /// null password clears the stored one.
+    /// The host's own fields are readable, a secret one by name only.
+    #[tokio::test]
+    async fn get_host_lists_the_custom_fields_and_never_a_secret() {
+        use oryxis_core::models::{CustomFieldKind, CustomFieldValue};
+        let server = Server::new(test_vault());
+        let id = {
+            let v = server.vault();
+            let dc = v.new_custom_field("Datacenter", CustomFieldKind::List).unwrap();
+            let pin = v.new_custom_field("Panel PIN", CustomFieldKind::Secret).unwrap();
+            v.save_custom_field(&dc).unwrap();
+            v.save_custom_field(&pin).unwrap();
+            let mut host = mcp_host("web");
+            host.custom_fields = vec![
+                CustomFieldValue { field_id: pin.id, value: String::new() },
+                CustomFieldValue { field_id: dc.id, value: "GRU2".into() },
+                CustomFieldValue { field_id: uuid::Uuid::new_v4(), value: "no such field".into() },
+            ];
+            v.save_connection(&host, None).unwrap();
+            v.set_custom_field_secret(&host.id, &pin.id, Some("s3cret-pin")).unwrap();
+            host.id
+        };
+        for (tool, args) in [("get_host", json!({ "id": id })), ("list_hosts", json!({}))] {
+            let (err, text) = call(&server, tool, args).await;
+            assert!(!err, "{text}");
+            assert!(!text.contains("s3cret-pin") && !text.contains("no such field"), "{text}");
+            let v: Value = serde_json::from_str(&text).unwrap();
+            let host = if v.is_array() { &v[0] } else { &v };
+            assert_eq!(
+                host["custom_fields"],
+                json!([
+                    { "name": "Datacenter", "type": "list", "value": "GRU2" },
+                    { "name": "Panel PIN", "type": "secret" },
+                ])
+            );
+        }
+    }
+
     #[tokio::test]
     async fn update_host_touches_only_the_fields_given() {
         let server = Server::new(test_vault());

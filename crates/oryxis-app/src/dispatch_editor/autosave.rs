@@ -58,6 +58,7 @@ impl Oryxis {
             || f.proxy_password.touched()
             || f.totp_secret.touched()
             || f.target_password.touched()
+            || f.custom_fields.iter().any(|field| field.secret.touched())
     }
 
     /// Whether the form currently OWNS a pending write: an editing
@@ -338,6 +339,14 @@ impl Oryxis {
             if buffer.touched() {
                 let v = buffer.as_str().to_string();
                 buffer.prefill(v);
+            }
+        }
+        for field in &mut f.custom_fields {
+            if field.secret.touched() {
+                let v = field.secret.as_str().to_string();
+                field.has_secret = !v.is_empty();
+                field.listed_blank = field.has_secret;
+                field.secret.prefill(v);
             }
         }
     }

@@ -438,6 +438,9 @@ pub(crate) struct ConnectionForm {
     /// Inline "new script" sub-form, open only while the user is
     /// creating one from the host editor. `None` = closed.
     pub login_script_draft: Option<LoginScriptDraft>,
+    /// The host's own fields (`Connection.custom_fields`), with the
+    /// secret ones' buffers.
+    pub custom_fields: Vec<HostField>,
     /// Per-host auto-title (OSC 0/2) override. Mirrors `Connection.auto_title`:
     /// `None` inherits the global setting, `Some(true/false)` forces it on/off
     /// for this host.
@@ -534,7 +537,7 @@ impl HostEditorSection {
     /// i18n key for the section's header title.
     pub(crate) fn title_key(self) -> &'static str {
         match self {
-            Self::Note => "host_note",
+            Self::Note => "host_note_and_fields",
             Self::Authentication => "authentication",
             Self::Network => "network",
             Self::Compatibility => "section_compatibility",
@@ -640,6 +643,12 @@ impl ConnectionForm {
                 buffer.clear();
             }
             *visible = false;
+        }
+        for field in &mut self.custom_fields {
+            if !field.secret.touched() {
+                field.secret.clear();
+            }
+            field.secret_visible = false;
         }
         // Rescue stashes are never the user's own typing, so they are
         // dropped unconditionally: past the sweep the derived clear
@@ -1464,6 +1473,7 @@ impl Default for ConnectionForm {
             totp_rescue: SecretInput::default(),
             target_password_rescue: SecretInput::default(),
             login_script_draft: None,
+            custom_fields: Vec::new(),
             auto_title: None,
             cloud_transport: None,
             icon_style: None,

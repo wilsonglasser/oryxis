@@ -131,6 +131,8 @@ impl Oryxis {
                     self.vaults.cur_mut().host_panel_error = None;
                     self.vaults.cur_mut().editor_form = crate::state::ConnectionForm::default();
                     self.vaults.cur_mut().set_editor_note(None);
+                    self.vaults.cur_mut().custom_fields_ui = Default::default();
+                    self.sidebar_field_secret = None;
                     self.sidebar_notes.clear();
                     // The highlight-rule editor edits a copy of a row in
                     // one of those lists; with its list gone, close it so
@@ -319,6 +321,8 @@ impl Oryxis {
                         self.vaults.cur_mut().host_panel_error = None;
                         self.vaults.cur_mut().editor_form = crate::state::ConnectionForm::default();
                         self.vaults.cur_mut().set_editor_note(None);
+                        self.vaults.cur_mut().custom_fields_ui = Default::default();
+                        self.sidebar_field_secret = None;
                         self.sidebar_notes.clear();
                         self.vaults.cur_mut().panels.key_generate_panel = false;
                         self.vaults.cur_mut().keys_ui.generate_form = crate::state::KeyGenerateForm::default();

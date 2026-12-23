@@ -1,8 +1,8 @@
 viewport: 1400x1600
 mode: Zen
 -----
-# Issue #321: a host's note is written in the editor's Note section,
-# survives the save, and the host search finds the host by it.
+# Issue #321: a host's note is written in the editor's "Note and fields"
+# section, survives the save, and the host search finds the host by it.
 #
 # What the text box holds is invisible to text selectors, so the
 # evidence is the closed section's summary (the note's first line) and
@@ -18,7 +18,7 @@ type "10.20.9.5"
 click "My Server"
 type "backup-sp"
 # The section starts closed, with nothing to summarise.
-click "Note"
+click "Note and fields"
 settle
 click #editor-note
 type "Nightly copy of GRU2"
@@ -26,7 +26,7 @@ type "Nightly copy of GRU2"
 type enter
 type "Call Ana first"
 expect "New Host"
-click "Note"
+click "Note and fields"
 settle
 expect "Nightly copy of GRU2"
 absent "Call Ana first"

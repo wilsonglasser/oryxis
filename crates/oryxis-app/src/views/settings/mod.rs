@@ -24,6 +24,7 @@ mod advanced;
 mod agent;
 mod ai;
 mod connection;
+mod custom_fields;
 mod highlight_rule_modal;
 mod highlight_rules;
 mod host_picker;
@@ -49,6 +50,7 @@ mod vaults;
 // trigger), so it is re-exported here.
 pub(crate) use host_picker::host_badge;
 use host_picker::sync_host_picker_modal;
+pub(crate) use custom_fields::field_kind_icon;
 
 impl Oryxis {
     pub(crate) fn view_settings(&self) -> Element<'_, Message> {
@@ -324,13 +326,16 @@ impl Oryxis {
             page = page.push(sync_host_picker_modal(self, target));
         }
         // Settings > AI's two dialogs, same layer: "Connect a client"
-        // (MCP) and "Set a provider". One button opens each, so never
-        // both at once.
+        // (MCP) and "Set a provider", and Settings > Connection's "Custom
+        // fields". One button opens each, so never two at once.
         if self.mcp_connect_shown() {
             page = page.push(mcp::mcp_connect_modal(self));
         }
         if self.ai_provider_shown() {
             page = page.push(ai::ai_provider_modal(self));
+        }
+        if self.custom_fields_shown() {
+            page = page.push(custom_fields::custom_fields_modal(self));
         }
         page.boxed()
     }

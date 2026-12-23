@@ -99,6 +99,12 @@ pub enum EditorMessage {
     EditHostNote(uuid::Uuid),
     /// An edit in the host editor's multi-line note.
     EditorNoteChanged(text_editor::Action),
+    /// One of the host's custom fields.
+    EditorField(HostFieldMessage),
+    /// The Note sidebar tab's eye and copy on a host's secret field:
+    /// host, field.
+    ToggleHostSecret(uuid::Uuid, uuid::Uuid),
+    CopyHostSecret(uuid::Uuid, uuid::Uuid),
     EditorLabelChanged(String),
     /// Host editor: comma-separated tags field.
     EditorTagsChanged(String),
@@ -304,4 +310,17 @@ pub enum EditorMessage {
     /// A create-flow starting-point chip was clicked (new-host editor
     /// only). One-shot form preparation, see `HostEditorPreset`.
     EditorPresetPicked(crate::state::HostEditorPreset),
+}
+
+/// A custom field of the host in the editor (issue #321), by its
+/// definition's id.
+#[derive(Debug, Clone)]
+pub enum HostFieldMessage {
+    Add(uuid::Uuid),
+    Remove(uuid::Uuid),
+    Changed(uuid::Uuid, String),
+    /// A multi-line field's buffer.
+    TextChanged(uuid::Uuid, text_editor::Action),
+    SecretChanged(uuid::Uuid, super::Redacted),
+    ToggleSecret(uuid::Uuid),
 }

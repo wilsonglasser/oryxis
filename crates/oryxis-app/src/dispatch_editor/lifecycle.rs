@@ -65,6 +65,17 @@ impl Oryxis {
                         10.0,
                     ));
             }
+            EditorMessage::EditorField(m) => return self.handle_editor_field(m),
+            EditorMessage::ToggleHostSecret(host, field) => self.toggle_sidebar_secret(host, field),
+            EditorMessage::CopyHostSecret(host, field) => {
+                // Not through `CopyToClipboard`, which would carry the
+                // secret in a message.
+                if let Some(secret) = self.host_field_secret(&host, &field) {
+                    return iced::clipboard::write(secret.to_string())
+                        .map(|result| Message::ClipboardWritten(result.is_ok()));
+                }
+                self.set_toast(crate::i18n::t("host_field_secret_absent").to_string());
+            }
             EditorMessage::EditorNoteChanged(action) => {
                 self.vaults.cur_mut().editor_note.perform(action);
             }
@@ -353,6 +364,9 @@ impl Oryxis {
                         if let Some(target_pw) = target_pw.as_ref() {
                             let _ = vault
                                 .set_connection_target_password(&dup.id, Some(target_pw.as_str()));
+                        }
+                        if let Ok(secrets) = vault.host_field_secrets(&conn.id) {
+                            let _ = vault.replace_host_field_secrets(&dup.id, &secrets);
                         }
                         self.load_data_from_vault();
                     }
@@ -677,6 +691,13 @@ impl Oryxis {
                 Some(form.target_password_rescue.as_str()),
             );
             form.has_existing_target_password = true;
+        }
+        for field in &form.custom_fields {
+            if let Some(typed) = field.secret.resolve() {
+                vault
+                    .set_custom_field_secret(&conn.id, &field.field_id, Some(typed))
+                    .map_err(|e| PersistError::Vault(e.to_string()))?;
+            }
         }
         // Re-paint any open tabs of this host so a
         // newly chosen palette takes effect without

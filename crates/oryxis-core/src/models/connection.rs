@@ -242,6 +242,11 @@ pub struct Connection {
     /// column here.
     #[serde(default)]
     pub login_script_vars: Vec<ScriptVar>,
+    /// Values of the fields the person defined in Settings (issue #321).
+    /// A secret's entry has an empty value; an id whose definition is
+    /// gone is ignored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_fields: Vec<super::CustomFieldValue>,
     /// Per-host SSH keepalive override (seconds). `None` inherits the
     /// global `keepalive_interval` setting. `Some(0)` explicitly disables
     /// keepalive on this host even when the global default is non-zero.
@@ -480,6 +485,7 @@ impl Connection {
             startup_snippet_id: None,
             login_script_id: None,
             login_script_vars: Vec::new(),
+            custom_fields: Vec::new(),
             keepalive_interval: None,
             mac_address: None,
             auto_title: None,
