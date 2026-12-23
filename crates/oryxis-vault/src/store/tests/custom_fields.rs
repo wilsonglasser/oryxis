@@ -118,10 +118,11 @@ fn a_taken_or_deleted_id_is_not_reused() {
 fn a_secret_field_survives_a_password_change() {
     let mut vault = unlocked_vault();
     let (conn, _, pin) = host_with_fields(&vault);
-    vault.set_user_password("another-pass").unwrap();
+    let password = Uuid::new_v4().to_string();
+    vault.set_user_password(&password).unwrap();
     vault.lock();
     assert!(vault.get_custom_field_secret(&conn.id, &pin.id).is_err());
-    vault.unlock("another-pass").unwrap();
+    vault.unlock(&password).unwrap();
     assert_eq!(
         vault.get_custom_field_secret(&conn.id, &pin.id).unwrap().as_deref(),
         Some("s3cret-pin")
@@ -137,9 +138,10 @@ fn fields_travel_with_an_exported_host() {
     let (conn, dc, pin) = host_with_fields(&vault);
     let unused = vault.new_custom_field("Unused", CustomFieldKind::Text).unwrap();
     vault.save_custom_field(&unused).unwrap();
+    let password = Uuid::new_v4().to_string();
     let data = export_vault(
         &vault,
-        "export-pw",
+        &password,
         ExportOptions {
             include_private_keys: false,
             filter: ExportFilter::Hosts(vec![conn.id]),
@@ -151,7 +153,7 @@ fn fields_travel_with_an_exported_host() {
     let target = unlocked_vault();
     target.save_custom_field(&dc).unwrap();
     target.delete_custom_field(&dc.id).unwrap();
-    let result = import_vault(&target, &data, "export-pw", &ExportSelection::all(), None).unwrap();
+    let result = import_vault(&target, &data, &password, &ExportSelection::all(), None).unwrap();
     assert_eq!(result.custom_fields_added, 2);
     let got = &target.list_connections().unwrap()[0];
     assert_eq!(got.custom_fields, conn.custom_fields);
