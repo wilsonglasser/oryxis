@@ -11,7 +11,7 @@ use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, StatusCode};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-use crate::engine::{SharedHandle, SshError};
+use crate::engine::{SharedHandle, SshError, SshTransport};
 
 /// File metadata snapshot returned by [`SftpClient::list_dir`]. Times are
 /// kept as raw u32 unix seconds (what the SFTP protocol exposes); the UI
@@ -412,6 +412,12 @@ pub struct SftpClient {
     /// so the next one opens a fresh channel instead of failing the same
     /// way again.
     utility_raw: Arc<Mutex<Option<UtilityRaw>>>,
+    /// The connection itself, for a client that must keep it up on its
+    /// own (see `SshSession::open_sftp_owned`). `handle` is not enough:
+    /// it can open channels, but `SshTransport` disconnects when its last
+    /// owner lets go, however many handles are still around. `None` for
+    /// a client whose session is held by whoever mounted it.
+    connection: Option<Arc<SshTransport>>,
 }
 
 /// A raw session plus the extensions its server advertised.
@@ -438,7 +444,15 @@ impl SftpClient {
             // panel exposes.
             op_timeout_secs: Arc::new(std::sync::atomic::AtomicU64::new(30)),
             utility_raw: Arc::new(Mutex::new(None)),
+            connection: None,
         }
+    }
+
+    /// Make this client, its clones and its siblings owners of the
+    /// connection they ride, so it closes when the last of them drops.
+    pub(crate) fn owning(mut self, connection: Arc<SshTransport>) -> Self {
+        self.connection = Some(connection);
+        self
     }
 
     /// Override the per-operation timeout. Takes effect on the next
@@ -2038,7 +2052,9 @@ impl SftpClient {
     /// transfer worker pool to actually move bytes in parallel instead
     /// of just queuing on a single channel's mutex.
     pub async fn open_sibling(&self) -> Result<SftpClient, SshError> {
-        Self::open_on(&self.handle, self.open_timeout, "sftp sibling").await
+        let mut sibling = Self::open_on(&self.handle, self.open_timeout, "sftp sibling").await?;
+        sibling.connection = self.connection.clone();
+        Ok(sibling)
     }
 
     /// Open an SFTP subsystem channel on `handle` and start a client on

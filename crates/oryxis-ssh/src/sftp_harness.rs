@@ -1241,6 +1241,52 @@ async fn harness_session_setup_past_its_budget_closes_the_channel() {
     assert!(transport.looks_healthy(), "the connection itself stays up for the other tabs");
 }
 
+/// A background flow (an SFTP sync round, the relay installer) dials,
+/// takes the client and drops the session. The client has to keep the
+/// connection up on its own, through its siblings too, and the
+/// connection has to close once the last of them is gone (issue #317).
+#[tokio::test]
+async fn harness_owned_sftp_client_outlives_its_session() {
+    let (handle, _fs, _switches) = connect_owned_handle_in_memory().await;
+    let transport = crate::SshTransport::new(handle);
+    let link = Arc::clone(transport.handle());
+    let (session, output) = crate::SshEngine::new()
+        .open_session_on(transport, 80, 24)
+        .await
+        .expect("open_session_on");
+    let client = session.open_sftp_owned().await.expect("open_sftp_owned");
+    drop(output);
+    drop(session);
+    // A disconnect is spawned, not awaited: give a wrong one time to land.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    client
+        .write_file("/vault.enc", b"snapshot")
+        .await
+        .expect("write after the session is gone");
+    let sibling = client.open_sibling().await.expect("open_sibling");
+    drop(client);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(
+        sibling
+            .read_file("/vault.enc")
+            .await
+            .expect("read through the sibling"),
+        b"snapshot"
+    );
+    assert!(!link.is_closed(), "the sibling still owns the connection");
+
+    drop(sibling);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !link.is_closed() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the connection outlived its last owner"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// One SOCKS5 CONNECT by domain name, returning the reply code.
 async fn socks5_connect(port: u16, host: &str) -> u8 {
     socks5_connect_from(std::net::Ipv4Addr::LOCALHOST.into(), port, host).await

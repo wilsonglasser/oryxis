@@ -731,7 +731,7 @@ pub(crate) struct UnattendedDial {
 
 impl UnattendedDial {
     /// Connect and open an SFTP client on the new session. The client
-    /// carries the session (exec channels included), so it is the one
+    /// owns the connection (exec channels included), so it is the one
     /// handle a background flow needs. Errors are the engine's own
     /// messages, stringified for the status line they end up in.
     pub(crate) async fn open_sftp(self) -> Result<oryxis_ssh::SftpClient, String> {
@@ -749,8 +749,8 @@ impl UnattendedDial {
             )
             .await
             .map_err(|e| e.to_string())?;
-        let client = Arc::new(session)
-            .open_sftp()
+        let client = session
+            .open_sftp_owned()
             .await
             .map_err(|e| e.to_string())?;
         client.set_op_timeout(self.op_timeout);

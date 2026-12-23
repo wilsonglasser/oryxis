@@ -162,8 +162,10 @@ impl Oryxis {
                 //    fresh SFTP-only connect with a STRICT host-key check
                 //    (no ask channel -> the engine rejects unknown/changed
                 //    keys instead of prompting in a background flow).
+                //    Either way the client owns the connection: the round
+                //    outlives a tab closed halfway through it.
                 let client = if let Some(session) = existing {
-                    session.open_sftp().await.map_err(|e| e.to_string())?
+                    session.open_sftp_owned().await.map_err(|e| e.to_string())?
                 } else {
                     dial.open_sftp().await?
                 };
