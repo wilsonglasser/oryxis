@@ -693,6 +693,46 @@ pub(crate) struct ImeTarget {
     pub(crate) font_weight: iced::font::Weight,
 }
 
+/// Whether a text field somewhere under a widget has the keyboard, ids or
+/// not. A pick list is focusable too and takes no text, so a focused
+/// widget counts only when it also reported itself as a text input (the
+/// two calls come in either order, for the same bounds).
+#[derive(Default)]
+struct FocusedTextField {
+    focused: Vec<iced::Rectangle>,
+    text_inputs: Vec<iced::Rectangle>,
+}
+
+impl FocusedTextField {
+    fn found(&self) -> bool {
+        self.focused.iter().any(|b| self.text_inputs.contains(b))
+    }
+}
+
+impl iced::advanced::widget::Operation for FocusedTextField {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
+    }
+    fn focusable(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        state: &mut dyn iced::advanced::widget::operation::Focusable,
+    ) {
+        if state.is_focused() {
+            self.focused.push(bounds);
+        }
+    }
+    fn text_input(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        _state: &mut dyn iced::advanced::widget::operation::TextInput,
+    ) {
+        self.text_inputs.push(bounds);
+    }
+}
+
 /// Wraps a window's whole view and, while `target` is a terminal pane, asks
 /// the runtime to turn the OS IME on for it. The terminal is an `iced`
 /// canvas, not a `text_input`, so nothing in its widget tree ever requests an
@@ -721,6 +761,10 @@ pub(crate) struct ImeTarget {
 /// caret), so the request carries `preedit: None`: the runtime's
 /// over-the-spot overlay would otherwise double-paint the composition in a
 /// second font.
+///
+/// The root is also where a key press meets the whole view, so this is
+/// what tells the terminal canvas that a text field has the keyboard
+/// (`oryxis_terminal::with_text_field_focus`).
 pub(crate) fn ime_host<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     target: Option<ImeTarget>,
@@ -791,6 +835,16 @@ pub(crate) fn ime_host<'a, Message: 'a>(
             shell: &mut Shell<'_, Message>,
             viewport: &Rectangle,
         ) {
+            if matches!(event, Event::Keyboard(iced::keyboard::Event::KeyPressed { .. })) {
+                let mut field = FocusedTextField::default();
+                self.content
+                    .operate(tree, layout, viewport, renderer, &mut field);
+                oryxis_terminal::with_text_field_focus(field.found(), || {
+                    self.content
+                        .update(tree, event, layout, cursor, renderer, shell, viewport);
+                });
+                return;
+            }
             self.content
                 .update(tree, event, layout, cursor, renderer, shell, viewport);
 

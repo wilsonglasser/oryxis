@@ -730,6 +730,20 @@ where
                 // Re-resolve without unwrapping: the guard above already
                 // proved this is Some, so the `?` never fires.
                 let action = self.chords.as_ref().and_then(|f| f(press))?;
+                // Copy, select-all and paste mean the text being edited
+                // when a field has the keyboard: acting here too put the
+                // whole buffer on the clipboard over the field's copy.
+                // Paging stays, to read the output while typing.
+                if text_field_focused()
+                    && matches!(
+                        action,
+                        TerminalChordAction::Copy
+                            | TerminalChordAction::SelectAll
+                            | TerminalChordAction::PasteSelection
+                    )
+                {
+                    return None;
+                }
                 return self.perform_chord_action(action, widget_state);
             }
             // Any other key press dismisses a live selection, matching
@@ -755,6 +769,8 @@ where
             // PTY actually receives (issue #111).
             iced::Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
                 if self.focused
+                    // Typed into a field, not into this terminal.
+                    && !text_field_focused()
                     && !matches!(
                         key,
                         keyboard::Key::Named(

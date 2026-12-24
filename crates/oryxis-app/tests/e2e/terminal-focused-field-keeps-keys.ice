@@ -40,6 +40,17 @@ move (400, 300)
 settle 200
 type "zqx"
 settle 400
+# So does a paste: the chord is also the terminal's, and it used to land
+# in both.
+clipboard "vbn"
+type ctrl+shift+v
+settle 600
+# And select-all with copy: they mean the field's text, not the grid's.
+type ctrl+shift+a
+settle 200
+type ctrl+shift+c
+settle 600
+clipboard is "zqxvbn"
 # A click on the terminal takes the keyboard back for the shell.
 click (400, 300)
 settle 200

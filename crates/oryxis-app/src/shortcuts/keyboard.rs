@@ -69,11 +69,13 @@ impl Oryxis {
     /// Main entry point for `dispatch_terminal::|v| Message::Terminal(TerminalMessage::KeyboardEvent(v))`.
     /// Returns `Some(task)` when the event was consumed (by capture
     /// mode, a binding match, or the Esc-closes-modal fallback), or
-    /// `None` to let the caller fall through to PTY routing.
+    /// `None` to let the caller fall through to PTY routing. `captured`
+    /// says a widget already took the key.
     pub(crate) fn handle_hotkey_keypress(
         &mut self,
         key: &Key,
         modifiers: &Modifiers,
+        captured: bool,
     ) -> Option<Task<Message>> {
         // 1. Capture mode for the Settings → Shortcuts editor wins
         //    over everything: Esc cancels, anything else (modulo
@@ -270,6 +272,12 @@ impl Oryxis {
             // Skipping (not consuming) elsewhere leaves their key free
             // in other views and avoids a confusing no-op.
             if action.terminal_only() && !in_terminal {
+                continue;
+            }
+            // A paste chord a widget took was a text field's own paste
+            // (the AI chat, a sidebar search): the terminal never captures
+            // it, so firing here too would put the text in both.
+            if captured && action == HotkeyAction::TerminalPaste {
                 continue;
             }
             // Vault section cycling only applies in the vault area.

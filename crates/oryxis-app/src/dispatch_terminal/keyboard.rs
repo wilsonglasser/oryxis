@@ -390,7 +390,7 @@ impl Oryxis {
                 // on it matched). Typing is left alone there.
                 if let keyboard::Event::KeyPressed { key, physical_key, modifiers, .. } = &event {
                     let key = crate::hotkeys::chord_key(key, physical_key, modifiers);
-                    if let Some(task) = self.handle_hotkey_keypress(&key, modifiers) {
+                    if let Some(task) = self.handle_hotkey_keypress(&key, modifiers, captured) {
                         return Ok(task);
                     }
                 }

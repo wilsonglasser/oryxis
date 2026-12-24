@@ -30,6 +30,8 @@ mod privacy;
 mod remote_desktop;
 mod theme_scope;
 #[cfg(test)]
+mod field_focus_tests;
+#[cfg(test)]
 mod ime_host_tests;
 mod toolbar;
 

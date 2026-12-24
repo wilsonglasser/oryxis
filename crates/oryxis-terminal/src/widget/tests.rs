@@ -1241,6 +1241,55 @@
         assert!(band(&term).is_none(), "an unfocused pane declines the chord");
     }
 
+    /// A focused text field owns copy / select-all / paste, though the
+    /// canvas sees the same press; paging is no field's, so it stays.
+    #[test]
+    fn a_focused_field_keeps_the_editing_chords() {
+        for action in [
+            TerminalChordAction::Copy,
+            TerminalChordAction::SelectAll,
+            TerminalChordAction::PasteSelection,
+            TerminalChordAction::ScrollPageUp,
+        ] {
+            let (view, mut ws, term) = view_state_and_term();
+            let view = view
+                .focused(true)
+                .with_terminal_chords(Box::new(move |_| Some(action)));
+            let press = key_press(keyboard::Key::Character("a".into()));
+            let taken = with_text_field_focus(true, || {
+                view.on_event(&mut ws, &press, bounds(), mouse::Cursor::Unavailable)
+                    .is_some()
+            });
+            assert_eq!(
+                taken,
+                matches!(action, TerminalChordAction::ScrollPageUp),
+                "{action:?}"
+            );
+            assert!(band(&term).is_none(), "{action:?}");
+        }
+    }
+
+    /// Typing in a field is not typing in the terminal: the highlight
+    /// stays, and goes again once the terminal has the keyboard back.
+    #[test]
+    fn typing_in_a_field_leaves_the_highlight() {
+        let (view, mut ws, term) = view_state_and_term();
+        let view = view
+            .focused(true)
+            .with_terminal_chords(Box::new(|_| Some(TerminalChordAction::SelectAll)));
+        let press = key_press(keyboard::Key::Character("a".into()));
+        view.on_event(&mut ws, &press, bounds(), mouse::Cursor::Unavailable);
+        assert!(band(&term).is_some(), "select-all bands the buffer");
+
+        let view = TerminalView::<()>::new(Arc::clone(&term)).focused(true);
+        with_text_field_focus(true, || {
+            view.on_event(&mut ws, &press, bounds(), mouse::Cursor::Unavailable)
+        });
+        assert!(band(&term).is_some(), "typed into the field");
+        view.on_event(&mut ws, &press, bounds(), mouse::Cursor::Unavailable);
+        assert!(band(&term).is_none(), "typed into the terminal");
+    }
+
     /// Everything a dead session can leave armed, in one pane, so the
     /// reset is asserted against the state it exists for.
     fn state_with_stale_modes() -> TerminalState {
