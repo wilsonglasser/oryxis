@@ -440,6 +440,8 @@ impl Oryxis {
                     // view of their own: they are host configuration, and
                     // the flow that creates them is the host editor.
                     self.login_scripts_section(),
+                    Space::new().height(12),
+                    self.custom_fields_card(),
                     Space::new().height(24),
                 ]
                 .width(Length::Fill)

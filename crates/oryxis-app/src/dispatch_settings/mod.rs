@@ -46,6 +46,7 @@ mod defaults;
 mod highlight_rules;
 pub(crate) use highlight_rules::{action_label, action_options, host_mode_options};
 mod local_terminals;
+mod custom_fields;
 mod login_scripts;
 // The reconnect respawn (`dispatch_tabs/lifecycle.rs`) spawns the
 // dead tab's exact shell with its captured cwd, bypassing the
@@ -481,6 +482,7 @@ impl Oryxis {
                 | SettingsMessage::LoginScriptCancelDelete
                 | SettingsMessage::LoginScriptDelete(..)
             ) => self.handle_settings_login_scripts(m),
+            SettingsMessage::CustomFields(m) => self.handle_custom_fields(m),
             m @ (
                 SettingsMessage::HighlightRuleAdd(..)
                 | SettingsMessage::HighlightRuleEdit(..)

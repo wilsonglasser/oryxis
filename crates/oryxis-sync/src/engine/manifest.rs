@@ -50,7 +50,7 @@ pub(super) fn active_peer_pubkey(
 /// SQLite table behind each syncable entity type, in manifest order.
 /// Drives the lean stamp queries in [`build_manifest`]; the names are
 /// re-validated against a whitelist inside `list_entity_stamps`.
-const STAMP_TABLES: [(EntityType, &str); 12] = [
+const STAMP_TABLES: [(EntityType, &str); 13] = [
     (EntityType::Connection, "connections"),
     (EntityType::SshKey, "keys"),
     (EntityType::Identity, "identities"),
@@ -63,6 +63,7 @@ const STAMP_TABLES: [(EntityType, &str); 12] = [
     (EntityType::SessionGroup, "session_groups"),
     (EntityType::LoginScript, "login_scripts"),
     (EntityType::RdpCertificate, "rdp_certificates"),
+    (EntityType::CustomField, "custom_fields"),
 ];
 
 /// Build a manifest of all syncable entities in the vault, plus a
@@ -212,6 +213,7 @@ pub(crate) fn collect_records(
     let mut cloud_profile_cache = None;
     let mut login_script_cache = None;
     let mut rdp_certificate_cache = None;
+    let mut custom_field_cache = None;
 
     // Fill `$cache` from `v.$list()` on first use, then hand back a
     // `&HashMap<Uuid, T>` for lookup.
@@ -303,6 +305,11 @@ pub(crate) fn collect_records(
                     } else {
                         (None, false)
                     };
+                    let custom_field_secrets = if sync_passwords {
+                        v.host_field_secrets(&c.id).ok()
+                    } else {
+                        None
+                    };
                     // Host data travels; a local trust decision does
                     // not. Stripping on SEND keeps the peer from ever
                     // seeing a "skip certificate verification" flag it
@@ -327,6 +334,7 @@ pub(crate) fn collect_records(
                         totp_secret_cleared,
                         target_password,
                         target_password_cleared,
+                        custom_field_secrets,
                     };
                     encode!(wrapper, "Connection")
                 })
@@ -418,6 +426,12 @@ pub(crate) fn collect_records(
                 items
                     .get(&delta.entity_id)
                     .and_then(|s| encode!(s, "LoginScript"))
+            }
+            EntityType::CustomField => {
+                let items = cached!(custom_field_cache, list_custom_fields);
+                items
+                    .get(&delta.entity_id)
+                    .and_then(|f| encode!(f, "CustomField"))
             }
             EntityType::RdpCertificate => {
                 let items = cached!(rdp_certificate_cache, list_rdp_certificates);
@@ -532,11 +546,14 @@ pub(crate) fn apply_records(
     // fresh device warn-skips every host that sits in a folder. Ordered
     // here rather than by the sender so snapshots already written, and
     // peers on an older build, apply cleanly too. The sort is stable:
-    // everything else keeps its wire order.
+    // everything else keeps its wire order. Custom fields follow the
+    // same rule: a field that comes back is saved before the hosts that
+    // hold it (a deleted field's values are dropped from an incoming
+    // host), and its deletion clears the hosts that just arrived.
     let mut ordered: Vec<&protocol::SyncRecord> = records.iter().collect();
     ordered.sort_by_key(|r| match (r.entity_type, r.is_deleted) {
-        (EntityType::Group, false) => 0u8,
-        (EntityType::Group, true) => 2,
+        (EntityType::Group | EntityType::CustomField, false) => 0u8,
+        (EntityType::Group | EntityType::CustomField, true) => 2,
         _ => 1,
     });
 
@@ -580,6 +597,7 @@ pub(crate) fn apply_records(
                 }
                 EntityType::LoginScript => v.delete_login_script(&record.entity_id),
                 EntityType::RdpCertificate => v.delete_rdp_certificate(&record.entity_id),
+                EntityType::CustomField => v.delete_custom_field(&record.entity_id),
             };
             if let Err(e) = result {
                 tracing::warn!(
@@ -690,6 +708,9 @@ pub(crate) fn apply_records(
                             secret_arg(&sc.target_password, sc.target_password_cleared)
                         {
                             log_save!(v.set_connection_target_password(&id, Some(arg)));
+                        }
+                        if let Some(secrets) = &sc.custom_field_secrets {
+                            log_save!(v.replace_host_field_secrets(&id, secrets));
                         }
                     }
                     Err(e) => tracing::warn!(
@@ -935,6 +956,15 @@ pub(crate) fn apply_records(
                     }
                     Err(e) => tracing::warn!(
                         "sync: bad LoginScript payload for {}: {e}",
+                        record.entity_id
+                    ),
+                }
+            }
+            EntityType::CustomField => {
+                match serde_json::from_slice::<oryxis_core::models::CustomField>(&payload) {
+                    Ok(field) => log_save!(v.save_custom_field(&field)),
+                    Err(e) => tracing::warn!(
+                        "sync: bad CustomField payload for {}: {e}",
                         record.entity_id
                     ),
                 }
@@ -1211,6 +1241,7 @@ mod lww_tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let cipher = crypto::PayloadCipher::new(&SECRET).unwrap();
         let payload = cipher.encrypt(&serde_json::to_vec(&wrapper).unwrap()).unwrap();
@@ -1469,6 +1500,7 @@ mod lww_tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let cipher = crypto::PayloadCipher::new(&SECRET).unwrap();
         let payload = cipher.encrypt(&serde_json::to_vec(&wrapper).unwrap()).unwrap();
@@ -1554,6 +1586,105 @@ mod lww_tests {
         }
         apply_records(&b, &records, Some(&SECRET)).unwrap();
         assert_eq!(b.lock().unwrap().get_connection_password(&id).unwrap(), None);
+    }
+
+    /// Send everything `from` holds to `to`, tombstones included.
+    fn send_all(from: &Arc<Mutex<VaultStore>>, to: &Arc<Mutex<VaultStore>>) {
+        let needed: Vec<protocol::DeltaRef> = build_manifest(from)
+            .unwrap()
+            .into_iter()
+            .map(|e| protocol::DeltaRef { entity_type: e.entity_type, entity_id: e.entity_id })
+            .collect();
+        let records = collect_records(from, &needed, Some(&SECRET)).unwrap();
+        apply_records(to, &records, Some(&SECRET)).unwrap();
+    }
+
+    /// A field, its plain value and, with "sync passwords" on, its secret
+    /// reach the other device; the field's deletion clears them there,
+    /// though the host itself was not edited.
+    #[test]
+    fn custom_fields_and_their_deletion_reach_a_peer() {
+        use oryxis_core::models::{CustomFieldKind, CustomFieldValue};
+        let (a, b) = (vault(), vault());
+        let (host, dc, pin) = {
+            let v = a.lock().unwrap();
+            let dc = v.new_custom_field("Datacenter", CustomFieldKind::Text).unwrap();
+            let pin = v.new_custom_field("PIN", CustomFieldKind::Secret).unwrap();
+            v.save_custom_field(&dc).unwrap();
+            v.save_custom_field(&pin).unwrap();
+            let mut c = Connection::new("db", "10.0.0.7");
+            c.custom_fields = vec![
+                CustomFieldValue { field_id: dc.id, value: "GRU2".into() },
+                CustomFieldValue { field_id: pin.id, value: String::new() },
+            ];
+            v.save_connection(&c, None).unwrap();
+            v.set_custom_field_secret(&c.id, &pin.id, Some("1234")).unwrap();
+            (c, dc, pin)
+        };
+
+        // Off: the peer learns the host has the secret field, not its value.
+        send_all(&a, &b);
+        {
+            let v = b.lock().unwrap();
+            assert_eq!(v.list_custom_fields().unwrap().len(), 2);
+            assert_eq!(v.list_connections().unwrap()[0].custom_fields, host.custom_fields);
+            assert!(v.host_field_secrets(&host.id).unwrap().is_empty());
+            // A value the peer typed itself is its own to keep.
+            v.set_custom_field_secret(&host.id, &pin.id, Some("mine")).unwrap();
+        }
+        let edit = |label: &str| {
+            let v = a.lock().unwrap();
+            let mut c = v.list_connections().unwrap().remove(0);
+            c.label = label.into();
+            c.updated_at = Utc::now() + Duration::seconds(5 * label.len() as i64);
+            v.save_connection(&c, None).unwrap();
+        };
+        edit("x");
+        send_all(&a, &b);
+        let secret = |v: &Arc<Mutex<VaultStore>>| {
+            v.lock().unwrap().get_custom_field_secret(&host.id, &pin.id).unwrap()
+        };
+        assert_eq!(secret(&b).as_deref(), Some("mine"));
+
+        a.lock().unwrap().set_setting("sync_passwords", "true").unwrap();
+        edit("xx");
+        send_all(&a, &b);
+        assert_eq!(secret(&b).as_deref(), Some("1234"));
+
+        a.lock().unwrap().delete_custom_field(&dc.id).unwrap();
+        a.lock().unwrap().delete_custom_field(&pin.id).unwrap();
+        send_all(&a, &b);
+        let v = b.lock().unwrap();
+        assert!(v.list_custom_fields().unwrap().is_empty());
+        assert!(v.list_connections().unwrap()[0].custom_fields.is_empty());
+        assert!(v.host_field_secrets(&host.id).unwrap().is_empty());
+    }
+
+    /// Hosts come before fields on the wire. A field that was deleted
+    /// here and edited later on the peer comes back WITH the host value
+    /// sent beside it.
+    #[test]
+    fn a_field_that_comes_back_brings_its_value() {
+        use oryxis_core::models::{CustomFieldKind, CustomFieldValue};
+        let (a, b) = (vault(), vault());
+        let mut rack = a.lock().unwrap().new_custom_field("Rack", CustomFieldKind::Text).unwrap();
+        {
+            let v = b.lock().unwrap();
+            v.save_custom_field(&rack).unwrap();
+            v.delete_custom_field(&rack.id).unwrap();
+        }
+        rack.updated_at = Utc::now() + Duration::seconds(60);
+        {
+            let v = a.lock().unwrap();
+            v.save_custom_field(&rack).unwrap();
+            let mut c = Connection::new("db", "10.0.0.7");
+            c.custom_fields = vec![CustomFieldValue { field_id: rack.id, value: "R12".into() }];
+            v.save_connection(&c, None).unwrap();
+        }
+        send_all(&a, &b);
+        let v = b.lock().unwrap();
+        assert_eq!(v.list_custom_fields().unwrap().len(), 1);
+        assert_eq!(v.list_connections().unwrap()[0].custom_fields[0].value, "R12");
     }
 
     #[test]
@@ -2432,6 +2563,7 @@ mod lww_tests {
             totp_secret_cleared: false,
             target_password: None,
             target_password_cleared: false,
+            custom_field_secrets: None,
         };
         let cipher = crypto::PayloadCipher::new(&SECRET).unwrap();
         let payload = cipher

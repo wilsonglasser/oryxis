@@ -236,6 +236,8 @@ impl Oryxis {
         // (a theme change, a vault unlock): every window on that vault
         // draws in it.
         self.vaults.cur_mut().ui_theme = crate::theme::ThemeSelection::current();
+        // Before the window split below: every window shows its own tab.
+        self.refresh_sidebar_note();
         if self.window_ctx.is_some() {
             self.reconcile_tab_order();
             self.reconcile_hybrid_sftp();

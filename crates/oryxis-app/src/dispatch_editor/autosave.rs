@@ -58,6 +58,7 @@ impl Oryxis {
             || f.proxy_password.touched()
             || f.totp_secret.touched()
             || f.target_password.touched()
+            || f.custom_fields.iter().any(|field| field.secret.touched())
     }
 
     /// Whether the form currently OWNS a pending write: an editing
@@ -215,6 +216,7 @@ impl Oryxis {
         );
         let ov = self.vaults.cur_mut();
         ov.editor_form = form;
+        ov.set_editor_note(conn.notes.as_deref());
         let cmd = conn.initial_command.as_deref().unwrap_or_default();
         ov.editor_initial_command =
             iced::widget::text_editor::Content::with_text(cmd);
@@ -337,6 +339,14 @@ impl Oryxis {
             if buffer.touched() {
                 let v = buffer.as_str().to_string();
                 buffer.prefill(v);
+            }
+        }
+        for field in &mut f.custom_fields {
+            if field.secret.touched() {
+                let v = field.secret.as_str().to_string();
+                field.has_secret = !v.is_empty();
+                field.listed_blank = field.has_secret;
+                field.secret.prefill(v);
             }
         }
     }

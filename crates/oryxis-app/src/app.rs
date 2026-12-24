@@ -97,7 +97,7 @@ use crate::theme::OryxisColors;
 
 // `Message` lives in its own module; re-export so call sites that
 // import `crate::app::Message` keep working.
-pub use crate::messages::{Message, SettingsMessage, TabsMessage, EditorMessage, KeysMessage, SidebarFilesMessage, MonitorMessage, NetToolsMessage, TmuxMessage, TerminalMessage, SshMessage, CloudMessage, HistoryMessage, McpMessage, NavigationMessage, CommandHistoryMessage, UpdateMessage, ProxyIdentityMessage, PluginMessage, AgentMessage, MultiVaultMessage, ZmodemMessage, KnownHostMessage, RemoteDesktopMessage, TrayMessage, SessionGroupMessage, PortForwardMessage, VaultMessage, SnippetMessage, AiMessage, OnboardingMessage, PlayerMessage, ShareMessage, SftpMessage, SyncMessage, CloudSyncMessage, SyncSetupMessage};
+pub use crate::messages::{Message, SettingsMessage, CustomFieldsMessage, TabsMessage, EditorMessage, HostFieldMessage, KeysMessage, SidebarFilesMessage, MonitorMessage, NetToolsMessage, TmuxMessage, TerminalMessage, SshMessage, CloudMessage, HistoryMessage, McpMessage, NavigationMessage, CommandHistoryMessage, UpdateMessage, ProxyIdentityMessage, PluginMessage, AgentMessage, MultiVaultMessage, ZmodemMessage, KnownHostMessage, RemoteDesktopMessage, TrayMessage, SessionGroupMessage, PortForwardMessage, VaultMessage, SnippetMessage, AiMessage, OnboardingMessage, PlayerMessage, ShareMessage, SftpMessage, SyncMessage, CloudSyncMessage, SyncSetupMessage};
 
 // Layout constants
 pub(crate) const DEFAULT_TERM_COLS: u32 = 120;
@@ -1371,6 +1371,13 @@ pub struct Oryxis {
     /// Search needle of the sidebar Hosts tree. While non-empty the
     /// tree shows every match with its ancestor chain force-expanded.
     pub(crate) hosts_tree_search: String,
+    /// Parsed notes of the hosts whose sidebar Note tab is on screen,
+    /// by host id (`views/sidebar_note.rs`).
+    pub(crate) sidebar_notes: std::collections::HashMap<uuid::Uuid, crate::state::SidebarNote>,
+    /// The one secret custom field shown in the clear in the Note tab:
+    /// host, field, value. Gone when the tab shows another host, closes,
+    /// or the vault locks.
+    pub(crate) sidebar_field_secret: Option<(uuid::Uuid, uuid::Uuid, zeroize::Zeroizing<String>)>,
 
     // ── SSH-agent server (B1): expose vault keys over the standard
     // ssh-agent socket. Feature-gated (off by default), in-core (the

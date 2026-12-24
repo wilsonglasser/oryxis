@@ -1317,13 +1317,61 @@ pub(crate) fn host_matches_search(
     username: Option<&str>,
     needle_lower: &str,
 ) -> bool {
-    if needle_lower.is_empty() {
-        return true;
-    }
+    needle_lower.is_empty()
+        || host_fields_match(conn, username, needle_lower)
+        || conn.notes.as_deref().is_some_and(|n| n.to_lowercase().contains(needle_lower))
+        || conn.custom_fields.iter().any(|v| v.value.to_lowercase().contains(needle_lower))
+}
+
+/// [`host_matches_search`] over what a host card already shows or says:
+/// everything but the note and the custom fields.
+fn host_fields_match(
+    conn: &oryxis_core::models::Connection,
+    username: Option<&str>,
+    needle_lower: &str,
+) -> bool {
     conn.label.to_lowercase().contains(needle_lower)
         || conn.hostname.to_lowercase().contains(needle_lower)
         || conn.tags.iter().any(|tg| tg.to_lowercase().contains(needle_lower))
         || username.is_some_and(|u| u.to_lowercase().contains(needle_lower))
+}
+
+/// The line of the host's note, or its custom field, that answers a
+/// search the rest of the host does not, cut around the match and headed
+/// by where it is. `None` when the card already shows why it matched
+/// (label, address, tag, user), or nothing did.
+pub(crate) fn note_search_excerpt(
+    conn: &oryxis_core::models::Connection,
+    fields: &[oryxis_core::models::CustomField],
+    username: Option<&str>,
+    needle_lower: &str,
+) -> Option<String> {
+    if needle_lower.is_empty() || host_fields_match(conn, username, needle_lower) {
+        return None;
+    }
+    if let Some(line) = conn.notes.as_deref().and_then(|n| excerpt_around(n, needle_lower)) {
+        return Some(format!("{}: {line}", crate::i18n::t("host_note")));
+    }
+    conn.custom_fields.iter().find_map(|v| {
+        let line = excerpt_around(&v.value, needle_lower)?;
+        let field = fields.iter().find(|f| f.id == v.field_id)?;
+        Some(format!("{}: {line}", field.name))
+    })
+}
+
+/// The first line of `text` that holds the needle, cut around it.
+fn excerpt_around(text: &str, needle_lower: &str) -> Option<String> {
+    /// Characters kept before the match, and in all.
+    const LEAD: usize = 12;
+    const SHOWN: usize = 44;
+    text.lines().find_map(|line| {
+        let lower = line.to_lowercase();
+        let at = lower[..lower.find(needle_lower)?].chars().count();
+        let start = at.saturating_sub(LEAD);
+        let tail: String = line.chars().skip(start).collect();
+        let lead = if start > 0 { "..." } else { "" };
+        Some(format!("{lead}{}", elide_chars(&tail, SHOWN)))
+    })
 }
 
 // ── New-connection default helpers ──
@@ -1593,6 +1641,65 @@ pub(crate) fn ensure_crypto_provider() {
 
 #[cfg(test)]
 mod tests {
+    fn host_with_note(note: &str) -> oryxis_core::models::Connection {
+        let mut conn = oryxis_core::models::Connection::new("backup-sp", "10.20.9.5");
+        conn.notes = Some(note.to_string());
+        conn
+    }
+
+    #[test]
+    fn a_host_is_found_by_its_note() {
+        let conn = host_with_note("Nightly copy of GRU2\nCall Ana first");
+        assert!(host_matches_search(&conn, None, "gru2"));
+        assert!(host_matches_search(&conn, None, "call ana"));
+        assert!(host_matches_search(&conn, None, "backup"));
+        assert!(!host_matches_search(&conn, None, "sp4"));
+    }
+
+    #[test]
+    fn the_note_excerpt_only_explains_what_the_card_does_not_show() {
+        let conn = host_with_note("Role: storage\n- Nightly copy of GRU2 at 3 AM");
+        assert_eq!(note_search_excerpt(&conn, &[], None, "storage").as_deref(), Some("Note: Role: storage"));
+        assert_eq!(
+            note_search_excerpt(&conn, &[], None, "gru2").as_deref(),
+            Some("Note: ...tly copy of GRU2 at 3 AM")
+        );
+        // The label, the address or the user already answers.
+        assert_eq!(note_search_excerpt(&conn, &[], None, "backup"), None);
+        assert_eq!(note_search_excerpt(&conn, &[], Some("storage"), "storage"), None);
+        assert_eq!(note_search_excerpt(&conn, &[], None, ""), None);
+        assert_eq!(note_search_excerpt(&conn, &[], None, "absent"), None);
+    }
+
+    #[test]
+    fn a_host_is_found_by_a_custom_field() {
+        use oryxis_core::models::{CustomField, CustomFieldKind, CustomFieldValue};
+        let site = CustomField::new("Datacenter", CustomFieldKind::List);
+        let mut conn = host_with_note("Nightly copy");
+        conn.custom_fields =
+            vec![CustomFieldValue { field_id: site.id, value: "GRU2".into() }];
+        let fields = [site];
+        assert!(host_matches_search(&conn, None, "gru2"));
+        assert_eq!(
+            note_search_excerpt(&conn, &fields, None, "gru2").as_deref(),
+            Some("Datacenter: GRU2")
+        );
+        // The note answers first, and a field unknown here has no name to show.
+        assert_eq!(
+            note_search_excerpt(&conn, &fields, None, "copy").as_deref(),
+            Some("Note: Nightly copy")
+        );
+        assert_eq!(note_search_excerpt(&conn, &[], None, "gru2"), None);
+    }
+
+    #[test]
+    fn an_excerpt_is_cut_on_characters_not_bytes() {
+        let conn = host_with_note(&format!("{} manutenção às 2h {}", "ção ".repeat(20), "é".repeat(80)));
+        let line = note_search_excerpt(&conn, &[], None, "manutenção").unwrap();
+        assert!(line.contains("manutenção"), "{line}");
+        assert!(line.chars().count() <= 56, "{line}");
+    }
+
     #[test]
     fn elide_chars_cuts_on_characters_not_bytes() {
         assert_eq!(super::elide_chars("short", 30), "short");

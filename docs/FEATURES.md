@@ -981,12 +981,22 @@ Eight transports, one at a time, all carrying the same encrypted payload.
   full height. Inactive tabs take a separation style of your choice
   (none, border or underline).
 - **Terminal sidebar in two dockable regions.** Every sidebar tab
-  (Chat, Snippets, History, Files, Monitor, Tmux, Host config, Hosts
-  tree) picks its side, left or right, or hides entirely; both regions
+  (Chat, Snippets, History, Files, Monitor, Tmux, Note, Host config,
+  Hosts tree) picks its side, left or right, or hides entirely; both regions
   can be open at once, each with its own strip and width. Pick which
   tab a region opens on, have it open itself on connect (globally or
   per host), and toggle either region from the keyboard: the main
   binding follows the tabs, and Ctrl+Alt+B reaches the other region.
+- **Host notes.** Every saved host has a free-form note in its editor
+  (server role, maintenance window, commands to remember). The Note
+  sidebar tab renders it as Markdown beside the session, and the host
+  search looks inside it.
+- **Custom host fields.** Make your own fields in Settings > Connection
+  (text, long text, link, list, date, secret) and fill them in on each
+  host: datacenter, management link, renewal date. They show under the
+  note, in the editor and beside the session, with copy and open. A
+  secret is encrypted like a password, and stays out of the search and
+  of what MCP clients read.
 - **Hosts tree.** An mRemoteNG-style tree of the vault as a sidebar tab
   beside your session (folders fold in place, hosts connect on click,
   saved arrangements and dynamic cloud groups included), and the same

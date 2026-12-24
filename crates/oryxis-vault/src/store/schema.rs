@@ -157,6 +157,26 @@ impl VaultStore {
                 updated_at TEXT NOT NULL
             );
 
+            -- Host fields defined by the person (`CustomField`). Hosts
+            -- hold the values: plain ones in `connections.custom_fields`,
+            -- secret ones encrypted in `custom_field_secrets`, a table of
+            -- its own so deleting a field or saving a host never needs to
+            -- open the other secrets.
+            CREATE TABLE IF NOT EXISTS custom_fields (
+                id         TEXT PRIMARY KEY,
+                name       TEXT NOT NULL,
+                kind       TEXT NOT NULL DEFAULT 'text',
+                options    TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS custom_field_secrets (
+                id            TEXT PRIMARY KEY,
+                connection_id TEXT NOT NULL,
+                field_id      TEXT NOT NULL,
+                value         BLOB NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS known_hosts (
                 id          TEXT PRIMARY KEY,
                 hostname    TEXT NOT NULL,
@@ -526,6 +546,11 @@ impl VaultStore {
         // of its own.
         let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN login_script TEXT;");
         let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN target_password BLOB;");
+
+        // Values of the person's own host fields as a JSON list
+        // (`CustomFieldValue`), NULL when the host has none. Secret ones
+        // are listed without their value (see `custom_field_secrets`).
+        let _ = self.db.execute_batch("ALTER TABLE connections ADD COLUMN custom_fields TEXT;");
 
         // East Asian ambiguous width ('auto' | 'narrow' | 'wide'); NULL
         // on older rows reads as 'auto', which resolves narrow unless the

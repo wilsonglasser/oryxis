@@ -188,6 +188,11 @@ pub(crate) enum Modal {
     /// and Done. It holds text fields, so it blocks input; Esc closes
     /// it, dropping a key typed but not saved.
     AiProvider,
+    /// Settings > Connection's "Custom fields" dialog
+    /// (`custom_fields_ui.open`): the fields, the selected one's name,
+    /// type and options, and Done. Text fields, so it blocks input; Esc
+    /// closes it: edits are already saved, a field not created is dropped.
+    CustomFields,
     /// The vault dialog (`vault_dialog`): create (a name and the vault
     /// whose settings it starts with), rename, or delete (the name typed
     /// back and the master password). A form with text fields, so it
@@ -253,6 +258,7 @@ impl Modal {
         Modal::SyncHostPicker,
         Modal::McpConnect,
         Modal::AiProvider,
+        Modal::CustomFields,
         Modal::VaultDialog,
         Modal::HostTransfer,
     ];
@@ -334,6 +340,8 @@ impl Modal {
         // already saved as picked, an unsaved key is dropped. Same
         // page as the client list, never both at once.
         Modal::AiProvider,
+        // Esc = close the custom fields dialog. Same page.
+        Modal::CustomFields,
         // Esc = neither reopen nor discard the local copy. Ahead of the
         // save prompt because `layer_sftp_modals` renders it on top: Esc
         // must always answer the dialog the user can actually see.
@@ -419,6 +427,7 @@ impl Modal {
             | Modal::SyncHostPicker
             | Modal::McpConnect
             | Modal::AiProvider
+            | Modal::CustomFields
             | Modal::VaultDialog
             | Modal::HostTransfer => true,
         }
@@ -485,11 +494,12 @@ mod tests {
                 | Modal::SyncHostPicker
                 | Modal::McpConnect
                 | Modal::AiProvider
+                | Modal::CustomFields
                 | Modal::VaultDialog
                 | Modal::HostTransfer => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 52, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 53, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));

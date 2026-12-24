@@ -434,32 +434,7 @@ impl<'a>
             lines,
             Self::on_link_click,
         ).boxed();
-        let copy = iced::widget::MouseArea::new(
-            container(
-                iced_fonts::lucide::copy()
-                    .size(12)
-                    .color(OryxisColors::t().text_muted),
-            )
-            .padding(Padding {
-                top: 3.0,
-                right: 5.0,
-                bottom: 3.0,
-                left: 5.0,
-            })
-            .style(|_: &iced::Theme| container::Style {
-                background: Some(Background::Color(Color {
-                    a: 0.10,
-                    ..OryxisColors::t().text_secondary
-                })),
-                border: Border {
-                    radius: Radius::from(4.0),
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
-        )
-        .on_press(Message::CopyToClipboard(code.to_string()))
-        .interaction(iced::mouse::Interaction::Pointer);
+        let copy = code_copy_button(code);
         let play = iced::widget::MouseArea::new(
             container(
                 iced_fonts::lucide::play()
@@ -508,6 +483,37 @@ impl<'a>
             .boxed()
     }
 
+}
+
+/// The Copy button in the corner of a rendered Markdown code block.
+pub(super) fn code_copy_button<'a>(code: &str) -> Element<'a, Message> {
+    iced::widget::MouseArea::new(
+        container(
+            iced_fonts::lucide::copy()
+                .size(12)
+                .color(OryxisColors::t().text_muted),
+        )
+        .padding(Padding {
+            top: 3.0,
+            right: 5.0,
+            bottom: 3.0,
+            left: 5.0,
+        })
+        .style(|_: &iced::Theme| container::Style {
+            background: Some(Background::Color(Color {
+                a: 0.10,
+                ..OryxisColors::t().text_secondary
+            })),
+            border: Border {
+                radius: Radius::from(4.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+    )
+    .on_press(Message::CopyToClipboard(code.to_string()))
+    .interaction(iced::mouse::Interaction::Pointer)
+    .boxed()
 }
 
 /// Compact segmented Plan / Ask / Auto picker for the chat sidebar. The

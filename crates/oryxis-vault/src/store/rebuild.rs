@@ -103,6 +103,7 @@ pub enum DataKind {
     KnownHosts,
     ApprovedProxyCommands,
     LoginScripts,
+    CustomFields,
     CloudAccounts,
     Recordings,
     ConnectionLog,
@@ -138,6 +139,9 @@ impl DataKind {
             "known_hosts" | "rdp_certificates" => (KnownHosts, true),
             "trusted_proxy_commands" => (ApprovedProxyCommands, true),
             "login_scripts" => (LoginScripts, true),
+            "custom_fields" => (CustomFields, true),
+            // The values are the hosts' content.
+            "custom_field_secrets" => (Hosts, false),
             "cloud_profiles" => (CloudAccounts, true),
             "session_logs" => (Recordings, true),
             "session_log_chunks" => (Recordings, false),

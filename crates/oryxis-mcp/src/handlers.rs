@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use oryxis_core::models::connection::Connection;
+use oryxis_core::models::CustomField;
 use oryxis_ssh::SshEngine;
 use oryxis_vault::VaultStore;
 
@@ -117,6 +118,8 @@ pub fn handle_list_hosts(vault: &VaultStore, params: Option<&Value>) -> Result<V
     let conns = vault.list_mcp_connections().map_err(|e| e.to_string())?;
     let logins = LoginResolver::load(vault);
 
+    let fields = vault.list_custom_fields().unwrap_or_default();
+
     let group_filter = params
         .and_then(|p| p.get("group_id"))
         .and_then(|v| v.as_str())
@@ -153,12 +156,29 @@ pub fn handle_list_hosts(vault: &VaultStore, params: Option<&Value>) -> Result<V
                 "group_id": c.group_id.map(|g| g.to_string()),
                 "tags": c.tags,
                 "notes": c.notes,
+                "custom_fields": custom_fields_json(&fields, c),
                 "last_used": c.last_used.map(|d| d.to_rfc3339()),
             })
         })
         .collect();
 
     Ok(json!(hosts))
+}
+
+/// The host's own fields as `{ name, type, value }`, in the order the app
+/// shows them. A secret says it is there and never what it holds.
+fn custom_fields_json(fields: &[CustomField], conn: &Connection) -> Value {
+    fields
+        .iter()
+        .filter_map(|f| {
+            let v = conn.custom_fields.iter().find(|v| v.field_id == f.id)?;
+            Some(if f.is_secret() {
+                json!({ "name": f.name, "type": "secret" })
+            } else {
+                json!({ "name": f.name, "type": f.kind.code(), "value": v.value })
+            })
+        })
+        .collect()
 }
 
 pub fn handle_list_groups(vault: &VaultStore) -> Result<Value, String> {
@@ -222,6 +242,7 @@ pub fn handle_get_host(vault: &VaultStore, params: Option<&Value>) -> Result<Val
         "key_id": conn.key_id.map(|k| k.to_string()),
         "tags": conn.tags,
         "notes": conn.notes,
+        "custom_fields": custom_fields_json(&vault.list_custom_fields().unwrap_or_default(), conn),
         "color": conn.color,
         "last_used": conn.last_used.map(|d| d.to_rfc3339()),
         "created_at": conn.created_at.to_rfc3339(),

@@ -17,6 +17,30 @@ impl Oryxis {
             .collect()
     }
 
+    /// The card's second line while a search is only answered by the
+    /// host's note: the matching line, so the card says why it is there.
+    /// Privacy Mode redacts it like the label, with the same hover reveal.
+    pub(super) fn note_match_subtitle(
+        &self,
+        conn: &oryxis_core::models::Connection,
+        username: Option<&str>,
+        idx: usize,
+        privacy_terms: &[String],
+    ) -> Option<String> {
+        let needle = self.cur_nav().host_search.to_lowercase();
+        let line = crate::util::note_search_excerpt(
+            conn,
+            &self.vaults.cur().custom_fields,
+            username,
+            &needle,
+        )?;
+        Some(if self.privacy_active(conn) && self.cur_nav().hover.card != Some(idx) {
+            crate::widgets::redact_for_display(&line, privacy_terms, self.privacy_classes())
+        } else {
+            line
+        })
+    }
+
     /// One host card, exactly as the grid / list renders it (icon
     /// badge, privacy redaction, hover kebab, right-click menu,
     /// connect on press). Shared with the tree view mode, which
@@ -47,7 +71,11 @@ impl Oryxis {
         // Address shown only when the (off-by-default) setting is on,
         // so addresses stay out of screenshots / screen shares by
         // default. Port 22 is the SSH default, so it's always omitted.
-        let subtitle = if self.vaults.cur().prefs.show_host_address {
+        let subtitle = if let Some(note) =
+            self.note_match_subtitle(conn, username.as_deref(), idx, privacy_terms)
+        {
+            note
+        } else if self.vaults.cur().prefs.show_host_address {
             use oryxis_core::models::connection::ConnectionProtocol;
             // Shared with the tab strip's second line, so the two
             // surfaces render the same address for the same host.

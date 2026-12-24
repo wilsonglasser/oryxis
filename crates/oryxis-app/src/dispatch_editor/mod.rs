@@ -149,6 +149,7 @@ impl Oryxis {
         self.vaults.cur_mut().panels.host_panel = true;
         self.panel_nav_clear();
         self.vaults.cur_mut().editor_form = self.new_connection_form();
+        self.vaults.cur_mut().set_editor_note(None);
         self.vaults.cur_mut().editor_form.protocol = protocol;
         if let Some(p) = protocol.default_port() {
             self.vaults.cur_mut().editor_form.port = p.to_string();
@@ -425,6 +426,24 @@ impl Oryxis {
         }
 
         conn.label = self.vaults.cur().editor_form.label.clone();
+        // `.text()` ends in a newline of its own; a note of blanks is no
+        // note.
+        let note = self.vaults.cur().editor_note.text();
+        conn.notes = (!note.trim().is_empty()).then(|| note.trim_end().to_string());
+        // A secret is listed without its value; `persist_editor_form`
+        // stores that one, encrypted.
+        conn.custom_fields = self
+            .vaults
+            .cur()
+            .editor_form
+            .custom_fields
+            .iter()
+            .filter(|f| f.kept())
+            .map(|f| oryxis_core::models::CustomFieldValue {
+                field_id: f.field_id,
+                value: f.value.trim_end().to_string(),
+            })
+            .collect();
         conn.protocol = self.vaults.cur().editor_form.protocol;
         // Serial params are only meaningful on a Serial host; clear them
         // otherwise so a host switched away from Serial doesn't carry a
@@ -994,6 +1013,7 @@ impl Oryxis {
             totp_rescue: Default::default(),
             target_password_rescue: Default::default(),
             login_script_draft: None,
+            custom_fields: self.host_fields_of(conn),
             auto_title: conn.auto_title,
             tags_text: conn.tags.join(", "),
             cloud_transport: conn
@@ -1030,6 +1050,11 @@ impl Oryxis {
             m @ (
                 EditorMessage::ShowNewConnection
                 | EditorMessage::EditConnection(..)
+                | EditorMessage::EditHostNote(..)
+                | EditorMessage::EditorNoteChanged(..)
+                | EditorMessage::EditorField(..)
+                | EditorMessage::ToggleHostSecret(..)
+                | EditorMessage::CopyHostSecret(..)
                 | EditorMessage::SaveQuickHost(..)
                 | EditorMessage::EditQuickHost(..)
                 | EditorMessage::EditorSave
@@ -1368,6 +1393,8 @@ fn build_proxy_resolution(form: &ConnectionForm) -> Result<ProxyResolution, Stri
 }
 
 mod autosave;
+mod fields;
+pub(crate) use fields::host_field_input_id;
 mod lifecycle;
 mod identity;
 mod login_script;

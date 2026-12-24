@@ -183,6 +183,9 @@ impl Oryxis {
                     // "Set a provider": the provider rows, the model,
                     // URL and key fields, Save, Done. No default row.
                     | Modal::AiProvider
+                    // "Custom fields": the fields, the selected one's
+                    // name, type, options and Delete, Done. No default row.
+                    | Modal::CustomFields
                     // The "New vault" form: its name field, the settings
                     // picker, Create (the default row) and Cancel.
                     | Modal::VaultDialog
@@ -258,6 +261,8 @@ impl Oryxis {
                     | Modal::McpConnect
                     // The model, URL and key fields.
                     | Modal::AiProvider
+                    // The field's name and a list's new option.
+                    | Modal::CustomFields
                     // The theme picker's filter field.
                     | Modal::ThemePicker
                     // The vault's name field.
@@ -350,7 +355,7 @@ impl Oryxis {
                 // focused field (the API key's Save, the vault password's
                 // confirm). Falling back to row 0 would switch the
                 // provider to the first one, or toggle the first client.
-                if matches!(surface, ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider)) && !ring_shown {
+                if matches!(surface, ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields)) && !ring_shown {
                     return None;
                 }
                 self.modal_nav_activate(surface)
@@ -461,7 +466,7 @@ impl Oryxis {
             // The Settings dialogs hold long lists (AI clients,
             // providers) in their own scrollables: keep the ringed row
             // in view, scrolling only when it is not.
-            ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider) => self
+            ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields) => self
                 .modal_nav_effective(surface)
                 .and_then(crate::keynav::slots::modal_nav_row_id)
                 .map_or_else(Task::none, |id| crate::widgets::keep_in_view_task(id, 8.0)),

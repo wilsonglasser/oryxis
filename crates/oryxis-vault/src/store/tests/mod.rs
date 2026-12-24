@@ -32,6 +32,7 @@ mod cloud;
 mod command_history;
 mod connections;
 mod core_crypto;
+mod custom_fields;
 mod forwarding;
 mod groups;
 mod identities;

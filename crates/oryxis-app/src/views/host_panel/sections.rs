@@ -28,6 +28,10 @@ use iced::widget::column;
 /// to one or two lines in the ~400px drawer.
 const SUMMARY_TOKENS_SHOWN: usize = 4;
 
+/// How much of the note's first line a closed Note header shows: about
+/// one line of the ~400px drawer.
+const NOTE_SUMMARY_CHARS: usize = 48;
+
 impl Oryxis {
     /// One collapsible section card: a chevron header that toggles on
     /// click / Enter (recorded as a panel keyboard row), the non-default
@@ -54,6 +58,7 @@ impl Oryxis {
         // hierarchy: the eye finds "the key one" / "the globe one"
         // before reading a word.
         let glyph = match section {
+            HostEditorSection::Note => iced_fonts::lucide::sticky_note(),
             HostEditorSection::Authentication => iced_fonts::lucide::key(),
             HostEditorSection::Network => iced_fonts::lucide::globe(),
             HostEditorSection::Compatibility => iced_fonts::lucide::wrench(),
@@ -124,6 +129,20 @@ impl Oryxis {
         let form = &self.vaults.cur().editor_form;
         let mut tokens: Vec<String> = Vec::new();
         match section {
+            HostEditorSection::Note => {
+                // The first line with something on it: enough to tell a
+                // host that has a note from one that does not, and
+                // usually what the note is about. A heading's `#` marks
+                // say nothing here.
+                if let Some(line) = self.vaults.cur().editor_note.text()
+                    .lines()
+                    .map(|l| l.trim_start_matches('#').trim())
+                    .find(|l| !l.is_empty())
+                {
+                    tokens.push(crate::util::elide_chars(line, NOTE_SUMMARY_CHARS));
+                }
+                tokens.extend(self.editor_fields().map(|(def, _)| def.name.clone()));
+            }
             HostEditorSection::Authentication => {
                 // An identity announces itself in the always-visible
                 // credentials banner, so it is not repeated here; the

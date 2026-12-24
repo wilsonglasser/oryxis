@@ -33,6 +33,7 @@ mod privacy;
 mod theme_ui;
 mod vault_import;
 mod chat_ui;
+mod custom_fields;
 mod dash_select;
 mod hover;
 mod panels;
@@ -65,6 +66,7 @@ pub(crate) use privacy::*;
 pub(crate) use theme_ui::ThemeEditorUi;
 pub(crate) use vault_import::{PendingImport, VaultImportState};
 pub(crate) use chat_ui::ChatUi;
+pub(crate) use custom_fields::{CustomFieldsUi, HostField};
 pub(crate) use dash_select::{CardDrag, DashSelection, SelectionScope};
 pub(crate) use hover::HoverState;
 pub(crate) use panels::PanelsOpen;
@@ -266,6 +268,17 @@ pub(crate) struct ToolExchange {
     /// without one. `None` on every other provider. See
     /// `crate::ai::ToolUseMsg::thought_signature`.
     pub thought_signature: Option<String>,
+}
+
+/// A host's note as the sidebar Note tab draws it. Markdown is parsed
+/// once per note, not per frame: the view borrows the items.
+#[derive(Debug)]
+pub(crate) struct SidebarNote {
+    /// The note the items came from; anything else is stale.
+    pub(crate) source: String,
+    /// Whether the items came from the Privacy Mode redaction of it.
+    pub(crate) redacted: bool,
+    pub(crate) items: Vec<iced::widget::markdown::Item>,
 }
 
 /// A single message in the AI chat sidebar.

@@ -1672,6 +1672,7 @@ impl Oryxis {
             STab::Monitor => self.monitor_tab_content(),
             STab::Tmux => self.tmux_tab_content(tab),
             STab::HostConfig => self.host_config_tab_content(tab),
+            STab::Note => self.note_tab_content(tab),
             STab::HostsTree => self.hosts_tree_tab_content(),
         };
         let mut panel_column = column![header, header_separator, content]
@@ -2001,6 +2002,7 @@ fn sidebar_tab_icon<'a>(tab: crate::state::TerminalSidebarTab) -> iced::widget::
         STab::Monitor => iced_fonts::lucide::activity(),
         STab::Tmux => iced_fonts::lucide::layout_grid(),
         STab::HostConfig => iced_fonts::lucide::cog(),
+        STab::Note => iced_fonts::lucide::sticky_note(),
         STab::HostsTree => iced_fonts::lucide::folder_tree(),
     }
 }
