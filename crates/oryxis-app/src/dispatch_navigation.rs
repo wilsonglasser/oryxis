@@ -283,6 +283,7 @@ impl Oryxis {
                 // still connects the top result while a search is active.
                 self.keynav.focus = None;
             }
+            NavigationMessage::DashScrolled(y) => self.nav.dash_scroll_y = y,
             NavigationMessage::HostFilterByCloudProfile(maybe_pid) => {
                 self.nav.host_filter_cloud_profile = maybe_pid;
                 // Filter changed the visible set; drop the keyboard

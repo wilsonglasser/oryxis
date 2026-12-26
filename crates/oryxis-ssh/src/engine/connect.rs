@@ -14,7 +14,7 @@ impl SshEngine {
         key_material: Option<KeyMaterial<'_>>,
         cols: u32,
         rows: u32,
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), SshError> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), SshError> {
         self.connect_with_resolver(connection, password, key_material, cols, rows, None)
             .await
     }
@@ -102,7 +102,7 @@ impl SshEngine {
         cols: u32,
         rows: u32,
         resolver: Option<&ConnectionResolver>,
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), SshError> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), SshError> {
         let handle = self.dial(connection, resolver).await?;
 
         self.authenticate_and_open(handle, connection, password, key_material, cols, rows)
@@ -259,7 +259,7 @@ impl SshEngine {
         cols: u32,
         rows: u32,
         port_forwards: &[PortForward],
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), SshError> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), SshError> {
         let listeners = bind_port_forward_listeners(port_forwards).await?;
         self.open_pty_session(super::SshTransport::new(handle.0), cols, rows, listeners)
             .await

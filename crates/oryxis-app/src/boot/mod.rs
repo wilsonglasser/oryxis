@@ -337,6 +337,7 @@ impl Oryxis {
                 active_tab: None,
                 last_terminal_tab: None,
                 new_tab_picker_search: String::new(),
+                new_tab_picker_scroll: 0.0,
                 new_tab_picker_group: None,
                 tab_jump_search: String::new(),
                 palette: crate::state::PaletteState::default(),

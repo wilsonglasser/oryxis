@@ -34,7 +34,7 @@ struct PendingHost {
 /// be wired to the pane.
 struct PendingLocal {
     pane_id: uuid::Uuid,
-    rx: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+    rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
     /// The pane's child-exit signal, taken at spawn time because the
     /// `TerminalState` is wrapped for the pane in the same breath.
     exited: Option<tokio::sync::oneshot::Receiver<Option<oryxis_terminal::ChildExit>>>,

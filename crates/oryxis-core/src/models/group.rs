@@ -168,13 +168,12 @@ impl Group {
     /// the fault is reported beside it for the callers that log.
     pub fn ancestry(groups: &[Group], gid: Uuid) -> Ancestry<'_> {
         let mut chain: Vec<&Group> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
         let mut cursor = Some(gid);
         while let Some(id) = cursor {
             if chain.len() >= MAX_ANCESTRY_DEPTH {
                 return Ancestry { chain, fault: Some(AncestryFault::TooDeep(id)) };
             }
-            if !seen.insert(id) {
+            if chain.iter().any(|g| g.id == id) {
                 return Ancestry { chain, fault: Some(AncestryFault::Loop(id)) };
             }
             let Some(group) = groups.iter().find(|g| g.id == id) else {

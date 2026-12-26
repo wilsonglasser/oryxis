@@ -5,6 +5,11 @@ use tokio::sync::mpsc;
 
 use crate::backend::EventProxy;
 
+/// How many chunks wait in each of the two output queues (raw reads, then
+/// batches of 64 KB at most) before the reader stops taking more from the
+/// pty.
+const OUTPUT_QUEUE: usize = 16;
+
 /// How a PTY child ended, as the OS reported it: the exit code, or the
 /// name of the signal that took it down (unix only; `code` is then
 /// whatever the platform pairs with the signal). Carried by the exit
@@ -73,7 +78,7 @@ impl PtyHandle {
         cols: u16,
         rows: u16,
         event_proxy: &EventProxy,
-    ) -> crate::widget::TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> crate::widget::TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         Self::spawn_command(cols, rows, None, &[], None, &[], event_proxy)
     }
@@ -97,7 +102,7 @@ impl PtyHandle {
         cwd: Option<&str>,
         env: &[(String, String)],
         event_proxy: &EventProxy,
-    ) -> crate::widget::TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> crate::widget::TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         let pty_system = native_pty_system();
 
@@ -185,7 +190,10 @@ impl PtyHandle {
         let mut reader = pair.master.try_clone_reader()?;
         let mut writer = pair.master.take_writer()?;
 
-        let (tx, rx) = mpsc::unbounded_channel();
+        // Both output queues are bounded: a child that prints faster than
+        // the terminal draws then blocks on its own pty, as it would in any
+        // terminal, instead of piling up in memory ahead of a Ctrl+C.
+        let (tx, rx) = mpsc::channel(OUTPUT_QUEUE);
         let (write_tx, mut write_rx) = mpsc::unbounded_channel::<Vec<u8>>();
         event_proxy.set_pty_write_tx(write_tx.clone());
 
@@ -215,7 +223,7 @@ impl PtyHandle {
         // a heavy output burst becomes a few large messages rather than
         // one update+view+draw cycle per 8KB read.
         let program_log = program.unwrap_or("<default>").to_string();
-        let (raw_tx, raw_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let (raw_tx, raw_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(OUTPUT_QUEUE);
         std::thread::Builder::new()
             .name("pty-reader".into())
             .spawn(move || {
@@ -305,7 +313,7 @@ impl PtyHandle {
                             Err(TryRecvError::Disconnected) => break,
                         }
                     }
-                    if tx.send(batch).is_err() {
+                    if tx.blocking_send(batch).is_err() {
                         break;
                     }
                 }
@@ -454,5 +462,27 @@ fn wait_for_child(
             }
             Err(TryRecvError::Empty) => {}
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    /// A child that prints without end while nobody reads fills the queue
+    /// and stops there: what is left to draw once a Ctrl+C lands is a few
+    /// batches, however long the child had been printing.
+    #[test]
+    fn output_nobody_reads_does_not_pile_up() {
+        let (state, mut rx) = crate::widget::TerminalState::new_with_command(80, 24, "yes", &[], None).unwrap();
+        // Long enough for an unbounded queue to hold hundreds of batches.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let waiting = rx.len();
+        assert!(waiting > 0, "the child printed");
+        assert!(waiting <= super::OUTPUT_QUEUE, "{waiting} batches piled up");
+        // And it is only held back, not cut: reading takes more out than
+        // the queue ever held.
+        for _ in 0..super::OUTPUT_QUEUE * 4 {
+            assert!(rx.blocking_recv().is_some(), "the child keeps printing");
+        }
+        drop(state);
     }
 }

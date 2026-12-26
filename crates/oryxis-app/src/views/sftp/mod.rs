@@ -648,7 +648,15 @@ impl Oryxis {
             .boxed()
         };
 
+        let window = crate::widgets::ListWindow {
+            scroll: pane.list_scroll_y,
+            height: self.cur_window_size().height,
+        };
         let needle = pane.filter.to_lowercase();
+        let shown = |name: &str| {
+            (pane.show_hidden || !name.starts_with('.'))
+                && (needle.is_empty() || name.to_lowercase().contains(&needle))
+        };
         // When the columns overflow, the header strip moves into the
         // horizontally-scrollable list (so it pans in sync with the rows);
         // otherwise it stays sticky in the header band as before.
@@ -754,13 +762,14 @@ impl Oryxis {
                     .drag
                     .as_ref()
                     .is_some_and(|d| d.active && d.origin_side != side);
-                for entry in &pane.local_entries {
-                    if !pane.show_hidden && entry.name.starts_with('.') {
-                        continue;
-                    }
-                    if !needle.is_empty() && !entry.name.to_lowercase().contains(&needle) {
-                        continue;
-                    }
+                let entries: Vec<_> =
+                    pane.local_entries.iter().filter(|e| shown(&e.name)).collect();
+                let renaming = rename.and_then(|r| {
+                    let path = std::path::Path::new(&r.original_path);
+                    entries.iter().position(|e| pane.local_path.join(&e.name) == path)
+                });
+                let row = |i: usize| {
+                    let entry = entries[i];
                     let path = pane.local_path.join(&entry.name);
                     let path_str = path.to_string_lossy().into_owned();
                     let rename_input = rename
@@ -802,8 +811,16 @@ impl Oryxis {
                     } else {
                         row_el
                     };
-                    col = col.push(self.record_sftp_row_hit(side, &path_str, entry.is_dir, row_el));
-                }
+                    self.record_sftp_row_hit(side, &path_str, entry.is_dir, row_el)
+                };
+                col = col.extend(crate::widgets::windowed_rows(
+                    entries.len(),
+                    ROW_HEIGHT,
+                    0.0,
+                    window,
+                    renaming,
+                    row,
+                ));
             }
             sftp_list_scrollable(
                 col,
@@ -938,18 +955,15 @@ impl Oryxis {
                 .as_ref()
                 .is_some_and(|d| d.active && d.origin_side != side);
             let drop_phase = self.cur_sftp().drop_active || internal_cross_pane;
-            for entry in &pane.remote_entries {
-                if !pane.show_hidden && entry.name.starts_with('.') {
-                    continue;
-                }
-                if !needle.is_empty() && !entry.name.to_lowercase().contains(&needle) {
-                    continue;
-                }
-                let full = if parent.is_empty() {
-                    format!("/{}", entry.name)
-                } else {
-                    format!("{}/{}", parent, entry.name)
-                };
+            let full_path = |name: &str| format!("{parent}/{name}");
+            let entries: Vec<_> =
+                pane.remote_entries.iter().filter(|e| shown(&e.name)).collect();
+            let renaming = rename.and_then(|r| {
+                entries.iter().position(|e| full_path(&e.name) == r.original_path)
+            });
+            let row = |i: usize| {
+                let entry = entries[i];
+                let full = full_path(&entry.name);
                 // `full` is moved into the row builder below; keep a copy for
                 // the hit record.
                 let full_for_hit = full.clone();
@@ -989,8 +1003,16 @@ impl Oryxis {
                 } else {
                     row_el
                 };
-                col = col.push(self.record_sftp_row_hit(side, &full_for_hit, entry.is_dir, row_el));
-            }
+                self.record_sftp_row_hit(side, &full_for_hit, entry.is_dir, row_el)
+            };
+            col = col.extend(crate::widgets::windowed_rows(
+                entries.len(),
+                ROW_HEIGHT,
+                0.0,
+                window,
+                renaming,
+                row,
+            ));
             sftp_list_scrollable(
                 col,
                 &list_scroll_id,

@@ -477,6 +477,11 @@ impl Oryxis {
     /// The effective username alone, `None` when nothing names one (the
     /// engine then logs in as `DEFAULT_USERNAME`, and so says the label).
     pub(crate) fn effective_username(&self, conn: &Connection) -> Option<String> {
+        // The host's own always wins, and most hosts have one: no walk up
+        // the groups for them (every view asks this of every host).
+        if let Some(own) = conn.username.as_deref().filter(|u| !u.is_empty()) {
+            return Some(own.to_string());
+        }
         self.effective_login(conn).username.map(|(u, _)| u)
     }
 

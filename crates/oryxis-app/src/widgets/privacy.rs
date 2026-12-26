@@ -187,8 +187,14 @@ pub(crate) fn assemble_privacy_terms<'a>(
 ) -> Vec<String> {
     let never: std::collections::HashSet<String> =
         parse_privacy_list(never_mask).collect();
+    // Deduplicated before the lowercasing: a vault of 2,000 hosts names a
+    // handful of users, and this runs on every view.
+    let mut derived: Vec<&str> = derived.map(str::trim).filter(|t| t.len() >= 4).collect();
+    derived.sort_unstable();
+    derived.dedup();
     let mut terms: Vec<String> = derived
-        .map(|s| s.trim().to_ascii_lowercase())
+        .into_iter()
+        .map(str::to_ascii_lowercase)
         .filter(|t| !never.contains(t))
         .chain(parse_privacy_list(always_mask))
         .filter(|t| t.len() >= 4)

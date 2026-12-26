@@ -24,6 +24,13 @@ use crate::state::DynamicGroupState;
 use crate::theme::OryxisColors;
 use crate::widgets::{dir_align_x, dir_row};
 
+/// A saved-connection row: its 26 px badge, the 8 px above and below it,
+/// and the button's own 5.
+const PICKER_ROW_H: f32 = 52.0;
+const PICKER_GAP: f32 = 2.0;
+/// A folder row and its gap.
+const PICKER_GROUP_PITCH: f32 = 47.5;
+
 impl Oryxis {
     /// Build the new-tab picker modal. The caller is responsible for checking
     /// `self.vaults.cur().panels.new_tab_picker` before rendering and stacking it on top of
@@ -115,7 +122,7 @@ impl Oryxis {
             None => self.picker_top_level_rows(&needle, filling_pane),
         };
 
-        let list_panel = container(column(list_inner).spacing(2))
+        let list_panel = container(column(list_inner).spacing(PICKER_GAP))
             .padding(Padding { top: 14.0, right: 16.0, bottom: 14.0, left: 16.0 })
             .width(Length::Fill)
             .style(|_| container::Style {
@@ -131,6 +138,11 @@ impl Oryxis {
         let list_scroll = scrollable(list_panel)
             // Stable id so the keyboard selection can be kept in view.
             .id(iced::widget::Id::new("new-tab-picker-scroll"))
+            .on_scroll(|scroll: scrollable::Scroll| {
+                Message::Tabs(TabsMessage::NewTabPickerScrolled(
+                    scroll.viewport.absolute_offset().y,
+                ))
+            })
             .height(Length::Fill);
 
         let body = container(
@@ -276,10 +288,7 @@ impl Oryxis {
                 t("no_matches")
             }));
         } else {
-            let privacy_terms = self.privacy_terms();
-            for (pos, ci) in idxs.iter().enumerate() {
-                rows.push(self.connection_row(*ci, pos, &privacy_terms));
-            }
+            self.push_connection_rows(&mut rows, &idxs);
         }
         rows
     }
@@ -336,11 +345,8 @@ impl Oryxis {
         member_idxs.sort_by(|a, b| {
             self.vaults.cur().connections[*b].last_used.cmp(&self.vaults.cur().connections[*a].last_used)
         });
-        let privacy_terms = self.privacy_terms();
-        for (pos, ci) in member_idxs.iter().enumerate() {
-            rows.push(self.connection_row(*ci, pos, &privacy_terms));
-            any = true;
-        }
+        any |= !member_idxs.is_empty();
+        self.push_connection_rows(&mut rows, &member_idxs);
         if !any {
             rows.push(info_row(if needle.is_empty() {
                 t("no_connections_yet")
@@ -569,6 +575,43 @@ impl Oryxis {
         )
     }
 
+    /// The saved-connection rows, after what `rows` holds already. Every
+    /// one is recorded for the keyboard, only the ones near the viewport
+    /// are built (`windowed_rows`), and the selected one always is: the
+    /// scroll that brings it into view reads its bounds.
+    fn push_connection_rows<'a>(&'a self, rows: &mut Vec<Element<'a, Message>>, idxs: &[usize]) {
+        let privacy_terms = self.privacy_terms();
+        let nav: Vec<usize> = idxs
+            .iter()
+            .map(|&ci| {
+                self.modal_nav_record(crate::keynav::RowAction::activate(Message::Ssh(
+                    SshMessage::ConnectSsh(ci),
+                )))
+            })
+            .collect();
+        let selected = self
+            .kn()
+            .modal
+            .selected
+            .and_then(|(_, selected)| nav.iter().position(|&i| i == selected));
+        let window = crate::widgets::ListWindow {
+            // The rows above are the folders', near enough for the window.
+            scroll: self.new_tab_picker_scroll - rows.len() as f32 * PICKER_GROUP_PITCH,
+            height: self.cur_window_size().height,
+        };
+        rows.extend(crate::widgets::windowed_rows(
+            idxs.len(),
+            PICKER_ROW_H,
+            PICKER_GAP,
+            window,
+            selected,
+            |pos| {
+                let row = self.connection_row(idxs[pos], pos, &privacy_terms);
+                self.modal_nav_ring_at(nav[pos], 6.0, false, row)
+            },
+        ));
+    }
+
     /// A saved-connection row (mirrors the host card badge + breadcrumb),
     /// emitting `ConnectSsh`. `pos` drives the zebra stripe. `terms` is
     /// the caller's one-per-list `privacy_terms()` pass; Privacy Mode
@@ -609,12 +652,7 @@ impl Oryxis {
             .unwrap_or(default_color);
         let glyph_el: Element<'_, Message> = glyph.view(12.0, Color::WHITE);
         let badge = crate::widgets::host_icon(badge_style, badge_color, &display_label, Some(glyph_el), 26.0);
-        self.modal_nav_slot(
-            crate::keynav::RowAction::activate(Message::Ssh(SshMessage::ConnectSsh(ci))),
-            6.0,
-            false,
-            picker_row(ci, &display_label, breadcrumb, zebra_bg, badge),
-        )
+        picker_row(ci, &display_label, breadcrumb, zebra_bg, badge)
     }
 }
 

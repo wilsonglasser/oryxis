@@ -429,6 +429,9 @@ pub struct Oryxis {
     /// views (Snippets, Keys, …) so snippet injection still targets that session.
     pub(crate) last_terminal_tab: Option<usize>,
     pub(crate) new_tab_picker_search: String,
+    /// Vertical offset (px) of the picker's list, from its `on_scroll`:
+    /// only the hosts near it are built.
+    pub(crate) new_tab_picker_scroll: f32,
     /// When set, the new-tab picker is drilled into this group, showing
     /// its members (or, for a cloud-query group, its resolved ECS tasks /
     /// K8s pods) instead of the top-level group + recent list. `None` is

@@ -165,8 +165,8 @@ pub(crate) fn name_label_widget<'a>(
     // resolves to "fits" here too).
     let avail = widths.get(SftpColumn::Name) - ICON_COL_W - 8.0 - CELL_PAD_RIGHT;
     // Two-tier: the cheap proportional estimate gates the expensive accurate
-    // measure, so only borderline rows pay for shaping (the list isn't
-    // virtualized, so every row runs this). The estimate is biased high, so
+    // measure, so only borderline rows pay for shaping (every row on screen
+    // runs this on every view). The estimate is biased high, so
     // it never misses a truncation; the accurate measure then rejects the
     // false positives (e.g. a column just auto-fit to the value's real
     // width, which previously kept showing a tooltip).

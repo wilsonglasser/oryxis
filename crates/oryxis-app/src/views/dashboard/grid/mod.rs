@@ -19,7 +19,15 @@ pub(crate) use crate::app::{TabsMessage, SshMessage, CloudMessage, NavigationMes
 pub(crate) use crate::i18n::t;
 pub(crate) use crate::os_icon::BrandIcon;
 pub(crate) use crate::theme::OryxisColors;
-pub(crate) use crate::widgets::{card_grid_columns, dir_align_x, dir_row, distribute_card_grid};
+pub(crate) use crate::widgets::{
+    card_grid_columns, dir_align_x, dir_row, distribute_card_grid, windowed_card_grid,
+};
+
+/// A card of the grid: its 32 px icon, the 8 px above and below it, and
+/// the button's own 5. The two lines of text beside the icon are shorter.
+const CARD_H: f32 = 58.0;
+/// The "Groups" / "Hosts" section labels, padding included.
+const SECTION_HEADER_H: f32 = 30.0;
 
 /// Count the leaf panes in a saved session-group layout (for the card
 /// subtitle).
@@ -118,41 +126,35 @@ pub(crate) fn group_has_hidden_content(
 }
 
 
-/// Map (card, accent-colour, nav-item) tuples to renderable cards: apply
-/// the shared `widgets::card_accent_wash` when `glass` is on, then draw
-/// the keyboard-selection ring on the item matching `selected`. A free fn
-/// (not a closure) so the input/output lifetimes stay tied.
+/// A card as the grid shows it: the shared `widgets::card_accent_wash`
+/// when `glass` is on, then the keyboard-selection ring when `ringed`. A
+/// free fn (not a closure) so the input/output lifetimes stay tied.
 pub(crate) fn apply_card_wash<'a>(
-    cards: Vec<(Element<'a, Message>, Color, DashNavItem)>,
+    el: Element<'a, Message>,
+    color: Color,
+    ringed: bool,
     glass: bool,
-    selected: Option<DashNavItem>,
-    ring_bounds: crate::widgets::BoundsCell,
-) -> Vec<Element<'a, Message>> {
-    cards
-        .into_iter()
-        .map(|(el, c, nav)| {
-            let el = if glass {
-                crate::widgets::card_accent_wash(el, c)
-            } else {
-                el
-            };
-            // Ring wrapper on EVERY card (transparent when unringed,
-            // see select_ring_opt); the bounds_reporter, invisible to
-            // the widget tree, wraps only the ringed card so the Menu
-            // key can anchor the context menu at its kebab corner.
-            let ringed = selected == Some(nav);
-            let el = crate::widgets::select_ring_opt(
-                el,
-                10.0,
-                ringed.then(|| crate::theme::OryxisColors::t().accent),
-            );
-            if ringed {
-                crate::widgets::bounds_reporter(el, ring_bounds.clone())
-            } else {
-                el
-            }
-        })
-        .collect()
+    ring_bounds: &crate::widgets::BoundsCell,
+) -> Element<'a, Message> {
+    let el = if glass {
+        crate::widgets::card_accent_wash(el, color)
+    } else {
+        el
+    };
+    // Ring wrapper on EVERY card (transparent when unringed, see
+    // select_ring_opt); the bounds_reporter, invisible to the widget
+    // tree, wraps only the ringed card so the Menu key can anchor the
+    // context menu at its kebab corner.
+    let el = crate::widgets::select_ring_opt(
+        el,
+        10.0,
+        ringed.then(|| crate::theme::OryxisColors::t().accent),
+    );
+    if ringed {
+        crate::widgets::bounds_reporter(el, ring_bounds.clone())
+    } else {
+        el
+    }
 }
 
 /// The pre-pass both dashboard host surfaces share (the folder-card
@@ -723,13 +725,19 @@ impl Oryxis {
 
         // Tree mode builds its own depth-aware walk (grid/tree.rs);
         // the flat collectors stay empty so nothing below double
-        // renders.
+        // renders. Folders are few and built here; hosts and tree rows
+        // can be thousands, so what is collected is their order and only
+        // the ones near the viewport become cards (`windowed_card_grid`).
         let tree_mode = self.vaults.cur().prefs.host_view_mode == crate::state::HostViewMode::Tree;
-        let (group_cards, host_cards) = if tree_mode {
+        let (mut group_cards, host_order) = if tree_mode {
             (Vec::new(), Vec::new())
         } else {
-            (self.dashboard_group_cards(), self.dashboard_host_cards())
+            (self.dashboard_group_cards(), self.dashboard_host_order())
         };
+        let tree_entries = if tree_mode { self.dashboard_tree_entries() } else { Vec::new() };
+        // One terms pass for every card: the redactor runs per label and
+        // must not rebuild the hostname list per row.
+        let privacy_terms = self.privacy_terms();
 
         // Column count adapts to current window width minus the visible
         // chrome (left nav + optional right panel + horizontal padding).
@@ -820,7 +828,6 @@ impl Oryxis {
         };
 
         let mut content_rows: Vec<Element<'_, Message>> = Vec::new();
-        let tree_cards = if tree_mode { self.dashboard_tree_cards() } else { Vec::new() };
         // Record the keyboard-navigation order as visual rows (groups rows
         // then hosts rows, each chunked to the column count) so the key
         // handler can move the selection in 2-D without re-deriving the
@@ -828,9 +835,9 @@ impl Oryxis {
         // Tree mode is one linear section instead: one item per row,
         // in exactly the walk's display order.
         if tree_mode {
-            self.keynav_set_content_sections(vec![tree_cards
+            self.keynav_set_content_sections(vec![tree_entries
                 .iter()
-                .map(|(_, _, n)| vec![crate::keynav::NavItem::Dash(*n)])
+                .map(|e| vec![crate::keynav::NavItem::Dash(e.nav())])
                 .collect()]);
         } else {
             let cw = cols.max(1);
@@ -840,7 +847,7 @@ impl Oryxis {
                 .map(|(_, _, n)| *n)
                 .collect();
             let host_nav: Vec<DashNavItem> =
-                host_cards.iter().map(|(_, _, n)| *n).collect();
+                host_order.iter().map(|&i| DashNavItem::Host(i)).collect();
             let dash_row = |c: &[DashNavItem]| {
                 c.iter().map(|&n| crate::keynav::NavItem::Dash(n)).collect()
             };
@@ -858,8 +865,8 @@ impl Oryxis {
         // and the toolbar's "Enter to connect" hint).
         if group_cards.is_empty()
             && session_group_cards.is_empty()
-            && host_cards.is_empty()
-            && tree_cards.is_empty()
+            && host_order.is_empty()
+            && tree_entries.is_empty()
             && !self.cur_nav().host_search.trim().is_empty()
             && let Some(conn) = self.dashboard_quick_connect_target(&self.cur_nav().host_search)
         {
@@ -895,11 +902,36 @@ impl Oryxis {
         } else {
             Space::new().height(0).boxed()
         };
+        let ring_bounds = &self.kn().ring_bounds;
+        let wash = |el, color, nav| {
+            apply_card_wash(el, color, selected == Some(nav), glass, ring_bounds)
+        };
+        let host_card = |i: usize| {
+            let (el, color) = self.dashboard_host_card(host_order[i], &privacy_terms);
+            wash(el, color, DashNavItem::Host(host_order[i]))
+        };
+        let window = |above: f32| crate::widgets::ListWindow {
+            scroll: self.cur_nav().dash_scroll_y - above,
+            height: self.cur_window_size().height,
+        };
         if tree_mode {
-            let washed =
-                apply_card_wash(tree_cards, glass, selected, self.kn().ring_bounds.clone());
-            content_rows.push(distribute_card_grid(washed, 1, gap, gap));
+            let row = |i: usize| {
+                let entry = &tree_entries[i];
+                let (el, color) = self.dashboard_tree_row(entry, &privacy_terms);
+                wash(el, color, entry.nav())
+            };
+            content_rows.push(windowed_card_grid(
+                tree_entries.len(),
+                1,
+                tree::TREE_ROW_H,
+                gap,
+                window(0.0),
+                row,
+            ));
         } else if flatten {
+            // What stands above the hosts, for their window: near enough
+            // is enough, the window has half a viewport of margin.
+            let mut above = SECTION_HEADER_H;
             // Session groups live under the same "Groups" section as host
             // groups (they're both group-shaped entries), instead of a
             // separate "Session Groups" section. Host groups come first.
@@ -907,24 +939,45 @@ impl Oryxis {
                 // `section_header` already carries its own 4/8 vertical
                 // padding (mirroring Keychain), so no extra Space below.
                 content_rows.push(section_header("groups_section"));
-                let mut grouped = group_cards;
-                grouped.extend(session_group_cards);
-                let grouped = apply_card_wash(grouped, glass, selected, self.kn().ring_bounds.clone());
+                group_cards.extend(session_group_cards);
+                above += SECTION_HEADER_H
+                    + group_cards.len().div_ceil(cols.max(1)) as f32 * (CARD_H + gap)
+                    + 20.0;
+                let grouped = group_cards.into_iter().map(|(el, c, n)| wash(el, c, n)).collect();
                 content_rows.push(distribute_card_grid(grouped, cols, gap, gap));
                 content_rows.push(Space::new().height(20).boxed());
             }
-            if !host_cards.is_empty() {
+            if !host_order.is_empty() {
                 content_rows.push(section_header("hosts_section"));
-                let host_cards = apply_card_wash(host_cards, glass, selected, self.kn().ring_bounds.clone());
-                content_rows.push(distribute_card_grid(host_cards, cols, gap, gap));
+                content_rows.push(windowed_card_grid(
+                    host_order.len(),
+                    cols,
+                    CARD_H,
+                    gap,
+                    window(above),
+                    host_card,
+                ));
             }
         } else {
             // Legacy: groups, then session groups, then hosts, in one grid.
-            let mut combined = group_cards;
-            combined.extend(session_group_cards);
-            combined.extend(host_cards);
-            let combined = apply_card_wash(combined, glass, selected, self.kn().ring_bounds.clone());
-            content_rows.push(distribute_card_grid(combined, cols, gap, gap));
+            group_cards.extend(session_group_cards);
+            let groups = group_cards.len();
+            let mut group_cards: Vec<_> = group_cards.into_iter().map(Some).collect();
+            let card = |i: usize| match group_cards.get_mut(i) {
+                Some(card) => match card.take() {
+                    Some((el, color, nav)) => wash(el, color, nav),
+                    None => Space::new().boxed(),
+                },
+                None => host_card(i - groups),
+            };
+            content_rows.push(windowed_card_grid(
+                groups + host_order.len(),
+                cols,
+                CARD_H,
+                gap,
+                window(0.0),
+                card,
+            ));
         }
 
         // Each grid row holds up to 3 fixed-width cards; once the row
@@ -944,6 +997,11 @@ impl Oryxis {
                 .align_x(crate::widgets::dir_align_x()),
         )
         .id(iced::widget::Id::new("dashboard-grid-scroll"))
+        .on_scroll(|scroll: scrollable::Scroll| {
+            Message::Navigation(NavigationMessage::DashScrolled(
+                scroll.viewport.absolute_offset().y,
+            ))
+        })
         .height(Length::Fill);
 
         // Cloud-profile filter chip, only rendered while a filter is
