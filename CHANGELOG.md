@@ -42,6 +42,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - A background tab whose program keeps printing (a spinner, `top`, a build) no longer makes the whole window redraw at its pace: the output of tabs nobody is looking at is delivered four times a second, and at once when the tab is opened.
 - Windows: an idle Oryxis no longer rebuilds and redraws its window twice a second for the tray menu, which kept the GPU awake.
 - Linux: closing a tab gives the memory its session used back to the system.
+- Terminal: a frame costs the graphics card about 40% less. Moving the cursor smoothed the edges of the whole window again on every frame. Coloured cells and the cursor now have sharp edges, without the thin dark line between two neighbouring colours.
 
 ## [0.24.1] - 2026-12-14
 
