@@ -14,7 +14,7 @@ use std::path::Path;
 /// Settings that belong to a vault (CLAUDE.md § Settings table: per
 /// vault unless the process or the machine can only have one of it).
 const VAULT_KEYS: &[&str] = &[
-    "ai_api_key", "ai_api_url", "ai_default_mode", "ai_enabled", "ai_model", "ai_provider",
+    "ai_api_key", "ai_api_key_audience", "ai_api_url", "ai_default_mode", "ai_enabled", "ai_model", "ai_provider",
     "ai_reasoning", "ai_save_history", "ai_system_prompt", "app_theme", "auto_lock_minutes",
     "auto_reconnect", "biometric_unlock_enabled", "bold_is_bright", "card_accent_glass",
     "careful_paste", "cloud_auto_archive_orphans", "cloud_auto_refresh_enabled",

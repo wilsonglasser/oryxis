@@ -38,14 +38,21 @@ What Oryxis does to protect your credentials:
 - **Host verification.** TOFU host key pinning, verified on every
   connection.
 - **Sync.** P2P payloads are end-to-end encrypted with X25519 +
-  XChaCha20-Poly1305; relay servers only ever see ciphertext. Password sync
-  is opt-in and off by default.
-- **Plugins.** Subprocess plugins are Ed25519-signature-verified against a
-  baked-in key before every execution, plus a SHA-256 manifest check at
-  download time.
-- **AI.** Bring-your-own-key, stored encrypted; Privacy Mode redaction runs
-  before terminal context reaches any model; the auto-exec path has a
-  deterministic block-list floor plus an independent judge.
+  XChaCha20-Poly1305. The pairing code is proven with SPAKE2 and never sent.
+  A relay carries sealed messages it can delay or drop, but not read, change,
+  repeat or write; it does see which devices talk, when and how much.
+  Password sync is opt-in and off by default.
+- **Plugins and updates.** Both are Ed25519-signed with a key baked into the
+  app, together with the product, version and platform they were published
+  as, so a download server cannot pass an old build off as a new one. It can
+  still withhold an update. A plugin's signature is checked again before
+  every execution.
+- **AI.** Bring-your-own-key, stored encrypted and sent only to the endpoint
+  it was saved for. Passwords, tokens and private keys recognised in terminal
+  text are masked before it reaches any model, always; Privacy Mode also
+  masks host names, addresses and users. Recognition works on patterns, so
+  treat what is on screen as visible to the provider you chose. The auto-exec
+  path has a deterministic block-list floor plus an independent judge.
 - **No telemetry.** The app makes no phone-home calls. Network traffic is
   limited to what you ask for: your SSH/Telnet sessions, update checks
   against GitHub Releases, plugin downloads, your AI provider, and your

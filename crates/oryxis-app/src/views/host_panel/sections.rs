@@ -235,14 +235,8 @@ impl Oryxis {
                 }
             }
             HostEditorSection::Integration => {
-                // Default is ON, so the configured state worth flagging
-                // is the opt-out.
-                if !form.mcp_enabled {
-                    tokens.push(format!(
-                        "{}: {}",
-                        t("expose_to_mcp"),
-                        t("toggle_off")
-                    ));
+                if form.mcp_enabled {
+                    tokens.push(t("expose_to_mcp").into());
                 }
                 if form.monitor_enabled {
                     tokens.push(t("monitor_enable_host").into());

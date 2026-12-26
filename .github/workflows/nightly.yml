@@ -415,20 +415,27 @@ jobs:
           echo "sha_short=$SHA_SHORT" >> "$GITHUB_OUTPUT"
           echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
 
-      # Detached Ed25519 signature per asset (`<asset>.sig`, base64).
-      # The in-app nightly self-update verifies the bare binary against
-      # the baked-in PROD_PUBKEY before swapping it in.
+      # Two Ed25519 signatures per asset, as in release.yml. The in-app
+      # self-update checks `<asset>.release.sig` before swapping the bare
+      # binary in; `<asset>.sig` is what apps before it read.
       - uses: dtolnay/rust-toolchain@stable
+      # Its own step: build scripts and proc macros must not see the key.
+      - name: Build signer
+        run: cargo build --locked --release -p oryxis-plugin-signer
       - name: Sign nightly assets
         env:
           ORYXIS_SIGNING_KEY: ${{ secrets.ORYXIS_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          cargo build --locked --release -p oryxis-plugin-signer
+          # The commit time gives nightlies an order: the updater takes
+          # none from an earlier commit than the one it runs.
+          VERSION="$(git show -s --format=%ct HEAD).$GITHUB_SHA"
           for f in dist/*; do
             case "$f" in *.sig) continue ;; esac
-            ./target/release/oryxis-plugin-signer sign "$f" > "$f.signinfo"
+            ./target/release/oryxis-plugin-signer sign "$f" \
+              --product oryxis-nightly --version "$VERSION" --target "$(basename "$f")" > "$f.signinfo"
             grep '^signature_b64' "$f.signinfo" | awk '{print $3}' > "$f.sig"
+            echo "$VERSION $(grep '^release_b64' "$f.signinfo" | awk '{print $3}')" > "$f.release.sig"
             rm "$f.signinfo"
           done
       # After the signing step, so the packages keep the signatures they

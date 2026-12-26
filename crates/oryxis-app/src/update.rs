@@ -15,6 +15,8 @@
 
 use std::path::PathBuf;
 
+use oryxis_plugin_protocol::release;
+
 /// Hard-coded release repo, kept in one place so publishing the app to a
 /// fork or mirror requires a single edit.
 pub const RELEASE_REPO: &str = "wilsonglasser/oryxis";
@@ -216,12 +218,25 @@ fn concise_cause(e: &reqwest::Error) -> String {
     src.to_string()
 }
 
+/// Which build an offer is for, as the release listing put it. Nothing
+/// signs that listing, so the downloaded file has to say the same
+/// (`check_release`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Offered {
+    /// A tagged release, by version.
+    Stable(String),
+    /// A nightly build, by commit.
+    Nightly(String),
+}
+
 /// Release metadata extracted from the GitHub API payload.
 #[derive(Debug, Clone)]
 pub struct UpdateInfo {
     /// Version without the leading `v` (e.g. `0.3.2`), or `nightly
     /// (<sha>)` for the nightly channel.
     pub version: String,
+    /// What the download must be signed as.
+    pub offered: Offered,
     /// HTML page for the release (for "What's new").
     pub html_url: String,
     /// Release notes body (markdown), preview shown in the modal.
@@ -339,7 +354,7 @@ async fn check_stable() -> Result<Option<UpdateInfo>, UpdateError> {
         .trim_start_matches('v')
         .to_string();
     let running_nightly = build_channel() == UpdateChannel::Nightly;
-    if !running_nightly && !is_newer(&tag, env!("CARGO_PKG_VERSION")) {
+    if !stable_is_wanted(&tag, env!("CARGO_PKG_VERSION"), running_nightly) {
         return Ok(None);
     }
     let html_url = json
@@ -351,6 +366,7 @@ async fn check_stable() -> Result<Option<UpdateInfo>, UpdateError> {
     let artifact = stable_artifact();
     let (installer_url, installer_name) = pick_asset(&json, artifact);
     Ok(Some(UpdateInfo {
+        offered: Offered::Stable(tag.clone()),
         version: tag,
         html_url,
         body,
@@ -358,6 +374,16 @@ async fn check_stable() -> Result<Option<UpdateInfo>, UpdateError> {
         installer_name,
         artifact,
     }))
+}
+
+/// Whether release `tag` is an update for a build of version `current`.
+///
+/// The way back from a nightly may land on the version it was built from,
+/// but never on an older release: the vault may have moved on, and an old
+/// listing is all it would take to send someone back to a build with known
+/// holes.
+fn stable_is_wanted(tag: &str, current: &str, running_nightly: bool) -> bool {
+    if running_nightly { !is_newer(current, tag) } else { is_newer(tag, current) }
 }
 
 /// How a stable update applies on this machine. Installer everywhere,
@@ -540,6 +566,7 @@ fn nightly_update(
     let short: String = remote_sha.chars().take(8).collect();
     Ok(Some(UpdateInfo {
         version: format!("nightly ({short})"),
+        offered: Offered::Nightly(remote_sha),
         html_url,
         body,
         installer_url,
@@ -795,19 +822,35 @@ fn nightly_asset_fragment() -> Vec<&'static str> {
     }
 }
 
-/// Download the installer to a temp file, streaming chunks straight to
+/// The folder a download waits in between its signature check and the
+/// moment it is applied. The app's own and closed to other accounts: in a
+/// shared `/tmp`, under the asset's public name, another local user could
+/// own the file first and swap it after the check.
+fn download_dir_in(root: &std::path::Path) -> std::io::Result<PathBuf> {
+    let dir = root.join("updates");
+    std::fs::create_dir_all(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(dir)
+}
+
+/// Download the installer to [`download_dir_in`], streaming chunks straight to
 /// disk (an ~80 MB body no longer sits in RAM during the transfer) and
 /// reporting real progress through the closure.
 ///
-/// The artifact's detached Ed25519 signature (the sibling `<asset>.sig`
-/// release asset, published by the release/nightly workflows) is then
-/// checked against the same trust anchors the plugin pipeline uses. A
-/// missing or invalid signature deletes the download and aborts the
-/// update: TLS alone is not the trust boundary for code we are about
-/// to execute.
+/// The artifact's release signature (the sibling `<asset>.release.sig`,
+/// published by the release/nightly workflows) is then checked against the
+/// same trust anchors the plugin pipeline uses, and against what was
+/// offered ([`check_release`]). A missing or invalid one deletes the
+/// download and aborts the update: TLS alone is not the trust boundary for
+/// code we are about to execute.
 pub async fn download_installer(
     url: &str,
     file_name: &str,
+    offered: &Offered,
     mut progress: impl FnMut(f32) + Send,
 ) -> Result<PathBuf, String> {
     use tokio::io::AsyncWriteExt as _;
@@ -844,14 +887,16 @@ pub async fn download_installer(
     let total = resp.content_length().unwrap_or(0);
     // The asset name comes from unsigned release metadata (a hostile or
     // untrusted mirror can pick it), so it must never steer the write out
-    // of the temp dir. Collapse to a bare file name and confirm the joined
-    // path stays inside temp before creating/truncating anything.
-    let temp = std::env::temp_dir();
+    // of the folder. Collapse to a bare file name and confirm the joined
+    // path stays inside it before creating/truncating anything.
+    let dir = oryxis_core::paths::oryxis_dir()
+        .ok_or_else(|| "no home directory".to_string())
+        .and_then(|root| download_dir_in(&root).map_err(|e| format!("update folder: {e}")))?;
     let base = std::path::Path::new(file_name)
         .file_name()
         .ok_or_else(|| format!("invalid update asset name: {file_name}"))?;
-    let dest = temp.join(base);
-    if dest.parent() != Some(temp.as_path()) {
+    let dest = dir.join(base);
+    if dest.parent() != Some(dir.as_path()) {
         return Err(format!("invalid update asset name: {file_name}"));
     }
     let mut file = tokio::fs::File::create(&dest)
@@ -868,7 +913,7 @@ pub async fn download_installer(
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
 
-    let sig_url = format!("{url}.sig");
+    let sig_url = format!("{url}.release.sig");
     let mut sig_resp = None;
     let mut sig_last = String::new();
     for candidate in crate::net_mirror::candidates(&sig_url) {
@@ -884,18 +929,55 @@ pub async fn download_installer(
     let Some(sig_resp) = sig_resp else {
         let _ = tokio::fs::remove_file(&dest).await;
         return Err(format!(
-            "update signature missing ({sig_last} on {file_name}.sig)"
+            "update signature missing ({sig_last} on {file_name}.release.sig)"
         ));
     };
-    let sig_b64 = sig_resp.text().await.map_err(|e| e.to_string())?;
+    let sidecar = sig_resp.text().await.map_err(|e| e.to_string())?;
     let bytes = tokio::fs::read(&dest).await.map_err(|e| e.to_string())?;
-    if let Err(e) = crate::plugins::verify::verify(&bytes, sig_b64.trim()) {
+    let built = env!("ORYXIS_COMMIT_TIME").parse().unwrap_or(0);
+    if let Err(e) = check_release(&bytes, &base.to_string_lossy(), &sidecar, offered, built) {
         let _ = tokio::fs::remove_file(&dest).await;
         return Err(format!("update signature verification failed: {e}"));
     }
 
     progress(1.0);
     Ok(dest)
+}
+
+/// Check a downloaded artifact against its `<asset>.release.sig`, one line
+/// with the version it was published as and the signature that vouches for
+/// that version, this file name and these bytes.
+///
+/// The version then has to be the one on offer. For a nightly it also has
+/// to be from no earlier commit than this build (`built`, its commit time):
+/// every nightly is a new commit, so nothing else tells an old one apart.
+fn check_release(
+    bytes: &[u8],
+    file_name: &str,
+    sidecar: &str,
+    offered: &Offered,
+    built: u64,
+) -> Result<(), String> {
+    use sha2::Digest as _;
+    let (version, signature) =
+        sidecar.trim().split_once(' ').ok_or("malformed release signature")?;
+    let sha256 = crate::plugins::download::to_hex(&sha2::Sha256::digest(bytes));
+    let product = match offered {
+        Offered::Stable(_) => release::PRODUCT_APP,
+        Offered::Nightly(_) => release::PRODUCT_APP_NIGHTLY,
+    };
+    let claim = release::ReleaseClaim { product, version, target: file_name, sha256: &sha256 };
+    crate::plugins::verify::verify_release(&claim, signature).map_err(|e| e.to_string())?;
+    let matches = match offered {
+        Offered::Stable(want) => version == want,
+        Offered::Nightly(commit) => version.split_once('.').is_some_and(|(time, sha)| {
+            commit_eq(sha, commit) && time.parse::<u64>().is_ok_and(|t| t >= built)
+        }),
+    };
+    if !matches {
+        return Err(format!("offered {offered:?}, but the file was published as {version}"));
+    }
+    Ok(())
 }
 
 /// Launch the platform installer and spawn-detach so it keeps running
@@ -1346,6 +1428,19 @@ fn sweep_update_leftovers(dir: &std::path::Path) {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn the_download_folder_is_closed_to_other_accounts() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let mode = |dir: &std::path::Path| dir.metadata().unwrap().permissions().mode() & 0o777;
+        let dir = download_dir_in(root.path()).unwrap();
+        assert_eq!((dir.parent(), mode(&dir)), (Some(root.path()), 0o700));
+        // One that was left open is closed again.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(mode(&download_dir_in(root.path()).unwrap()), 0o700);
+    }
+
     #[test]
     fn an_apt_install_is_the_binary_dpkg_installed() {
         use std::path::Path;
@@ -1427,6 +1522,66 @@ mod tests {
         let join = AptMove::JoinNightly.command();
         let format = join.strip_prefix("printf '").and_then(|rest| rest.split_once('\'')).map(|(f, _)| f);
         assert_eq!(format.map(|f| f.replace("\\n", "\n")).as_deref(), Some(APT_NIGHTLY_ENTRY));
+    }
+
+    #[test]
+    fn a_release_older_than_this_build_is_never_an_update() {
+        for (tag, nightly, wanted) in [
+            ("0.25.0", false, true),
+            ("0.24.1", false, false),
+            ("0.24.0", false, false),
+            ("0.25.0", true, true),
+            // Back to the release the nightly came from.
+            ("0.24.1", true, true),
+            ("0.24.0", true, false),
+        ] {
+            assert_eq!(stable_is_wanted(tag, "0.24.1", nightly), wanted, "{tag} nightly={nightly}");
+        }
+    }
+
+    /// Everything a hostile mirror can hand over is something we really
+    /// signed: an old build, another package, a nightly for a release.
+    #[test]
+    fn a_download_is_only_taken_as_what_it_was_published_as() {
+        use base64::Engine as _;
+        use ed25519_dalek::Signer as _;
+        use sha2::Digest as _;
+        // The dev key is an anchor in debug builds only.
+        if !cfg!(debug_assertions) {
+            return;
+        }
+        let key = ed25519_dalek::SigningKey::from_bytes(&crate::plugins::verify::DEV_SEED);
+        let publish = |product, version: &str, file: &str, bytes: &[u8]| {
+            let sha256 = crate::plugins::download::to_hex(&sha2::Sha256::digest(bytes));
+            let claim = release::ReleaseClaim { product, version, target: file, sha256: &sha256 };
+            let signature = key.sign(&claim.signed_bytes().unwrap()).to_bytes();
+            format!("{version} {}\n", base64::engine::general_purpose::STANDARD.encode(signature))
+        };
+        let exe = "oryxis-setup-x86_64.exe";
+        let new = Offered::Stable("0.25.0".into());
+        let good = publish(release::PRODUCT_APP, "0.25.0", exe, b"new");
+        assert_eq!(check_release(b"new", exe, &good, &new, 0), Ok(()));
+
+        // The old build with its own signature, under the new number.
+        let old = publish(release::PRODUCT_APP, "0.20.0", exe, b"old");
+        assert!(check_release(b"old", exe, &old, &new, 0).is_err());
+        assert!(check_release(b"old", exe, &old.replace("0.20.0", "0.25.0"), &new, 0).is_err());
+        assert!(check_release(b"old", exe, &good, &new, 0).is_err());
+        // Another package of the same release, and a plugin.
+        assert!(check_release(b"new", "oryxis-setup-aarch64.exe", &good, &new, 0).is_err());
+        assert!(check_release(b"new", exe, &publish("mcp", "0.25.0", exe, b"new"), &new, 0).is_err());
+        for bad in ["", "0.25.0", "0.25.0 AAAA"] {
+            assert!(check_release(b"new", exe, bad, &new, 0).is_err(), "{bad:?}");
+        }
+
+        let (file, sha) = ("oryxis-nightly-linux-x86_64.bin", "a".repeat(40));
+        let nightly = |time: u64| publish(release::PRODUCT_APP_NIGHTLY, &format!("{time}.{sha}"), file, b"n");
+        let offered = Offered::Nightly(sha.clone());
+        assert_eq!(check_release(b"n", file, &nightly(2_000), &offered, 1_000), Ok(()));
+        assert!(check_release(b"n", file, &nightly(999), &offered, 1_000).is_err(), "an older nightly");
+        let other = Offered::Nightly("b".repeat(40));
+        assert!(check_release(b"n", file, &nightly(2_000), &other, 1_000).is_err(), "another commit");
+        assert!(check_release(b"n", file, &nightly(2_000), &Offered::Stable("0.25.0".into()), 0).is_err());
     }
 
     #[test]

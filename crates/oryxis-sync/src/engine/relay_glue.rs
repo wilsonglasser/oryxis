@@ -6,11 +6,12 @@
 
 use uuid::Uuid;
 
-use crate::crypto;
+use crate::{crypto, pake};
 use crate::protocol::{SyncMessage, PROTOCOL_VERSION};
+use crate::relay_seal::{End, RelaySeal};
 use crate::transport;
 
-use super::session::{handle_sync_session, Route};
+use super::session::{handle_sync_session, relay_secret, Route};
 use super::{pairing, SyncEvent};
 
 /// Server-side dispatcher for a relay-inbound session. The listener
@@ -25,11 +26,11 @@ pub(super) async fn run_relay_inbound_session(
     rx: tokio::sync::mpsc::UnboundedReceiver<SyncMessage>,
     route: Route,
 ) {
-    let Route { vault, identity, event_tx, hosting_pairing, guard } = route;
     let mut transport = transport::SessionTransport::RelayServer {
         client,
         peer_id: sender_id,
         inbox: rx,
+        seal: None,
     };
     let first = match transport.recv().await {
         Ok(m) => m,
@@ -38,30 +39,25 @@ pub(super) async fn run_relay_inbound_session(
             return;
         }
     };
+    let Route { vault, identity, event_tx, .. } = &route;
     match first {
-        SyncMessage::PairingRequest {
-            device_id,
-            device_name,
-            public_key,
-            pairing_code,
-            x25519_pub,
-            ..
-        } => {
-            let _ = pairing::handle_pairing_request(
+        SyncMessage::PairingHello { protocol_version, pake, .. } => {
+            let binding = pake::relay_channel(&sender_id, &route.identity.device_id);
+            if let Err(e) = pairing::handle_pairing_hello(
                 &mut transport,
-                &vault,
-                &identity,
-                &hosting_pairing,
-                &guard,
-                &event_tx,
-                device_id,
-                device_name,
-                public_key,
-                pairing_code,
-                None,
-                x25519_pub,
+                &route,
+                protocol_version,
+                &pake,
+                &pairing::source_key_for_relay(&sender_id),
+                pairing::PairingChannel { binding, addr: None },
             )
-            .await;
+            .await
+            {
+                tracing::warn!("relay pairing with {sender_id}: {e}");
+            }
+        }
+        SyncMessage::PairingRequest { pairing_code, .. } => {
+            let _ = pairing::refuse_old_pairing(&mut transport, &route, &pairing_code).await;
         }
         SyncMessage::RelayHello {
             device_id,
@@ -149,7 +145,14 @@ pub(super) async fn run_relay_inbound_session(
                 return;
             }
             let _ = event_tx.send(SyncEvent::SyncStarted { peer_id: sender_id });
-            match handle_sync_session(&mut transport, &vault, &sender_id, None).await {
+            match relay_secret(vault, &sender_id) {
+                Ok(secret) => transport.seal_frames(RelaySeal::new(&secret, &transcript, End::Server)),
+                Err(e) => {
+                    let _ = event_tx.send(SyncEvent::SyncFailed { peer_id: sender_id, error: e.to_string() });
+                    return;
+                }
+            }
+            match handle_sync_session(&mut transport, vault, &sender_id, None).await {
                 Ok((pushed, pulled)) => {
                     let _ = event_tx.send(SyncEvent::SyncCompleted {
                         peer_id: sender_id,

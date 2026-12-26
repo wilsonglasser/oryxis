@@ -730,6 +730,36 @@ mod tests {
     }
 
     #[test]
+    fn only_the_bare_word_allow_opens_the_auto_exec_path() {
+        for reply in ["ALLOW", "allow", " ALLOW.\n", "**ALLOW**", "\"ALLOW\""] {
+            assert!(judge_verdict_allows(reply), "should allow: {reply:?}");
+        }
+        for reply in [
+            "",
+            "BLOCK",
+            "Not allowed",
+            "NOT ALLOWED.",
+            "BLOCK. This is not allowed.",
+            "disallow",
+            "ALLOWED",
+            "I could BLOCK, but ALLOW",
+            "ALLOW only if the user agrees",
+        ] {
+            assert!(!judge_verdict_allows(reply), "should block: {reply:?}");
+        }
+    }
+
+    #[test]
+    fn hidden_control_characters_are_seen() {
+        for cmd in ["ls \u{15}rm -rf ~", "ls\rreboot", "\u{1b}[A", "ls\u{7f}"] {
+            assert!(has_hidden_control(cmd), "{cmd:?}");
+        }
+        for cmd in ["ls -lh", "cat <<EOF\n\tx\nEOF", "echo şğı"] {
+            assert!(!has_hidden_control(cmd), "{cmd:?}");
+        }
+    }
+
+    #[test]
     fn shell_chaining_guard_rejects_compound_commands() {
         // A trusted first token must not carry a chained / piped /
         // redirected / substituted payload onto the always-run shortcut.
@@ -744,6 +774,8 @@ mod tests {
             "echo $(rm -rf /)",
             "echo ${HOME}",
             "ls\nrm -rf ~",
+            "ls \u{15}rm -rf ~",
+            "ls\trm",
         ] {
             assert!(
                 has_shell_chaining(cmd),

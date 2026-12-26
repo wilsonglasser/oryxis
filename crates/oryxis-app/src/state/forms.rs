@@ -1437,7 +1437,7 @@ impl Default for ConnectionForm {
             username_focused: false,
             port_forwards: Vec::new(),
             env_vars: Vec::new(),
-            mcp_enabled: true,
+            mcp_enabled: false,
             monitor_enabled: false,
             monitor_disks_custom: false,
             monitor_disks: Vec::new(),

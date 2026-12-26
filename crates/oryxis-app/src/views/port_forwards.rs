@@ -663,10 +663,10 @@ impl Oryxis {
             body = body
                 .push(text(t("hk_warning_desc")).size(13).color(OryxisColors::t().error).boxed())
                 .push(Space::new().height(8).boxed());
-            if let oryxis_ssh::HostKeyStatus::Changed { old_fingerprint } = &query.status {
+            if let oryxis_ssh::HostKeyStatus::Changed { old_key_type, old_fingerprint } = &query.status {
                 body = body
                     .push(
-                        text(format!("{} {}", t("hk_old_fingerprint"), old_fingerprint))
+                        text(format!("{} {old_key_type} {old_fingerprint}", t("hk_old_fingerprint")))
                             .size(12)
                             .color(OryxisColors::t().text_muted).boxed(),
                     )

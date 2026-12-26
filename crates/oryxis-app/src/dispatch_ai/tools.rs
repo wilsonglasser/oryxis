@@ -25,16 +25,8 @@ impl Oryxis {
                 let Some(idx) = self.chat_tab_index(tab_id) else {
                     return Task::none();
                 };
-                let first_token = command
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
                 let tab = &self.tabs[idx];
-                let allowed = tab
-                    .chat_always_run_commands
-                    .iter()
-                    .any(|c| c == &first_token);
+                let allowed = always_run_covers(&tab.chat_always_run_commands, &command);
                 // Loop guards, read from the origin tab's per-turn auto-exec
                 // state. `streak_exceeded` catches a long run of *different*
                 // auto-executed commands; `already_auto_ran` catches the
@@ -53,7 +45,8 @@ impl Oryxis {
                     allowed,
                     has_chaining: crate::ai::has_shell_chaining(&command),
                     risk_safe: risk == "safe",
-                    obviously_destructive: crate::ai::is_obviously_destructive(&command),
+                    obviously_destructive: crate::ai::is_obviously_destructive(&command)
+                        || crate::ai::has_hidden_control(&command),
                     streak_exceeded,
                     already_auto_ran,
                 });
@@ -82,23 +75,7 @@ impl Oryxis {
                     // the independent auto-exec judge, which can only escalate
                     // to a prompt, never approve, and fails safe on error.
                     ToolGate::Judge => {
-                        let api_key = self
-                            .vaults.cur().store
-                            .as_ref()
-                            .and_then(|v| v.get_ai_api_key().ok().flatten())
-                            .unwrap_or_default();
-                        let config = crate::ai::AiConfig {
-                            provider: self.vaults.cur().ai.provider.clone(),
-                            model: self.vaults.cur().ai.model.clone(),
-                            api_key,
-                            api_url: if self.vaults.cur().ai.api_url.is_empty() {
-                                None
-                            } else {
-                                Some(self.vaults.cur().ai.api_url.clone())
-                            },
-                            system_prompt: None,
-                            reasoning: self.vaults.cur().ai.reasoning,
-                        };
+                        let config = self.ai_config(None);
                         self.tabs[idx].chat_loading = true;
                         let cmd_for_judge = command.clone();
                         let risk_for_exec = risk.clone();
@@ -210,20 +187,13 @@ impl Oryxis {
                     return Task::none();
                 };
                 let tab_id = self.tabs.get(idx).map(|t| t._id);
-                let first_token = command
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
+                let approved = command.trim().to_string();
                 let mut thought_signature = None;
                 if let Some(tab) = self.tabs.get_mut(idx) {
-                    if !first_token.is_empty()
-                        && !tab
-                            .chat_always_run_commands
-                            .iter()
-                            .any(|c| c == &first_token)
+                    if !approved.is_empty()
+                        && !always_run_covers(&tab.chat_always_run_commands, &approved)
                     {
-                        tab.chat_always_run_commands.push(first_token);
+                        tab.chat_always_run_commands.push(approved);
                     }
                     if let Some(last) = tab.chat_history.last()
                         && last.role == ChatRole::PendingTool

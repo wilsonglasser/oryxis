@@ -256,13 +256,14 @@ impl Oryxis {
                 // version and artifact kind this file IS, whatever a check
                 // made of `pending_update` in the meantime.
                 let offer = info.clone();
+                let wanted = info.offered.clone();
                 let stream = iced::stream::channel::<Message>(
                     100,
                     move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
                         use iced::futures::SinkExt as _;
                         let (ptx, mut prx) = tokio::sync::mpsc::unbounded_channel::<f32>();
                         let mut dl = tokio::spawn(async move {
-                            crate::update::download_installer(&url, &name, move |p| {
+                            crate::update::download_installer(&url, &name, &wanted, move |p| {
                                 let _ = ptx.send(p);
                             })
                             .await

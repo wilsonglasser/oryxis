@@ -39,11 +39,10 @@ pub(crate) struct TerminalTab {
     /// per-side); an open region with no available tabs simply doesn't
     /// render, so the remembered open survives a temporary gate loss.
     pub sidebar_open: [bool; 2],
-    /// First-token allow-list for AI tool execution. Populated when the
-    /// user clicks "ALWAYS RUN" on a confirmation prompt, future tool
-    /// calls whose first whitespace-delimited token matches an entry
-    /// here skip the prompt and run immediately. Per-tab so an
-    /// "always run rm" decision on one host doesn't leak to others.
+    /// Allow-list for AI tool execution, one whole command per entry.
+    /// Populated when the user clicks "ALWAYS RUN" on a confirmation
+    /// prompt; a later tool call for exactly that command skips the
+    /// prompt. Per-tab so a decision on one host doesn't leak to others.
     pub chat_always_run_commands: Vec<String>,
     /// Commands auto-executed by the AI (judge-approved or allow-listed)
     /// since the last user message. A proposed command already in this

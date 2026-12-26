@@ -25,7 +25,12 @@ pub fn wrap_paste(text: &str, bracketed: bool) -> Vec<u8> {
     if !bracketed {
         return normalized.into_bytes();
     }
-    let sanitized = normalized.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    // Until nothing is left to strip: taking one marker out can close the
+    // text around it into another.
+    let mut sanitized = normalized;
+    while sanitized.contains("\x1b[200~") || sanitized.contains("\x1b[201~") {
+        sanitized = sanitized.replace("\x1b[200~", "").replace("\x1b[201~", "");
+    }
     let mut out = Vec::with_capacity(sanitized.len() + PASTE_START.len() + PASTE_END.len());
     out.extend_from_slice(PASTE_START);
     out.extend_from_slice(sanitized.as_bytes());
@@ -119,6 +124,17 @@ pub fn open_url(url: &str) -> bool {
 #[cfg(test)]
 mod paste_tests {
     use super::wrap_paste;
+
+    #[test]
+    fn nested_markers_cannot_rebuild_the_terminator() {
+        for text in [
+            "a\x1b[2\x1b[201~01~b",
+            "a\x1b[2\x1b[200~01~b",
+            "a\x1b[20\x1b[2\x1b[201~01~1~b",
+        ] {
+            assert_eq!(wrap_paste(text, true), b"\x1b[200~ab\x1b[201~", "{text:?}");
+        }
+    }
 
     #[test]
     fn unwrapped_when_mode_disabled_with_cr_line_endings() {

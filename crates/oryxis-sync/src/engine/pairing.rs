@@ -5,26 +5,28 @@
 //! session: it runs once per device pair, gates on a 6-digit
 //! single-shot code (rather than a paired Ed25519 key), and bootstraps
 //! the per-peer X25519 shared secret that every subsequent
-//! `SyncRecord.payload` is sealed with. The functions here are the
+//! `SyncRecord.payload` is sealed with. The code itself is proven with
+//! SPAKE2 (`crate::pake`) and never sent. The functions here are the
 //! transport-agnostic primitives (`run_pairing_as_joiner`,
-//! `handle_pairing_request`, `reject_pairing`); the SyncHandle and
+//! `handle_pairing_hello`, `reject_pairing`); the SyncHandle and
 //! relay glue in sibling modules drive them.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
-use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use oryxis_vault::VaultStore;
 
 use crate::crypto::{self, DeviceIdentity};
 use crate::error::SyncError;
-use crate::protocol::SyncMessage;
+use crate::pake::{Exchange, Role};
+use crate::protocol::{PairingIdentity, SyncMessage, PROTOCOL_VERSION};
 use crate::transport;
 
-use super::{HostingPairing, MAX_PAIRING_ATTEMPTS, MAX_PAIRING_SOURCES, SyncEvent};
+use super::session::Route;
+use super::{HostingPairing, MAX_PAIRING_ATTEMPTS, MAX_PAIRING_TOTAL_ATTEMPTS, SyncEvent};
 
 /// Whether a remote identity is already paired with ANOTHER vault on
 /// this device (the app answers, reading its other vaults). Every vault
@@ -83,9 +85,20 @@ pub fn parse_pairing_link(link: &str) -> Option<(Uuid, String)> {
     Some((device_id, code.to_string()))
 }
 
+/// How one pairing attempt reaches the other device.
+pub(super) struct PairingChannel {
+    /// What the exchange is bound to: the TLS exporter over QUIC,
+    /// `pake::relay_channel` over the relay.
+    pub(super) binding: [u8; 32],
+    /// The other end's address, over QUIC only: a relay peer sits behind a
+    /// NAT and is synced with over the relay.
+    pub(super) addr: Option<SocketAddr>,
+}
+
 /// Joiner side of the pairing flow. Runs over either a QUIC bi-stream
 /// or a relay session; the transport abstraction in
 /// [`crate::transport::SessionTransport`] hides the difference.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn run_pairing_as_joiner(
     transport: &mut transport::SessionTransport,
     identity: &DeviceIdentity,
@@ -93,13 +106,31 @@ pub(super) async fn run_pairing_as_joiner(
     guard: &PeerGuard,
     listen_port: u16,
     code: &str,
-    peer_endpoint: Option<(std::net::IpAddr, u16)>,
+    // The device the pairing link names; a typed code names none.
+    expected_host: Option<Uuid>,
+    channel: PairingChannel,
 ) -> Result<(Uuid, String), SyncError> {
-    // Fresh X25519 keypair for the pairing-time DH. We hold the secret
-    // across the recv-PairingAccepted await, then consume it in
-    // `x25519_dh` so the ephemeral private key is forgotten.
-    let (joiner_x25519_secret, joiner_x25519_pub) = crypto::x25519_keypair();
+    let (exchange, element) = Exchange::start(Role::Joiner, code);
+    transport.send(&SyncMessage::PairingHello {
+        protocol_version: PROTOCOL_VERSION,
+        host_device_id: expected_host,
+        pake: element,
+    }).await?;
+    let host_element = match transport.recv_preauth().await {
+        Ok(SyncMessage::PairingPake { pake }) => pake,
+        Ok(SyncMessage::PairingRejected { reason }) => return Err(rejected(transport, reason).await),
+        Ok(_) => return Err(SyncError::Protocol("Expected PairingPake".into())),
+        // A host before v15 cannot decode `PairingHello` and hangs up.
+        Err(e) => return Err(SyncError::PairingFailed(format!(
+            "The other device did not answer ({e}). Oryxis has to be up to date on both devices"
+        ))),
+    };
+    let keys = exchange.finish(&host_element, &channel.binding)?;
 
+    // Fresh X25519 keypair for the pairing-time DH. We hold the secret
+    // until the host's half arrives, then consume it in `x25519_dh` so
+    // the ephemeral private key is forgotten.
+    let (x25519_secret, x25519_pub) = crypto::x25519_keypair();
     // Read the name off the vault rather than off the cached identity:
     // the identity is a snapshot taken when the engine started, and the
     // user may well have filled in Device Name since (or ever).
@@ -107,87 +138,70 @@ pub(super) async fn run_pairing_as_joiner(
         let v = vault.lock().map_err(|_| SyncError::Vault("Lock".into()))?;
         crypto::advertised_device_name(&v, identity)
     };
-
-    transport.send(&SyncMessage::PairingRequest {
-        device_id: identity.device_id,
-        device_name,
-        public_key: identity.public_key_bytes(),
-        pairing_code: code.to_string(),
-        listen_port,
-        x25519_pub: joiner_x25519_pub.to_vec(),
+    transport.send(&SyncMessage::PairingJoin {
+        sealed: keys.seal(Role::Joiner, identity, device_name, listen_port, x25519_pub)?,
     }).await?;
 
-    // Host -> PairingChallenge (or PairingRejected).
-    let challenge = match transport.recv().await? {
-        SyncMessage::PairingChallenge { challenge } => challenge,
-        SyncMessage::PairingRejected { reason } => {
-            return Err(SyncError::PairingFailed(reason));
-        }
-        _ => return Err(SyncError::Protocol("Expected PairingChallenge".into())),
+    let host = match transport.recv_preauth().await? {
+        SyncMessage::PairingWelcome { sealed } => keys.open(Role::Host, &sealed)?,
+        SyncMessage::PairingRejected { reason } => return Err(rejected(transport, reason).await),
+        _ => return Err(SyncError::Protocol("Expected PairingWelcome".into())),
     };
-    let challenge: [u8; 32] = challenge
-        .as_slice()
-        .try_into()
-        .map_err(|_| SyncError::Protocol("Challenge must be 32 bytes".into()))?;
-
-    // Prove possession of the private key paired with the public
-    // key we just sent.
-    let signed = crypto::sign_ed25519_32(&identity.signing_key, &challenge);
-    transport.send(&SyncMessage::PairingResponse {
-        signed_challenge: signed.to_vec(),
-    }).await?;
-
-    // Host -> PairingAccepted (or PairingRejected).
-    let (device_id, device_name, public_key, host_x25519_pub) =
-        match transport.recv().await? {
-            SyncMessage::PairingAccepted {
-                device_id,
-                device_name,
-                public_key,
-                x25519_pub,
-            } => (device_id, device_name, public_key, x25519_pub),
-            SyncMessage::PairingRejected { reason } => {
-                return Err(SyncError::PairingFailed(reason));
-            }
-            _ => return Err(SyncError::Protocol("Expected PairingAccepted".into())),
-        };
-    // The host is another vault's peer here already: stored here too,
-    // its sessions would have two vaults to go to.
-    if guard.paired_elsewhere(&device_id) {
-        let _ = transport.send(&SyncMessage::Bye).await;
-        return Err(SyncError::PairingFailed(PAIRED_ELSEWHERE.into()));
-    }
-    let device_name = sanitize_device_name(&device_name, &device_id);
-    let host_x25519_pub: [u8; 32] = host_x25519_pub
-        .as_slice()
-        .try_into()
-        .map_err(|_| SyncError::Protocol("Host x25519_pub must be 32 bytes".into()))?;
-
-    // Both sides DH to the same 32-byte secret; store it on the peer
-    // row so every later `SyncRecord.payload` between us and this host
-    // is sealed with ChaCha20-Poly1305.
-    let shared_secret = crypto::x25519_dh(joiner_x25519_secret, &host_x25519_pub);
-
-    let now = chrono::Utc::now();
-    {
-        let v = vault.lock().map_err(|_| SyncError::Vault("Lock".into()))?;
-        v.save_sync_peer(
-            &device_id,
-            &device_name,
-            &public_key,
-            Some(&shared_secret),
-            &now,
-        )?;
-        if let Some((ip, port)) = peer_endpoint {
-            v.update_sync_peer_endpoint(&device_id, &ip.to_string(), port)?;
+    let refused = match &host {
+        None => Some("The other device did not prove it shows this pairing code"),
+        Some(h) if expected_host.is_some_and(|id| id != h.device_id) => {
+            Some("The device that answered is not the one the pairing link names")
         }
-    }
+        // The host is another vault's peer here already: stored here too,
+        // its sessions would have two vaults to go to.
+        Some(h) if guard.paired_elsewhere(&h.device_id) => Some(PAIRED_ELSEWHERE),
+        Some(_) => None,
+    };
+    let (Some(host), None) = (host, refused) else {
+        let _ = transport.send(&SyncMessage::Bye).await;
+        return Err(SyncError::PairingFailed(refused.unwrap_or_default().into()));
+    };
 
-    // Delivery barrier: tells the host we read PairingAccepted so the
+    let device_name = store_peer(vault, &host, x25519_secret, channel.addr.map(|a| (a.ip(), a.port())))?;
+
+    // Delivery barrier: tells the host we read PairingWelcome so the
     // host can drop its connection without losing the buffered final
     // frame. Same trick the sync session uses.
     let _ = transport.send(&SyncMessage::Bye).await;
-    Ok((device_id, device_name))
+    Ok((host.device_id, device_name))
+}
+
+/// The error for a host's `PairingRejected`, after telling the host it was
+/// read. Over the relay the host holds this session open until then, and
+/// would take the next try's `PairingHello` for the answer it waits for.
+async fn rejected(transport: &mut transport::SessionTransport, reason: String) -> SyncError {
+    let _ = transport.send(&SyncMessage::Bye).await;
+    SyncError::PairingFailed(reason)
+}
+
+/// Persist the device at the other end of a proven pairing, and return
+/// the name it is stored under. Both sides DH to the same 32-byte secret,
+/// which seals every later `SyncRecord.payload` between them.
+fn store_peer(
+    vault: &Arc<std::sync::Mutex<VaultStore>>,
+    peer: &PairingIdentity,
+    x25519_secret: x25519_dalek::EphemeralSecret,
+    endpoint: Option<(std::net::IpAddr, u16)>,
+) -> Result<String, SyncError> {
+    let device_name = sanitize_device_name(&peer.device_name, &peer.device_id);
+    let shared_secret = crypto::x25519_dh(x25519_secret, &peer.x25519_pub);
+    let v = vault.lock().map_err(|_| SyncError::Vault("Lock".into()))?;
+    v.save_sync_peer(
+        &peer.device_id,
+        &device_name,
+        &peer.public_key,
+        Some(&shared_secret),
+        &chrono::Utc::now(),
+    )?;
+    if let Some((ip, port)) = endpoint {
+        v.update_sync_peer_endpoint(&peer.device_id, &ip.to_string(), port)?;
+    }
+    Ok(device_name)
 }
 
 /// Longest device name kept, in characters. Enforced where a name
@@ -224,156 +238,122 @@ fn is_bidi_format(c: char) -> bool {
     )
 }
 
-/// Host side of the pairing flow. Validates the joiner's code +
-/// signature, persists the new peer row, and seeds the shared secret.
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn handle_pairing_request(
-    transport: &mut transport::SessionTransport,
-    vault: &Arc<std::sync::Mutex<VaultStore>>,
-    identity: &DeviceIdentity,
-    hosting_pairing: &Arc<std::sync::Mutex<Option<HostingPairing>>>,
-    guard: &PeerGuard,
-    event_tx: &mpsc::UnboundedSender<SyncEvent>,
-    device_id: Uuid,
-    device_name: String,
-    public_key: Vec<u8>,
-    pairing_code: String,
-    // QUIC paths know the joiner's source address from the connection;
-    // relay paths don't (the joiner is behind NAT we can't reach), so
-    // pass `None` and we record `0.0.0.0` to flag "relay-only peer".
-    peer_endpoint: Option<(SocketAddr, u16)>,
-    joiner_x25519_pub: Vec<u8>,
-) -> Result<(), SyncError> {
-    let device_name = sanitize_device_name(&device_name, &device_id);
-    // Per-source attempt key. QUIC: IP; relay: joiner device_id.
-    let source = match peer_endpoint {
-        Some((addr, _)) => source_key_for_quic(&addr),
-        None => source_key_for_relay(&device_id),
-    };
-    // Refuse outright if this source is already over the cap from
-    // earlier attempts on the same hosted code. Read the count into
-    // a local + drop the lock guard BEFORE awaiting so the future
-    // stays `Send` (MutexGuard is not Send across an await).
-    let over_cap = {
-        let state = hosting_pairing
-            .lock()
-            .map_err(|_| SyncError::Vault("Lock".into()))?;
-        state
-            .as_ref()
-            .map(|s| s.attempts_by_source.get(&source).copied().unwrap_or(0))
-            .unwrap_or(0)
-            >= MAX_PAIRING_ATTEMPTS
-    };
-    if over_cap {
-        return reject_pairing(transport, "Rate limited").await;
-    }
+/// How long the host waits for the joiner to prove the code. The joiner
+/// answers by machine; a reserved attempt must not stay taken by someone
+/// who opened the exchange and went quiet.
+const PAIRING_ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
-    // Is there a live hosting code? Drop expired ones here so a stale
-    // code never pairs.
-    let expected = {
-        let state = hosting_pairing
-            .lock()
-            .map_err(|_| SyncError::Vault("Lock".into()))?;
-        state
-            .as_ref()
-            .filter(|s| s.expires_at > Instant::now())
-            .map(|s| s.code.clone())
-    };
-    let Some(expected) = expected else {
-        return reject_pairing(transport, "Not hosting pairing (or code expired)").await;
-    };
-    if !crypto::constant_time_eq(expected.as_bytes(), pairing_code.as_bytes()) {
-        // Wrong code: count it against this source only. The hosted
-        // code stays alive for legitimate peers paired from a
-        // different network even if an attacker is grinding the
-        // 6-digit space from one IP.
-        let over = record_pairing_failure(hosting_pairing, &source);
-        let reason = if over { "Rate limited" } else { "Wrong pairing code" };
-        return reject_pairing(transport, reason).await;
+const NOT_HOSTING: &str = "Not hosting pairing (or code expired)";
+const RATE_LIMITED: &str = "Rate limited";
+
+/// Host side of the pairing flow: answer the joiner's element, check that
+/// it holds the code and its own identity key, persist it as a peer.
+pub(super) async fn handle_pairing_hello(
+    transport: &mut transport::SessionTransport,
+    route: &Route,
+    protocol_version: u32,
+    joiner_element: &[u8],
+    // Whose attempts these are: `source_key_for_quic` / `_for_relay`.
+    source: &str,
+    channel: PairingChannel,
+) -> Result<(), SyncError> {
+    let Route { vault, identity, event_tx, hosting_pairing, guard } = route;
+    if protocol_version != PROTOCOL_VERSION {
+        return reject_pairing(transport, UPDATE_BOTH).await;
     }
+    // Counted before the exchange, not after a wrong code: attempts opened
+    // side by side would otherwise all pass the cap and each get a guess.
+    let code = match reserve_attempt(hosting_pairing, source) {
+        Ok(code) => code,
+        Err(reason) => return reject_pairing(transport, reason).await,
+    };
+    let (exchange, element) = Exchange::start(Role::Host, &code);
+    let keys = match exchange.finish(joiner_element, &channel.binding) {
+        Ok(keys) => keys,
+        Err(e) => return reject_pairing(transport, &e.to_string()).await,
+    };
+    let answer = async {
+        transport.send(&SyncMessage::PairingPake { pake: element }).await?;
+        match tokio::time::timeout(PAIRING_ANSWER_TIMEOUT, transport.recv_preauth()).await {
+            Ok(Ok(SyncMessage::PairingJoin { sealed })) => Ok(sealed),
+            Ok(Ok(_)) => Err(SyncError::Protocol("Expected PairingJoin".into())),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err(SyncError::Timeout),
+        }
+    }
+    .await;
+    let sealed = match answer {
+        Ok(sealed) => sealed,
+        // Nothing was tried against the code: a dropped connection does
+        // not use up one of the user's attempts.
+        Err(e) => {
+            release_attempt(hosting_pairing, source);
+            return Err(e);
+        }
+    };
+    let joiner = match keys.open(Role::Joiner, &sealed) {
+        Ok(Some(joiner)) => joiner,
+        Ok(None) => {
+            let reason = if at_source_cap(hosting_pairing, source) { RATE_LIMITED } else { "Wrong pairing code" };
+            return reject_pairing(transport, reason).await;
+        }
+        Err(e) => {
+            tracing::warn!("pairing: identity from {source} refused: {e}");
+            return reject_pairing(transport, "Bad identity proof").await;
+        }
+    };
 
     // The joiner is another vault's peer here already (see `PeerGuard`).
     // Refused without consuming the code: the user picked the wrong
     // vault to pair into, and may host again from the right one.
-    if guard.paired_elsewhere(&device_id) {
+    if guard.paired_elsewhere(&joiner.device_id) {
+        release_attempt(hosting_pairing, source);
         return reject_pairing(transport, PAIRED_ELSEWHERE).await;
     }
-
-    // Code matches. Challenge the joiner with a fresh nonce so an
-    // intercepted `PairingRequest` can't be replayed.
-    let challenge = crypto::random_challenge();
-    transport.send(&SyncMessage::PairingChallenge {
-        challenge: challenge.to_vec(),
-    }).await?;
-
-    let signed = match transport.recv().await? {
-        SyncMessage::PairingResponse { signed_challenge } => signed_challenge,
-        _ => return Err(SyncError::Protocol("Expected PairingResponse".into())),
-    };
-    if crypto::verify_ed25519_32(&public_key, &challenge, &signed).is_err() {
-        // Bad challenge response: also counted against this source.
-        // An attacker who happens to know the code is still gated
-        // on holding the matching private key, but a brute-force of
-        // the signed challenge would be much easier to reason about
-        // under the same attempt cap.
-        let over = record_pairing_failure(hosting_pairing, &source);
-        let reason = if over { "Rate limited" } else { "Bad challenge response" };
-        return reject_pairing(transport, reason).await;
+    // Single-shot: taken by the first joiner to get here, and only if it
+    // is still the code the exchange ran with.
+    if !take_code(hosting_pairing, &code) {
+        return reject_pairing(transport, NOT_HOSTING).await;
     }
 
-    // Joiner's X25519 pubkey must be 32 bytes; reject otherwise. Then
-    // generate our own ephemeral keypair and DH to the shared secret
-    // we'll seal payloads with from now on.
-    let joiner_x25519_pub: [u8; 32] = joiner_x25519_pub
-        .as_slice()
-        .try_into()
-        .map_err(|_| SyncError::Protocol("Joiner x25519_pub must be 32 bytes".into()))?;
-    let (host_x25519_secret, host_x25519_pub) = crypto::x25519_keypair();
-    let shared_secret = crypto::x25519_dh(host_x25519_secret, &joiner_x25519_pub);
-
-    // Verified. Persist the joiner as a peer and clear the single-shot
-    // code. Endpoint recording differs by transport: QUIC has the
-    // joiner's source IP + advertised listen port; relay has neither
-    // (we'll sync via relay forever for this peer).
-    let now = chrono::Utc::now();
-    let our_name;
-    {
+    let (x25519_secret, x25519_pub) = crypto::x25519_keypair();
+    let endpoint = channel.addr.map(|a| (a.ip(), joiner.listen_port));
+    let device_name = store_peer(vault, &joiner, x25519_secret, endpoint)?;
+    // The name we send back is read here, not taken from the engine-start
+    // snapshot in `identity`.
+    let our_name = {
         let v = vault.lock().map_err(|_| SyncError::Vault("Lock".into()))?;
-        v.save_sync_peer(
-            &device_id,
-            &device_name,
-            &public_key,
-            Some(&shared_secret),
-            &now,
-        )?;
-        if let Some((addr, listen_port)) = peer_endpoint {
-            v.update_sync_peer_endpoint(&device_id, &addr.ip().to_string(), listen_port)?;
-        }
-        // Under the same lock: the name we send back is read here, not
-        // taken from the engine-start snapshot in `identity`.
-        our_name = crypto::advertised_device_name(&v, identity);
-    }
-    if let Ok(mut state) = hosting_pairing.lock() {
-        *state = None;
-    }
-
-    transport.send(&SyncMessage::PairingAccepted {
-        device_id: identity.device_id,
-        device_name: our_name,
-        public_key: identity.public_key_bytes(),
-        x25519_pub: host_x25519_pub.to_vec(),
+        crypto::advertised_device_name(&v, identity)
+    };
+    transport.send(&SyncMessage::PairingWelcome {
+        sealed: keys.seal(Role::Host, identity, our_name, 0, x25519_pub)?,
     }).await?;
     // Delivery barrier: wait for the joiner's `Bye` so we don't drop
-    // the connection (and the still-buffered `PairingAccepted` frame)
+    // the connection (and the still-buffered `PairingWelcome` frame)
     // before the joiner has read it. On relay the barrier just times
     // out and we move on (next-frame poll is fine).
     let _ = transport.recv().await;
 
     let _ = event_tx.send(SyncEvent::PairingCompleted {
-        device_id,
+        device_id: joiner.device_id,
         device_name,
     });
     Ok(())
+}
+
+/// The answer to a device on another version of the pairing exchange.
+const UPDATE_BOTH: &str = "These devices run different versions of Oryxis. Update both, then pair again";
+
+/// Answer a `PairingRequest`, which only a device before v15 sends. It
+/// put the code on the wire in clear, so a code it got right is over:
+/// whoever saw it pass could still use it.
+pub(super) async fn refuse_old_pairing(
+    transport: &mut transport::SessionTransport,
+    route: &Route,
+    pairing_code: &str,
+) -> Result<(), SyncError> {
+    take_code(&route.hosting_pairing, pairing_code);
+    reject_pairing(transport, UPDATE_BOTH).await
 }
 
 /// Build a stable source key for the per-source attempt counter.
@@ -391,44 +371,60 @@ pub(super) fn source_key_for_relay(joiner_device_id: &Uuid) -> String {
     format!("relay:{joiner_device_id}")
 }
 
-/// Increment the attempt counter for `source` on the live hosting
-/// state. Returns `true` when the source is now over the cap (caller
-/// should reject all further attempts from it with rate-limit text,
-/// not "wrong code"). Silently no-ops when the state is already
-/// cleared (expired between the lookup and now); the lock is
-/// short-lived so concurrent attempts under-count by at most one
-/// before the cap kicks in.
+/// Take one attempt on the live code for `source` and return the code, or
+/// the reason there is none to take.
 ///
-/// CONTRAST with the old "cap on the host" model: there a single
-/// noisy attacker invalidated the whole code, hurting the legit
-/// user. Per-source caps only deny service to the attacker.
-fn record_pairing_failure(
+/// Two caps: a source that used up its own is refused while the code
+/// stays alive for everyone else, so one noisy machine cannot deny
+/// pairing to the legitimate user on another network; and the code as a
+/// whole takes only [`MAX_PAIRING_TOTAL_ATTEMPTS`], because a source is
+/// cheap to change (a relay sender id is self-declared) and a 6-digit
+/// code is only as strong as the number of guesses it allows.
+fn reserve_attempt(
     hosting_pairing: &Arc<std::sync::Mutex<Option<HostingPairing>>>,
     source: &str,
-) -> bool {
+) -> Result<String, &'static str> {
+    let mut state = hosting_pairing.lock().map_err(|_| NOT_HOSTING)?;
+    let Some(s) = state.as_mut().filter(|s| s.expires_at > Instant::now()) else {
+        return Err(NOT_HOSTING);
+    };
+    let total: u32 = s.attempts_by_source.values().sum();
+    let own = s.attempts_by_source.get(source).copied().unwrap_or(0);
+    if own >= MAX_PAIRING_ATTEMPTS || total >= MAX_PAIRING_TOTAL_ATTEMPTS {
+        tracing::warn!(%source, own, total, "pairing: attempt cap reached");
+        return Err(RATE_LIMITED);
+    }
+    s.attempts_by_source.insert(source.to_string(), own + 1);
+    Ok(s.code.clone())
+}
+
+/// Give back an attempt that tested nothing against the code.
+fn release_attempt(hosting_pairing: &Arc<std::sync::Mutex<Option<HostingPairing>>>, source: &str) {
+    let Ok(mut state) = hosting_pairing.lock() else { return };
+    if let Some(n) = state.as_mut().and_then(|s| s.attempts_by_source.get_mut(source)) {
+        *n = n.saturating_sub(1);
+    }
+}
+
+/// Whether `source` has no attempt left on the live code.
+fn at_source_cap(hosting_pairing: &Arc<std::sync::Mutex<Option<HostingPairing>>>, source: &str) -> bool {
+    hosting_pairing.lock().ok().is_some_and(|state| {
+        state
+            .as_ref()
+            .and_then(|s| s.attempts_by_source.get(source))
+            .is_some_and(|n| *n >= MAX_PAIRING_ATTEMPTS)
+    })
+}
+
+/// End hosting if `code` is the live code. Whether it was.
+fn take_code(hosting_pairing: &Arc<std::sync::Mutex<Option<HostingPairing>>>, code: &str) -> bool {
     let Ok(mut state) = hosting_pairing.lock() else { return false };
-    let Some(s) = state.as_mut() else { return false };
-    // Cap on total tracked sources to keep the map bounded under a
-    // sender_id flood. At the cap, drop everyone (the legit user is
-    // safe because they re-enter the code from scratch; the loss is
-    // a tiny bit of attacker state).
-    if s.attempts_by_source.len() >= MAX_PAIRING_SOURCES {
-        s.attempts_by_source.clear();
-        tracing::warn!(
-            "pairing: cleared attempt map (hit {MAX_PAIRING_SOURCES} distinct sources)"
-        );
-    }
-    let counter = s.attempts_by_source.entry(source.to_string()).or_insert(0);
-    *counter = counter.saturating_add(1);
-    let over = *counter >= MAX_PAIRING_ATTEMPTS;
-    if over {
-        tracing::warn!(
-            attempts = counter,
-            source = %source,
-            "pairing: source over the {MAX_PAIRING_ATTEMPTS}-attempt cap"
-        );
-    }
-    over
+    state
+        .take_if(|s| {
+            s.expires_at > Instant::now()
+                && crypto::constant_time_eq(s.code.as_bytes(), code.as_bytes())
+        })
+        .is_some()
 }
 
 /// Send a `PairingRejected` and hold the connection open until the
@@ -463,5 +459,56 @@ mod name_tests {
         let wide = "é".repeat(100);
         assert_eq!(sanitize_device_name(&wide, &id), "é".repeat(DEVICE_NAME_MAX_CHARS));
         assert_eq!(sanitize_device_name("\u{200F}\t ", &id), "12345678");
+    }
+}
+
+#[cfg(test)]
+mod attempt_tests {
+    use super::*;
+
+    fn hosting() -> Arc<std::sync::Mutex<Option<HostingPairing>>> {
+        Arc::new(std::sync::Mutex::new(Some(HostingPairing {
+            code: "123456".into(),
+            expires_at: Instant::now() + std::time::Duration::from_secs(60),
+            attempts_by_source: Default::default(),
+        })))
+    }
+
+    #[test]
+    fn a_source_runs_out_and_then_the_code_does() {
+        let h = hosting();
+        for _ in 0..MAX_PAIRING_ATTEMPTS {
+            assert_eq!(reserve_attempt(&h, "a").unwrap(), "123456");
+        }
+        assert_eq!(reserve_attempt(&h, "a"), Err(RATE_LIMITED));
+        // Another network is not affected by the noisy one.
+        assert!(reserve_attempt(&h, "b").is_ok());
+        // Someone who changes source for every guess is stopped too.
+        let granted = (0..10_000).filter(|n| reserve_attempt(&h, &format!("s{n}")).is_ok()).count();
+        assert_eq!(granted as u32, MAX_PAIRING_TOTAL_ATTEMPTS - MAX_PAIRING_ATTEMPTS - 1);
+    }
+
+    #[test]
+    fn an_attempt_that_tested_nothing_is_given_back() {
+        let h = hosting();
+        for _ in 0..50 {
+            reserve_attempt(&h, "a").unwrap();
+            release_attempt(&h, "a");
+        }
+        assert!(reserve_attempt(&h, "a").is_ok());
+    }
+
+    #[test]
+    fn a_code_is_taken_once_and_only_while_it_lives() {
+        let h = hosting();
+        assert!(!take_code(&h, "123457"));
+        assert!(take_code(&h, "123456"));
+        assert!(!take_code(&h, "123456"));
+        assert_eq!(reserve_attempt(&h, "a"), Err(NOT_HOSTING));
+
+        let h = hosting();
+        h.lock().unwrap().as_mut().unwrap().expires_at = Instant::now();
+        assert_eq!(reserve_attempt(&h, "a"), Err(NOT_HOSTING));
+        assert!(!take_code(&h, "123456"));
     }
 }

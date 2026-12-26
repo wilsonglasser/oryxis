@@ -48,6 +48,7 @@ pub(crate) fn make_host_key_check(
                     Some((&existing.key_type, &existing.fingerprint)),
                 );
                 return oryxis_ssh::HostKeyStatus::Changed {
+                    old_key_type: existing.key_type.clone(),
                     old_fingerprint: existing.fingerprint.clone(),
                 };
             }
@@ -59,7 +60,10 @@ pub(crate) fn make_host_key_check(
         // pin it beside the real one.
         if let Some(other) = at_endpoint.next() {
             refusals.record(host, port, key_type, fingerprint, Some((&other.key_type, &other.fingerprint)));
-            return oryxis_ssh::HostKeyStatus::Changed { old_fingerprint: other.fingerprint.clone() };
+            return oryxis_ssh::HostKeyStatus::Changed {
+                old_key_type: other.key_type.clone(),
+                old_fingerprint: other.fingerprint.clone(),
+            };
         }
         refusals.record(host, port, key_type, fingerprint, None);
         oryxis_ssh::HostKeyStatus::Unknown

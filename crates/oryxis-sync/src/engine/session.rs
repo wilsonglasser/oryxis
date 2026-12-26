@@ -23,6 +23,7 @@ use crate::config::SyncConfig;
 use crate::crypto::{self, DeviceIdentity};
 use crate::error::SyncError;
 use crate::protocol::{self, SyncMessage, PROTOCOL_VERSION};
+use crate::relay_seal::{End, RelaySeal};
 use crate::transport;
 
 use super::manifest::{
@@ -54,7 +55,7 @@ pub(super) struct Accepted {
 }
 
 /// Accept an incoming QUIC connection and read its first message
-/// (a `Hello` or a `PairingRequest`).
+/// (a `Hello` or a `PairingHello`).
 pub(super) async fn accept_first(incoming: quinn::Incoming) -> Result<Accepted, SyncError> {
     let connection = incoming
         .await
@@ -71,7 +72,7 @@ pub(super) async fn accept_first(incoming: quinn::Incoming) -> Result<Accepted, 
         .await
         .map_err(|e| SyncError::Transport(format!("Accept stream: {}", e)))?;
 
-    // Receive Hello (or a PairingRequest). Pre-auth cap: the peer's
+    // Receive Hello (or a PairingHello). Pre-auth cap: the peer's
     // identity is verified only AFTER this read returns, so cap the
     // declared frame length tight to keep a hostile dialer from
     // forcing a 16 MiB allocation per connection.
@@ -93,7 +94,7 @@ pub(super) async fn handle_incoming(incoming: quinn::Incoming, route: Route) -> 
 /// authenticated sync session.
 pub(super) async fn serve_accepted(accepted: Accepted, route: &Route) -> Result<(), SyncError> {
     let Accepted { connection, exporter, mut send, recv, first } = accepted;
-    let Route { vault, identity, event_tx, hosting_pairing, guard } = route;
+    let Route { vault, identity, event_tx, .. } = route;
     let (peer_id, peer_auth_sig) = match first {
         SyncMessage::Hello {
             device_id,
@@ -115,34 +116,25 @@ pub(super) async fn serve_accepted(accepted: Accepted, route: &Route) -> Result<
             }
             (device_id, auth_signature)
         }
-        SyncMessage::PairingRequest {
-            device_id,
-            device_name,
-            public_key,
-            pairing_code,
-            listen_port,
-            x25519_pub,
-        } => {
-            // Pairing connection, not a sync session. Run the
-            // challenge/response handshake and return, never touching
-            // the Hello auth path below.
-            let peer_addr = connection.remote_address();
+        SyncMessage::PairingHello { protocol_version, pake, .. } => {
+            // Pairing connection, not a sync session. Run the pairing
+            // exchange and return, never touching the Hello auth path
+            // below.
+            let addr = connection.remote_address();
             let mut transport = transport::SessionTransport::Quic { send, recv };
-            return pairing::handle_pairing_request(
+            return pairing::handle_pairing_hello(
                 &mut transport,
-                vault,
-                identity,
-                hosting_pairing,
-                guard,
-                event_tx,
-                device_id,
-                device_name,
-                public_key,
-                pairing_code,
-                Some((peer_addr, listen_port)),
-                x25519_pub,
+                route,
+                protocol_version,
+                &pake,
+                &pairing::source_key_for_quic(&addr),
+                pairing::PairingChannel { binding: exporter, addr: Some(addr) },
             )
             .await;
+        }
+        SyncMessage::PairingRequest { pairing_code, .. } => {
+            let mut transport = transport::SessionTransport::Quic { send, recv };
+            return pairing::refuse_old_pairing(&mut transport, route, &pairing_code).await;
         }
         _ => return Err(SyncError::Protocol("Expected Hello".into())),
     };
@@ -409,14 +401,27 @@ async fn sync_one_peer(
     }
 }
 
+/// The secret a relay session's frames are sealed with. Every pairing
+/// since 0.7 has one; without it nothing could tell the peer's frames from
+/// the relay's, so such a peer is synced with directly or paired again.
+pub(super) fn relay_secret(
+    vault: &Arc<std::sync::Mutex<VaultStore>>,
+    peer_id: &Uuid,
+) -> Result<[u8; 32], SyncError> {
+    peer_shared_secret(vault, peer_id)?.ok_or_else(|| {
+        SyncError::PairingFailed(format!(
+            "The pairing with {peer_id} has no shared secret; pair the devices again to sync over the relay"
+        ))
+    })
+}
+
 /// Client side of a relay-based sync session: bind a `RelayClient`
 /// long-poll inbox to the peer, run a three-step Ed25519 handshake
 /// (`RelayHello` / `RelayHelloAck` / `RelayAuth`) over the relay so the
 /// peer cannot be impersonated by anyone who happens to know its
 /// `device_id`, then run the same `run_sync_session_as_client` flow
-/// that QUIC uses. Per-record AEAD still protects payload contents
-/// against a relay-server eavesdropper; the handshake closes the
-/// integrity gap (empty-payload tombstones used to bypass AEAD).
+/// that QUIC uses, every frame of it sealed (`relay_seal`): the handshake
+/// says who is there, not who wrote the next frame.
 async fn sync_with_peer_via_relay(
     vault: &Arc<std::sync::Mutex<VaultStore>>,
     identity: &DeviceIdentity,
@@ -434,6 +439,7 @@ async fn sync_with_peer_via_relay(
         client,
         peer_id: *peer_id,
         my_id: identity.device_id,
+        seal: None,
     };
 
     let client_nonce = crypto::random_relay_nonce();
@@ -472,6 +478,7 @@ async fn sync_with_peer_via_relay(
     }
     let peer_pubkey = active_peer_pubkey(vault, peer_id)?
         .ok_or_else(|| SyncError::PeerNotFound(peer_id.to_string()))?;
+    let shared_secret = relay_secret(vault, peer_id)?;
     let transcript = crypto::relay_handshake_transcript(
         &identity.device_id,
         peer_id,
@@ -491,6 +498,7 @@ async fn sync_with_peer_via_relay(
             client_signature: client_sig.to_vec(),
         })
         .await?;
+    transport.seal_frames(RelaySeal::new(&shared_secret, &transcript, End::Client));
 
     run_sync_session_as_client(&mut transport, vault, peer_id).await
 }
@@ -702,7 +710,7 @@ async fn run_sync_session_as_client(
 /// signing it with each side's Ed25519 identity gives a channel-bound
 /// proof of identity that resists relay attacks. A MITM holding two
 /// separate TLS sessions sees two distinct exporters and cannot forge.
-fn derive_session_exporter(
+pub(crate) fn derive_session_exporter(
     connection: &quinn::Connection,
 ) -> Result<[u8; crypto::SESSION_EXPORTER_LEN], SyncError> {
     let mut buf = [0u8; crypto::SESSION_EXPORTER_LEN];

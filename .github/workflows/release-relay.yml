@@ -196,10 +196,14 @@ jobs:
         run: |
           set -euo pipefail
           OUT="dist/oryxis-relay-${{ matrix.label }}"
-          ./target/release/oryxis-plugin-signer sign "$OUT" > "$OUT.signinfo"
+          VERSION="${GITHUB_REF_NAME#relay-v}"
+          ./target/release/oryxis-plugin-signer sign "$OUT" \
+            --product relay --version "$VERSION" --target "${{ matrix.label }}" \
+            > "$OUT.signinfo"
           grep '^sha256'        "$OUT.signinfo" | awk '{print $3}' > "$OUT.sha256"
           grep '^signature_b64' "$OUT.signinfo" | awk '{print $3}' > "$OUT.sig"
           grep '^size'          "$OUT.signinfo" | awk '{print $3}' > "$OUT.size"
+          echo "$VERSION $(grep '^release_b64' "$OUT.signinfo" | awk '{print $3}')" > "$OUT.release.sig"
           rm "$OUT.signinfo"
       - name: Upload to release
         uses: softprops/action-gh-release@v2
@@ -261,6 +265,7 @@ jobs:
             arch="${stripped##*-}"
             sha=$(cat "$base.sha256")
             sig=$(cat "$base.sig")
+            release=$(cut -d" " -f2 "$base.release.sig")
             size=$(cat "$base.size")
             binaries=$(echo "$binaries" | jq \
               --arg os "$os" \
@@ -268,8 +273,9 @@ jobs:
               --arg url "$BASE/$name" \
               --arg sha "$sha" \
               --arg sig "$sig" \
+              --arg release "$release" \
               --argjson size "$size" \
-              '. + [{os: $os, arch: $arch, url: $url, sha256: $sha, signature: $sig, size: $size}]')
+              '. + [{os: $os, arch: $arch, url: $url, sha256: $sha, signature: $sig, release: $release, size: $size}]')
           done
           if [ "$(echo "$binaries" | jq length)" -eq 0 ]; then
             echo "no signed binaries found on the release" >&2

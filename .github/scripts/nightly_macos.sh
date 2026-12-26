@@ -81,7 +81,7 @@ carry() {
   for arch in "$@"; do
     label=$(label_of "$arch")
     names=$(jq -r --arg stem "oryxis-nightly-macos-$arch." \
-      '.assets[].name | select(startswith($stem)) | select(test("\\.bin(\\.sig)?$") | not)' \
+      '.assets[].name | select(startswith($stem)) | select(test("\\.bin(\\.release)?(\\.sig)?$") | not)' \
       <<< "$previous")
     if [ -z "$names" ]; then
       echo "::warning::the published nightly has no macOS $label package" >&2

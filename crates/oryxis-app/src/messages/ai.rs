@@ -120,8 +120,8 @@ pub enum AiMessage {
     },
     /// User clicked RUN on a pending tool prompt, execute once.
     ChatToolApprove(String),
-    /// User clicked ALWAYS RUN, add this command's first token to the
-    /// tab's allow-list and execute now.
+    /// User clicked ALWAYS RUN, add this exact command to the tab's
+    /// allow-list and execute now.
     ChatToolApproveAlways(String),
     /// User clicked DENY on a pending tool prompt, drop the bubble and
     /// record the refusal so the next turn tells the model it was declined.

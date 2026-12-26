@@ -11,7 +11,12 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
 
 ### Changed
-- Sync protocol 14 (snapshot format 10) carries the custom host fields: update every synced device, an older one is refused at the handshake.
+- Sync protocol 15 (snapshot format 10) carries the custom host fields and closes two holes in pairing and in the relay (see Security): update every synced device, an older one is refused at the handshake. Devices already paired stay paired.
+- AI chat: "Always" on a command covers that exact command, no longer every command that starts with the same word, and never one on the destructive list.
+- A new host starts out of the MCP server's reach; turn it on per host, or as the default for new ones in Settings. Hosts already saved keep what they have (by @salihgencer).
+- A ZMODEM download asks where to save unless you turned that off, because any output on the terminal can start one (by @salihgencer).
+- Changing the AI provider or its URL asks for the key again; going back to the endpoint a key was saved for finds it.
+- A plugin installed before 0.8.2 and never updated since has to be installed again, because nothing signed is kept beside it.
 - Settings: every section in the sidebar has an icon, and the sections sit in groups (everyday, security, features, system).
 - Settings: AI Assistant and MCP Server are one section, "AI & MCP": the assistant on top, the MCP server under it.
 - Settings > AI & MCP: the provider is a card with "Set a provider…", which opens a dialog listing the providers with their logos, in groups (model providers, inference platforms, your own endpoint), beside the chosen one's model, URL and API key; picking the active provider again no longer resets the model.
@@ -44,6 +49,23 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Windows: an idle Oryxis no longer rebuilds and redraws its window twice a second for the tray menu, which kept the GPU awake.
 - Linux: closing a tab gives the memory its session used back to the system.
 - Terminal: a frame costs the graphics card about 40% less. Moving the cursor smoothed the edges of the whole window again on every frame. Coloured cells and the cursor now have sharp edges, without the thin dark line between two neighbouring colours.
+- "Destroy vault" empties every table: seven were left behind, and a password change on the vault made after it could fail with "invalid password" (by @salihgencer).
+- Turning sync on while creating the first vault no longer creates it with an empty password (by @salihgencer).
+- Sync over the relay: a pairing code typed wrong can be typed again right away.
+
+### Security
+Found and reported by @salihgencer, who also wrote most of the fixes (GHSA-m987-5gpp-5jhv).
+- Pairing two devices no longer sends the 6-digit code. Someone on the same network, or running the relay, could read it while the devices paired and end up paired with both. If you paired over a network or relay you do not trust, remove the device in Settings > Sync and pair it again.
+- Sync over a relay seals every message, not only the records: a hostile relay could delete hosts and pinned host keys, or bring back an old version of a record.
+- App updates and plugins are signed as the version and platform they were published as: a hostile download mirror could pass an old build off as a new one.
+- AI chat: the auto-exec check only takes a plain yes from the second model, and passwords, tokens and private keys on screen are masked before anything goes to the model, with Privacy Mode off too.
+- A saved AI key is only sent to the endpoint it was saved for.
+- Importing an `.oryxis` file no longer turns the AI assistant on, changes its mode or replaces its system prompt.
+- A known server that offers another type of host key gets the changed-key warning, with the type and fingerprint of the key that was saved, instead of the first-connection question.
+- A plugin without a valid signature beside it does not run, the GIF exporter and the MCP server included.
+- Pasted text cannot end the terminal's bracketed paste early.
+- An update waits for its installation in a folder other accounts of the computer cannot open.
+- rustix 1.1.6 and xattr 1.7.0 replace versions under RUSTSEC-2026-0486.
 
 ## [0.24.1] - 2026-12-14
 

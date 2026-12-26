@@ -138,9 +138,9 @@ mod tests {
         // `Snippet.show_in_bar`, the same way. v12 gates
         // `EntityType::RdpCertificate`, an envelope variant like v8's, and
         // v13 `RdpCertificate.rd_gateway`, a field like v10's. v14 gates
-        // `EntityType::CustomField`, like v12.
+        // `EntityType::CustomField`, like v12. v15 is the pairing exchange.
         // This pin catches any accidental version bump or rollback.
-        assert_eq!(PROTOCOL_VERSION, 14);
+        assert_eq!(PROTOCOL_VERSION, 15);
     }
 
     #[test]

@@ -21,6 +21,13 @@ mod tests {
         rx
     }
 
+    /// A saved host the user has opened to MCP; new ones start closed.
+    fn exposed_host(label: &str, hostname: &str) -> Connection {
+        let mut conn = Connection::new(label, hostname);
+        conn.mcp_enabled = true;
+        conn
+    }
+
     fn test_vault() -> VaultStore {
         let tmp = NamedTempFile::new().unwrap();
         let path = tmp.path().to_path_buf();
@@ -38,10 +45,10 @@ mod tests {
     #[tokio::test]
     async fn a_jump_route_is_resolved_with_each_hops_credentials() {
         let vault = test_vault();
-        let outer = Connection::new("outer", "outer.example");
-        let mut inner = Connection::new("inner", "inner.example");
+        let outer = exposed_host("outer", "outer.example");
+        let mut inner = exposed_host("inner", "inner.example");
         inner.jump_chain = vec![outer.id];
-        let mut target = Connection::new("target", "target.example");
+        let mut target = exposed_host("target", "target.example");
         target.jump_chain = vec![inner.id];
         target.mcp_enabled = true;
         vault.save_connection(&outer, Some("outer-pw")).unwrap();
@@ -70,7 +77,7 @@ mod tests {
         assert!(!resolver.totp_secrets.values().any(|s| s == "JBSWY3DPEHPK3PXP"));
 
         // A direct host needs no resolver at all.
-        let mut direct = Connection::new("direct", "direct.example");
+        let mut direct = exposed_host("direct", "direct.example");
         direct.mcp_enabled = true;
         vault.save_connection(&direct, None).unwrap();
         let Ok(plan) = resolve_dial_plan(&vault, direct.id, Default::default()) else {
@@ -124,7 +131,7 @@ mod tests {
         server.vault().set_setting(crate::transfer::ALLOW_TRANSFERS_SETTING, "true").unwrap();
         let key = SshKey::new("qa", KeyAlgorithm::Ed25519);
         server.vault().save_key(&key, Some(&pem)).unwrap();
-        let mut conn = Connection::new("qa", host);
+        let mut conn = exposed_host("qa", host);
         conn.port = port.parse().unwrap();
         conn.username = Some(user.to_string());
         conn.auth_method = AuthMethod::Key;
@@ -310,7 +317,7 @@ mod tests {
         let server = Server::new(test_vault());
         let key = SshKey::new("qa", KeyAlgorithm::Ed25519);
         server.vault().save_key(&key, Some(&pem)).unwrap();
-        let mut conn = Connection::new("qa", host);
+        let mut conn = exposed_host("qa", host);
         conn.port = port.parse().unwrap();
         conn.username = Some(user.to_string());
         conn.auth_method = AuthMethod::Key;
@@ -523,11 +530,11 @@ mod tests {
     async fn list_hosts_returns_mcp_enabled_only() {
         let server = Server::new(test_vault());
 
-        let mut c1 = Connection::new("enabled-host", "10.0.0.1");
+        let mut c1 = exposed_host("enabled-host", "10.0.0.1");
         c1.mcp_enabled = true;
         server.vault().save_connection(&c1, None).unwrap();
 
-        let mut c2 = Connection::new("disabled-host", "10.0.0.2");
+        let mut c2 = exposed_host("disabled-host", "10.0.0.2");
         c2.mcp_enabled = false;
         server.vault().save_connection(&c2, None).unwrap();
 
@@ -548,7 +555,7 @@ mod tests {
     #[tokio::test]
     async fn get_host_returns_details() {
         let server = Server::new(test_vault());
-        let conn = Connection::new("my-server", "192.168.1.100");
+        let conn = exposed_host("my-server", "192.168.1.100");
         server.vault().save_connection(&conn, None).unwrap();
 
         let resp = server.handle_request(
@@ -578,11 +585,11 @@ mod tests {
             ..Default::default()
         });
         server.vault().save_group(&group).unwrap();
-        let mut inherits = Connection::new("inherits", "10.0.0.1");
+        let mut inherits = exposed_host("inherits", "10.0.0.1");
         inherits.group_id = Some(group.id);
         inherits.mcp_enabled = true;
         server.vault().save_connection(&inherits, None).unwrap();
-        let mut bare = Connection::new("bare", "10.0.0.2");
+        let mut bare = exposed_host("bare", "10.0.0.2");
         bare.mcp_enabled = true;
         server.vault().save_connection(&bare, None).unwrap();
 
@@ -721,11 +728,11 @@ mod tests {
     async fn list_hosts_filter_by_tag() {
         let server = Server::new(test_vault());
 
-        let mut c1 = Connection::new("web", "10.0.0.1");
+        let mut c1 = exposed_host("web", "10.0.0.1");
         c1.tags = vec!["production".into()];
         server.vault().save_connection(&c1, None).unwrap();
 
-        let mut c2 = Connection::new("db", "10.0.0.2");
+        let mut c2 = exposed_host("db", "10.0.0.2");
         c2.tags = vec!["staging".into()];
         server.vault().save_connection(&c2, None).unwrap();
 
@@ -764,10 +771,10 @@ mod tests {
         vault.save_group(&folder).unwrap();
         let mut hop_key = SshKey::new("bastion", KeyAlgorithm::Ed25519);
         vault.save_key(&hop_key, Some("hop-pem-1")).unwrap();
-        let mut bastion = Connection::new("bastion", "bastion.example");
+        let mut bastion = exposed_host("bastion", "bastion.example");
         bastion.key_id = Some(hop_key.id);
         vault.save_connection(&bastion, None).unwrap();
-        let mut target = Connection::new("target", "target.example");
+        let mut target = exposed_host("target", "target.example");
         target.identity_id = Some(identity.id);
         target.group_id = Some(folder.id);
         target.jump_chain = vec![bastion.id];
@@ -819,7 +826,7 @@ mod tests {
 
     #[test]
     fn dial_signature_ignores_recency_and_detection() {
-        let mut a = Connection::new("web", "10.0.0.1");
+        let mut a = exposed_host("web", "10.0.0.1");
         let before = dial_signature(&a);
         // The two narrow updates the app makes on every connect.
         a.last_used = Some(chrono::Utc::now());
@@ -831,7 +838,7 @@ mod tests {
 
     #[test]
     fn dial_signature_follows_the_dial_fields() {
-        let base = Connection::new("web", "10.0.0.1");
+        let base = exposed_host("web", "10.0.0.1");
         let before = dial_signature(&base);
 
         let mut moved = base.clone();
@@ -877,7 +884,7 @@ mod tests {
         use oryxis_core::models::connection::{proxy_command_fingerprint, ProxyConfig, ProxyType};
         use std::collections::HashSet;
 
-        let conn = Connection::new("web", "10.0.0.1");
+        let conn = exposed_host("web", "10.0.0.1");
         let pins = vec![pin("10.0.0.1", 22, "ssh-ed25519", "SHA256:aaa")];
         let none = HashSet::new();
         let before = reuse_signature(&conn, &[], &pins, &none, None, 0);
@@ -914,7 +921,7 @@ mod tests {
         use oryxis_core::models::connection::{proxy_command_fingerprint, ProxyConfig, ProxyType};
         use std::collections::HashSet;
 
-        let conn = Connection::new("db", "10.0.0.1");
+        let conn = exposed_host("db", "10.0.0.1");
         let hops = [("bastion.example", 22u16)];
         let line = "ssh -W %h:%p jumpbox";
         let hop_proxy = ProxyConfig {
@@ -945,7 +952,7 @@ mod tests {
     fn reuse_signature_follows_the_pins_of_every_hop() {
         use std::collections::HashSet;
 
-        let conn = Connection::new("db", "10.0.0.1");
+        let conn = exposed_host("db", "10.0.0.1");
         let hops = [("bastion.example", 22u16)];
         let none = HashSet::new();
         let pins = vec![
@@ -1003,7 +1010,7 @@ mod tests {
         // the dial then waits on an SSH banner that never comes.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let mut conn = Connection::new("silent", "127.0.0.1");
+        let mut conn = exposed_host("silent", "127.0.0.1");
         conn.port = port;
         conn.mcp_enabled = true;
         server.vault().save_connection(&conn, None).unwrap();
@@ -1407,7 +1414,7 @@ mod tests {
     async fn update_host_touches_only_the_fields_given() {
         let server = Server::new(test_vault());
         allow_writes(&server);
-        let mut host = Connection::new("web", "10.0.0.1");
+        let mut host = exposed_host("web", "10.0.0.1");
         host.username = Some("deploy".into());
         host.notes = Some("keep me".into());
         host.tags = vec!["a".into()];
@@ -1496,7 +1503,7 @@ mod tests {
     async fn a_stored_secret_never_follows_a_move() {
         let server = Server::new(test_vault());
         allow_writes(&server);
-        let host = Connection::new("db", "10.0.0.1");
+        let host = exposed_host("db", "10.0.0.1");
         server.vault().save_connection(&host, Some("pw")).unwrap();
         for moved in [json!({"hostname": "attacker.example"}), json!({"port": 2222})] {
             let mut args = moved.clone();
@@ -1508,7 +1515,7 @@ mod tests {
         let row = server.vault().list_connections().unwrap().remove(0);
         assert_eq!((row.hostname.as_str(), row.port), ("10.0.0.1", 22));
         // Another route to the same address is another server.
-        let bastion = Connection::new("bastion", "203.0.113.5");
+        let bastion = exposed_host("bastion", "203.0.113.5");
         server.vault().save_connection(&bastion, None).unwrap();
         let (err, text) = call(
             &server,
@@ -1530,7 +1537,7 @@ mod tests {
 
         // A key-only bastion in front of a host that stores a password
         // does not move: moving it would take that password with it.
-        let mut behind = Connection::new("db-behind", "10.0.0.20");
+        let mut behind = exposed_host("db-behind", "10.0.0.20");
         behind.jump_chain = vec![bastion.id];
         server.vault().save_connection(&behind, Some("db-pw")).unwrap();
         let (err, text) = call(
@@ -1604,7 +1611,7 @@ mod tests {
         .await;
         assert!(!err, "its own password wins the dial: {text}");
 
-        let mut known = Connection::new("db", "10.0.0.9");
+        let mut known = exposed_host("db", "10.0.0.9");
         known.identity_id = Some(prod.id);
         server.vault().save_connection(&known, None).unwrap();
         let (err, text) = call(
@@ -1630,7 +1637,7 @@ mod tests {
     async fn an_excluded_address_is_not_copied() {
         let server = Server::new(test_vault());
         allow_writes(&server);
-        let mut hidden = Connection::new("vault", "10.0.0.7");
+        let mut hidden = exposed_host("vault", "10.0.0.7");
         hidden.mcp_enabled = false;
         server.vault().save_connection(&hidden, None).unwrap();
         let (err, text) = call(
@@ -1728,7 +1735,7 @@ mod tests {
     }
 
     fn mcp_host(label: &str) -> Connection {
-        let mut c = Connection::new(label, "10.1.1.1");
+        let mut c = exposed_host(label, "10.1.1.1");
         c.mcp_enabled = true;
         c
     }
@@ -1845,7 +1852,7 @@ mod tests {
         let device = DeviceStore::at(dir.path());
         // The first vault: no password, a token. Work: a password.
         let mut first = VaultStore::open(dir.path().join("vault.db")).unwrap();
-        first.open_without_password().unwrap();
+        first.create_without_password().unwrap();
         first.set_setting("mcp_server_token", "tok-1").unwrap();
         drop(first);
         let work = device.create_entry("Work").unwrap();
@@ -1885,7 +1892,7 @@ mod tests {
         // environment naming another vault by its slug is a config
         // written for that vault, and must not be handed the first.
         let mut first = VaultStore::open(dir.path().join("vault.db")).unwrap();
-        first.open_without_password().unwrap();
+        first.create_without_password().unwrap();
         first.set_setting("mcp_server_token", "").unwrap();
         drop(first);
         let work_only = |n: &str| match n {
@@ -1901,7 +1908,7 @@ mod tests {
             "a legacy config (no slug variable) still reaches the tokenless first vault"
         );
         let mut first = VaultStore::open(dir.path().join("vault.db")).unwrap();
-        first.open_without_password().unwrap();
+        first.create_without_password().unwrap();
         first.set_setting("mcp_server_token", "tok-1").unwrap();
         drop(first);
 

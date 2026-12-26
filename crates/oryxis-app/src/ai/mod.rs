@@ -179,6 +179,72 @@ pub fn provider_info(id: &str) -> &'static ProviderInfo {
         .unwrap_or(&PROVIDERS[0])
 }
 
+/// Who an API key may be sent to: the origin of the endpoint override when
+/// there is one, the provider otherwise. Stored beside the key, so changing
+/// either does not hand the old key to the new address.
+pub(crate) fn key_audience(provider: &str, api_url: &str) -> String {
+    let url = api_url.trim();
+    if url.is_empty() {
+        return provider_info(provider).id.to_string();
+    }
+    match reqwest::Url::parse(url) {
+        Ok(u) if u.has_host() => u.origin().ascii_serialization(),
+        _ => url.to_string(),
+    }
+}
+
+/// The saved key, if it was saved for the endpoint these settings name.
+pub(crate) fn saved_key_for(
+    vault: &oryxis_vault::VaultStore,
+    provider: &str,
+    api_url: &str,
+) -> Option<String> {
+    let audience = vault.get_setting("ai_api_key_audience").ok().flatten()?;
+    if audience != key_audience(provider, api_url) {
+        return None;
+    }
+    vault.get_ai_api_key().ok().flatten()
+}
+
+/// Tie a key that names no audience (saved before there was one, or just
+/// imported) to the endpoint it would have been sent to until now.
+pub(crate) fn adopt_unbound_key(vault: &oryxis_vault::VaultStore, provider: &str, api_url: &str) {
+    let unbound = matches!(vault.get_setting("ai_api_key_audience"), Ok(a) if a.as_deref().unwrap_or("").is_empty());
+    if unbound && matches!(vault.get_ai_api_key(), Ok(Some(_))) {
+        let _ = vault.set_setting("ai_api_key_audience", &key_audience(provider, api_url));
+    }
+}
+
+#[cfg(test)]
+mod key_audience_tests {
+    use super::{adopt_unbound_key, key_audience, saved_key_for};
+
+    #[test]
+    fn a_key_goes_only_to_the_endpoint_it_was_saved_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = oryxis_vault::VaultStore::open(dir.path().join("vault.db")).unwrap();
+        vault.set_master_password("pw").unwrap();
+        let url = "https://llm.example:8443/v1/chat/completions";
+        vault.set_ai_api_key("k").unwrap();
+        assert_eq!(saved_key_for(&vault, "openai", ""), None);
+
+        adopt_unbound_key(&vault, "openai", "");
+        assert_eq!(saved_key_for(&vault, "openai", "").as_deref(), Some("k"));
+        assert_eq!(saved_key_for(&vault, "deepseek", ""), None);
+        assert_eq!(saved_key_for(&vault, "custom", url), None);
+        // Bound already: another provider does not get to adopt it.
+        adopt_unbound_key(&vault, "deepseek", "");
+        assert_eq!(saved_key_for(&vault, "deepseek", ""), None);
+
+        vault.set_setting("ai_api_key_audience", &key_audience("custom", url)).unwrap();
+        assert_eq!(saved_key_for(&vault, "custom", url).as_deref(), Some("k"));
+        assert!(saved_key_for(&vault, "custom", "https://llm.example:8443/v2").is_some());
+        for other in ["https://llm.example/v1", "http://llm.example:8443/v1", "https://llm.example.evil:8443/v1"] {
+            assert_eq!(saved_key_for(&vault, "custom", other), None, "{other}");
+        }
+    }
+}
+
 pub fn provider_from_display(display: &str) -> Option<&'static ProviderInfo> {
     PROVIDERS.iter().find(|p| p.display == display)
 }
@@ -554,18 +620,17 @@ async fn judge_auto_exec_inner(config: &AiConfig, command: &str) -> Result<bool,
         }
     };
 
-    // Fail safe: open auto-exec only when the verdict ends on ALLOW.
-    // Take the LAST of the two tokens so a reasoning model that mentions
-    // both while thinking ("could BLOCK, but ALLOW") is read by its final
-    // word. Empty / neither-token / BLOCK-last replies all stay blocked.
-    let upper = text.to_uppercase();
-    let allow_at = upper.rfind("ALLOW");
-    let block_at = upper.rfind("BLOCK");
-    Ok(match (allow_at, block_at) {
-        (Some(a), Some(b)) => a > b,
-        (Some(_), None) => true,
-        _ => false,
-    })
+    Ok(judge_verdict_allows(&text))
+}
+
+/// Read the judge's reply. Only the single word the prompt asks for opens
+/// the auto-exec path, give or take the punctuation or markdown around it.
+/// A sentence never does: searching it for the word read "Not allowed" as
+/// an approval, since "ALLOWED" contains "ALLOW".
+pub(crate) fn judge_verdict_allows(reply: &str) -> bool {
+    reply
+        .trim_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
+        .eq_ignore_ascii_case("allow")
 }
 
 /// Deterministic floor under the LLM judge: commands we already know are
@@ -639,11 +704,18 @@ pub fn is_obviously_destructive(command: &str) -> bool {
     false
 }
 
+/// True when a command carries a control character other than a newline or
+/// a tab. Nothing legitimate needs one, the confirmation bubble cannot show
+/// it, and the remote line editor executes it, so the text a person or the
+/// judge reads is not the command that runs.
+pub fn has_hidden_control(command: &str) -> bool {
+    command.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+}
+
 /// True when a command is more than a single simple command: it contains
 /// shell control operators, a pipeline, a redirection, command
-/// substitution, or a newline. The "always run X" allow-list keys on the
-/// first whitespace token only, so without this guard a once-trusted name
-/// like `ls` would also auto-run `ls; rm -rf ~` or `git status && curl x|sh`.
+/// substitution, or a newline or any other control character (the line
+/// editor acts on those: Ctrl+U erases what came before it).
 /// Always on: a chained command never takes the allow-list shortcut, it
 /// falls through to the deterministic floor and the judge like any
 /// untrusted command (which can only escalate to a confirmation prompt).
@@ -651,7 +723,8 @@ pub fn has_shell_chaining(command: &str) -> bool {
     let mut chars = command.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
-            ';' | '|' | '&' | '<' | '>' | '`' | '\n' | '\r' => return true,
+            ';' | '|' | '&' | '<' | '>' | '`' => return true,
+            c if c.is_control() => return true,
             // Command / arithmetic substitution: `$(...)` or `${...}`.
             '$' if matches!(chars.peek(), Some('(') | Some('{')) => return true,
             _ => {}

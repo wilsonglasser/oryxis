@@ -565,9 +565,9 @@ impl Oryxis {
                     .push(Space::new().height(8).boxed())
                     .push(text(crate::i18n::t("hk_warning_desc")).size(13).color(OryxisColors::t().error).boxed())
                     .push(Space::new().height(12).boxed());
-                if let oryxis_ssh::HostKeyStatus::Changed { ref old_fingerprint } = query.status {
+                if let oryxis_ssh::HostKeyStatus::Changed { ref old_key_type, ref old_fingerprint } = query.status {
                     body_col = body_col
-                        .push(text(format!("{} {}", crate::i18n::t("hk_old_fingerprint"), old_fingerprint)).size(12).color(OryxisColors::t().text_muted).boxed())
+                        .push(text(format!("{} {old_key_type} {old_fingerprint}", crate::i18n::t("hk_old_fingerprint"))).size(12).color(OryxisColors::t().text_muted).boxed())
                         .push(Space::new().height(8).boxed());
                 }
             } else {

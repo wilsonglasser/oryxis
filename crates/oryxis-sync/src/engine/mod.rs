@@ -151,32 +151,24 @@ pub enum SyncEvent {
 pub(crate) struct HostingPairing {
     pub(crate) code: String,
     pub(crate) expires_at: Instant,
-    /// Per-source failed-attempt counter. Key is a short label that
+    /// Attempts taken on this code, per source. Key is a short label that
     /// identifies the joiner network identity:
     ///   `quic:<ip>` for direct LAN / cross-NAT QUIC dial
     ///   `relay:<device_id>` for relay-routed sessions
-    /// Once a given source hits [`MAX_PAIRING_ATTEMPTS`] only that
-    /// source is rejected (with `Rate limited` instead of `Wrong
-    /// pairing code`). The hosted code stays alive for everyone
-    /// else, so an attacker grinding the 10^6 code space from one
-    /// IP cannot deny service to the legitimate user paired from
-    /// a different network. The total map size is also capped via
-    /// [`MAX_PAIRING_SOURCES`] to keep memory bounded under churn.
+    /// See `pairing::reserve_attempt` for the two caps it feeds.
     pub(super) attempts_by_source: HashMap<String, u32>,
 }
 
-/// Max failed attempts a single joiner source can make against the
-/// hosted code before that source is rejected. Conservative: the
-/// legitimate joiner types the code once, so 3 tries is enough room
-/// for a typo and well below the brute-force regime.
+/// Max attempts a single joiner source can make against the hosted code
+/// before that source is rejected. Conservative: the legitimate joiner
+/// types the code once, so 3 tries is enough room for a typo and well
+/// below the brute-force regime.
 pub(super) const MAX_PAIRING_ATTEMPTS: u32 = 3;
 
-/// Soft cap on distinct sources tracked at once. An attacker cycling
-/// fresh sender IDs would otherwise grow `attempts_by_source` without
-/// bound; at the cap we clear the oldest entries (here: all of them,
-/// since the typing legit user is the only entry that matters and we
-/// don't expect to be at the cap under normal use).
-pub(super) const MAX_PAIRING_SOURCES: usize = 1024;
+/// Max attempts on one hosted code over every source together. With a
+/// million codes, whoever cycles sources gets through with a chance of 1
+/// in 33,000 before the user has to show a new code.
+pub(super) const MAX_PAIRING_TOTAL_ATTEMPTS: u32 = 30;
 
 /// Settings key remembering the port an automatic bind landed on. It is
 /// deliberately NOT `sync_listen_port` (which stays the user's own `0` =
@@ -283,6 +275,7 @@ pub use snapshot::{build_full_snapshot, merge_snapshot, vault_signature};
 #[allow(unused_imports)]
 pub(crate) use manifest::{apply_records, build_manifest, collect_records};
 use relay_glue::run_relay_inbound_session;
+pub(crate) use session::derive_session_exporter;
 use session::{handle_incoming, sync_all_peers, Route};
 
 /// P2P sync engine.
@@ -779,9 +772,9 @@ impl SyncEngine {
                                     map.remove(&from);
                                 }
                             }
-                            // No active session: spawn one. PairingRequest
-                            // and ManifestRequest are the only valid
-                            // session openers; other messages are dropped.
+                            // No active session: spawn one. PairingHello
+                            // and RelayHello are the only valid session
+                            // openers; other messages are dropped.
                             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
                             match sessions.lock() {
                                 Ok(mut g) => g.insert(from, tx.clone()),
@@ -1081,7 +1074,7 @@ impl SyncHandle {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let direct = tokio::time::timeout(
             std::time::Duration::from_secs(8),
-            self.join_pairing_inner(addr, &code),
+            self.join_pairing_inner(addr, &code, Some(device_id)),
         )
         .await;
         match direct {
@@ -1126,7 +1119,7 @@ impl SyncHandle {
             }
             Err(_) => {
                 let reason =
-                    "Relay pairing timed out after 30s. Host may be offline.".to_string();
+                    "Relay pairing timed out after 30s. The other device may be offline or need an Oryxis update.".to_string();
                 let _ = self
                     .event_tx
                     .send(SyncEvent::PairingFailed { reason: reason.clone() });
@@ -1143,7 +1136,7 @@ impl SyncHandle {
         // challenge round + accepted). Long enough for slow networks,
         // short enough that the UI doesn't hang forever when the
         // host's QUIC port is firewalled / NAT-blocked.
-        let inner = self.join_pairing_inner(addr, &code);
+        let inner = self.join_pairing_inner(addr, &code, None);
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(30),
             inner,
@@ -1175,10 +1168,12 @@ impl SyncHandle {
         }
     }
 
-    async fn join_pairing_inner(
+    pub(crate) async fn join_pairing_inner(
         &self,
         addr: SocketAddr,
         code: &str,
+        // The device a pairing link names; a typed code names none.
+        expected_host: Option<Uuid>,
     ) -> Result<(Uuid, String), SyncError> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = transport::create_client_endpoint()?;
@@ -1192,6 +1187,7 @@ impl SyncHandle {
             .await
             .map_err(|e| SyncError::Transport(format!("Open stream: {}", e)))?;
 
+        let binding = derive_session_exporter(&connection)?;
         let mut transport = transport::SessionTransport::Quic { send, recv };
         pairing::run_pairing_as_joiner(
             &mut transport,
@@ -1200,7 +1196,8 @@ impl SyncHandle {
             &self.guard,
             self.listen_port,
             code,
-            Some((addr.ip(), addr.port())),
+            expected_host,
+            pairing::PairingChannel { binding, addr: Some(addr) },
         )
         .await
     }
@@ -1209,7 +1206,7 @@ impl SyncHandle {
     /// when the joiner can't reach the host's QUIC port (typical for
     /// NAT-blocked / WSL / carrier-grade setups). `host_device_id`
     /// comes from the `oryxis://pair/<host>/<code>` link.
-    async fn join_pairing_via_relay(
+    pub(crate) async fn join_pairing_via_relay(
         &self,
         host_device_id: Uuid,
         code: &str,
@@ -1232,6 +1229,8 @@ impl SyncHandle {
             client,
             peer_id: host_device_id,
             my_id: self.identity.device_id,
+            // The pairing exchange seals what it says by itself.
+            seal: None,
         };
         pairing::run_pairing_as_joiner(
             &mut transport,
@@ -1240,7 +1239,11 @@ impl SyncHandle {
             &self.guard,
             self.listen_port,
             code,
-            None,
+            Some(host_device_id),
+            pairing::PairingChannel {
+                binding: crate::pake::relay_channel(&self.identity.device_id, &host_device_id),
+                addr: None,
+            },
         )
         .await
     }

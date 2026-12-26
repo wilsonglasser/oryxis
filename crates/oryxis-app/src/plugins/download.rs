@@ -1,9 +1,10 @@
 //! Fetch a plugin manifest and download + install a plugin binary.
 //!
-//! The install path is gated twice before a binary is made
-//! reachable: the SHA-256 from the manifest must match the bytes on
-//! the wire, *and* the Ed25519 signature must validate against a
-//! baked-in trust anchor (see [`super::verify`]). Only then are the
+//! The install path is gated before a binary is made reachable: the
+//! SHA-256 from the manifest must match the bytes on the wire, and the
+//! Ed25519 signatures must validate against a baked-in trust anchor,
+//! one of them over the provider, version and platform the bytes were
+//! published as (see [`super::verify`]). Only then are the
 //! bytes written, and the write is atomic, into a sibling `.tmp`
 //! file that's renamed into place, so a half-finished download is
 //! never visible as an installed version.
@@ -11,6 +12,7 @@
 use std::path::PathBuf;
 
 use futures_util::StreamExt;
+use oryxis_plugin_protocol::ReleaseClaim;
 use sha2::{Digest, Sha256};
 
 use super::manifest::{self, ManifestEntry, PlatformBinary, PluginManifest};
@@ -334,15 +336,20 @@ pub(crate) fn install_verified(
     binary: &PlatformBinary,
     bytes: Vec<u8>,
 ) -> Result<PathBuf, PluginError> {
-    check_gates(binary, &bytes)?;
+    check_gates(provider_id, version, binary, &bytes)?;
     write_verified(provider_id, version, binary, &bytes)
 }
 
-/// The two gates every plugin byte passes before it is trusted, with
+/// The gates every plugin byte passes before it is trusted, with
 /// no install attached: the relay deploy runs them on a binary bound
 /// for ANOTHER machine, so the cache write above would be a copy
 /// nobody launches here.
-pub(crate) fn check_gates(binary: &PlatformBinary, bytes: &[u8]) -> Result<(), PluginError> {
+pub(crate) fn check_gates(
+    provider_id: &str,
+    version: &str,
+    binary: &PlatformBinary,
+    bytes: &[u8],
+) -> Result<(), PluginError> {
     // Gate 1: SHA-256. Cheap, catches a corrupted / truncated
     // transfer before the more expensive signature check.
     let digest = to_hex(&Sha256::digest(bytes));
@@ -353,7 +360,18 @@ pub(crate) fn check_gates(binary: &PlatformBinary, bytes: &[u8]) -> Result<(), P
         )));
     }
 
-    // Gate 2: Ed25519 signature against a baked-in trust anchor.
+    // Gate 2: the release signature. The manifest is not signed, so its
+    // word for which plugin, version and platform this is counts only as
+    // far as this confirms it.
+    let release = binary.release.as_deref().ok_or_else(|| {
+        PluginError::Integrity(format!("{provider_id} {version} carries no release signature"))
+    })?;
+    let target = format!("{}-{}", binary.os, binary.arch);
+    let claim = ReleaseClaim { product: provider_id, version, target: &target, sha256: &digest };
+    verify::verify_release(&claim, release)?;
+
+    // Gate 3: the signature over the bytes, which is kept beside the
+    // cached binary and checked again every time it runs.
     verify::verify(bytes, &binary.signature)
 }
 
@@ -395,7 +413,7 @@ pub(crate) async fn fetch_verified_for(
         .binary_for(os, arch)
         .expect("best_for only returns entries carrying the platform");
     let bytes = download_bytes(binary, &mut progress).await?;
-    check_gates(binary, &bytes)?;
+    check_gates(provider_id, &entry.version, binary, &bytes)?;
     Ok(Some(VerifiedBytes {
         version: entry.version.clone(),
         binary: binary.clone(),
@@ -437,14 +455,15 @@ pub(crate) fn write_verified(
         f.sync_all()?;
     }
     set_executable(&tmp_path)?;
-    std::fs::rename(&tmp_path, &final_path)?;
     // Persist the detached signature next to the binary so the host
     // can re-verify the cached file at spawn time (closes the gap
     // between install-time verification and a later tampered cache).
+    // Before the rename: a binary without one does not run.
     std::fs::write(
         final_path.with_extension("sig"),
         binary.signature.as_bytes(),
     )?;
+    std::fs::rename(&tmp_path, &final_path)?;
     #[cfg(unix)]
     {
         // fsync the parent directory so the rename itself is durable.
@@ -519,7 +538,7 @@ async fn download_bytes(
 /// Lowercase hex encoding. Rolled by hand rather than pulling a
 /// `hex` crate for one helper, consistent with the rest of the
 /// codebase's "tiny helper over a dependency" preference.
-fn to_hex(bytes: &[u8]) -> String {
+pub(crate) fn to_hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut s = String::with_capacity(bytes.len() * 2);
     for b in bytes {

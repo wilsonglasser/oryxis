@@ -39,16 +39,10 @@ fn capture_terminal_context(
     };
     // `tail_text` reads the last N rows including scrollback history (already
     // trimmed, wide-char-aware), so a command whose output scrolled off the
-    // visible screen still reaches the model. Redact per line under Privacy.
-    state
-        .tail_text(n_lines)
-        .into_iter()
-        .map(|l| match privacy_terms {
-            Some(terms) => crate::widgets::redact_for_display(&l, terms, privacy_classes),
-            None => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    // visible screen still reaches the model.
+    let text = state.tail_text(n_lines).join("\n");
+    drop(state);
+    redact_for_model(&text, privacy_terms, privacy_classes)
 }
 
 /// Cap on the lines of a single command's output handed to the model. Past
@@ -58,7 +52,8 @@ const MAX_TOOL_OUTPUT_LINES: usize = 200;
 /// One anchored read of what a command printed: the region of the grid from
 /// the row the command was echoed on down to the last row with content.
 struct CommandCapture {
-    /// The text as the model will see it, redacted under Privacy Mode.
+    /// The text as the model will see it: secrets masked always, and
+    /// Privacy Mode's classes on top when it is on.
     text: String,
     /// A shell prompt has been drawn under the echo, so the command is over
     /// and a short stability window is enough to call the capture complete.
@@ -68,6 +63,32 @@ struct CommandCapture {
     /// tens of seconds in, so the poll must keep waiting rather than hand the
     /// model an empty answer.
     has_output: bool,
+}
+
+/// What terminal text goes through before a model sees it. Secrets are
+/// masked always, over the whole text because a private key spans lines;
+/// Privacy Mode then adds its own per-line pass on top.
+fn redact_for_model(
+    text: &str,
+    privacy_terms: Option<&[String]>,
+    privacy_classes: oryxis_terminal::PrivacyClasses,
+) -> String {
+    let scrubbed = crate::session_redact::redact_text(text);
+    match privacy_terms {
+        Some(terms) => scrubbed
+            .split('\n')
+            .map(|l| crate::widgets::redact_for_display(l, terms, privacy_classes))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => scrubbed,
+    }
+}
+
+/// Whether an "always run" grant covers `command`. The grant is for the
+/// command the user read, whole: keyed on its first word, approving
+/// `sudo systemctl status nginx` also approved every other `sudo`.
+fn always_run_covers(granted: &[String], command: &str) -> bool {
+    granted.iter().any(|g| g == command.trim())
 }
 
 /// Read the output of the command echoed at absolute row `anchor`.
@@ -131,15 +152,13 @@ fn capture_command_output(
                 region.dropped
             ));
         }
-        out.push(match privacy_terms {
-            Some(terms) => crate::widgets::redact_for_display(line, terms, privacy_classes),
-            None => line.clone(),
-        });
+        out.push(line.clone());
     }
     if finished && !has_output {
         out.push("[command completed with no output]".to_string());
     }
-    Some(CommandCapture { text: out.join("\n"), finished, has_output })
+    let text = redact_for_model(&out.join("\n"), privacy_terms, privacy_classes);
+    Some(CommandCapture { text, finished, has_output })
 }
 
 /// Reconstruct the provider-agnostic message list from chat history,
@@ -294,11 +313,12 @@ enum ToolGate {
 ///   `Prompt`).
 fn classify_tool_gate(i: ToolGateInput) -> ToolGate {
     use crate::state::ChatMode;
-    // Allow-listed simple command: runs unattended in any mode, but even a
+    // Allow-listed simple command: runs unattended in any mode, unless the
+    // destructive floor objects (that one no grant lifts), but even a
     // trusted command can't loop forever, so the streak backstop still
     // applies. Exact-repeat is deliberately NOT applied to allow-listed
     // commands (the user may legitimately want `ls` run more than once).
-    if i.allowed && !i.has_chaining {
+    if i.allowed && !i.has_chaining && !i.obviously_destructive {
         return if i.streak_exceeded {
             ToolGate::Confirm
         } else {
@@ -437,27 +457,11 @@ impl Oryxis {
         let privacy_terms = self
             .privacy_active_for_label(&pane_label)
             .then(|| self.privacy_terms());
-        let api_key = self
-            .vaults.cur().store
-            .as_ref()
-            .and_then(|v| v.get_ai_api_key().ok().flatten())
-            .unwrap_or_default();
         let extra_prompt = self
             .vaults.cur().store
             .as_ref()
             .and_then(|v| v.get_setting("ai_system_prompt").ok().flatten());
-        let config = crate::ai::AiConfig {
-            provider: self.vaults.cur().ai.provider.clone(),
-            model: self.vaults.cur().ai.model.clone(),
-            api_key,
-            api_url: if self.vaults.cur().ai.api_url.is_empty() {
-                None
-            } else {
-                Some(self.vaults.cur().ai.api_url.clone())
-            },
-            system_prompt: extra_prompt,
-            reasoning: self.vaults.cur().ai.reasoning,
-        };
+        let config = self.ai_config(extra_prompt);
 
         // Snapshot the last ~50 lines of terminal output for context,
         // redacted when Privacy Mode is active for this pane.
@@ -772,6 +776,52 @@ mod tests {
             ..input()
         });
         assert_eq!(gate, ToolGate::AutoExec);
+    }
+
+    #[test]
+    fn the_destructive_floor_outranks_an_always_run_grant() {
+        for mode in [ChatMode::Ask, ChatMode::Plan, ChatMode::Auto] {
+            for risk_safe in [false, true] {
+                let gate = classify_tool_gate(ToolGateInput {
+                    mode,
+                    allowed: true,
+                    risk_safe,
+                    obviously_destructive: true,
+                    ..input()
+                });
+                assert!(matches!(gate, ToolGate::Prompt | ToolGate::Confirm), "{gate:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_always_run_grant_covers_only_the_command_it_was_given_for() {
+        let granted = vec!["sudo systemctl status nginx".to_string()];
+        assert!(super::always_run_covers(&granted, "sudo systemctl status nginx"));
+        assert!(super::always_run_covers(&granted, " sudo systemctl status nginx\n"));
+        for cmd in ["sudo", "sudo systemctl stop nginx", "sudo rm -r /srv", "sudo systemctl status"] {
+            assert!(!super::always_run_covers(&granted, cmd), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn secrets_are_masked_for_the_model_with_privacy_mode_off() {
+        let shown = "$ cat .env\nDB_PASSWORD=hunter2hunter2\n$ cat id\n\
+            -----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\nAAAA\n\
+            -----END OPENSSH PRIVATE KEY-----\ndone";
+        for terms in [None, Some(&[][..])] {
+            let out = super::redact_for_model(shown, terms, Default::default());
+            assert!(!out.contains("hunter2"), "{out}");
+            assert!(!out.contains("b3BlbnNzaC1rZXk"), "{out}");
+            assert!(out.contains("DB_PASSWORD") && out.ends_with("done"), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_command_capture_reaches_the_model_masked() {
+        let cap = capture_after_under_prompt(b"$ ", b"env\r\nAPI_TOKEN=abcdef123456\r\n$ ");
+        assert!(cap.finished && cap.has_output, "{:?}", cap.text);
+        assert!(!cap.text.contains("abcdef123456"), "{:?}", cap.text);
     }
 
     #[test]

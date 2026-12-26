@@ -9,6 +9,33 @@ use crate::app::{AiMessage, Message, Oryxis};
 
 
 impl Oryxis {
+    /// The provider settings for one request. The single place the saved
+    /// key is read for sending, so no request can skip the audience check.
+    pub(super) fn ai_config(&self, system_prompt: Option<String>) -> crate::ai::AiConfig {
+        let vault = self.vaults.cur();
+        let ai = &vault.ai;
+        crate::ai::AiConfig {
+            provider: ai.provider.clone(),
+            model: ai.model.clone(),
+            api_key: vault
+                .store
+                .as_ref()
+                .and_then(|v| crate::ai::saved_key_for(v, &ai.provider, &ai.api_url))
+                .unwrap_or_default(),
+            api_url: (!ai.api_url.is_empty()).then(|| ai.api_url.clone()),
+            system_prompt,
+            reasoning: ai.reasoning,
+        }
+    }
+
+    /// Show the key as saved only while it belongs to the chosen endpoint.
+    fn refresh_ai_key_status(&mut self) {
+        let vault = self.vaults.cur_mut();
+        vault.ai.api_key_set = vault.store.as_ref().is_some_and(|v| {
+            crate::ai::saved_key_for(v, &vault.ai.provider, &vault.ai.api_url).is_some()
+        });
+    }
+
     pub(super) fn handle_ai_config(&mut self, message: AiMessage) -> Task<Message> {
         match message {
             AiMessage::ToggleAiEnabled => {
@@ -91,6 +118,7 @@ impl Oryxis {
                         let _ = vault.set_setting("ai_api_url", "");
                     }
                 }
+                self.refresh_ai_key_status();
             }
             AiMessage::AiModelChanged(model) => {
                 self.vaults.cur_mut().ai.model = model;
@@ -106,6 +134,7 @@ impl Oryxis {
                 if let Some(vault) = &self.vaults.cur().store {
                     let _ = vault.set_setting("ai_api_url", &self.vaults.cur().ai.api_url);
                 }
+                self.refresh_ai_key_status();
             }
             AiMessage::AiSystemPromptAction(action) => {
                 let was_edit = action.is_edit();
@@ -117,12 +146,22 @@ impl Oryxis {
                 }
             }
             AiMessage::SaveAiApiKey => {
-                if !self.vaults.cur().ai.api_key.is_empty()
+                // The audience first: should the key write then fail, the old
+                // key is unusable rather than usable at the new address.
+                let ai = &self.vaults.cur().ai;
+                if !ai.api_key.is_empty()
                     && let Some(vault) = &self.vaults.cur().store
-                    && vault.set_ai_api_key(&self.vaults.cur().ai.api_key).is_ok() {
-                        self.vaults.cur_mut().ai.api_key.clear();
-                        self.vaults.cur_mut().ai.api_key_set = true;
+                    && vault
+                        .set_setting(
+                            "ai_api_key_audience",
+                            &crate::ai::key_audience(&ai.provider, &ai.api_url),
+                        )
+                        .is_ok()
+                    && vault.set_ai_api_key(&ai.api_key).is_ok()
+                {
+                    self.vaults.cur_mut().ai.api_key.clear();
                 }
+                self.refresh_ai_key_status();
             }
             // Routed here by `handle_ai`; anything else is a
             // grouping mistake rather than a runtime case.

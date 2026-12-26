@@ -63,6 +63,12 @@ pub fn dev_binary_present(provider_id: &str) -> bool {
     false
 }
 
+/// Whether `binary` is the one [`dev_binary_present`] speaks of: beside the
+/// app executable, not in the cache.
+pub(crate) fn is_dev_binary(binary: &std::path::Path) -> bool {
+    std::env::current_exe().is_ok_and(|exe| exe.parent() == binary.parent())
+}
+
 pub use host::PluginHost;
 pub use manifest::{ManifestEntry, PlatformBinary, PluginManifest};
 pub use provider::PluginProvider;

@@ -566,6 +566,9 @@ pub fn handle_create_host(server: &Server, params: Option<&Value>) -> Result<Val
         return Err("label and hostname must not be empty".to_string());
     }
     let mut conn = Connection::new(label, host_only(&hostname)?);
+    // The one host that starts exposed: its creator is the MCP client, with
+    // writes switched on, and it could pass the flag itself.
+    conn.mcp_enabled = true;
     let password = apply_fields(&vault, &mut conn, params)?;
     credential_guard(&vault, None, &conn, password.as_deref())?;
     conn.updated_at = chrono::Utc::now();

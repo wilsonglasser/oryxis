@@ -19,8 +19,8 @@ in the same binary / Worker. You can deploy either form.
 
 ## What the server sees
 
-Opaque bytes. Sync payloads are sealed with ChaCha20-Poly1305 using
-a key derived at pairing time (X25519 DH) and never leaves the two
+Opaque bytes. Sync messages are sealed with XChaCha20-Poly1305 using
+a key derived at pairing time (X25519 DH) that never leaves the two
 paired devices. The relay sees ciphertext only; it doesn't even
 know which entity types are flowing.
 
@@ -204,12 +204,16 @@ The relay runs three layers of defense:
 
 1. **Bearer token** — required on every request. Pick a long random
    string and share it only between your devices.
-2. **Application-layer auth** — peers sign an Ed25519 challenge
-   bound to the TLS exporter at every connection; an attacker with
-   the token but no paired key still can't impersonate a peer.
-3. **End-to-end encryption** — payloads sealed with
-   ChaCha20-Poly1305 using a key derived at pairing via X25519 DH;
-   the relay never sees plaintext.
+2. **Application-layer auth** — peers sign a fresh Ed25519 challenge
+   at every connection; an attacker with the token but no paired key
+   still can't impersonate a peer.
+3. **End-to-end encryption** — every message after that challenge is
+   sealed and numbered with keys derived from the pairing (X25519 DH,
+   XChaCha20-Poly1305); the relay never sees plaintext, and a message
+   it writes, changes or repeats is dropped.
+
+Pairing over the relay proves the 6-digit code with SPAKE2 without
+sending it, so the relay cannot join in either.
 
 Even a fully compromised relay can: (a) refuse service, (b) learn
 that two devices are communicating and how often. It cannot: read

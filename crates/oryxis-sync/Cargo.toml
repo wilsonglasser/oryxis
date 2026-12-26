@@ -26,6 +26,9 @@ chacha20poly1305 = { workspace = true }
 sha2 = "0.11"
 hkdf = "0.13"
 subtle = "2"
+# The pairing code is a short password: SPAKE2 proves both sides hold it
+# without either sending it (the exchange Magic Wormhole pairs with).
+spake2 = "0.4"
 # Same TLS as the app: the OS verifies certificates, aws-lc-rs (the one
 # backend in the tree) does the crypto.
 reqwest = { version = "0.13", features = ["json", "rustls"], default-features = false }

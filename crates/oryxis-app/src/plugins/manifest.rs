@@ -64,6 +64,14 @@ pub struct PlatformBinary {
     /// Base64 Ed25519 signature over the raw binary bytes, verified
     /// against the baked-in public key (see [`super::verify`]).
     pub signature: String,
+    /// Base64 Ed25519 signature over what this row says the binary is:
+    /// provider, version, platform and `sha256`
+    /// (`oryxis_plugin_protocol::release`). Without it, whoever serves the
+    /// manifest can offer an old release under a new version. A row
+    /// published before it existed does not install until it is signed
+    /// (`.github/workflows/sign-published.yml`).
+    #[serde(default)]
+    pub release: Option<String>,
     /// Size in bytes, used only to render a download size in the UI.
     #[serde(default)]
     pub size: u64,

@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use wincode::{SchemaRead, SchemaWrite};
 use uuid::Uuid;
 
+use crate::error::SyncError;
+
 /// Protocol version for wire compatibility.
 ///
 /// v2 added `auth_signature` to Hello/HelloAck (channel-bound Ed25519
@@ -118,7 +120,17 @@ use uuid::Uuid;
 /// `Connection.custom_fields` is a field a v13 build would drop on its
 /// next save of the host. `SNAPSHOT_VERSION` moves 9 -> 10 in lockstep.
 /// A new field TYPE needs no bump, see `CustomFieldKind::Other`.
-pub const PROTOCOL_VERSION: u32 = 14;
+///
+/// v15 replaces the pairing exchange: `PairingRequest` carried the code in
+/// clear on a connection whose certificate nobody checks, so whoever sat in
+/// between could spend it on the real host and be paired with both ends.
+/// The code now goes through SPAKE2 (`pake`) and is never sent. Devices
+/// already paired keep their keys and stay paired; only the pairing
+/// messages change. It also seals every frame of a relay session after
+/// the handshake (`relay_seal`): only record payloads were, so the relay
+/// could write deletions and move old records forward in time. The
+/// snapshot carries no `SyncMessage`, so `SNAPSHOT_VERSION` stays.
+pub const PROTOCOL_VERSION: u32 = 15;
 
 /// Entity types that can be synced.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, SchemaWrite, SchemaRead)]
@@ -273,11 +285,11 @@ pub enum SyncMessage {
         auth_signature: Vec<u8>,
     },
 
-    // Pairing (first connection only). The joiner opens a stream and
-    // sends `PairingRequest`; the host (if it is currently hosting a
-    // matching code) replies with a `PairingChallenge`, the joiner
-    // answers with `PairingResponse`, and the host finishes with
-    // `PairingAccepted` or `PairingRejected`. See `PROTOCOL_VERSION`.
+    // Pairing up to v14: `PairingRequest`, `PairingChallenge`,
+    // `PairingResponse`, `PairingAccepted`. Kept because a variant's
+    // position is its wire tag, and because a device still sending
+    // `PairingRequest` deserves an answer it can show. v15 pairs with
+    // `PairingHello` and what follows it, at the end of this enum.
     PairingRequest {
         device_id: Uuid,
         device_name: String,
@@ -366,6 +378,57 @@ pub enum SyncMessage {
         /// signed in `RelayHelloAck`.
         client_signature: Vec<u8>,
     },
+
+    // Pairing (v15). Joiner: `PairingHello`; host: `PairingPake`; joiner:
+    // `PairingJoin`; host: `PairingWelcome`. `PairingRejected` can take
+    // the place of either host message. The joiner proves the code first,
+    // so every guess is one the host sees and counts.
+    PairingHello {
+        protocol_version: u32,
+        /// The device a pairing link names, when there was a link: with
+        /// several vaults behind one port it says which one is meant.
+        host_device_id: Option<Uuid>,
+        /// The joiner's SPAKE2 element.
+        pake: Vec<u8>,
+    },
+    PairingPake {
+        /// The host's SPAKE2 element.
+        pake: Vec<u8>,
+    },
+    PairingJoin {
+        /// The joiner's `PairingIdentity`, sealed with the exchange's key.
+        sealed: Vec<u8>,
+    },
+    PairingWelcome {
+        /// The host's `PairingIdentity`, sealed with the exchange's key.
+        sealed: Vec<u8>,
+    },
+
+    /// Relay sessions (v15): once `RelayAuth` is through, every message
+    /// above travels inside one of these (`relay_seal`).
+    Sealed {
+        sealed: Vec<u8>,
+    },
+}
+
+/// What each end tells the other about itself once the pairing code is
+/// proven. Only ever travels sealed (`PairingJoin`, `PairingWelcome`).
+#[derive(Debug, Clone, SchemaWrite, SchemaRead)]
+pub struct PairingIdentity {
+    pub device_id: Uuid,
+    pub device_name: String,
+    pub public_key: Vec<u8>,
+    /// The sender's own QUIC listen port. The host sees only the joiner's
+    /// ephemeral source port, so the joiner has to name its listener for
+    /// the host to be able to sync back to it later. 0 from the host,
+    /// which the joiner has just dialled.
+    pub listen_port: u16,
+    /// Ephemeral X25519 public key. Both ends DH to the secret that seals
+    /// `SyncRecord.payload` in every later sync.
+    pub x25519_pub: [u8; 32],
+    /// Ed25519 over the exchange, `device_id` and `x25519_pub`, proving the
+    /// sender holds the private key of `public_key`.
+    pub signature: Vec<u8>,
 }
 
 /// A single entry in a sync manifest.
@@ -608,6 +671,15 @@ pub fn encode_message(msg: &SyncMessage) -> Result<Vec<u8>, wincode::WriteError>
 
 pub fn decode_message(data: &[u8]) -> Result<SyncMessage, wincode::ReadError> {
     wincode::config::deserialize(data, WIRE)
+}
+
+pub(crate) fn encode_pairing_identity(id: &PairingIdentity) -> Result<Vec<u8>, SyncError> {
+    wincode::config::serialize(id, WIRE).map_err(|e| SyncError::Protocol(format!("Encode: {e}")))
+}
+
+pub(crate) fn decode_pairing_identity(data: &[u8]) -> Result<PairingIdentity, SyncError> {
+    wincode::config::deserialize(data, WIRE_PREAUTH)
+        .map_err(|e| SyncError::Protocol(format!("Decode: {e}")))
 }
 
 /// `decode_message` for a frame from a peer that has not authenticated
@@ -1057,7 +1129,7 @@ mod tests {
         );
         assert_eq!(
             (EntityType::ALL.len(), PROTOCOL_VERSION),
-            (13, 14),
+            (13, 15),
             "adding an EntityType variant is a wire break: bump PROTOCOL_VERSION \
              (and SNAPSHOT_VERSION in lockstep) and update this pin"
         );

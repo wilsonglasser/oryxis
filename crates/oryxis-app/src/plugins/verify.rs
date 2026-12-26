@@ -6,6 +6,11 @@
 //! here as a `const` so a tampered binary can't slip a matching key
 //! alongside it.
 //!
+//! A download is checked against its RELEASE signature
+//! ([`verify_release`]), which also names the product, version and target
+//! it was published as. The signature over the bytes alone stays beside a
+//! cached binary, and is what [`verify_cached`] checks before it runs.
+//!
 //! Two trust anchors:
 //!
 //! - [`PROD_PUBKEY`], the production key. Default value is checked
@@ -20,6 +25,8 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
+
+use oryxis_plugin_protocol::ReleaseClaim;
 
 use super::PluginError;
 
@@ -118,6 +125,31 @@ pub fn verify(data: &[u8], signature_b64: &str) -> Result<(), PluginError> {
     verify_with_keys(data, signature_b64, &active_pubkeys())
 }
 
+/// Check a cached binary against the signature saved beside it, the gate in
+/// front of everything that runs or copies one. No signature is a refusal,
+/// not a pass: whoever can swap the binary can delete the file next to it.
+pub fn verify_cached(binary: &std::path::Path) -> Result<(), PluginError> {
+    let signature = std::fs::read_to_string(binary.with_extension("sig")).map_err(|e| {
+        PluginError::Integrity(format!("no usable signature beside {}: {e}", binary.display()))
+    })?;
+    verify(&std::fs::read(binary)?, &signature)
+}
+
+/// Check a published binary's release signature: that `claim`, the
+/// product, version, target and hash the caller expects, is what was
+/// signed. See `oryxis_plugin_protocol::release`.
+pub fn verify_release(claim: &ReleaseClaim, signature_b64: &str) -> Result<(), PluginError> {
+    let signed = claim
+        .signed_bytes()
+        .ok_or_else(|| PluginError::Integrity(format!("malformed release: {claim:?}")))?;
+    verify(&signed, signature_b64).map_err(|_| {
+        PluginError::Integrity(format!(
+            "not signed as {} {} for {}",
+            claim.product, claim.version, claim.target
+        ))
+    })
+}
+
 /// Core verification against an explicit key set. Split out from
 /// [`verify`] so tests can supply a generated key without touching
 /// the baked-in trust anchors.
@@ -148,6 +180,22 @@ pub fn verify_with_keys(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cached_binary_without_its_signature_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("oryxis-mcp");
+        std::fs::write(&bin, b"anything").unwrap();
+        for sig in [None, Some(""), Some("not base64!"), Some("AAAA")] {
+            if let Some(sig) = sig {
+                std::fs::write(bin.with_extension("sig"), sig).unwrap();
+            }
+            assert!(
+                matches!(super::verify_cached(&bin), Err(super::PluginError::Integrity(_))),
+                "{sig:?}"
+            );
+        }
+    }
+
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 

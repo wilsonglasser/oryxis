@@ -575,12 +575,13 @@ panel turns it on, next to the other optional ones). Switching it back off close
 - **Plan / Ask / Auto modes** with a floating Stop control.
 - **Three-layer auto-exec safety.** A deterministic floor force-prompts
   catastrophic commands, an independent fail-safe LLM judge vets the rest,
-  and the "always run" allow-list refuses chained / piped / substituted
-  commands so a trusted name can't smuggle a destructive payload.
+  and "Always" on a command allows that exact command, nothing that merely
+  starts like it.
 - **Multiple providers.** Anthropic, OpenAI, Google Gemini, or any
   OpenAI-compatible endpoint; bring your own key, stored encrypted.
-- **Privacy-aware.** Privacy Mode redaction is applied before terminal
-  context reaches the model. Terminal context, smart output capture, and a
+- **Privacy-aware.** Passwords, tokens and private keys are masked before
+  terminal context reaches the model; Privacy Mode masks host names,
+  addresses and users too. Terminal context, smart output capture, and a
   custom system prompt option.
 - **Saving is a choice.** Conversations persist (encrypted, in the
   vault) only when you opt in; a retried answer replaces the one it
@@ -863,7 +864,7 @@ Eight transports, one at a time, all carrying the same encrypted payload.
 - **Cross-network discovery.** Self-hostable signaling (Cloudflare Worker
   or `oryxis-relay`) plus STUN for NAT traversal. See
   [SELF_HOSTING.md](../SELF_HOSTING.md).
-- **Pairing.** 6-digit code then Ed25519 challenge/response;
+- **Pairing.** 6-digit code, proven with SPAKE2 and never sent;
   `oryxis://pair/...` link and QR code.
 - **E2E encrypted.** Payloads sealed with X25519 + XChaCha20-Poly1305
   (192-bit nonces).
@@ -872,7 +873,7 @@ Eight transports, one at a time, all carrying the same encrypted payload.
 - **Audit hardening.** Signed register/unregister with TOFU pinning, replay
   rejection, bounded session maps, and `verify_strict` across client and
   server.
-- **Optional relay** (ciphertext-only) and **opt-in password sync**, off by
+- **Optional relay** (every message sealed and numbered) and **opt-in password sync**, off by
   default.
 - **SFTP file.** One encrypted snapshot on a host from your vault; each
   device merges what is there and writes back.

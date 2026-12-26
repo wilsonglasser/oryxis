@@ -27,10 +27,12 @@
 pub mod error;
 pub mod jsonrpc;
 pub mod methods;
+pub mod release;
 
 pub use error::{cloud_error_to_rpc, rpc_error_to_cloud};
 pub use jsonrpc::{error_codes, JsonRpcError, JsonRpcRequest, JsonRpcResponse};
 pub use methods::*;
+pub use release::ReleaseClaim;
 
 // Re-export the canonical shared types so the host and plugins reach
 // for one path. `CloudError` stays canonical in `oryxis-cloud`; the

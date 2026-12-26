@@ -45,6 +45,28 @@ fn rules() -> &'static [Rule] {
                 r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
                 b"[REDACTED PRIVATE KEY]",
             ),
+            // The same block with one end out of view: a screenful that
+            // starts or stops inside the key still carries most of it.
+            rule(
+                r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:\r?\n[ \t]*[A-Za-z0-9+/=]{16,}[ \t]*)+",
+                b"[REDACTED PRIVATE KEY]",
+            ),
+            rule(
+                r"(?m)(?:^[ \t]*[A-Za-z0-9+/=]{16,}[ \t]*\r?\n)+(?:[ \t]*[A-Za-z0-9+/=]{1,15}[ \t]*\r?\n)?[ \t]*-----END [A-Z0-9 ]*PRIVATE KEY-----",
+                b"[REDACTED PRIVATE KEY]",
+            ),
+            // PuTTY's own key format.
+            rule(
+                r"(?m)^(?<pre>Private-Lines: \d+)[ \t]*(?:\r?\n[A-Za-z0-9+/=]+[ \t]*)+$",
+                b"$pre\n[REDACTED PRIVATE KEY]",
+            ),
+            // age identities.
+            rule(r"\bAGE-SECRET-KEY-1[A-Z0-9]{20,}\b", b"[REDACTED PRIVATE KEY]"),
+            // Password hashes (/etc/shadow, htpasswd, bcrypt, Argon2).
+            rule(
+                r"\$(?:[156y]|2[abxy]|apr1|argon2(?:id?|d))\$[A-Za-z0-9./$=,+-]{20,}",
+                b"[REDACTED HASH]",
+            ),
             // HTTP Authorization header credentials. Runs before the
             // assignment rule so `Authorization: Bearer <token>` keeps
             // its scheme instead of having `Bearer` masked as a value.
@@ -57,7 +79,9 @@ fn rules() -> &'static [Rule] {
             // word-char run lets prefixed variable names match too
             // (AWS_SECRET_ACCESS_KEY, DB_PASSWORD, ...).
             rule(
-                r#"(?i)\b(?<k>[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key))(?<sep>[ \t]*[=:][ \t]*)(?<v>"[^"\r\n]+"|'[^'\r\n]+'|[^\s"']{4,})"#,
+                // The key may itself be quoted (JSON, YAML, a PHP array), and
+                // the quotes escaped (JSON inside a JSON string).
+                r#"(?i)\b(?<k>[A-Za-z0-9_.-]*(?:password|passwd|passphrase|pwd|parola|[sş]ifre|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key))(?<sep>(?:\\?["'])?[ \t]*(?:=>|[=:])[ \t]*)(?<v>\\"[^"\r\n]+\\"|"(?:\\.|[^"\\\r\n])+"|'(?:\\.|[^'\\\r\n])+'|[^\s"']{4,})"#,
                 b"$k$sep[REDACTED]",
             ),
             // mysql-family attached password flag (`mysql -phunter2`).
@@ -94,8 +118,22 @@ fn rules() -> &'static [Rule] {
             // GitHub tokens (classic and fine-grained).
             rule(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b", b"[REDACTED]"),
             rule(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b", b"[REDACTED]"),
-            // Slack tokens.
-            rule(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", b"[REDACTED]"),
+            // Slack tokens and incoming webhooks.
+            rule(r"\bxox[abceoprs]-[A-Za-z0-9.-]{10,}\b", b"[REDACTED]"),
+            rule(r"\bxapp-[A-Za-z0-9-]{10,}\b", b"[REDACTED]"),
+            rule(
+                r"(?<pre>hooks\.slack\.com/services/)[A-Za-z0-9/_-]{16,}",
+                b"${pre}[REDACTED]",
+            ),
+            // Other vendors whose tokens carry an unmistakable prefix:
+            // GitLab, Stripe, Google, npm, PyPI, Hugging Face, SendGrid,
+            // DigitalOcean, HashiCorp Vault.
+            rule(
+                r"\b(?:glpat-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{16,}|AIza[A-Za-z0-9_-]{35}|ya29\.[A-Za-z0-9_-]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|pypi-[A-Za-z0-9_-]{50,}|hf_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|do[oprt]_v1_[a-f0-9]{64}|hv[sb]\.[A-Za-z0-9_-]{20,})",
+                b"[REDACTED]",
+            ),
+            // Telegram bot tokens.
+            rule(r"\b\d{8,10}:AA[A-Za-z0-9_-]{33}", b"[REDACTED]"),
             // OpenAI / Anthropic style API keys.
             rule(r"\bsk-[A-Za-z0-9_-]{20,}\b", b"[REDACTED]"),
             // JWTs (three base64url segments, first one is `{"alg":...`).
@@ -203,7 +241,12 @@ pub(crate) fn redact_secrets(data: &[u8]) -> Cow<'_, [u8]> {
 /// session-recording pass; commands are valid UTF-8, so this is a
 /// `String` convenience over [`redact_secrets`].
 pub(crate) fn redact_command(cmd: &str) -> String {
-    String::from_utf8_lossy(&redact_secrets(cmd.as_bytes())).into_owned()
+    redact_text(cmd)
+}
+
+/// [`redact_secrets`] over text: what the AI chat sends to a provider.
+pub(crate) fn redact_text(text: &str) -> String {
+    String::from_utf8_lossy(&redact_secrets(text.as_bytes())).into_owned()
 }
 
 #[cfg(test)]
@@ -243,6 +286,62 @@ mod tests {
         assert!(!red("Authorization: Bearer abcdef0123456789abcdef").contains("abcdef0123"));
         let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P";
         assert!(!red(jwt).contains("eyJhbGci"));
+    }
+
+    #[test]
+    fn masks_quoted_keys() {
+        assert_eq!(red(r#"{"password": "hunter2", "port": 22}"#), r#"{"password": [REDACTED], "port": 22}"#);
+        for (input, secret) in [
+            (r#"{"db_password":"hun\"ter2"}"#, "ter2"),
+            (r#"{"apiKey":"abc123def"}"#, "abc123def"),
+            (r#""{\"password\":\"hunter2\"}""#, "hunter2"),
+            (r#"'password' => 'hunter2',"#, "hunter2"),
+            (r#""access_token" : "abc.def""#, "abc.def"),
+            ("parola: hunter2", "hunter2"),
+            ("DB_SIFRE=hunter2", "hunter2"),
+            ("şifre: hunter2", "hunter2"),
+        ] {
+            let out = red(input);
+            assert!(!out.contains(secret) && out.contains("[REDACTED]"), "{input} -> {out}");
+        }
+        // Neither a count nor a sentence is a credential.
+        for plain in [r#"{"max_tokens": 4096}"#, r#"{"tokenizer": "bpe-large"}"#] {
+            assert_eq!(red(plain), plain);
+        }
+    }
+
+    #[test]
+    fn masks_a_private_key_cut_by_the_edge_of_the_text() {
+        let body = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU\nQyNTUxOQAAACDsecretsecretsecret";
+        let head = red(&format!("$ cat id\n-----BEGIN OPENSSH PRIVATE KEY-----\n{body}"));
+        assert_eq!(head, "$ cat id\n[REDACTED PRIVATE KEY]");
+        let tail = red(&format!("{body}\nAAEC\n-----END OPENSSH PRIVATE KEY-----\n$ ls"));
+        assert_eq!(tail, "[REDACTED PRIVATE KEY]\n$ ls");
+        let putty = red("Private-Lines: 2\nAAAAsecret\nBBBBsecret\nPrivate-MAC: 00");
+        assert_eq!(putty, "Private-Lines: 2\n[REDACTED PRIVATE KEY]\nPrivate-MAC: 00");
+    }
+
+    #[test]
+    fn masks_vendor_tokens_and_hashes() {
+        let a = |n: usize| "a1B2c3D4".repeat(n);
+        for secret in [
+            format!("glpat-{}", a(3)),
+            format!("sk_live_{}", a(3)),
+            format!("AIza{}abc", a(4)),
+            format!("npm_{}abcd", a(4)),
+            format!("hf_{}", a(5)),
+            format!("SG.{}.{}", a(3), a(3)),
+            format!("dop_v1_{}", "0123456789abcdef".repeat(4)),
+            format!("hvs.{}", a(3)),
+            format!("xoxe-{}", a(2)),
+            format!("123456789:AA{}x", a(4)),
+            format!("https://hooks.slack.com/services/T000/B000/{}", a(3)),
+            format!("root:$6$saltsalt${}:19000:0", a(8)),
+            format!("$2y$10${}", a(6)),
+        ] {
+            let out = red(&secret);
+            assert!(out.contains("[REDACTED") && !out.contains("a1B2c3D4a1B2") && !out.contains("0123456789abcdef"), "{secret} -> {out}");
+        }
     }
 
     #[test]

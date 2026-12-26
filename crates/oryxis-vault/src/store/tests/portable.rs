@@ -753,6 +753,11 @@ fn settings_denylist_blocks_device_local_keys() {
         assert!(!is_portable_setting(denied), "{denied} is an MCP consent and must not be portable");
     }
 
+    // What the assistant may do and what it is told to do.
+    for denied in ["ai_api_url", "ai_api_key_audience", "ai_enabled", "ai_default_mode", "ai_system_prompt"] {
+        assert!(!is_portable_setting(denied), "{denied} is AI policy and must not be portable");
+    }
+
     // Genuine preferences ride along.
     for ok in [
         "language",

@@ -985,10 +985,17 @@ impl VaultStore {
         Ok(val.as_deref() == Some("1"))
     }
 
-    /// Open the vault without a user password (uses empty string as key).
-    /// If the vault has never been set up, sets the master password to "".
-    /// If the vault already has a password_check with "", unlocks it.
+    /// Open a vault that was set up without a password. One that was never
+    /// set up stays that way and reads as `Locked`: sync, the agent and the
+    /// MCP server open the file on their own, and creating it here would
+    /// take the choice of a password away from the setup screen.
     pub fn open_without_password(&mut self) -> Result<(), VaultError> {
+        self.unlock("")
+    }
+
+    /// The user's choice to go without a password: set the vault up with an
+    /// empty one, or open it if that was done already.
+    pub fn create_without_password(&mut self) -> Result<(), VaultError> {
         if self.has_master_password()? {
             // Vault already set up, try unlocking with empty password
             self.unlock("")
@@ -1005,35 +1012,26 @@ impl VaultStore {
     }
 
     /// Destroy the vault database and recreate it fresh. Every table is
-    /// dropped (the list must cover everything `create_tables` creates,
-    /// since that uses IF NOT EXISTS and would silently keep surviving
+    /// dropped (read from the database, not a list: `create_tables` uses
+    /// IF NOT EXISTS, so one the list forgot would silently keep its
     /// rows), then VACUUM releases the freed pages so the destroyed
     /// data doesn't linger in the file.
     pub fn destroy_and_recreate(&mut self) -> Result<(), VaultError> {
-        self.db.execute_batch(
-            "DROP TABLE IF EXISTS vault_meta;
-             DROP TABLE IF EXISTS settings;
-             DROP TABLE IF EXISTS groups;
-             DROP TABLE IF EXISTS session_groups;
-             DROP TABLE IF EXISTS connections;
-             DROP TABLE IF EXISTS keys;
-             DROP TABLE IF EXISTS snippets;
-             DROP TABLE IF EXISTS custom_terminal_themes;
-             DROP TABLE IF EXISTS custom_ui_themes;
-             DROP TABLE IF EXISTS port_forward_rules;
-             DROP TABLE IF EXISTS identities;
-             DROP TABLE IF EXISTS proxy_identities;
-             DROP TABLE IF EXISTS known_hosts;
-             DROP TABLE IF EXISTS rdp_certificates;
-             DROP TABLE IF EXISTS logs;
-             DROP TABLE IF EXISTS session_logs;
-             DROP TABLE IF EXISTS session_log_chunks;
-             DROP TABLE IF EXISTS command_history;
-             DROP TABLE IF EXISTS cloud_profiles;
-             DROP TABLE IF EXISTS sync_peers;
-             DROP TABLE IF EXISTS sync_metadata;
-             VACUUM;"
-        )?;
+        let tables: Vec<String> = self
+            .db
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        // Off for the drops: with it on, dropping a table others point at
+        // fails on their rows, which are about to go too.
+        let mut sql = String::from("PRAGMA foreign_keys = OFF;\n");
+        for table in tables {
+            sql.push_str(&format!("DROP TABLE \"{}\";\n", table.replace('"', "\"\"")));
+        }
+        let dropped = self.db.execute_batch(&sql);
+        self.db.execute_batch("PRAGMA foreign_keys = ON;")?;
+        dropped?;
+        self.db.execute_batch("VACUUM;")?;
         self.master_key = None;
         self.wipe_session_log_key();
         self.create_tables()?;

@@ -406,23 +406,9 @@ impl Oryxis {
                         Ok(guard) => guard,
                         Err(poison) => poison.into_inner(),
                     };
-                    // Match on key type too: a server legitimately
-                    // offering a different algorithm than the one
-                    // stored is an "Unknown" (verify and accept),
-                    // not a scary "Changed" MITM warning, which
-                    // must stay reserved for a real fingerprint
-                    // mismatch on the same key type.
-                    if let Some(existing) = hosts.iter().find(|h| {
-                        h.hostname == host && h.port == port && h.key_type == key_type
-                    }) {
-                        if existing.fingerprint != fingerprint {
-                            return oryxis_ssh::HostKeyStatus::Changed {
-                                old_fingerprint: existing.fingerprint.clone(),
-                            };
-                        }
-                        return oryxis_ssh::HostKeyStatus::Known;
-                    }
-                    oryxis_ssh::HostKeyStatus::Unknown
+                    crate::connect_methods::known_host_status(
+                        &hosts, host, port, key_type, fingerprint,
+                    )
                 });
 
                 // Channel for the SSH engine to ask the UI about host keys

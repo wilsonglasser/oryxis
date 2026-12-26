@@ -12,7 +12,9 @@
 //!   `PeerGuard`): that vault serves it. No protocol change: the sender
 //!   needs to know nothing about this machine's vaults, so an older peer
 //!   reaches every vault it paired.
-//! - a `PairingRequest` goes to the vault hosting that code.
+//! - a `PairingHello` goes to the vault its pairing link names, or, for a
+//!   typed code, to the vault that started hosting last: the code is
+//!   never on the wire, so there is nothing to match it by.
 //!
 //! Nothing matching goes to the first route, which answers as a lone
 //! engine always did (an unknown peer gets `Bye`, a wrong code is
@@ -174,24 +176,30 @@ fn pick_route<'a>(routes: &'a [Route], first: &SyncMessage) -> &'a Route {
             }
             chosen.unwrap_or(&routes[0])
         }
-        SyncMessage::PairingRequest { pairing_code, .. } => {
+        SyncMessage::PairingHello { host_device_id, .. } => {
             let hosting = |r: &&Route| {
-                r.hosting_pairing
-                    .lock()
-                    .ok()
-                    .and_then(|s| s.as_ref().filter(|p| p.expires_at > std::time::Instant::now()).map(|p| p.code.clone()))
+                let state = r.hosting_pairing.lock().ok()?;
+                state.as_ref().map(|p| p.expires_at).filter(|t| *t > std::time::Instant::now())
             };
-            routes
-                .iter()
-                .find(|r| {
-                    hosting(r).is_some_and(|code| {
-                        crate::crypto::constant_time_eq(code.as_bytes(), pairing_code.as_bytes())
-                    })
+            host_device_id
+                .and_then(|id| routes.iter().find(|r| r.identity.device_id == id))
+                .or_else(|| {
+                    routes.iter().filter(|r| hosting(r).is_some()).max_by_key(|r| hosting(r))
                 })
-                // A wrong code is counted where a code is hosted.
-                .or_else(|| routes.iter().find(|r| hosting(r).is_some()))
                 .unwrap_or(&routes[0])
         }
+        // An old device's code is on the wire: the vault showing that one
+        // has to retire it.
+        SyncMessage::PairingRequest { pairing_code, .. } => routes
+            .iter()
+            .find(|r| {
+                r.hosting_pairing.lock().is_ok_and(|s| {
+                    s.as_ref().is_some_and(|p| {
+                        crate::crypto::constant_time_eq(p.code.as_bytes(), pairing_code.as_bytes())
+                    })
+                })
+            })
+            .unwrap_or(&routes[0]),
         _ => &routes[0],
     }
 }

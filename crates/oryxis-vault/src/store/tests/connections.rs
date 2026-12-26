@@ -758,15 +758,16 @@ fn proxy_password_does_not_leak_into_proxy_column() {
 
 
 #[test]
-fn connection_mcp_enabled_default_true() {
+fn connection_mcp_is_off_until_turned_on() {
     let vault = unlocked_vault();
     let conn = Connection::new("test", "10.0.0.1");
-    assert!(conn.mcp_enabled);
+    assert!(!conn.mcp_enabled);
     vault.save_connection(&conn, None).unwrap();
 
     let conns = vault.list_connections().unwrap();
     assert_eq!(conns.len(), 1);
-    assert!(conns[0].mcp_enabled);
+    assert!(!conns[0].mcp_enabled);
+    assert!(vault.list_mcp_connections().unwrap().is_empty());
 }
 
 

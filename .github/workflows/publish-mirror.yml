@@ -87,7 +87,8 @@ jobs:
           # a one-off diagnostic download, and mirroring hundreds of MB of
           # DWARF on every push to main would dominate the bucket.
           rm -f "assets/releases/$TAG"/*-debug.tar.xz \
-                "assets/releases/$TAG"/*-debug.tar.xz.sig
+                "assets/releases/$TAG"/*-debug.tar.xz.sig \
+                "assets/releases/$TAG"/*-debug.tar.xz.release.sig
           ls -la "assets/releases/$TAG"
 
       - name: Snapshot release metadata

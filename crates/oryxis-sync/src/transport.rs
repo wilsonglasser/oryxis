@@ -6,6 +6,7 @@ use quinn::{Endpoint, ServerConfig, ClientConfig};
 use crate::crypto;
 use crate::error::SyncError;
 use crate::protocol::{SyncMessage, encode_message, decode_message};
+use crate::relay_seal::RelaySeal;
 
 /// Create a QUIC server endpoint with self-signed TLS.
 pub fn create_server_endpoint(
@@ -160,6 +161,8 @@ pub enum SessionTransport {
         client: crate::relay::RelayClient,
         peer_id: uuid::Uuid,
         my_id: uuid::Uuid,
+        /// Set once the handshake is through (`seal_frames`).
+        seal: Option<Box<RelaySeal>>,
     },
     /// Responder side of a relay session: a background inbox listener
     /// demuxes incoming frames by sender into per-session mpsc queues;
@@ -169,17 +172,51 @@ pub enum SessionTransport {
         client: crate::relay::RelayClient,
         peer_id: uuid::Uuid,
         inbox: tokio::sync::mpsc::UnboundedReceiver<SyncMessage>,
+        /// Set once the handshake is through (`seal_frames`).
+        seal: Option<Box<RelaySeal>>,
     },
 }
 
+/// What the rest of a relay session does with `msg`: everything, until the
+/// session is sealed; from then on, only the peer's next sealed frame.
+fn unseal(seal: &mut Option<Box<RelaySeal>>, msg: SyncMessage) -> Option<SyncMessage> {
+    let Some(seal) = seal else { return Some(msg) };
+    let opened = seal.open(msg);
+    if opened.is_none() {
+        tracing::warn!("relay: dropping a frame the peer did not seal for this session");
+    }
+    opened
+}
+
 impl SessionTransport {
+    /// Seal every frame of this relay session from here on, and accept no
+    /// other. A QUIC session has TLS for that and is left as it is.
+    pub(crate) fn seal_frames(&mut self, with: RelaySeal) {
+        match self {
+            Self::Quic { .. } => {}
+            Self::RelayClient { seal, .. } | Self::RelayServer { seal, .. } => {
+                *seal = Some(Box::new(with));
+            }
+        }
+    }
+
     pub async fn send(&mut self, msg: &SyncMessage) -> Result<(), SyncError> {
         match self {
             Self::Quic { send, .. } => send_message(send, msg).await,
-            Self::RelayClient { client, peer_id, .. }
-            | Self::RelayServer { client, peer_id, .. } => {
-                client.send(*peer_id, msg).await
-            }
+            Self::RelayClient { client, peer_id, seal, .. }
+            | Self::RelayServer { client, peer_id, seal, .. } => match seal {
+                Some(seal) => client.send(*peer_id, &seal.seal(msg)?).await,
+                None => client.send(*peer_id, msg).await,
+            },
+        }
+    }
+
+    /// [`Self::recv`] while the peer has not proven who it is: a QUIC frame
+    /// is held to the pre-auth size. (The relay caps every frame itself.)
+    pub async fn recv_preauth(&mut self) -> Result<SyncMessage, SyncError> {
+        match self {
+            Self::Quic { recv, .. } => recv_message_capped(recv, MAX_PREAUTH_MESSAGE_BYTES).await,
+            _ => self.recv().await,
         }
     }
 
@@ -190,10 +227,13 @@ impl SessionTransport {
     pub async fn recv(&mut self) -> Result<SyncMessage, SyncError> {
         match self {
             Self::Quic { recv, .. } => recv_message(recv).await,
-            Self::RelayClient { client, peer_id, my_id } => loop {
+            Self::RelayClient { client, peer_id, my_id, seal } => loop {
                 let (from, msg) = client.recv(*my_id).await?;
                 if from == *peer_id {
-                    return Ok(msg);
+                    if let Some(msg) = unseal(seal, msg) {
+                        return Ok(msg);
+                    }
+                    continue;
                 }
                 tracing::debug!(
                     "relay: dropping frame from unexpected sender {from} (expected {peer_id})"
@@ -205,12 +245,16 @@ impl SessionTransport {
             // task on this recv forever. Every frame of a relay
             // session is machine-paced, so a minute of silence means
             // the peer is gone.
-            Self::RelayServer { inbox, .. } => {
-                match tokio::time::timeout(RELAY_INBOX_IDLE, inbox.recv()).await {
-                    Ok(Some(msg)) => Ok(msg),
-                    Ok(None) => Err(SyncError::Transport("relay inbox closed".into())),
-                    Err(_) => Err(SyncError::Timeout),
-                }
+            Self::RelayServer { inbox, seal, .. } => {
+                let next = async {
+                    while let Some(msg) = inbox.recv().await {
+                        if let Some(msg) = unseal(seal, msg) {
+                            return Ok(msg);
+                        }
+                    }
+                    Err(SyncError::Transport("relay inbox closed".into()))
+                };
+                tokio::time::timeout(RELAY_INBOX_IDLE, next).await.unwrap_or(Err(SyncError::Timeout))
             }
         }
     }

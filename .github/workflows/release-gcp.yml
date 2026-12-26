@@ -101,11 +101,17 @@ jobs:
           mkdir -p dist
           cp "$BIN" "$OUT"
           # The signer prints `sha256 = …`, `signature_b64 = …`,
-          # and `size = …` on three separate lines.
-          ./target/release/oryxis-plugin-signer sign "$BIN" > "$OUT.signinfo"
+          # `size = …` and `release_b64 = …`, one per line. The last says
+          # which plugin, version and platform this is; the app refuses
+          # the binary under any other.
+          VERSION="${GITHUB_REF_NAME#gcp-v}"
+          ./target/release/oryxis-plugin-signer sign "$BIN" \
+            --product gcp --version "$VERSION" --target "${{ matrix.label }}" \
+            > "$OUT.signinfo"
           grep '^sha256'        "$OUT.signinfo" | awk '{print $3}' > "$OUT.sha256"
           grep '^signature_b64' "$OUT.signinfo" | awk '{print $3}' > "$OUT.sig"
           grep '^size'          "$OUT.signinfo" | awk '{print $3}' > "$OUT.size"
+          echo "$VERSION $(grep '^release_b64' "$OUT.signinfo" | awk '{print $3}')" > "$OUT.release.sig"
           rm "$OUT.signinfo"
 
       - name: Upload to Release
@@ -118,6 +124,7 @@ jobs:
           files: |
             dist/oryxis-cloud-gcp-plugin-${{ matrix.label }}${{ matrix.ext }}
             dist/oryxis-cloud-gcp-plugin-${{ matrix.label }}${{ matrix.ext }}.sig
+            dist/oryxis-cloud-gcp-plugin-${{ matrix.label }}${{ matrix.ext }}.release.sig
             dist/oryxis-cloud-gcp-plugin-${{ matrix.label }}${{ matrix.ext }}.sha256
             dist/oryxis-cloud-gcp-plugin-${{ matrix.label }}${{ matrix.ext }}.size
 
@@ -176,6 +183,7 @@ jobs:
             arch="${stripped##*-}"
             sha=$(cat "$base.sha256")
             sig=$(cat "$base.sig")
+            release=$(cut -d" " -f2 "$base.release.sig")
             size=$(cat "$base.size")
             binaries=$(echo "$binaries" | jq \
               --arg os "$os" \
@@ -183,8 +191,9 @@ jobs:
               --arg url "$BASE/$name" \
               --arg sha "$sha" \
               --arg sig "$sig" \
+              --arg release "$release" \
               --argjson size "$size" \
-              '. + [{os: $os, arch: $arch, url: $url, sha256: $sha, signature: $sig, size: $size}]')
+              '. + [{os: $os, arch: $arch, url: $url, sha256: $sha, signature: $sig, release: $release, size: $size}]')
           done
 
           jq -n \

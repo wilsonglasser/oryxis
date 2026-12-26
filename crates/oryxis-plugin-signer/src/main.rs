@@ -12,7 +12,12 @@
 //!   fields the plugin manifest needs. The signing key comes from
 //!   `ORYXIS_SIGNING_KEY` (32-byte hex) by default; pass `--dev`
 //!   to sign with the committed development seed instead (accepted
-//!   only by debug builds of the app).
+//!   only by debug builds of the app). With `--product`, `--version`
+//!   and `--target` it also prints the release signature, which says
+//!   what the binary was published as
+//!   (`oryxis_plugin_protocol::release`). `--already <file>` is for a
+//!   binary published before release signatures existed: it signs only
+//!   if `<file>` holds our signature over those very bytes.
 
 use std::env;
 use std::fs;
@@ -21,15 +26,17 @@ use std::process::ExitCode;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use ed25519_dalek::{Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer, SigningKey};
 use sha2::{Digest, Sha256};
 
-use oryxis_plugin_protocol::DEV_PLUGIN_SIGNING_SEED;
+use oryxis_plugin_protocol::{ReleaseClaim, DEV_PLUGIN_SIGNING_SEED};
 
 const USAGE: &str = "\
 usage:
   oryxis-plugin-signer keygen
   oryxis-plugin-signer sign <binary> [--dev]
+      [--product <name> --version <version> --target <target>]
+      [--already <signature file>]
 
 `sign` reads the signing key from the ORYXIS_SIGNING_KEY environment
 variable (32 bytes hex, 64 chars). Pass --dev to use the committed
@@ -93,7 +100,8 @@ fn sign(args: &[String]) -> Result<(), String> {
     let Some(binary) = args.first() else {
         return Err("missing <binary> argument".into());
     };
-    let dev = args.iter().any(|a| a == "--dev");
+    let options = Options::parse(&args[1..])?;
+    let dev = options.dev;
 
     let sk = if dev {
         SigningKey::from_bytes(&DEV_PLUGIN_SIGNING_SEED)
@@ -116,15 +124,78 @@ fn sign(args: &[String]) -> Result<(), String> {
 
     let path = Path::new(binary);
     let data = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    if let Some(file) = &options.already {
+        let signature = fs::read_to_string(file).map_err(|e| format!("read {file}: {e}"))?;
+        already_signed(&sk, &data, &signature).map_err(|e| format!("{file}: {e}"))?;
+    }
     let signature = sk.sign(&data);
     let digest = Sha256::digest(&data);
+    let release = options.release_signature(&sk, &hex(&digest))?;
 
     // Three fields the manifest needs, one per line so a workflow can
     // grep them out without parsing.
     println!("sha256        = {}", hex(&digest));
     println!("signature_b64 = {}", STANDARD.encode(signature.to_bytes()));
     println!("size          = {}", data.len());
+    if let Some(release) = release {
+        println!("release_b64   = {release}");
+    }
     Ok(())
+}
+
+/// What follows the binary on a `sign` command line.
+#[derive(Debug, Default)]
+struct Options {
+    dev: bool,
+    product: Option<String>,
+    version: Option<String>,
+    target: Option<String>,
+    already: Option<String>,
+}
+
+impl Options {
+    fn parse(args: &[String]) -> Result<Self, String> {
+        let mut out = Self::default();
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let slot = match arg.as_str() {
+                "--dev" => {
+                    out.dev = true;
+                    continue;
+                }
+                "--product" => &mut out.product,
+                "--version" => &mut out.version,
+                "--target" => &mut out.target,
+                "--already" => &mut out.already,
+                other => return Err(format!("unknown argument: {other}")),
+            };
+            *slot = Some(args.next().ok_or_else(|| format!("{arg} takes a value"))?.clone());
+        }
+        Ok(out)
+    }
+
+    /// The release signature for a binary hashing to `sha256`, if one was
+    /// asked for. Naming only part of the release is an error: a workflow
+    /// that lost a variable must not publish without the signature.
+    fn release_signature(&self, sk: &SigningKey, sha256: &str) -> Result<Option<String>, String> {
+        let (product, version, target) = match (&self.product, &self.version, &self.target) {
+            (None, None, None) => return Ok(None),
+            (Some(p), Some(v), Some(t)) => (p, v, t),
+            _ => return Err("--product, --version and --target go together".into()),
+        };
+        let claim = ReleaseClaim { product, version, target, sha256 };
+        let bytes = claim.signed_bytes().ok_or_else(|| format!("not a release name: {claim:?}"))?;
+        Ok(Some(STANDARD.encode(sk.sign(&bytes).to_bytes())))
+    }
+}
+
+/// Check that `signature` is this key's own over `data`.
+fn already_signed(sk: &SigningKey, data: &[u8], signature: &str) -> Result<(), String> {
+    let bytes = STANDARD.decode(signature.trim()).map_err(|e| format!("not base64: {e}"))?;
+    let signature = Signature::from_slice(&bytes).map_err(|e| format!("not a signature: {e}"))?;
+    sk.verifying_key()
+        .verify_strict(data, &signature)
+        .map_err(|_| "not our signature over this binary".to_string())
 }
 
 /// Lowercase hex encoding, rolled by hand to avoid a `hex` crate dep.
@@ -169,6 +240,41 @@ fn decode_hex(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn options(args: &[&str]) -> Result<Options, String> {
+        Options::parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_release_is_signed_whole_or_not_at_all() {
+        let sk = SigningKey::from_bytes(&DEV_PLUGIN_SIGNING_SEED);
+        let sha256 = "ab".repeat(32);
+        let sign = |args: &[&str]| options(args)?.release_signature(&sk, &sha256);
+        assert_eq!(sign(&["--dev"]), Ok(None));
+        assert!(sign(&["--product", "aws", "--version", "1.0.0"]).is_err());
+        // An empty workflow variable.
+        assert!(sign(&["--product", "aws", "--version", "", "--target", "linux-x86_64"]).is_err());
+        assert!(options(&["--version"]).is_err());
+        assert!(options(&["--verison", "1"]).is_err());
+
+        let signature =
+            sign(&["--product", "aws", "--version", "1.0.0", "--target", "linux-x86_64"]).unwrap().unwrap();
+        let claim = ReleaseClaim { product: "aws", version: "1.0.0", target: "linux-x86_64", sha256: &sha256 };
+        assert_eq!(already_signed(&sk, &claim.signed_bytes().unwrap(), &signature), Ok(()));
+        let newer = ReleaseClaim { version: "2.0.0", ..claim };
+        assert!(already_signed(&sk, &newer.signed_bytes().unwrap(), &signature).is_err());
+    }
+
+    #[test]
+    fn only_our_own_signature_counts_as_already_signed() {
+        let sk = SigningKey::from_bytes(&DEV_PLUGIN_SIGNING_SEED);
+        let ours = STANDARD.encode(sk.sign(b"binary").to_bytes());
+        assert_eq!(already_signed(&sk, b"binary", &format!("{ours}\n")), Ok(()));
+        assert!(already_signed(&sk, b"changed", &ours).is_err());
+        let theirs = STANDARD.encode(SigningKey::from_bytes(&[9; 32]).sign(b"binary").to_bytes());
+        assert!(already_signed(&sk, b"binary", &theirs).is_err());
+        assert!(already_signed(&sk, b"binary", "").is_err());
+    }
 
     #[test]
     fn hex_roundtrip() {

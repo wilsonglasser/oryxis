@@ -57,6 +57,8 @@ pub(crate) fn sync_launcher_from_cache() -> Result<PathBuf, PluginError> {
     let dest = launcher_path()?;
     let source = cache::current_binary("mcp")?
         .ok_or_else(|| PluginError::BinaryNotFound(dest.clone()))?;
+    // External clients run the copy with no check of their own.
+    crate::plugins::verify::verify_cached(&source)?;
     let dir = launcher_dir()?;
     std::fs::create_dir_all(&dir)?;
 

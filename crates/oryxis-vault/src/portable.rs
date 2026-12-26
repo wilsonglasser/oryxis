@@ -335,7 +335,11 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
     //   strip its per-signature confirmation.
     // - `auto_lock_minutes` disarms the idle lock; `update_channel` moves
     //   the install to another release strand; `ai_api_url` re-points the
-    //   AI requests (which carry the user's own key) at another endpoint;
+    //   AI requests (which carry the user's own key) at another endpoint,
+    //   and `ai_api_key_audience` would release that key to one;
+    //   `ai_enabled`, `ai_default_mode` and `ai_system_prompt` would turn
+    //   the assistant on, let it run commands unasked and tell it what to
+    //   do;
     //   `terminal_password_autofill` decides when a stored password is
     //   typed into a session.
     // - the four folders this device writes files into decide WHERE a
@@ -373,6 +377,10 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         "auto_lock_minutes",
         "update_channel",
         "ai_api_url",
+        "ai_api_key_audience",
+        "ai_enabled",
+        "ai_default_mode",
+        "ai_system_prompt",
         "terminal_password_autofill",
     ];
     const DENY_EXACT: &[&str] = &[
@@ -1591,6 +1599,9 @@ fn apply_payload(
             continue;
         }
         if setting.key == "ai_api_key" {
+            // The file's key replaces the one the stored audience was for;
+            // the next load ties it to the provider in force.
+            store.set_setting("ai_api_key_audience", "")?;
             store.set_ai_api_key(&setting.value)?;
         } else {
             store.set_setting(&setting.key, &setting.value)?;

@@ -236,7 +236,7 @@ pub enum HostKeyStatus {
     /// Host is known and fingerprint matches, accept silently.
     Known,
     /// Host is known but fingerprint CHANGED, potential MITM.
-    Changed { old_fingerprint: String },
+    Changed { old_key_type: String, old_fingerprint: String },
     /// Host is not known, need to ask the user.
     Unknown,
 }

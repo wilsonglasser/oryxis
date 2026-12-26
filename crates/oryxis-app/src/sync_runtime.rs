@@ -257,8 +257,13 @@ impl Oryxis {
     /// when the spawn finishes; that handler stores the runtime and
     /// returns the `Task::stream` pumping `EngineEvent`s. No-op
     /// (`Task::none`) if the engine is already running (or a spawn is
-    /// in flight) or the vault isn't available.
+    /// in flight) or the vault isn't open: the onboarding has the sync
+    /// toggle on screen before there is a vault, and opening it starts the
+    /// engine then (`finish_vault_open`).
     pub(crate) fn start_sync_engine(&mut self) -> Task<Message> {
+        if !self.sync_round_allowed() {
+            return Task::none();
+        }
         if self.vaults.cur().sync.runtime.is_some() || self.vaults.cur().sync.pending_engine.is_some() {
             return Task::none();
         }

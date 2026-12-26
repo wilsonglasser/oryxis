@@ -94,6 +94,18 @@ fn stamp_build_metadata() {
     let sha = sha.unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=ORYXIS_GIT_SHA={sha}");
 
+    // When that commit was made. A nightly has no version to compare, so
+    // this is how the updater knows one is older than what is running.
+    // 0 (no git around the build) sets no floor.
+    let time = Command::new("git")
+        .args(["show", "-s", "--format=%ct", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    println!("cargo:rustc-env=ORYXIS_COMMIT_TIME={time}");
+
     // Channel: only the nightly workflow sets this; everything else
     // (tagged releases, local builds) is stable.
     let channel = std::env::var("ORYXIS_BUILD_CHANNEL")

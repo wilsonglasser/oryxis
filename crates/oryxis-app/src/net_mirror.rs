@@ -16,9 +16,11 @@
 //!
 //! Trust model: content integrity never depends on the mirror. Fonts
 //! are SHA-256-pinned; plugin binaries and app updates are SHA-256 +
-//! Ed25519 gated against baked-in anchors. A hostile mirror can
-//! withhold updates or replay an older release listing (stale-version
-//! pin), but cannot cause execution of unsigned code.
+//! Ed25519 gated against baked-in anchors, and signed as the product
+//! and version they were published as. A hostile mirror can withhold
+//! updates or replay an older release listing (stale-version pin), but
+//! cannot cause execution of unsigned code or pass an old build off as
+//! a new one.
 //!
 //! Choices: `Auto` goes to GitHub first and falls back to the
 //! project's asset host per request (owner decision 2026-07-11:

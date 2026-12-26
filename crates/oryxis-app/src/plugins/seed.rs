@@ -193,10 +193,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let sk = SigningKey::from_bytes(&DEV_SEED);
         let sig = STANDARD.encode(sk.sign(bytes).to_bytes());
+        let (os, arch) = (crate::plugins::manifest::current_os(), crate::plugins::manifest::current_arch());
         let mut sha: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
         if !sha_ok {
             sha = sha.chars().rev().collect();
         }
+        let claim = oryxis_plugin_protocol::ReleaseClaim {
+            product: provider,
+            version,
+            target: &format!("{os}-{arch}"),
+            sha256: &sha,
+        };
+        let release = STANDARD.encode(sk.sign(&claim.signed_bytes().unwrap()).to_bytes());
         let manifest = serde_json::json!({
             "provider_id": provider,
             "versions": [{
@@ -204,11 +212,12 @@ mod tests {
                 "protocol_versions": oryxis_plugin_protocol::SUPPORTED_PROTOCOL_VERSIONS,
                 "min_app": "0.1.0",
                 "binaries": [{
-                    "os": crate::plugins::manifest::current_os(),
-                    "arch": crate::plugins::manifest::current_arch(),
+                    "os": os,
+                    "arch": arch,
                     "url": "https://example.invalid/never-dialled",
                     "sha256": sha,
                     "signature": sig,
+                    "release": release,
                     "size": bytes.len(),
                 }],
             }],
@@ -279,6 +288,41 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert!(!got[0].activated);
             assert_eq!(cache::current_version("aws").unwrap().as_deref(), Some("0.5.0"));
+        });
+    }
+
+    /// The manifest around a binary is not signed, so whoever serves it can
+    /// relabel one of our own real binaries. None of the labels stick.
+    #[test]
+    fn a_real_binary_under_another_label_is_refused() {
+        if !signing_available() {
+            return;
+        }
+        let relabelled = |from: &str, to: &str| {
+            let seeds = seed_dir("aws", "0.4.0", b"an old aws plugin", true);
+            let path = seeds.path().join("aws.json");
+            let manifest = std::fs::read_to_string(&path).unwrap().replace(from, to);
+            std::fs::write(&path, manifest).unwrap();
+            let cache_root = tempfile::tempdir().unwrap();
+            cache::with_test_root(cache_root.path(), || {
+                import_from(seeds.path(), "1.0.0", oryxis_plugin_protocol::SUPPORTED_PROTOCOL_VERSIONS, &|_: &str| None).len()
+            })
+        };
+        assert_eq!(relabelled("never-dialled", "never-dialled"), 1, "as published");
+        assert_eq!(relabelled("\"0.4.0\"", "\"9.9.9\""), 0, "as a newer version");
+        assert_eq!(relabelled("\"release\"", "\"was_release\""), 0, "with no release signature");
+
+        // As another plugin: the file renamed, its provider id with it.
+        let seeds = seed_dir("aws", "0.4.0", b"an old aws plugin", true);
+        let manifest = std::fs::read_to_string(seeds.path().join("aws.json")).unwrap();
+        std::fs::remove_file(seeds.path().join("aws.json")).unwrap();
+        std::fs::write(seeds.path().join("gcp.json"), manifest.replace("\"aws\"", "\"gcp\"")).unwrap();
+        std::fs::write(seeds.path().join(cache::binary_name("gcp")), b"an old aws plugin").unwrap();
+        let cache_root = tempfile::tempdir().unwrap();
+        cache::with_test_root(cache_root.path(), || {
+            let none = |_: &str| None;
+            assert!(import_from(seeds.path(), "1.0.0", oryxis_plugin_protocol::SUPPORTED_PROTOCOL_VERSIONS, &none).is_empty());
+            assert!(cache::installed_versions("gcp").unwrap().is_empty());
         });
     }
 

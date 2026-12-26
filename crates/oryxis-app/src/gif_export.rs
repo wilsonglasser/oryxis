@@ -18,8 +18,8 @@ pub(crate) const PROVIDER_ID: &str = "gif";
 /// Resolve the plugin binary: a freshly-built `target/debug` sibling
 /// wins in debug builds (the dev loop, mirroring
 /// `PluginProvider::resolve_binary`), otherwise the active cached
-/// version. `None` = not installed, the caller opens the install
-/// modal.
+/// version. `None` = not installed, or not the binary that was signed;
+/// the caller opens the install modal, which replaces it.
 pub(crate) fn resolve_binary() -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     {
@@ -32,7 +32,14 @@ pub(crate) fn resolve_binary() -> Option<PathBuf> {
             }
         }
     }
-    cache::current_binary(PROVIDER_ID).ok().flatten()
+    let binary = cache::current_binary(PROVIDER_ID).ok().flatten()?;
+    match crate::plugins::verify::verify_cached(&binary) {
+        Ok(()) => Some(binary),
+        Err(e) => {
+            tracing::warn!(target = "oryxis::plugins", error = %e, "cached GIF plugin refused");
+            None
+        }
+    }
 }
 
 /// Render `cast_body` to `output` with the plugin at `binary`. Writes

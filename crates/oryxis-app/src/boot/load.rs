@@ -374,7 +374,9 @@ impl Oryxis {
                     tab.chat_mode = mode;
                 }
             }
-            ov.ai.api_key_set = vault.get_ai_api_key().ok().flatten().is_some();
+            crate::ai::adopt_unbound_key(vault, &ov.ai.provider, &ov.ai.api_url);
+            ov.ai.api_key_set =
+                crate::ai::saved_key_for(vault, &ov.ai.provider, &ov.ai.api_url).is_some();
             if let Ok(Some(v)) = vault.get_setting("mcp_server_enabled") {
                 ov.mcp.server_enabled = v == "true";
             }
@@ -1598,25 +1600,11 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("sftp_ask_download_dir") {
                 ov.prefs.sftp_ask_download_dir = v == "true";
             }
-            // The sz picker used to share the SFTP toggle. Read its own
-            // key when present; otherwise inherit the SFTP value a build
-            // before the split wrote, so an existing user keeps the
-            // behaviour they chose, and WRITE it, so the inheritance
-            // happens once: left unwritten, a later change of the SFTP
-            // toggle would silently carry the ZMODEM one along with it at
-            // the next start.
-            ov.prefs.zmodem_ask_download_dir = match vault.get_setting("zmodem_ask_download_dir") {
-                Ok(Some(v)) => v == "true",
-                Ok(None) => {
-                    let inherited = ov.prefs.sftp_ask_download_dir;
-                    let _ = vault.set_setting(
-                        "zmodem_ask_download_dir",
-                        if inherited { "true" } else { "false" },
-                    );
-                    inherited
-                }
-                Err(_) => ov.prefs.sftp_ask_download_dir,
-            };
+            // On unless switched off: any output can open a ZMODEM transfer,
+            // so a file reaches the downloads folder only on the user's word.
+            if let Ok(Some(v)) = vault.get_setting("zmodem_ask_download_dir") {
+                ov.prefs.zmodem_ask_download_dir = v == "true";
+            }
             if let Ok(Some(v)) = vault.get_setting("sftp_console_layout")
                 && let Some(layout) = crate::state::SftpConsoleLayout::from_code(&v)
             {

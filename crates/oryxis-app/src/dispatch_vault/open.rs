@@ -44,7 +44,7 @@ impl Oryxis {
             }
             VaultMessage::VaultSkipPassword => {
                 if let Some(vault) = &mut self.vaults.cur_mut().store {
-                    match vault.open_without_password() {
+                    match vault.create_without_password() {
                         Ok(()) => {
                             self.vaults.cur_mut().vault_ui.state = VaultState::Unlocked;
                             self.vaults.cur_mut().vault_ui.error = None;

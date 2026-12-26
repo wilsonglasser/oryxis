@@ -181,13 +181,53 @@ fn a_cloud_sync_grant_is_sealed_and_named_by_its_transport() {
 
 
 #[test]
+fn opening_a_vault_never_sets_it_up() {
+    // A second handle, as sync opens one, must leave the first-run choice
+    // of a password to the user.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let mut vault = VaultStore::open(&path).unwrap();
+    let mut background = VaultStore::open(&path).unwrap();
+    assert!(matches!(background.open_without_password(), Err(VaultError::Locked)));
+    assert!(!vault.is_initialized());
+    vault.set_master_password("chosen").unwrap();
+    assert!(background.open_without_password().is_err());
+    background.unlock("chosen").unwrap();
+
+    let mut bare = VaultStore::open(dir.path().join("bare.db")).unwrap();
+    bare.create_without_password().unwrap();
+    bare.lock();
+    bare.open_without_password().unwrap();
+}
+
+#[test]
 fn destroy_and_recreate_drops_every_table() {
     let mut vault = unlocked_vault();
     let log_id = Uuid::new_v4();
     let conn_id = Uuid::new_v4();
     vault.create_session_log(&log_id, &conn_id, "host-a").unwrap();
     vault.append_session_data(&log_id, b"sensitive recording", None, false).unwrap();
+    // A host in a folder: one table pointing at a row of another.
+    let group = oryxis_core::models::group::Group::new("folder");
+    vault.save_group(&group).unwrap();
+    let mut conn = Connection::new("host-a", "10.0.0.1");
+    conn.group_id = Some(group.id);
+    vault.save_connection(&conn, None).unwrap();
+    // Mark every table there is: a mark that survives is a table that was
+    // kept, whatever rows it held.
+    let names = |vault: &VaultStore, sql: &str| -> Vec<String> {
+        let mut stmt = vault.db.prepare(sql).unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        rows.collect::<Result<_, _>>().unwrap()
+    };
+    let all = names(&vault, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+    assert!(all.iter().any(|t| t == "chat_messages") && all.iter().any(|t| t == "trusted_proxy_commands"));
+    for table in &all {
+        vault.db.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN survived TEXT;")).unwrap();
+    }
     vault.destroy_and_recreate().unwrap();
+    let kept = names(&vault, "SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%survived%'");
+    assert!(kept.is_empty(), "survived destroy_and_recreate: {kept:?}");
     // No table created by create_tables may carry surviving rows.
     let mut stmt = vault
         .db

@@ -1,0 +1,98 @@
+# Adds release signatures to what is already published: the newest app
+# release and every binary in the plugin catalog.
+#
+# The release workflows sign what they publish. This one exists for what
+# came before release signatures did (0.24.1, aws 0.1.0, ...). An app that
+# asks for them refuses to install a plugin whose catalog row has none, and
+# to go back from a nightly to a release that has none, so RUN IT ONCE,
+# RIGHT AFTER THE CODE THAT ASKS FOR THEM REACHES MAIN AND BEFORE A RELEASE
+# IS TAGGED WITH IT. Running it again changes nothing. Apps from before
+# release signatures ignore the extra field and files.
+name: Sign published releases
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tags: ${{ steps.publish.outputs.tags }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: dtolnay/rust-toolchain@stable
+      # Its own step: build scripts and proc macros must not see the key.
+      - name: Build signer
+        run: cargo build --locked --release -p oryxis-plugin-signer
+      - name: Fetch
+        run: .github/scripts/sign_published.sh fetch "$(gh release view --json tagName --jq .tagName)"
+      - name: Sign
+        env:
+          ORYXIS_SIGNING_KEY: ${{ secrets.ORYXIS_SIGNING_KEY }}
+        run: |
+          .github/scripts/sign_published.sh sign
+          .github/scripts/sign_published.sh check
+      # Over the deploy key, like the release workflows' catalog commit:
+      # the main ruleset rejects a push from the Actions bot.
+      - name: Commit the plugin catalog
+        env:
+          DEPLOY_KEY: ${{ secrets.THEMES_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          hosts="$(mktemp)"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts"
+          git clone --depth 1 --branch main \
+            "git@github.com:$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/catalog"
+          cp plugins/*.json "$RUNNER_TEMP/catalog/plugins/"
+          cd "$RUNNER_TEMP/catalog"
+          if [ -z "$(git status --porcelain -- plugins)" ]; then
+            echo "catalog already signed"
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins
+          git commit -m "chore(plugins): add release signatures to the catalog"
+          git push
+      # The release assets feed the download mirror and the app's fallback
+      # to the release API.
+      - name: Upload to the releases
+        id: publish
+        run: |
+          set -euo pipefail
+          app="$(cat work/app.tag)"
+          gh release upload "$app" work/app/*.release.sig --clobber
+          tags=("$app")
+          for catalog in plugins/*.json; do
+            tag="$(jq -r '"\(.provider_id)-v\(.versions | max_by(.version | split(".") | map(tonumber)) | .version)"' "$catalog")"
+            gh release upload "$tag" "$catalog" --clobber
+            tags+=("$tag")
+          done
+          echo "tags=$(jq -cn '$ARGS.positional' --args "${tags[@]}")" >> "$GITHUB_OUTPUT"
+
+  mirror:
+    name: Publish to download mirror
+    needs: [sign]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        tag: ${{ fromJSON(needs.sign.outputs.tags) }}
+    uses: ./.github/workflows/publish-mirror.yml
+    with:
+      tag: ${{ matrix.tag }}
+    secrets: inherit

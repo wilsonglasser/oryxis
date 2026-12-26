@@ -137,6 +137,8 @@ pub struct Connection {
     /// default (older boxes, some `mc` / curses setups).
     #[serde(default)]
     pub terminal_type: Option<String>,
+    /// Reachable through the MCP server. Off until the user turns it on:
+    /// turning the server on must not hand every saved host to its client.
     pub mcp_enabled: bool,
     pub last_used: Option<chrono::DateTime<chrono::Utc>>,
     pub created_at: chrono::DateTime<chrono::Utc>,
@@ -181,7 +183,7 @@ pub struct Connection {
     pub x11_forwarding: bool,
     /// Opt-in agentless resource monitoring for this host (issue #83):
     /// the terminal sidebar's Monitor tab polls `/proc` over the live
-    /// session. Off by default, unlike `mcp_enabled`: monitoring costs a
+    /// session. Off by default: monitoring costs a
     /// recurring probe, so it is never enabled behind the user's back.
     /// `#[serde(default)]` so payloads written before this field (sync
     /// peers, older exports) still deserialize.
@@ -468,7 +470,7 @@ impl Connection {
             tags: Vec::new(),
             notes: None,
             color: None,
-            mcp_enabled: true,
+            mcp_enabled: false,
             last_used: None,
             created_at: now,
             updated_at: now,

@@ -772,21 +772,29 @@ jobs:
         with:
           name: oryxis-windows-aarch64
 
-      # Detached Ed25519 signature per asset (`<asset>.sig`, base64).
-      # The auto-updater verifies the downloaded artifact against the
-      # baked-in PROD_PUBKEY before launching it, so every published
-      # asset must carry its signature.
+      # Two Ed25519 signatures per asset. `<asset>.release.sig` holds the
+      # version and a signature over the version, the file name and the
+      # hash: the auto-updater checks it against the baked-in PROD_PUBKEY
+      # and against the version it offered, so an old asset cannot be
+      # served as a new one. `<asset>.sig`, over the bytes alone, is what
+      # apps before it read. (The `.sig` in both names matters: those
+      # apps skip it when they look for their installer.)
       - uses: dtolnay/rust-toolchain@stable
+      # Its own step: build scripts and proc macros must not see the key.
+      - name: Build signer
+        run: cargo build --locked --release -p oryxis-plugin-signer
       - name: Sign release assets
         env:
           ORYXIS_SIGNING_KEY: ${{ secrets.ORYXIS_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          cargo build --locked --release -p oryxis-plugin-signer
+          VERSION="${GITHUB_REF_NAME#v}"
           for f in oryxis-*; do
             case "$f" in *.sig) continue ;; esac
-            ./target/release/oryxis-plugin-signer sign "$f" > "$f.signinfo"
+            ./target/release/oryxis-plugin-signer sign "$f" \
+              --product oryxis --version "$VERSION" --target "$(basename "$f")" > "$f.signinfo"
             grep '^signature_b64' "$f.signinfo" | awk '{print $3}' > "$f.sig"
+            echo "$VERSION $(grep '^release_b64' "$f.signinfo" | awk '{print $3}')" > "$f.release.sig"
             rm "$f.signinfo"
           done
 
@@ -948,18 +956,23 @@ jobs:
           pack windows-aarch64 windows aarch64 oryxis-windows-aarch64.zip zip
           ls -la oryxis-offline-*
 
-      # The same detached Ed25519 signature every other asset carries.
+      # The same two signatures every other asset carries.
       - uses: dtolnay/rust-toolchain@stable
+      # Its own step: build scripts and proc macros must not see the key.
+      - name: Build signer
+        run: cargo build --locked --release -p oryxis-plugin-signer
       - name: Sign the bundles
         env:
           ORYXIS_SIGNING_KEY: ${{ secrets.ORYXIS_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          cargo build --locked --release -p oryxis-plugin-signer
+          VERSION="${GITHUB_REF_NAME#v}"
           for f in oryxis-offline-*; do
             case "$f" in *.sig) continue ;; esac
-            ./target/release/oryxis-plugin-signer sign "$f" > "$f.signinfo"
+            ./target/release/oryxis-plugin-signer sign "$f" \
+              --product oryxis --version "$VERSION" --target "$(basename "$f")" > "$f.signinfo"
             grep '^signature_b64' "$f.signinfo" | awk '{print $3}' > "$f.sig"
+            echo "$VERSION $(grep '^release_b64' "$f.signinfo" | awk '{print $3}')" > "$f.release.sig"
             rm "$f.signinfo"
           done
 
