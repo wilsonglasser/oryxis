@@ -658,6 +658,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Modo de desempenho",
         "performance_mode_desc" => "Troca refinamentos visuais por velocidade em renderização lenta ou por software. Desliga o realce ao vivo de palavras / URLs / IPs no terminal e o gradiente da aba ativa. O mascaramento do Modo Privacidade não é afetado.",
         "perf_mode_auto_toast" => "O modo de desempenho foi ativado automaticamente para esta placa de vídeo. Você pode desligá-lo em Configurações > Interface.",
+        "renderer_fell_back" => "A renderização gráfica falhou, então o Oryxis está usando um modo mais seguro e mais lento. Você pode mudar isso em Configurações > Interface.",
         "elevated_drops_blocked" => "Rodando como administrador, o Windows bloqueia arrastar arquivos do Explorer para cá. Copie-os no Explorer e cole aqui.",
         "perf_overlay" => "HUD de desempenho do terminal",
         "perf_overlay_desc" => "Mostra um pequeno medidor de tempo de quadro e FPS no canto de cada terminal, para diagnosticar lentidão de renderização. Anexe uma captura de tela ao relatar um problema de desempenho.",

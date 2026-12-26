@@ -664,6 +664,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Performans modu",
         "performance_mode_desc" => "Yavaş veya yazılım tabanlı işlemede görsel ayrıntıları hıza takas eder. Terminaldeki canlı anahtar sözcük / URL / IP vurgulamasını ve etkin sekme geçişini kapatır. Gizlilik Modu maskeleme bundan etkilenmez.",
         "perf_mode_auto_toast" => "Bu grafik donanımı için performans modu otomatik olarak etkinleştirildi. Ayarlar > Arayüz bölümünden kapatabilirsiniz.",
+        "renderer_fell_back" => "Grafik işleme çöktü, bu yüzden Oryxis artık daha güvenli ve daha yavaş bir mod kullanıyor. Ayarlar > Arayüz bölümünden değiştirebilirsiniz.",
         "elevated_drops_blocked" => "Yönetici olarak çalıştığı için Windows, Dosya Gezgini'nden dosya sürüklemeyi engelliyor. Dosyaları Dosya Gezgini'nde kopyalayıp buraya yapıştırın.",
         "perf_overlay" => "Terminal performans göstergesi",
         "perf_overlay_desc" => "İşleme yavaşlığını teşhis etmek için her terminalin köşesinde küçük bir kare süresi ve FPS göstergesi çizer. Bir performans sorunu bildirirken ekran görüntüsü ekleyin.",

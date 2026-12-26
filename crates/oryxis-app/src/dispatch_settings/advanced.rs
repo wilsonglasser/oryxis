@@ -50,10 +50,14 @@ impl Oryxis {
             }
             SettingsMessage::SettingRendererBackendChanged(mode) => {
                 // No-op if the pick didn't change (re-selecting the same
-                // option shouldn't nag about a restart).
-                if mode == self.device_prefs.renderer_backend {
+                // option shouldn't nag about a restart), unless a crash has
+                // the app on another one: then it asks for the pick again.
+                if mode == self.device_prefs.renderer_backend
+                    && crate::renderer_fallback::kept().is_none()
+                {
                     return Ok(Task::none());
                 }
+                crate::renderer_fallback::forget();
                 self.device_prefs.renderer_backend = mode.clone();
                 self.persist_setting("renderer_backend", &mode);
                 // The backend is read once at process start, so the change

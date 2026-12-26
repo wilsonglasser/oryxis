@@ -92,6 +92,7 @@ pub const DEVICE_KEYS: &[&str] = &[
     "minimize_to_tray",
     // One renderer, one log per process.
     "renderer_backend",
+    "renderer_fallback",
     "perf_overlay",
     "debug_logging",
     // One codec file on this disk, downloaded from Cisco for this

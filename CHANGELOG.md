@@ -27,6 +27,8 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Pasting into the AI chat or another sidebar field no longer pastes into the terminal as well.
 - Copy and Select All in the AI chat or another text field act on that field, instead of selecting and copying the whole terminal.
 - Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).
+- Changing the graphics renderer and choosing "Restart now" applies it: going from Software to Automatic restarted into Software again, with the setting saying Automatic (#324).
+- A graphics crash no longer moves the app to the OpenGL or Software renderer for good: it is kept only when the renderer cannot start, and until the next update. The app says so when it happens, and a crash outside the graphics code does not open a second window.
 
 ## [0.24.1] - 2026-12-14
 

@@ -664,6 +664,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Tryb wydajności",
         "performance_mode_desc" => "Wymienia efekty wizualne na szybkość przy wolnym lub programowym renderowaniu. Wyłącza podświetlanie słów / adresów URL / IP w terminalu na żywo oraz gradient aktywnej karty. Nie wpływa na maskowanie Trybu prywatności.",
         "perf_mode_auto_toast" => "Tryb wydajności został włączony automatycznie dla tej karty graficznej. Możesz go wyłączyć w Ustawienia > Interfejs.",
+        "renderer_fell_back" => "Renderowanie grafiki uległo awarii, więc Oryxis używa teraz bezpieczniejszego, wolniejszego trybu. Możesz go zmienić w Ustawienia > Interfejs.",
         "elevated_drops_blocked" => "Przy uruchomieniu jako administrator Windows blokuje przeciąganie plików z Eksploratora. Skopiuj je w Eksploratorze i wklej tutaj.",
         "perf_overlay" => "HUD wydajności terminala",
         "perf_overlay_desc" => "Wyświetla mały wskaźnik czasu klatki i FPS w rogu każdego terminala, aby diagnozować spowolnienia renderowania. Dołącz zrzut ekranu podczas zgłaszania problemu z wydajnością.",

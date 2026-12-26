@@ -201,6 +201,7 @@ impl Oryxis {
         unlock_tasks.extend(self.unlock_fetch_tasks());
         // Explorer's drags refused to an elevated process: said once.
         self.say_explorer_drops_blocked();
+        self.say_renderer_fell_back();
         // One-time performance-mode auto-enable notice.
         unlock_tasks.push(self.take_perf_mode_toast_task());
         // Bring the ssh-agent up if the user left it on.

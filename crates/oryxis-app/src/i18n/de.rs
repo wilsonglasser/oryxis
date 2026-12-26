@@ -663,6 +663,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Leistungsmodus",
         "performance_mode_desc" => "Tauscht optische Feinheiten gegen Geschwindigkeit bei langsamem oder Software-Rendering. Schaltet die Live-Hervorhebung von Wörtern / URLs / IPs im Terminal und den Farbverlauf des aktiven Tabs ab. Die Maskierung des Datenschutzmodus bleibt unberührt.",
         "perf_mode_auto_toast" => "Der Leistungsmodus wurde für diese Grafikhardware automatisch aktiviert. Sie können ihn unter Einstellungen > Oberfläche abschalten.",
+        "renderer_fell_back" => "Die Grafikausgabe ist abgestürzt, daher nutzt Oryxis jetzt einen sichereren, langsameren Modus. Sie können ihn unter Einstellungen > Oberfläche ändern.",
         "elevated_drops_blocked" => "Als Administrator ausgeführt, blockiert Windows das Hineinziehen von Dateien aus dem Explorer. Kopieren Sie sie im Explorer und fügen Sie sie hier ein.",
         "perf_overlay" => "Terminal-Leistungsanzeige",
         "perf_overlay_desc" => "Zeigt eine kleine Bildzeit- und FPS-Anzeige in der Ecke jedes Terminals, um Rendering-Verzögerungen zu diagnostizieren. Hängen Sie beim Melden eines Leistungsproblems einen Screenshot an.",
