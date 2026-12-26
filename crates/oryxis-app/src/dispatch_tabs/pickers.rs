@@ -46,6 +46,7 @@ impl Oryxis {
                 self.new_tab_picker_group = None;
                 self.new_tab_picker_search.clear();
             }
+            TabsMessage::NewTabPickerScrolled(y) => self.new_tab_picker_scroll = y,
             TabsMessage::NewTabPickerSearchChanged(v) => {
                 self.new_tab_picker_search = v;
             }

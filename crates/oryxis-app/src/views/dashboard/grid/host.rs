@@ -2,21 +2,6 @@
 
 use super::*;
 impl Oryxis {
-    /// Host cards for the dashboard grid, in the resolved display order.
-    pub(crate) fn dashboard_host_cards(&self) -> Vec<(Element<'_, Message>, Color, DashNavItem)> {
-        let host_order = self.dashboard_host_order();
-        // One terms pass for every card: the redactor below runs per
-        // label and must not rebuild the hostname list per row.
-        let privacy_terms = self.privacy_terms();
-        host_order
-            .into_iter()
-            .map(|idx| {
-                let (element, color) = self.dashboard_host_card(idx, &privacy_terms);
-                (element, color, DashNavItem::Host(idx))
-            })
-            .collect()
-    }
-
     /// The card's second line while a search is only answered by the
     /// host's note: the matching line, so the card says why it is there.
     /// Privacy Mode redacts it like the label, with the same hover reveal.

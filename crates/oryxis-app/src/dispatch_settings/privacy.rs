@@ -42,6 +42,13 @@ impl Oryxis {
         self.privacy_active_for_override(conn.privacy_mode)
     }
 
+    /// Whether anything can be masked at all: the global mode, or a host
+    /// that turns it on for itself. The session override settles both.
+    pub(crate) fn privacy_active_somewhere(&self) -> bool {
+        self.privacy_global_active()
+            || self.vaults.cur().connections.iter().any(|c| self.privacy_active(c))
+    }
+
     /// The same resolution against a bare per-host override, for
     /// surfaces that hold one without a `Connection` behind it (the
     /// host editor's form, which is describing a row it has not
@@ -63,7 +70,15 @@ impl Oryxis {
     /// `root` readable; the always-mask list adds arbitrary literals
     /// (company names, internal domains). Very short terms are dropped,
     /// masking every "web" in sight would be noise, not privacy.
+    ///
+    /// Empty while Privacy Mode is active nowhere: every consumer masks
+    /// only behind `privacy_active` or one of its variants, so nothing
+    /// would read them, and the tab strip, the status bar and the terminal
+    /// each ask on every view (44% of a key press with 2,000 hosts).
     pub(crate) fn privacy_terms(&self) -> Vec<String> {
+        if !self.privacy_active_somewhere() {
+            return Vec::new();
+        }
         // Per-class gates (issue #78 block 1): a disabled hostnames /
         // usernames class drops those derived values here, at the
         // source, so every terms consumer (terminal spans, display

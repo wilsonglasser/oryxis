@@ -210,7 +210,7 @@ impl Oryxis {
         use crate::app::{DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS};
         use crate::state::{TerminalTab, View};
         use std::sync::Mutex;
-        use tokio_stream::wrappers::UnboundedReceiverStream;
+        use tokio_stream::wrappers::ReceiverStream;
 
         match oryxis_terminal::widget::TerminalState::new_with_command(
             DEFAULT_TERM_COLS as u16,
@@ -300,7 +300,7 @@ impl Oryxis {
                     );
                     let _ = vault.add_log(&entry);
                 }
-                let stream = UnboundedReceiverStream::new(rx);
+                let stream = ReceiverStream::new(rx);
                 Task::batch(vec![
                     self.tab_scroll_to_active(),
                     // When the plugin process exits the stream closes;

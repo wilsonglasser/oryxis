@@ -154,6 +154,7 @@ impl Oryxis {
                 | TabsMessage::NewTabPickerOpenGroup(..)
                 | TabsMessage::NewTabPickerBack
                 | TabsMessage::NewTabPickerSearchChanged(..)
+                | TabsMessage::NewTabPickerScrolled(..)
                 | TabsMessage::NewTabPickerSubmit
                 | TabsMessage::PickLocalShell
                 | TabsMessage::ShowTabJump

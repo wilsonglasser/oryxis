@@ -1485,7 +1485,7 @@ impl SshEngine {
         key_material: Option<KeyMaterial<'_>>,
         cols: u32,
         rows: u32,
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), SshError> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), SshError> {
         // Apply the same per-phase timeouts the public 2-step API uses
         //, single-call connects via `connect_with_resolver` were
         // bypassing them, leaving auth/session free to hang on the OS

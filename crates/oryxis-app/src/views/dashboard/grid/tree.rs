@@ -32,6 +32,8 @@ const ROW_ICON: f32 = 22.0;
 /// a shrink Row collapses in the iced flex pass, which zeroed whole
 /// rows out of the layout).
 const ROW_H: f32 = 26.0;
+/// A whole dense row: the content and the button's padding around it.
+pub(super) const TREE_ROW_H: f32 = ROW_H + 8.0;
 
 /// What sits in a row's leading slot and its trailing idle slot.
 enum TreeLead {
@@ -67,34 +69,35 @@ pub(crate) enum TreeEntry<'a> {
     Host { idx: usize, depth: usize },
 }
 
+impl TreeEntry<'_> {
+    pub(super) fn nav(&self) -> DashNavItem {
+        match self {
+            Self::Folder { group, .. } | Self::Dynamic { group, .. } => DashNavItem::Group(group.id),
+            Self::Session { idx, .. } => DashNavItem::SessionGroup(*idx),
+            Self::Host { idx, .. } => DashNavItem::Host(*idx),
+        }
+    }
+}
+
 impl Oryxis {
-    /// Every row of the tree, top to bottom, as the same
-    /// `(element, color, DashNavItem)` tuples the grid emits.
-    pub(crate) fn dashboard_tree_cards(&self) -> Vec<(Element<'_, Message>, Color, DashNavItem)> {
-        let privacy_terms = self.privacy_terms();
-        self.dashboard_tree_entries()
-            .into_iter()
-            .map(|entry| match entry {
-                TreeEntry::Folder { group, count_text, brand, expanded, depth } => {
-                    let (el, color) =
-                        self.dash_tree_folder_row(group, count_text, brand, expanded, depth);
-                    (el, color, DashNavItem::Group(group.id))
-                }
-                TreeEntry::Dynamic { group, query, depth } => {
-                    let (el, color) = self.dash_tree_dynamic_group_row(group, query, depth);
-                    (el, color, DashNavItem::Group(group.id))
-                }
-                TreeEntry::Session { idx, depth } => {
-                    let (el, color) =
-                        self.dash_tree_session_row(idx, &self.vaults.cur().session_groups[idx], depth);
-                    (el, color, DashNavItem::SessionGroup(idx))
-                }
-                TreeEntry::Host { idx, depth } => {
-                    let (el, color) = self.dash_tree_host_row(idx, &privacy_terms, depth);
-                    (el, color, DashNavItem::Host(idx))
-                }
-            })
-            .collect()
+    /// One row of the tree, with the colour the grid's cards carry.
+    pub(super) fn dashboard_tree_row<'a>(
+        &'a self,
+        entry: &TreeEntry<'a>,
+        privacy_terms: &[String],
+    ) -> (Element<'a, Message>, Color) {
+        match *entry {
+            TreeEntry::Folder { group, ref count_text, brand, expanded, depth } => {
+                self.dash_tree_folder_row(group, count_text.clone(), brand, expanded, depth)
+            }
+            TreeEntry::Dynamic { group, query, depth } => {
+                self.dash_tree_dynamic_group_row(group, query, depth)
+            }
+            TreeEntry::Session { idx, depth } => {
+                self.dash_tree_session_row(idx, &self.vaults.cur().session_groups[idx], depth)
+            }
+            TreeEntry::Host { idx, depth } => self.dash_tree_host_row(idx, privacy_terms, depth),
+        }
     }
 
     /// The host rows of the tree, as indices into `self.vaults.cur().connections`,
@@ -114,7 +117,7 @@ impl Oryxis {
     /// The walk behind both of the above: every entry of the tree, top
     /// to bottom, with the filters, the search and the fold state
     /// applied.
-    fn dashboard_tree_entries(&self) -> Vec<TreeEntry<'_>> {
+    pub(super) fn dashboard_tree_entries(&self) -> Vec<TreeEntry<'_>> {
         let search_lower = self.cur_nav().host_search.to_lowercase();
         let searching = !search_lower.trim().is_empty();
         // Provider hiding, counts, brand inference and the filter
@@ -836,8 +839,11 @@ impl Oryxis {
                     .center_y(Length::Fixed(ROW_H))
                     .boxed()
             }
+            // As tall as the guides, so a root level leaf, which has none,
+            // is no shorter than the rest: the walk is windowed on one
+            // row height.
             TreeLead::Drill | TreeLead::Leaf => {
-                Space::new().width(LEAD).boxed()
+                Space::new().width(LEAD).height(ROW_H).boxed()
             }
         };
         cells.push(lead_el);

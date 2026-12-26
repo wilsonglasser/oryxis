@@ -56,11 +56,11 @@ impl Oryxis {
         &mut self,
         pane_id: Uuid,
         exited: Option<tokio::sync::oneshot::Receiver<Option<oryxis_terminal::ChildExit>>>,
-        rx: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+        rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) -> Task<Message> {
         // Both streams are about `pane_id`: they run in the window that
         // shows the pane's tab when they arrive (`Message::ForPane`).
-        let output = Task::stream(tokio_stream::wrappers::UnboundedReceiverStream::new(rx))
+        let output = Task::stream(tokio_stream::wrappers::ReceiverStream::new(rx))
             .map(move |bytes| {
                 Message::ForPane(
                     pane_id,
