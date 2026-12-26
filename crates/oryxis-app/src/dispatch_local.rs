@@ -136,7 +136,7 @@ impl Oryxis {
         pick: &LocalPick,
     ) -> oryxis_terminal::widget::TerminalResult<(
         TerminalState,
-        tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+        tokio::sync::mpsc::Receiver<Vec<u8>>,
     )> {
         let cwd = Self::local_cwd(conn);
         let env = Self::local_env(conn);

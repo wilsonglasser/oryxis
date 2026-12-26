@@ -1,5 +1,5 @@
 //! Live Telnet session, mirroring `oryxis_ssh::SshSession`'s surface
-//! (`write` / `resize` / `is_alive` / `close` plus an unbounded output
+//! (`write` / `resize` / `is_alive` / `close` plus a bounded output
 //! receiver) so the terminal pane can hold either transport behind one
 //! enum without caring which protocol is underneath.
 
@@ -14,6 +14,10 @@ use tokio::sync::mpsc;
 
 use crate::autologin::AutoLogin;
 use crate::negotiation::{Negotiator, encode_input, escape_iac};
+
+/// How many reads (8 KB each at most) wait for the app before the reader
+/// stops taking more from the socket.
+const OUTPUT_QUEUE: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TelnetError {
@@ -147,7 +151,7 @@ impl TelnetSession {
     /// its own copy of the reader / writer.
     pub async fn connect(
         config: TelnetConfig,
-    ) -> Result<(TelnetSession, mpsc::UnboundedReceiver<Vec<u8>>), TelnetError> {
+    ) -> Result<(TelnetSession, mpsc::Receiver<Vec<u8>>), TelnetError> {
         let stream = Self::dial(&config).await?;
         match config.tls {
             Some(tls) => {
@@ -212,7 +216,7 @@ impl TelnetSession {
         mut read_half: R,
         mut write_half: W,
         config: TelnetConfig,
-    ) -> (TelnetSession, mpsc::UnboundedReceiver<Vec<u8>>)
+    ) -> (TelnetSession, mpsc::Receiver<Vec<u8>>)
     where
         R: tokio::io::AsyncRead + Unpin + Send + 'static,
         W: tokio::io::AsyncWrite + Unpin + Send + 'static,
@@ -237,7 +241,9 @@ impl TelnetSession {
             .and_then(|n| encoding_rs::Encoding::for_label(n.as_bytes()))
             .filter(|e| *e != encoding_rs::UTF_8);
 
-        let (output_tx, output_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        // Bounded, so a server that prints faster than the terminal draws
+        // waits on the socket instead of piling up in memory.
+        let (output_tx, output_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE);
         let (writer_tx, mut writer_rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let (resize_tx, mut resize_rx) = mpsc::unbounded_channel::<(u16, u16)>();
         // Raw protocol bytes (negotiation replies), written verbatim.
@@ -332,7 +338,7 @@ impl TelnetSession {
                     // encoding apply, exactly as if the user typed it.
                     let _ = autologin_tx.send(line);
                 }
-                if output_tx.send(out).is_err() {
+                if output_tx.send(out).await.is_err() {
                     break;
                 }
             }

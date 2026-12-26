@@ -1,5 +1,9 @@
 use super::*;
 
+/// How many batches of terminal output (64 KB each at most) wait for the
+/// app before the reader stops taking more from the channel.
+const OUTPUT_QUEUE: usize = 16;
+
 impl SshEngine {
 
     /// Execute a command without PTY (non-interactive) and return the output.
@@ -89,7 +93,7 @@ impl SshEngine {
         transport: Arc<super::SshTransport>,
         cols: u32,
         rows: u32,
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), SshError> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), SshError> {
         if !transport.looks_healthy() {
             return Err(SshError::Channel(
                 "connection is not answering; dial a fresh one".into(),
@@ -129,7 +133,7 @@ impl SshEngine {
         cols: u32,
         rows: u32,
         pf_listeners: Vec<(PortForward, ForwardListener)>,
-    ) -> Result<(SshSession, mpsc::UnboundedReceiver<Vec<u8>>), PtyOpenFailure> {
+    ) -> Result<(SshSession, mpsc::Receiver<Vec<u8>>), PtyOpenFailure> {
         let budget = self.session_timeout;
         let deadline = tokio::time::Instant::now() + budget;
 
@@ -285,9 +289,12 @@ impl SshEngine {
         channel: russh::Channel<russh::client::Msg>,
         pf_listeners: Vec<(PortForward, ForwardListener)>,
         term_fallback: Option<TermFallback>,
-    ) -> (SshSession, mpsc::UnboundedReceiver<Vec<u8>>) {
-        // I/O bridging
-        let (output_tx, output_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    ) -> (SshSession, mpsc::Receiver<Vec<u8>>) {
+        // I/O bridging. The output side is bounded: a remote that prints
+        // faster than the terminal draws then waits, through the channel's
+        // own receive window, instead of piling up here, where Ctrl+C
+        // would only be seen once the whole pile was drawn.
+        let (output_tx, output_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE);
         let (writer_tx, mut writer_rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let (resize_tx, mut resize_rx) = mpsc::unbounded_channel::<(u16, u16)>();
 
@@ -382,7 +389,7 @@ impl SshEngine {
                                 }
                                 None => b,
                             };
-                            if output_tx.send(out).is_err() {
+                            if output_tx.send(out).await.is_err() {
                                 break;
                             }
                         }

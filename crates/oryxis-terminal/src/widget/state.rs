@@ -96,7 +96,7 @@ impl TerminalState {
         cols: u16,
         rows: u16,
         cwd: Option<&str>,
-    ) -> TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         Self::new_with_env(cols, rows, cwd, &[])
     }
@@ -108,7 +108,7 @@ impl TerminalState {
         rows: u16,
         cwd: Option<&str>,
         env: &[(String, String)],
-    ) -> TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         let backend = TerminalBackend::new(cols, rows);
         let (pty, rx) =
@@ -126,7 +126,7 @@ impl TerminalState {
         program: &str,
         args: &[String],
         cwd: Option<&str>,
-    ) -> TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         Self::new_with_command_env(cols, rows, program, args, cwd, &[])
     }
@@ -140,7 +140,7 @@ impl TerminalState {
         args: &[String],
         cwd: Option<&str>,
         env: &[(String, String)],
-    ) -> TerminalResult<(Self, mpsc::UnboundedReceiver<Vec<u8>>)>
+    ) -> TerminalResult<(Self, mpsc::Receiver<Vec<u8>>)>
     {
         let backend = TerminalBackend::new(cols, rows);
         let (pty, rx) = PtyHandle::spawn_command(
@@ -163,7 +163,7 @@ impl TerminalState {
         args: &[String],
         cwd: Option<&str>,
         env: &[(String, String)],
-    ) -> TerminalResult<mpsc::UnboundedReceiver<Vec<u8>>> {
+    ) -> TerminalResult<mpsc::Receiver<Vec<u8>>> {
         let (pty, rx) = PtyHandle::spawn_command(
             self.cols(), self.rows(), program, args, cwd, env, &self.backend.event_proxy,
         )?;
