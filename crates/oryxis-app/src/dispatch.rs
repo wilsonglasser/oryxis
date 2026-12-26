@@ -51,6 +51,7 @@ impl Oryxis {
     /// left.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.update_here(message);
+        self.settle_output_pace();
         let vault = self.vaults.current_id();
         task.map(move |m| m.on_vault(vault))
     }

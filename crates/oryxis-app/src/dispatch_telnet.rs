@@ -230,7 +230,7 @@ impl Oryxis {
         // the pane's tab when it arrives (`Message::ForPane`).
         Task::batch(vec![
             self.tab_scroll_to_active(),
-            Task::stream(stream).map(move |m| Message::ForPane(pane_id, Box::new(m))),
+            self.pane_session_task(pane_id, stream),
         ])
     }
 
@@ -289,6 +289,6 @@ impl Oryxis {
             },
         );
 
-        Task::stream(stream).map(move |m| Message::ForPane(pane_id, Box::new(m)))
+        self.pane_session_task(pane_id, stream)
     }
 }

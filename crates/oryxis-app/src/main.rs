@@ -113,6 +113,7 @@ mod mcp_install;
 mod messages;
 mod mime_types;
 mod os_icon;
+mod output_pace;
 // MSIX / Microsoft Store container probe. Gates the self-updater and
 // the explicit AppUserModelID, both of which are wrong inside a package.
 mod packaged;
