@@ -5367,8 +5367,8 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 
 [[package]]
 name = "naga"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -5392,8 +5392,8 @@ dependencies = [
 
 [[package]]
 name = "naga-types"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap 2.14.2",
@@ -6805,7 +6805,8 @@ dependencies = [
 [[package]]
 name = "pageant"
 version = "0.2.5"
-source = "git+https://github.com/wilsonglasser/russh?branch=oryxis#abb97cf345c21bc1fcfab0e3200211814fc4b1db"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0bc922d9aa8cfcf598de27b3c6122cb2eeda9d6fe71527a22ebcb7f633540ff"
 dependencies = [
  "base16ct",
  "byteorder",
@@ -8147,8 +8148,9 @@ dependencies = [
 
 [[package]]
 name = "russh"
-version = "0.66.1"
-source = "git+https://github.com/wilsonglasser/russh?branch=oryxis#abb97cf345c21bc1fcfab0e3200211814fc4b1db"
+version = "0.67.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40833aaf5f9a97e05238fc541e7439389c61588b5b9249bc74bf93e13821b50f"
 dependencies = [
  "aes 0.9.3",
  "aws-lc-rs",
@@ -8178,6 +8180,7 @@ dependencies = [
  "hmac",
  "inout 0.2.5",
  "keccak",
+ "libc",
  "log",
  "md5",
  "ml-kem",
@@ -8217,8 +8220,9 @@ dependencies = [
 
 [[package]]
 name = "russh-cryptovec"
-version = "0.66.0"
-source = "git+https://github.com/wilsonglasser/russh?branch=oryxis#abb97cf345c21bc1fcfab0e3200211814fc4b1db"
+version = "0.66.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5f36f9894959e0e6a49b09c20acbb77edcf651d34640925c934bd21ff1b13d6"
 dependencies = [
  "log",
  "nix 0.31.3",
@@ -8249,7 +8253,8 @@ dependencies = [
 [[package]]
 name = "russh-util"
 version = "0.66.0"
-source = "git+https://github.com/wilsonglasser/russh?branch=oryxis#abb97cf345c21bc1fcfab0e3200211814fc4b1db"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39f57502a1b07a682f5591d8b3d89cccbd88c7d0984cc777d5f12295cad55603"
 dependencies = [
  "tokio",
  "wasm-bindgen",
@@ -9155,9 +9160,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-cipher"
-version = "0.4.0-rc.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10ea83b52338eaa0a55ee94b6bbb09d37c578f2d81879b4e9a80f759e11d415e"
+checksum = "42f7ada35b05fb4161cf275217828f28a54a3969e6b9abcac53a7d2c3c2a3e19"
 dependencies = [
  "aead 0.6.1",
  "aes 0.9.3",
@@ -9172,10 +9177,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "ssh-encoding"
-version = "0.4.0-rc.2"
+name = "ssh-derive"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eba1ca56f98e11d505435cff13941addebb68aa2a324e74cb17101897bc4db6e"
+checksum = "1f3ee6c86c2c0ca12fb0d6e0ab534b17fb477ea4a9c80444b5c029f801b925fe"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
+name = "ssh-encoding"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb8f66132fd504638c9d9ac637c076e8bf1f2a7f08b5a4391e420cf032f607b0"
 dependencies = [
  "base64ct",
  "bytes",
@@ -9183,18 +9199,20 @@ dependencies = [
  "ctutils",
  "digest 0.11.3",
  "pem-rfc7468",
+ "ssh-derive",
  "zeroize",
 ]
 
 [[package]]
 name = "ssh-key"
-version = "0.7.0-rc.13"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ab2552014ed24ac5428e40ff546eb8eab78bd5107899295de1811fde40823da"
+checksum = "4d3568b7d177c15e3bfe93292648d8178e02069367a4a59721a921e98b993260"
 dependencies = [
  "argon2",
  "bcrypt-pbkdf",
  "ctutils",
+ "curve25519-dalek",
  "ed25519-dalek",
  "hex",
  "hmac",
@@ -10684,8 +10702,8 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "wgpu"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
@@ -10713,8 +10731,8 @@ dependencies = [
 
 [[package]]
 name = "wgpu-core"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -10746,32 +10764,32 @@ dependencies = [
 
 [[package]]
 name = "wgpu-core-deps-apple"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "wgpu-hal",
 ]
 
 [[package]]
 name = "wgpu-core-deps-emscripten"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "wgpu-hal",
 ]
 
 [[package]]
 name = "wgpu-core-deps-windows-linux-android"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "wgpu-hal",
 ]
 
 [[package]]
 name = "wgpu-hal"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -10825,8 +10843,8 @@ dependencies = [
 
 [[package]]
 name = "wgpu-naga-bridge"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -10834,8 +10852,8 @@ dependencies = [
 
 [[package]]
 name = "wgpu-types"
-version = "30.0.1"
-source = "git+https://github.com/wilsonglasser/wgpu?branch=oryxis#8c512433f08a62a10eb82ff0ba27c3a39541d58f"
+version = "30.0.2"
+source = "git+https://github.com/gfx-rs/wgpu?branch=v30#b658cd09d1bbf66c65bd7cdcbd74647982ed9930"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",

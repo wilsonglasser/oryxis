@@ -1545,11 +1545,10 @@ async fn harness_socks_reply_says_why_the_tunnel_was_not_opened() {
 /// that hangs) holds up nothing but itself: its own channel runs out of
 /// window and the server stops sending on it, while every other tunnel
 /// on the connection opens and answers. Needs the per-channel flow
-/// control of the russh fork (see the patch entry in the root
-/// `Cargo.toml`): on stock russh the session loop waits on the unread
-/// channel and no new tunnel opens, and a stock russh SENDER (the
-/// in-memory server here) holds every other channel's output while one
-/// of its channels is out of window.
+/// control russh has since 0.67: before it, the session loop waited on
+/// the unread channel and no new tunnel opened, and a russh SENDER (the
+/// in-memory server here) held every other channel's output while one
+/// of its channels was out of window.
 #[tokio::test]
 async fn harness_socks_stream_nobody_reads_does_not_hold_up_the_others() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
