@@ -148,7 +148,7 @@ impl Oryxis {
                         Some(_) => conn.updated_at = now,
                     }
                 }
-                HostOp::Add => {}
+                HostOp::Add => conn.mcp_enabled = ov.prefs.new_host_in_mcp(conn.protocol),
             }
             conn.group_id = match folder {
                 FolderPlan::Open if op == HostOp::Add => target_group,

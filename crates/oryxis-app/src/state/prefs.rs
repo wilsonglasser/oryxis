@@ -811,6 +811,17 @@ pub(crate) fn resolve_download_dir(configured: &str) -> std::path::PathBuf {
 }
 
 impl AppPrefs {
+    /// Whether a host made outside the editor (imported from a file or a
+    /// cloud account) starts exposed to MCP: the default the user set for
+    /// new hosts, SSH only like the editor's toggle.
+    pub(crate) fn new_host_in_mcp(
+        &self,
+        protocol: oryxis_core::models::connection::ConnectionProtocol,
+    ) -> bool {
+        self.default_mcp_enabled
+            && protocol == oryxis_core::models::connection::ConnectionProtocol::Ssh
+    }
+
     /// How the terminal lays out right-to-left text: off, every paragraph
     /// left to right, or each in its own direction (the nested toggle
     /// counts only under the main one).
@@ -879,7 +890,17 @@ impl AppPrefs {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_download_dir;
+    use super::{resolve_download_dir, AppPrefs};
+    use oryxis_core::models::connection::ConnectionProtocol;
+
+    #[test]
+    fn an_imported_host_follows_the_mcp_default_for_new_hosts() {
+        let mut prefs = AppPrefs::default();
+        assert!(!prefs.new_host_in_mcp(ConnectionProtocol::Ssh));
+        prefs.default_mcp_enabled = true;
+        assert!(prefs.new_host_in_mcp(ConnectionProtocol::Ssh));
+        assert!(!prefs.new_host_in_mcp(ConnectionProtocol::Telnet));
+    }
 
     #[test]
     fn configured_download_dir_wins_over_the_os_default() {

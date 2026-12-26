@@ -143,6 +143,7 @@ impl Oryxis {
                             .default_username
                             .clone()
                             .or_else(|| Some("ec2-user".to_string()));
+                        conn.mcp_enabled = ov.prefs.new_host_in_mcp(conn.protocol);
                         conn.group_id = provider_group_id;
                         conn.cloud_ref = Some(CloudRef {
                             profile_id,
