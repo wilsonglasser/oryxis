@@ -28,6 +28,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Terminal: reading back while a program scrolls under a fixed header keeps the same rows on screen, instead of drifting to the oldest ones.
 - Linux on X11: Escape cancels an input method composition, instead of committing it.
 - Remote desktop: a key pressed as a reconnect finishes reaches the desktop again, instead of being dropped with the keys that queued during the reconnect.
+- Embedded remote desktop: the session no longer ends with "decode error" when the server keeps its own screen size (a FreeRDP server sharing a fixed screen) and the sound plays here. What the sound, clipboard and graphics channels send while the size is being settled is now kept and handled right after.
 - Sync: hosts inside folders arrive on a device syncing for the first time, instead of being dropped and then left out of the snapshot it uploads (#311, reported by @Xonhom).
 - Pasting into the AI chat or another sidebar field no longer pastes into the terminal as well.
 - Copy and Select All in the AI chat or another text field act on that field, instead of selecting and copying the whole terminal.
@@ -44,7 +45,6 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Windows: an idle Oryxis no longer rebuilds and redraws its window twice a second for the tray menu, which kept the GPU awake.
 - Linux: closing a tab gives the memory its session used back to the system.
 - Terminal: a frame costs the graphics card about 40% less. Moving the cursor smoothed the edges of the whole window again on every frame. Coloured cells and the cursor now have sharp edges, without the thin dark line between two neighbouring colours.
-- Embedded remote desktop: the session no longer ends with "decode error" when the server keeps its own screen size (a FreeRDP server sharing a fixed screen) and the sound plays here. What the sound, clipboard and graphics channels send while the size is being settled is now kept and handled right after.
 
 ## [0.24.1] - 2026-12-14
 
