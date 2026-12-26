@@ -44,6 +44,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Windows: an idle Oryxis no longer rebuilds and redraws its window twice a second for the tray menu, which kept the GPU awake.
 - Linux: closing a tab gives the memory its session used back to the system.
 - Terminal: a frame costs the graphics card about 40% less. Moving the cursor smoothed the edges of the whole window again on every frame. Coloured cells and the cursor now have sharp edges, without the thin dark line between two neighbouring colours.
+- Embedded remote desktop: the session no longer ends with "decode error" when the server keeps its own screen size (a FreeRDP server sharing a fixed screen) and the sound plays here. What the sound, clipboard and graphics channels send while the size is being settled is now kept and handled right after.
 
 ## [0.24.1] - 2026-12-14
 
