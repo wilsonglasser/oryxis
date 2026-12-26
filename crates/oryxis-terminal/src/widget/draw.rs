@@ -628,6 +628,27 @@ where
         // of short tokens still coalesces into few runs.
         const MAX_RUN_GAP: u16 = 4;
         let mut run: Option<GlyphRun> = None;
+        // Neighbouring cells on the same background are filled as one
+        // rectangle. A full-screen app paints every cell of the grid, and
+        // one rectangle per cell is thousands of paths a frame, which the
+        // software renderer feels most.
+        struct BgRun {
+            row: u16,
+            start_col: u16,
+            next_col: u16,
+            bg: Color,
+        }
+        let mut bg_run: Option<BgRun> = None;
+        let flush_bg = move |frame: &mut Frame, run: BgRun| {
+            frame.fill_rectangle(
+                Point::new(
+                    run.start_col as f32 * cell_w + TERM_PAD,
+                    run.row as f32 * cell_h + TERM_PAD_TOP,
+                ),
+                Size::new((run.next_col - run.start_col) as f32 * cell_w, cell_h),
+                run.bg,
+            );
+        };
         let font_size = self.font_size;
         let base_font = self.font;
         // Stroke widening: the glyph is stamped a second time shifted
@@ -834,8 +855,20 @@ where
                 && (bg.b - palette.background.b).abs() < 0.01;
 
             if !is_default_bg {
-                let width = if cd.flags.contains(CellFlags::WIDE_CHAR) { cell_w * 2.0 } else { cell_w };
-                frame.fill_rectangle(Point::new(x, y), Size::new(width, cell_h), bg);
+                let start_col = row_bidi.map_or(cd.col, |r| r.visual_col(cd.col));
+                let next_col =
+                    start_col + if cd.flags.contains(CellFlags::WIDE_CHAR) { 2 } else { 1 };
+                match bg_run.as_mut() {
+                    Some(r) if r.row == cd.row && r.bg == bg && r.next_col == start_col => {
+                        r.next_col = next_col;
+                    }
+                    _ => {
+                        if let Some(r) = bg_run.take() {
+                            flush_bg(frame, r);
+                        }
+                        bg_run = Some(BgRun { row: cd.row, start_col, next_col, bg });
+                    }
+                }
             }
 
             // Draw character. Codepoints in the Unicode Private Use
@@ -941,7 +974,15 @@ where
             }) || hovered_link_spans.iter().any(|&(r, sc, ec)| {
                 cd.row == r && cd.col >= sc && cd.col <= ec
             });
-            if cd.flags.intersects(CellFlags::ALL_UNDERLINES) || is_hovered_url {
+            let underlined = cd.flags.intersects(CellFlags::ALL_UNDERLINES) || is_hovered_url;
+            // The lines go over the background of their cell, so it has to
+            // be on the frame before them.
+            if (underlined || cd.flags.contains(CellFlags::STRIKEOUT))
+                && let Some(r) = bg_run.take()
+            {
+                flush_bg(frame, r);
+            }
+            if underlined {
                 let width = if cd.flags.contains(CellFlags::WIDE_CHAR) { cell_w * 2.0 } else { cell_w };
                 // SGR 58 underline color when set; the glyph's
                 // (post-effects) foreground otherwise. The hover
@@ -960,6 +1001,9 @@ where
                 let width = if cd.flags.contains(CellFlags::WIDE_CHAR) { cell_w * 2.0 } else { cell_w };
                 frame.fill_rectangle(Point::new(x, y + cell_h / 2.0), Size::new(width, 1.0), fg);
             }
+        }
+        if let Some(r) = bg_run.take() {
+            flush_bg(frame, r);
         }
         if let Some(r) = run.take() {
             flush_run(frame, r);
