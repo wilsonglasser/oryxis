@@ -682,13 +682,10 @@ impl TerminalState {
     /// and the alternate screen (a grid of its own, so the primary
     /// buffer's position survives a vim round trip). 0 at the live edge.
     ///
-    /// Read through a clamp to the history: `Grid::scroll_up` bumps the
-    /// raw offset before it asks whether the region being scrolled starts
-    /// at the top row, so a program scrolling under a fixed header
-    /// (DECSTBM with a top margin) raises it without adding a line to
-    /// history, and a value past the top would index rows the storage
-    /// does not hold. Below the cap that excess is exactly what the clamp
-    /// removes; at the cap the bump is bounded by the history itself.
+    /// Read through a clamp to the history: a value past the top would
+    /// index rows the storage does not hold. `Grid::scroll_up` keeps the
+    /// offset inside the history on its own, and leaves it alone when the
+    /// region being scrolled does not start at the top row.
     pub fn viewport_offset(&self) -> i32 {
         use alacritty_terminal::grid::Dimensions;
         let grid = self.backend.term.grid();
@@ -708,9 +705,8 @@ impl TerminalState {
     /// now: a target past the top lands on the oldest screen the grid
     /// holds (`i32::MAX` is how the transcript viewer asks for the top),
     /// 0 is the live edge, and the alternate grid, with no history, stays
-    /// at 0. The delta is measured from the RAW offset, so an excess the
-    /// region bump left past the top (see [`Self::viewport_offset`]) is
-    /// normalized by the first gesture instead of absorbing it.
+    /// at 0. The delta is measured from the grid's own offset, not the
+    /// clamped one (see [`Self::viewport_offset`]).
     pub(crate) fn scroll_viewport_to(&mut self, target: i32) -> i32 {
         use alacritty_terminal::grid::Dimensions;
         let grid = self.backend.term.grid();

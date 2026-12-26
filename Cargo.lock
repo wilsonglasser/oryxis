@@ -104,7 +104,7 @@ dependencies = [
 [[package]]
 name = "alacritty_terminal"
 version = "0.26.1-dev"
-source = "git+https://github.com/wilsonglasser/alacritty#85be1023704060d22d3db4ffa409b5b00e889fcf"
+source = "git+https://github.com/wilsonglasser/alacritty#d04c83a21ef7bd24b37740fbf9e79078b9d20a55"
 dependencies = [
  "arrayvec",
  "base64 0.22.1",
@@ -2042,7 +2042,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 [[package]]
 name = "cryoglyph"
 version = "0.1.0"
-source = "git+https://github.com/iced-rs/cryoglyph.git?rev=cf38ed5ea0cfe95270b31ced2910560a7fcc5003#cf38ed5ea0cfe95270b31ced2910560a7fcc5003"
+source = "git+https://github.com/iced-rs/cryoglyph.git?rev=17d6afa0e38909f27e0188c62eb32713209fcb6a#17d6afa0e38909f27e0188c62eb32713209fcb6a"
 dependencies = [
  "cosmic-text",
  "etagere",
@@ -2502,7 +2502,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 [[package]]
 name = "dpi"
 version = "0.1.2"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 
 [[package]]
 name = "dtor"
@@ -3743,7 +3743,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -3761,7 +3761,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
@@ -3780,7 +3780,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3811,7 +3811,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "futures",
  "iced_core",
@@ -3825,7 +3825,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3845,7 +3845,7 @@ dependencies = [
 [[package]]
 name = "iced_highlighter"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_core",
  "two-face",
@@ -3854,7 +3854,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3863,7 +3863,7 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_graphics",
  "iced_vello_cpu",
@@ -3875,7 +3875,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3886,7 +3886,7 @@ dependencies = [
 [[package]]
 name = "iced_selector"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_core",
 ]
@@ -3894,7 +3894,7 @@ dependencies = [
 [[package]]
 name = "iced_test"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_futures",
  "iced_program",
@@ -3910,7 +3910,7 @@ dependencies = [
 [[package]]
 name = "iced_tester"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_test",
  "iced_widget",
@@ -3921,7 +3921,7 @@ dependencies = [
 [[package]]
 name = "iced_vello_cpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "bytemuck",
  "iced_debug",
@@ -3936,7 +3936,7 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3956,7 +3956,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "iced_highlighter",
  "iced_renderer",
@@ -3972,7 +3972,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#170ebd34083663f57125445f67f35a01e2867ac2"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#a48fb65580ed53c1bd9f47d0ec7c595b935908a2"
 dependencies = [
  "arboard",
  "iced_debug",
@@ -11224,7 +11224,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "cfg_aliases 0.2.2",
@@ -11250,7 +11250,7 @@ dependencies = [
 [[package]]
 name = "winit-android"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "android-activity",
  "bitflags 2.13.2",
@@ -11265,7 +11265,7 @@ dependencies = [
 [[package]]
 name = "winit-appkit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
@@ -11287,7 +11287,7 @@ dependencies = [
 [[package]]
 name = "winit-common"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "block2",
  "dpi 0.1.2 (git+https://github.com/wilsonglasser/winit)",
@@ -11305,7 +11305,7 @@ dependencies = [
 [[package]]
 name = "winit-core"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "cursor-icon",
@@ -11319,7 +11319,7 @@ dependencies = [
 [[package]]
 name = "winit-orbital"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "dpi 0.1.2 (git+https://github.com/wilsonglasser/winit)",
@@ -11335,7 +11335,7 @@ dependencies = [
 [[package]]
 name = "winit-uikit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
@@ -11355,7 +11355,7 @@ dependencies = [
 [[package]]
 name = "winit-wayland"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "calloop",
@@ -11382,7 +11382,7 @@ dependencies = [
 [[package]]
 name = "winit-web"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "atomic-waker",
  "bitflags 2.13.2",
@@ -11404,7 +11404,7 @@ dependencies = [
 [[package]]
 name = "winit-win32"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "cursor-icon",
@@ -11422,7 +11422,7 @@ dependencies = [
 [[package]]
 name = "winit-x11"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/wilsonglasser/winit#e9c3cf8d7bc749ba24df6cdaae30cee54d3401d7"
+source = "git+https://github.com/wilsonglasser/winit#c8042d348a430a1e793ea88a3dbc7d88642f7277"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
