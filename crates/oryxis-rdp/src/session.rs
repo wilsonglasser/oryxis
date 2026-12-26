@@ -2,6 +2,7 @@
 //! framebuffer, copy the damage into the shared [`RdpSurface`], answer
 //! what needs an answer. No input yet (phase 3 of the plan).
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use ironrdp_connector::connection_activation::{ConnectionActivationFactory, ConnectionActivationState};
@@ -161,6 +162,9 @@ pub(crate) async fn run(
     // compares against it; "now" is the last read's stamp plus the time
     // since that read.
     let mut clock: Option<(ironrdp_core::MonotonicInstant, std::time::Instant)> = None;
+    // What arrived on the channels during a reactivation, read before
+    // anything newer.
+    let mut held: VecDeque<Pdu> = VecDeque::new();
 
     loop {
         // Not biased: input pending on every turn (a pointer in motion)
@@ -209,7 +213,7 @@ pub(crate) async fn run(
                     continue;
                 }
             },
-            read = framed.read_pdu() => {
+            read = next_pdu(&mut framed, &mut held) => {
                 let (action, payload) = read.map_err(read_error)?;
                 Step::Pdu(action, payload)
             }
@@ -361,7 +365,7 @@ pub(crate) async fn run(
                 }
                 ActiveStageOutput::SessionId(id) => tracing::debug!(id, "rdp: remote session id"),
                 ActiveStageOutput::DeactivateAll => {
-                    let reactivated = reactivate(&mut framed, &activation_factory, &mut stage, stop).await?;
+                    let reactivated = reactivate(&mut framed, &activation_factory, &mut stage, &mut held, stop).await?;
                     image = DecodedImage::new(PixelFormat::RgbA32, reactivated.width, reactivated.height);
                     refresh_rect_support = reactivated.refresh_rect_support;
                     suppress_output_support = reactivated.suppress_output_support;
@@ -468,6 +472,19 @@ pub(crate) async fn run(
     }
 }
 
+/// One PDU, whole.
+type Pdu = (ironrdp_pdu::Action, ironrdp_tokio::bytes::BytesMut);
+
+/// The next PDU to process: one held during a reactivation, else one off
+/// the wire. Taking a held one is done in a single poll, so a `select!`
+/// that drops this future loses nothing.
+async fn next_pdu(framed: &mut Framed, held: &mut VecDeque<Pdu>) -> std::io::Result<Pdu> {
+    match held.pop_front() {
+        Some(pdu) => Ok(pdu),
+        None => framed.read_pdu().await,
+    }
+}
+
 /// What woke the loop.
 enum Step {
     Pdu(ironrdp_pdu::Action, ironrdp_tokio::bytes::BytesMut),
@@ -489,10 +506,14 @@ struct Reactivated {
 /// The Deactivation-Reactivation sequence ([MS-RDPBCGR] 1.3.1.3): the
 /// server tears the session's activation down (a resolution change, a
 /// reconnect to an existing session) and capabilities are exchanged again.
+/// The other channels (sound, clipboard, graphics) stay open meanwhile and
+/// may speak at any point of it: the sequence only reads the I/O channel,
+/// so what they send goes to `held`, for the session to read afterwards.
 async fn reactivate(
     framed: &mut Framed,
     factory: &ConnectionActivationFactory,
     stage: &mut ActiveStage,
+    held: &mut VecDeque<Pdu>,
     stop: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Reactivated, RdpError> {
     use ironrdp_connector::Sequence as _;
@@ -508,7 +529,7 @@ async fn reactivate(
         let written = if sequence.next_pdu_hint().is_none() {
             sequence.step_no_input(&mut buf)
         } else {
-            let (_, pdu) = tokio::select! {
+            let (action, pdu) = tokio::select! {
                 biased;
                 _ = &mut *stop => return Err(RdpError::Stopped),
                 read = framed.read_pdu() => read.map_err(read_error)?,
@@ -518,6 +539,10 @@ async fn reactivate(
                 .is_some_and(|hint| matches!(hint.find_size(&pdu), Ok(Some((true, _)))));
             if !expected {
                 tracing::debug!("rdp: dropped an unexpected PDU during reactivation");
+                continue;
+            }
+            if is_for_another_channel(&pdu, sequence.io_channel_id()) {
+                held.push_back((action, pdu));
                 continue;
             }
             sequence.step(&pdu, framed.last_read_at(), &mut buf)
@@ -563,6 +588,12 @@ async fn reactivate(
             | ConnectionActivationState::ConnectionFinalization { .. } => {}
         }
     }
+}
+
+/// Whether a slow-path PDU carries data for a channel other than the I/O
+/// one, where the activation's own messages travel.
+fn is_for_another_channel(pdu: &[u8], io_channel_id: u16) -> bool {
+    ironrdp_pdu::mcs::decode_send_data_indication(pdu).is_ok_and(|data| data.channel_id != io_channel_id)
 }
 
 struct Waker<'a> {
@@ -726,6 +757,40 @@ fn to_wire(text: &str) -> String {
 /// Windows keeps CRLF, the others take LF.
 fn from_wire(text: &str) -> String {
     if cfg!(windows) { text.to_owned() } else { text.replace("\r\n", "\n") }
+}
+
+#[cfg(test)]
+mod reactivation_tests {
+    use ironrdp_pdu::mcs::{McsMessage, SendDataIndication};
+    use ironrdp_pdu::x224::X224;
+
+    fn data_on(channel_id: u16) -> Vec<u8> {
+        let data = SendDataIndication { initiator_id: 1002, channel_id, user_data: vec![7, 0, 0, 0].into() };
+        ironrdp_core::encode_vec(&X224(McsMessage::SendDataIndication(data))).unwrap()
+    }
+
+    #[test]
+    fn only_what_another_channel_carries_is_held() {
+        assert!(super::is_for_another_channel(&data_on(1004), 1003));
+        assert!(!super::is_for_another_channel(&data_on(1003), 1003));
+        // Not channel data at all: left to the sequence, which reports it.
+        assert!(!super::is_for_another_channel(&[3, 0, 0, 4], 1003));
+    }
+
+    #[tokio::test]
+    async fn a_held_pdu_is_read_before_the_wire() {
+        use tokio::io::AsyncWriteExt as _;
+        let (ours, mut theirs) = tokio::io::duplex(1024);
+        let mut framed = crate::connect::Framed::new(Box::new(ours) as Box<_>);
+        theirs.write_all(&data_on(1003)).await.unwrap();
+        let mut held = [(ironrdp_pdu::Action::X224, data_on(1004).as_slice().into())].into();
+        let mut channels = Vec::new();
+        for _ in 0..2 {
+            let (_, pdu) = super::next_pdu(&mut framed, &mut held).await.unwrap();
+            channels.push(ironrdp_pdu::mcs::decode_send_data_indication(&pdu).unwrap().channel_id);
+        }
+        assert_eq!(channels, [1004, 1003]);
+    }
 }
 
 #[cfg(test)]
