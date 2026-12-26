@@ -37,6 +37,8 @@ concurrency:
 
 permissions:
   contents: write
+  # The publish job reads how this run's macOS jobs ended.
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -214,7 +216,9 @@ jobs:
     # Intel (issue #283) is cross-compiled on the Apple Silicon runner
     # (GitHub retired its Intel macOS images) and never run in CI. It
     # ships in the stable release too, so a broken leg fails the nightly
-    # here instead of surfacing at the next tag.
+    # here instead of surfacing at the next tag. A leg that got no runner
+    # is not broken: the nightly ships with that Mac's previous packages
+    # (.github/scripts/nightly_macos.sh).
     strategy:
       fail-fast: false
       matrix:
@@ -375,6 +379,15 @@ jobs:
       - build-macos
       - build-windows-x86
       - build-windows-arm
+    # Every Linux and Windows build has to pass. The macOS result is judged
+    # by the first step instead: a job no runner picked up does not hold
+    # the nightly back, a macOS build that failed does.
+    if: >-
+      ${{ !cancelled()
+      && needs.build-linux-x86.result == 'success'
+      && needs.build-linux-arm.result == 'success'
+      && needs.build-windows-x86.result == 'success'
+      && needs.build-windows-arm.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -382,6 +395,14 @@ jobs:
           # the previous one to overwrite, and so the SHA shows up in
           # release notes.
           fetch-depth: 0
+      - name: Check the macOS builds
+        id: macos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          missing=$(.github/scripts/nightly_macos.sh missing | paste -sd' ')
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -410,11 +431,26 @@ jobs:
             grep '^signature_b64' "$f.signinfo" | awk '{print $3}' > "$f.sig"
             rm "$f.signinfo"
           done
+      # After the signing step, so the packages keep the signatures they
+      # were published with instead of being signed again.
+      - name: Keep the previous macOS packages
+        if: steps.macos.outputs.missing != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISSING: ${{ steps.macos.outputs.missing }}
+        run: |
+          set -euo pipefail
+          # One argument per architecture.
+          # shellcheck disable=SC2086
+          .github/scripts/nightly_macos.sh carry dist $MISSING > macos-notes.md
+          cat macos-notes.md
+          ls -la dist
       - name: Replace nightly release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          MACOS_NOTES=$(cat macos-notes.md 2>/dev/null || true)
           # Drop any previous nightly release and its tag (suppress 404
           # so the very first run still succeeds). `--cleanup-tag`
           # nukes the rolling tag so the next `gh release create` can
@@ -426,6 +462,7 @@ jobs:
 
           - **Commit:** \`${{ github.sha }}\` (\`${{ steps.meta.outputs.sha_short }}\`)
           - **Built:** ${{ steps.meta.outputs.stamp }}
+          ${MACOS_NOTES}
 
           Each push to \`main\` overwrites this release. For stable
           builds and Windows installers, grab the [latest tagged
@@ -447,6 +484,9 @@ jobs:
   mirror:
     name: Publish to download mirror
     needs: [publish]
+    # Spelled out because the default condition also looks at the jobs
+    # behind `publish`, where a macOS build may have had no runner.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     uses: ./.github/workflows/publish-mirror.yml
     with:
       tag: nightly-latest
@@ -458,6 +498,7 @@ jobs:
   apt:
     name: Publish apt repository
     needs: [publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     uses: ./.github/workflows/publish-apt.yml
     with:
       tag: nightly-latest

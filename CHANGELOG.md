@@ -29,6 +29,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Scoop: the manifest persists the `data` folder, so `scoop update` no longer leaves the vault, hosts and plugins behind; an install whose tree is in `%USERPROFILE%\.oryxis` keeps using it (#308, reported by @boreascn).
 - Changing the graphics renderer and choosing "Restart now" applies it: going from Software to Automatic restarted into Software again, with the setting saying Automatic (#324).
 - A graphics crash no longer moves the app to the OpenGL or Software renderer for good: it is kept only when the renderer cannot start, and until the next update. The app says so when it happens, and a crash outside the graphics code does not open a second window.
+- Nightly on macOS: a nightly published while no macOS build machine was available keeps the previous macOS packages, and the update check no longer offers it to a Mac.
 
 ## [0.24.1] - 2026-12-14
 
