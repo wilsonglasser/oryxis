@@ -556,12 +556,10 @@ fn parse_posix_stats(line: &str) -> Option<PingSummary> {
         .or_else(|| number_before(line, "transmitted"))?;
     let received = number_before(line, "packets received")
         .or_else(|| number_before(line, "received"))?;
-    let loss_pct = percent_before(line, "packet loss").unwrap_or_else(|| {
-        if transmitted == 0.0 {
-            0.0
-        } else {
-            (transmitted - received) / transmitted * 100.0
-        }
+    let loss_pct = percent_before(line, "packet loss").unwrap_or(if transmitted == 0.0 {
+        0.0
+    } else {
+        (transmitted - received) / transmitted * 100.0
     });
     Some(PingSummary {
         transmitted: transmitted as u32,
