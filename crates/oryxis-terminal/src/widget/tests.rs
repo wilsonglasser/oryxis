@@ -1555,28 +1555,24 @@
     }
 
     /// A program scrolling a region that does not start at the top row (a
-    /// fixed header under DECSTBM) bumps the grid's raw offset without
-    /// adding a line to history. What the widget reads never passes the
-    /// top, the visible-screen export stays inside the buffer, and the
-    /// first gesture after it measures from the row on screen rather than
-    /// from the raw excess.
+    /// fixed header under DECSTBM) adds no line to history, so someone
+    /// reading back keeps the same rows on screen, and the first gesture
+    /// after it moves from them.
     #[test]
-    fn a_region_scroll_never_reads_past_the_top() {
+    fn a_region_scroll_leaves_the_rows_being_read_in_place() {
         use alacritty_terminal::grid::Dimensions;
         let mut s = TerminalState::new_no_pty_with_scrollback(80, 4, 100).unwrap();
         numbered(&mut s, 0..10);
         s.scroll_viewport_by(3);
+        let history = s.backend.term.grid().history_size();
         s.process(b"\x1b[2;4r\x1b[4;1H");
         for i in 0..10 {
             s.process(format!("R{i}\n").as_bytes());
         }
-        let grid = s.backend.term.grid();
-        let history = grid.history_size() as i32;
-        assert!(grid.display_offset() as i32 > history, "the raw offset passed the top");
-        assert_eq!(s.viewport_offset(), history, "read at the top, never past it");
-        assert_eq!(top_row(&s), "L0", "the oldest row the grid holds");
-        assert_eq!(s.visible_text(), "L0\nL1\nL2\nL3");
-        assert_eq!(s.scroll_viewport_by(-3), history - 3, "a wheel-down moves from the row on screen");
+        assert_eq!(s.backend.term.grid().history_size(), history, "nothing went to history");
+        assert_eq!(s.viewport_offset(), 3);
+        assert_eq!(s.visible_text(), "L4\nL5\nL6\nL7");
+        assert_eq!(s.scroll_viewport_by(-1), 2, "a wheel-down moves from the row on screen");
     }
 
     /// A queued absolute target resolves against the grid as it is when

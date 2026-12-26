@@ -25,6 +25,8 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - SSH: a server that presents a different host key while the connection is open is refused, instead of being accepted without a check.
 - Terminal: neighbouring cells with the same background are painted as one rectangle instead of one each, so a full-screen app (opencode, vim, htop) costs less to draw, above all on the software renderer (#324, reported by @AuriSolCorues).
 - Sync over an SFTP file works without a terminal tab open to the backup host, instead of failing with "sender dropped"; the relay installer dials its host the same way and gets the same fix (#317, reported by @dotter-ak).
+- Terminal: reading back while a program scrolls under a fixed header keeps the same rows on screen, instead of drifting to the oldest ones.
+- Linux on X11: Escape cancels an input method composition, instead of committing it.
 - Remote desktop: a key pressed as a reconnect finishes reaches the desktop again, instead of being dropped with the keys that queued during the reconnect.
 - Sync: hosts inside folders arrive on a device syncing for the first time, instead of being dropped and then left out of the snapshot it uploads (#311, reported by @Xonhom).
 - Pasting into the AI chat or another sidebar field no longer pastes into the terminal as well.
