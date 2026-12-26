@@ -90,6 +90,20 @@ impl SshEngine {
     pub(crate) fn build_preferred(&self) -> russh::Preferred {
         use std::borrow::Cow;
         let mut p = russh::Preferred::DEFAULT;
+        // russh 0.67 stopped offering the larger fixed groups, for what
+        // they cost a server under attack. A client pays for them only when
+        // the server picks one, and a server hardened down to
+        // `diffie-hellman-group16-sha512` has nothing else in common.
+        let mut kex = p.kex.to_vec();
+        if let Some(at) = kex.iter().position(|name| *name == russh::kex::DH_G14_SHA256) {
+            kex.splice(at..at, [
+                russh::kex::DH_G18_SHA512,
+                russh::kex::DH_G17_SHA512,
+                russh::kex::DH_G16_SHA512,
+                russh::kex::DH_G15_SHA512,
+            ]);
+        }
+        p.kex = Cow::Owned(kex);
         if let Some(list) = &self.algo_ciphers {
             let names: Vec<russh::cipher::Name> = list
                 .iter()
@@ -412,15 +426,14 @@ impl SshEngine {
             let default = russh::Limits::default();
             russh::Limits::new(bytes, bytes, default.rekey_time_limit)
         });
-        Arc::new(client::Config {
-            keepalive_interval: self.keepalive_interval,
-            limits: limits.unwrap_or_default(),
-            preferred: self.build_preferred(),
-            // Every path below hands russh a pre-dialed stream, but keep
-            // the config honest for any future `client::connect` caller.
-            nodelay: true,
-            ..client::Config::default()
-        })
+        let mut config = client::Config::default();
+        config.keepalive_interval = self.keepalive_interval;
+        config.limits = limits.unwrap_or_default();
+        config.preferred = self.build_preferred();
+        // Every path below hands russh a pre-dialed stream, but keep
+        // the config honest for any future `client::connect` caller.
+        config.nodelay = true;
+        Arc::new(config)
     }
 
     /// Resolve `addr` (`host:port`), keep the addresses `family` allows,

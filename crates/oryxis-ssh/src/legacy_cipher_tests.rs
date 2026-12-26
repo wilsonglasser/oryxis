@@ -32,14 +32,18 @@ impl russh::server::Handler for LegacyHandler {
 /// cipher. Returns the bound port. Loops on accept so one server can serve
 /// both connection attempts in the test.
 async fn spawn_legacy_cipher_server(cipher_only: russh::cipher::Name) -> u16 {
+    let mut preferred = russh::Preferred::DEFAULT;
+    preferred.cipher = std::borrow::Cow::Owned(vec![cipher_only]);
+    spawn_server(preferred).await
+}
+
+async fn spawn_server(preferred: russh::Preferred) -> u16 {
     use russh::keys::PrivateKey;
 
     let mut config = russh::server::Config::default();
     config
         .keys
         .push(PrivateKey::from_openssh(HARNESS_HOST_KEY).expect("parse host key"));
-    let mut preferred = russh::Preferred::DEFAULT;
-    preferred.cipher = std::borrow::Cow::Owned(vec![cipher_only]);
     config.preferred = preferred;
     let config = Arc::new(config);
 
@@ -105,6 +109,22 @@ async fn auto_fails_with_cipher_category_then_expanded_connects() {
         .establish_transport(&loopback_conn(port), None)
         .await
         .expect("expanded client should complete the handshake");
+}
+
+/// A server hardened down to one large fixed group connects with the
+/// default offer: russh 0.67 left those groups out of its own.
+#[tokio::test]
+async fn auto_connects_to_a_server_with_only_a_large_dh_group() {
+    for group in [russh::kex::DH_G16_SHA512, russh::kex::DH_G18_SHA512] {
+        let mut preferred = russh::Preferred::DEFAULT;
+        preferred.kex = std::borrow::Cow::Owned(vec![group]);
+        let port = spawn_server(preferred).await;
+        SshEngine::new()
+            .with_host_key_check(Arc::new(|_, _, _, _| HostKeyStatus::Known))
+            .establish_transport(&loopback_conn(port), None)
+            .await
+            .unwrap_or_else(|e| panic!("{group:?}: {e}"));
+    }
 }
 
 /// `pick_rsa_hash` maps the server's advertised RSA support
