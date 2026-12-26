@@ -178,6 +178,8 @@ mod theme_export;
 mod theme_import;
 mod tmux;
 mod tray;
+#[cfg(any(target_os = "windows", test))]
+mod tray_beat;
 mod tray_ipc;
 mod update;
 mod host_chords;

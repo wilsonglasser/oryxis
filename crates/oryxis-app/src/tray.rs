@@ -393,6 +393,11 @@ mod imp {
         NATIVE_HIDE_PENDING.swap(false, std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Whether `take_native_hide` has something to report.
+    pub fn native_hide_pending() -> bool {
+        NATIVE_HIDE_PENDING.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Whether the subclass is already in place. Lets the caller stop
     /// spawning an install task on every heartbeat once it landed.
     pub fn minimize_hook_installed() -> bool {

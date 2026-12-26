@@ -50,6 +50,8 @@ impl Oryxis {
     /// the vault it switched to (its first load), never for the one it
     /// left.
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        #[cfg(target_os = "windows")]
+        crate::tray_beat::note_message(&message);
         let task = self.update_here(message);
         self.settle_output_pace();
         let vault = self.vaults.current_id();
