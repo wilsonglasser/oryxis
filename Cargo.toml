@@ -64,8 +64,10 @@ iced = { git = "https://github.com/wilsonglasser/iced", branch = "oryxis", defau
 # SSH
 # `des` enables 3des-cbc, needed for the per-host legacy-cipher override
 # (the rest of the legacy algorithms ship in russh's default set, just
-# off by default in `Preferred`).
-russh = { version = "0.66.1", features = ["des"] }
+# off by default in `Preferred`). From 0.67 on, a channel's receive window
+# re-opens as its reader drains it, so one channel nobody reads holds no
+# other: what our fork existed for.
+russh = { version = "0.67.1", features = ["des"] }
 
 # Terminal parsing
 # Our fork's master: upstream tracking plus the windows-sys 0.61 bump,
@@ -212,19 +214,10 @@ debug = "line-tables-only"
 # (upstream is on 0.52, the oldest line left in the Windows build).
 [patch.crates-io]
 serialport = { git = "https://github.com/wilsonglasser/serialport-rs" }
-wgpu = { git = "https://github.com/wilsonglasser/wgpu", branch = "oryxis" }
-
-# russh re-opens a channel's receive window when data ARRIVES and hands it
-# to the channel with a blocking send from the session loop, so one channel
-# nobody reads (a paused download behind a SOCKS forward) parks every other
-# channel and the keepalives of its connection. Our fork is the upstream
-# release plus per-channel flow control (branch `per-channel-flow-control`,
-# merged into `oryxis`): the window re-opens as the consumer drains, the
-# loop never waits on a channel, a backlog is delivered in full when the
-# session ends and is bounded by the window. Upstream declined the change
-# it grew out of (Eugeny/russh#730), so this stays a patch: rebase the
-# branch onto each release tag before bumping the version above.
-russh = { git = "https://github.com/wilsonglasser/russh", branch = "oryxis" }
+# Upstream's own 30.x branch, no fork: it carries a crash fix for older
+# Vulkan drivers (gfx-rs/wgpu#10985) that 30.0.2 on crates.io lacks. Drop
+# the patch at the next 30.x release.
+wgpu = { git = "https://github.com/gfx-rs/wgpu", branch = "v30" }
 
 # The embedded RDP client rides IronRDP's MASTER, not its crates.io
 # releases (300 commits behind when we forked: the channels the client
