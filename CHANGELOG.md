@@ -13,7 +13,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - Sync protocol 15 (snapshot format 10) carries the custom host fields and closes two holes in pairing and in the relay (see Security): update every synced device, an older one is refused at the handshake. Devices already paired stay paired.
 - AI chat: "Always" on a command covers that exact command, no longer every command that starts with the same word, and never one on the destructive list.
-- A new host starts out of the MCP server's reach; turn it on per host, or as the default for new ones in Settings. Hosts already saved keep what they have (by @salihgencer).
+- A new host starts out of the MCP server's reach; turn it on per host, or as the default for new ones in Settings > Connection, which imported hosts follow too. Hosts already saved keep what they have (by @salihgencer).
 - A ZMODEM download asks where to save unless you turned that off, because any output on the terminal can start one (by @salihgencer).
 - Changing the AI provider or its URL asks for the key again; going back to the endpoint a key was saved for finds it.
 - A plugin installed before 0.8.2 and never updated since has to be installed again, because nothing signed is kept beside it.
