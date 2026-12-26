@@ -156,6 +156,18 @@ impl VaultSwitcherPlace {
     }
 }
 
+/// What the OpenH264 download is doing (Settings > Advanced), for this
+/// process only.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum OpenH264Status {
+    #[default]
+    Idle,
+    Downloading,
+    /// Offline mode kept it from downloading.
+    Offline,
+    Failed(String),
+}
+
 #[cfg(test)]
 mod vault_switcher_place_tests {
     use super::VaultSwitcherPlace;
@@ -168,17 +180,4 @@ mod vault_switcher_place_tests {
         assert_eq!(VaultSwitcherPlace::from_code(""), None);
         assert_eq!(VaultSwitcherPlace::default(), VaultSwitcherPlace::Tabs);
     }
-}
-
-
-/// What the OpenH264 download is doing (Settings > Advanced), for this
-/// process only.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) enum OpenH264Status {
-    #[default]
-    Idle,
-    Downloading,
-    /// Offline mode kept it from downloading.
-    Offline,
-    Failed(String),
 }
