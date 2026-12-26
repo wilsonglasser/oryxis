@@ -23,6 +23,13 @@
 //! `PingFang SC` / `PingFang TC` on that platform for the same reason it
 //! claims `Noto Sans CJK` on Linux (`fonts::claimed_family`).
 //!
+//! Windows has `Microsoft YaHei UI` and `Microsoft JhengHei UI`, in
+//! Regular and Bold. The fallback takes a face only at the weight asked
+//! for, or one whose `wght` axis reaches it, so SemiBold labels fell to
+//! the sweep: `删除` came back with one glyph from DengXian and one from
+//! Yu Gothic UI, on two baselines. The two Chinese files claim those names
+//! there, and the system's own faces keep Regular and Bold.
+//!
 //! The visible result on a machine with no `Noto Sans CJK SC` installed
 //! is that one Chinese word gets its characters from whatever fonts
 //! happen to cover them: measured here, `恢复默认` came back as three

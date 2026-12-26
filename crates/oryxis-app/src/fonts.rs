@@ -302,6 +302,15 @@ struct CjkAsset {
     /// TC` resolve to nothing and Han falls through to the same
     /// per-character sweep the Linux fix was about.
     family_macos: Option<&'static str>,
+    /// The family claimed on Windows, whose own faces are found but come
+    /// in Regular and Bold only: at the Medium and SemiBold the UI asks
+    /// for, neither `Microsoft YaHei UI` nor `Microsoft JhengHei UI`
+    /// answers, and one word took its characters from DengXian and Yu
+    /// Gothic UI, on two baselines. `None` for Japanese, whose kana and
+    /// kanji come from one system face at those weights and would be split
+    /// by a claim on the kana's family, and for Korean, which has a single
+    /// system face.
+    family_windows: Option<&'static str>,
     asset: FontAsset,
 }
 
@@ -320,6 +329,7 @@ static ASSETS: &[CjkAsset] = &[
         code: "ko",
         family: "Noto Sans CJK KR",
         family_macos: None,
+        family_windows: None,
         asset: FontAsset {
             file: "NotoSansKR.ttf",
             url: "https://raw.githubusercontent.com/google/fonts/c89741abbf4eeabce432c3ed2fd7dc28b022701e/ofl/notosanskr/NotoSansKR%5Bwght%5D.ttf",
@@ -331,6 +341,7 @@ static ASSETS: &[CjkAsset] = &[
         code: "zh",
         family: "Noto Sans CJK SC",
         family_macos: Some("PingFang SC"),
+        family_windows: Some("Microsoft YaHei UI"),
         asset: FontAsset {
             file: "NotoSansSC.ttf",
             url: "https://raw.githubusercontent.com/google/fonts/c89741abbf4eeabce432c3ed2fd7dc28b022701e/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
@@ -342,6 +353,7 @@ static ASSETS: &[CjkAsset] = &[
         code: "ja",
         family: "Noto Sans CJK JP",
         family_macos: None,
+        family_windows: None,
         asset: FontAsset {
             file: "NotoSansJP.ttf",
             url: "https://raw.githubusercontent.com/google/fonts/c89741abbf4eeabce432c3ed2fd7dc28b022701e/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf",
@@ -353,6 +365,7 @@ static ASSETS: &[CjkAsset] = &[
         code: "zh-TW",
         family: "Noto Sans CJK TC",
         family_macos: Some("PingFang TC"),
+        family_windows: Some("Microsoft JhengHei UI"),
         asset: FontAsset {
             file: "NotoSansTC.ttf",
             url: "https://raw.githubusercontent.com/google/fonts/c89741abbf4eeabce432c3ed2fd7dc28b022701e/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf",
@@ -966,8 +979,8 @@ pub fn ensure_task(lang: Language) -> iced::Task<Message> {
 /// where that name is otherwise missing: a machine that really has the
 /// family wins the weight match (see `font_family`).
 ///
-/// Windows names `Microsoft YaHei UI`, which every install carries and
-/// which renders correctly, so the file stays as it is there.
+/// Windows has the family it names, in Regular and Bold, which keep
+/// answering for those two weights; the claim covers the ones between.
 fn registered_bytes(mut bytes: Vec<u8>, asset: &'static CjkAsset) -> Vec<u8> {
     if let Some(family) = claimed_family(asset)
         && !crate::font_family::set_family(&mut bytes, family)
@@ -990,6 +1003,8 @@ fn registered_bytes(mut bytes: Vec<u8>, asset: &'static CjkAsset) -> Vec<u8> {
 fn claimed_family(asset: &CjkAsset) -> Option<&'static str> {
     if cfg!(target_os = "macos") {
         asset.family_macos
+    } else if cfg!(windows) {
+        asset.family_windows
     } else if cfg!(all(unix, not(target_os = "android"))) {
         Some(asset.family)
     } else {
@@ -1325,6 +1340,11 @@ mod tests {
         if cfg!(target_os = "macos") {
             assert_eq!(claimed_family(sc), Some("PingFang SC"));
             assert_eq!(claimed_family(tc), Some("PingFang TC"));
+            assert_eq!(claimed_family(ja), None);
+            assert_eq!(claimed_family(ko), None);
+        } else if cfg!(windows) {
+            assert_eq!(claimed_family(sc), Some("Microsoft YaHei UI"));
+            assert_eq!(claimed_family(tc), Some("Microsoft JhengHei UI"));
             assert_eq!(claimed_family(ja), None);
             assert_eq!(claimed_family(ko), None);
         } else if cfg!(all(unix, not(target_os = "android"))) {

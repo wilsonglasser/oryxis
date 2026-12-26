@@ -20,6 +20,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - Software renderer: a terminal with Chinese, Japanese or Korean text on screen no longer keeps a core busy. The clip of the terminal was computed again for every character, and one changed cell repainted the whole terminal (#324, reported by @AuriSolCorues).
+- Windows: Chinese labels in SemiBold draw every character from one font, instead of mixing two that sit at different heights (diagnosed by @shideqin).
 - Terminal: neighbouring cells with the same background are painted as one rectangle instead of one each, so a full-screen app (opencode, vim, htop) costs less to draw, above all on the software renderer (#324, reported by @AuriSolCorues).
 - Sync over an SFTP file works without a terminal tab open to the backup host, instead of failing with "sender dropped"; the relay installer dials its host the same way and gets the same fix (#317, reported by @dotter-ak).
 - Remote desktop: a key pressed as a reconnect finishes reaches the desktop again, instead of being dropped with the keys that queued during the reconnect.
