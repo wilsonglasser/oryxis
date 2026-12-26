@@ -5,6 +5,8 @@
 //! Every arm here ends with an open vault or an error on the same
 //! screen; nothing in this file runs while the vault is unlocked.
 
+use zeroize::Zeroize as _;
+
 use super::*;
 
 impl Oryxis {
@@ -90,7 +92,7 @@ impl Oryxis {
                             self.vaults.cur_mut().vault_ui.state = VaultState::NeedSetup;
                             self.vaults.cur_mut().vault_ui.error = None;
                             self.vaults.cur_mut().vault_ui.destroy_confirm = false;
-                            self.vaults.cur_mut().vault_ui.password_input.clear();
+                            self.vaults.cur_mut().vault_ui.password_input.zeroize();
                             self.vaults.cur_mut().vault_ui.password_visible = false;
                         }
                         Err(e) => {
@@ -126,7 +128,7 @@ impl Oryxis {
                             // after a rotation). No-op unless opted in;
                             // enroll never prompts.
                             self.biometric_reenroll(&self.vaults.cur().vault_ui.password_input);
-                            self.vaults.cur_mut().vault_ui.password_input.clear();
+                            self.vaults.cur_mut().vault_ui.password_input.zeroize();
                             self.vaults.cur_mut().vault_ui.password_visible = false;
                             // Next lock screen leads with biometrics again
                             // (a one-time fallback choice shouldn't stick).

@@ -62,6 +62,8 @@ pub(crate) struct VaultUi {
     /// Where that rebuild stands.
     pub(crate) rebuild: VaultRebuild,
     /// Password typed on the lock / setup screen.
+    /// Emptied with `zeroize()`, like the three fields of the password
+    /// form below: `String::clear` leaves the whole password in the buffer.
     pub(crate) password_input: String,
     /// Whether the lock-screen password is shown as plain text.
     pub(crate) password_visible: bool,

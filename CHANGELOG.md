@@ -32,7 +32,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Changing the graphics renderer and choosing "Restart now" applies it: going from Software to Automatic restarted into Software again, with the setting saying Automatic (#324).
 - A graphics crash no longer moves the app to the OpenGL or Software renderer for good: it is kept only when the renderer cannot start, and until the next update. The app says so when it happens, and a crash outside the graphics code does not open a second window.
 - Nightly on macOS: a nightly published while no macOS build machine was available keeps the previous macOS packages, and the update check no longer offers it to a Mac.
-- Locking a vault or removing its password wipes the master password the app keeps for sync and restarts, instead of only letting go of it (#326).
+- Locking a vault or removing its password wipes the master password the app keeps for sync and restarts, and the one left in the password fields, instead of only letting go of it (#326).
 - SSH, Telnet and local terminals: Ctrl+C stops a command that floods the screen at once. The output waited in a queue without a limit, so after ten seconds of it the terminal went on printing for another fifteen, and the app grew past 1 GB; the remote now waits for the terminal instead.
 - SFTP: a folder with thousands of files scrolls and follows the pointer without lag, and no longer takes hundreds of megabytes. Only the rows near the visible part of the list are built.
 - Host list and the new tab picker: scrolling and searching stay quick with thousands of hosts, in the grid, list and tree views.

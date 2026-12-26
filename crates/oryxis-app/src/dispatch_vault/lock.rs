@@ -6,6 +6,8 @@
 //! keep the live SSH sessions, since an established channel never
 //! needs the key again).
 
+use zeroize::Zeroize as _;
+
 use super::*;
 
 impl Oryxis {
@@ -171,8 +173,8 @@ impl Oryxis {
                     self.sweep_app_surface_for_lock(scope);
                     // A master-password candidate typed into the change /
                     // set-password form must not survive the soft lock.
-                    self.vaults.cur_mut().vault_ui.new_password.clear();
-                    self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                    self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                    self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                     // Abort an in-flight KDF calibration too: its snapshot is
                     // secret material and the apply must not land post-lock.
                     self.vaults.cur_mut().vault_ui.pending_kdf_pw = None;
@@ -332,8 +334,8 @@ impl Oryxis {
                         self.vaults.cur_mut().keys_ui.import_public_content = iced::widget::text_editor::Content::new();
                         self.vaults.cur_mut().keys_ui.import_cert_content = iced::widget::text_editor::Content::new();
                         self.vaults.cur_mut().cert_viewer = None;
-                        self.vaults.cur_mut().vault_ui.new_password.clear();
-                        self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                        self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                        self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                         // Abort an in-flight KDF calibration (snapshot is
                         // secret material; the apply must not land post-lock).
                         self.vaults.cur_mut().vault_ui.pending_kdf_pw = None;

@@ -5,6 +5,8 @@
 //! acting. Setting and changing both run the Argon2id calibration
 //! off-thread first and land back here as `VaultKdfCalibrated`.
 
+use zeroize::Zeroize as _;
+
 use super::*;
 
 impl Oryxis {
@@ -33,8 +35,8 @@ impl Oryxis {
                     // platform can service it (password creation is the
                     // natural moment to enable the convenience layer).
                     self.vaults.cur_mut().vault_ui.setup_enable_biometric = self.biometric_available;
-                    self.vaults.cur_mut().vault_ui.new_password.clear();
-                    self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                    self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                    self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                     self.vaults.cur_mut().vault_ui.password_error = None;
                     // Hiding the form is a cancel: abort any calibration
                     // that is still in flight (see `pending_kdf_pw`).
@@ -50,8 +52,8 @@ impl Oryxis {
                             self.vaults.cur_mut().vault_ui.show_password_form = false;
                             self.vaults.cur_mut().vault_ui.confirm_remove_password = false;
                             self.vaults.cur_mut().vault_ui.password_error = None;
-                            self.vaults.cur_mut().vault_ui.new_password.clear();
-                            self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                            self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                            self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                             // A passwordless vault has nothing to gate, so
                             // drop any biometric enrollment and turn the
                             // setting off (it would otherwise dangle on).
@@ -105,16 +107,16 @@ impl Oryxis {
                 // any armed remove-confirm so the two can't stack.
                 self.vaults.cur_mut().vault_ui.change_password_open = true;
                 self.vaults.cur_mut().vault_ui.confirm_remove_password = false;
-                self.vaults.cur_mut().vault_ui.current_password.clear();
-                self.vaults.cur_mut().vault_ui.new_password.clear();
-                self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                self.vaults.cur_mut().vault_ui.current_password.zeroize();
+                self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                 self.vaults.cur_mut().vault_ui.password_error = None;
             }
             VaultMessage::CancelChangeVaultPassword => {
                 self.vaults.cur_mut().vault_ui.change_password_open = false;
-                self.vaults.cur_mut().vault_ui.current_password.clear();
-                self.vaults.cur_mut().vault_ui.new_password.clear();
-                self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                self.vaults.cur_mut().vault_ui.current_password.zeroize();
+                self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                 self.vaults.cur_mut().vault_ui.password_error = None;
                 // Cancel during the ~1s calibration: dropping the snapshot
                 // aborts the pending apply, so the rotation can't land after
@@ -192,7 +194,7 @@ impl Oryxis {
                                 let bio_task = self
                                     .biometric_setup_enroll(&pw)
                                     .unwrap_or_else(Task::none);
-                                self.vaults.cur_mut().vault_ui.password_input.clear();
+                                self.vaults.cur_mut().vault_ui.password_input.zeroize();
                                 self.vaults.cur_mut().vault_ui.password_visible = false;
                                 // Everything a vault owes when it
                                 // opens, the one way every other door
@@ -230,8 +232,8 @@ impl Oryxis {
                                 self.vaults.cur_mut().vault_ui.password_error = None;
                                 self.vaults.cur_mut().master_password = Some(pw.clone());
                                 let bio_task = self.biometric_setup_enroll(&pw);
-                                self.vaults.cur_mut().vault_ui.new_password.clear();
-                                self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                                self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                                self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                                 if let Some(toast) = bio_task {
                                     return toast;
                                 }
@@ -246,9 +248,9 @@ impl Oryxis {
                                 self.vaults.cur_mut().vault_ui.password_error = None;
                                 self.vaults.cur_mut().master_password = Some(pw.clone());
                                 self.biometric_reenroll(&pw);
-                                self.vaults.cur_mut().vault_ui.current_password.clear();
-                                self.vaults.cur_mut().vault_ui.new_password.clear();
-                                self.vaults.cur_mut().vault_ui.confirm_password.clear();
+                                self.vaults.cur_mut().vault_ui.current_password.zeroize();
+                                self.vaults.cur_mut().vault_ui.new_password.zeroize();
+                                self.vaults.cur_mut().vault_ui.confirm_password.zeroize();
                                 return self.show_toast(
                                     crate::i18n::t("password_updated").to_string(),
                                 );
