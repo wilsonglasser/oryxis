@@ -338,7 +338,7 @@ fn current_branch(dir: &Path) -> Result<String, String> {
 fn git_round(
     remote: &str,
     db_path: &Path,
-    master_password: Option<String>,
+    master_password: Option<zeroize::Zeroizing<String>>,
     secret: &[u8; 32],
     device: &str,
 ) -> Result<usize, String> {
@@ -472,7 +472,7 @@ mod tests {
             v.save_connection(&conn, None).unwrap();
         }
         let secret = oryxis_vault::derive_sync_secret("group").unwrap();
-        let pulled = git_round(&remote_url, &vault_a, Some("pw".into()), &secret, "device-a")
+        let pulled = git_round(&remote_url, &vault_a, Some(zeroize::Zeroizing::new("pw".into())), &secret, "device-a")
             .expect("first round");
         assert_eq!(pulled, 0, "nothing to pull on the first round");
 
@@ -487,7 +487,7 @@ mod tests {
             let mut v = VaultStore::open(&vault_b).unwrap();
             v.set_master_password("pw2").unwrap();
         }
-        let pulled = git_round(&remote_url, &vault_b, Some("pw2".into()), &secret, "device-b")
+        let pulled = git_round(&remote_url, &vault_b, Some(zeroize::Zeroizing::new("pw2".into())), &secret, "device-b")
             .expect("second round");
         assert!(pulled > 0, "the second device merged the first one's records");
         let mut v = VaultStore::open(&vault_b).unwrap();
@@ -514,9 +514,9 @@ mod tests {
             v.set_master_password("pw").unwrap();
         }
         let secret = oryxis_vault::derive_sync_secret("group").unwrap();
-        git_round(&remote_url, &vault, Some("pw".into()), &secret, "d").unwrap();
+        git_round(&remote_url, &vault, Some(zeroize::Zeroizing::new("pw".into())), &secret, "d").unwrap();
         let before = git(None, &["--git-dir", remote.to_str().unwrap(), "rev-list", "--count", "HEAD"]).unwrap();
-        git_round(&remote_url, &vault, Some("pw".into()), &secret, "d").unwrap();
+        git_round(&remote_url, &vault, Some(zeroize::Zeroizing::new("pw".into())), &secret, "d").unwrap();
         let after = git(None, &["--git-dir", remote.to_str().unwrap(), "rev-list", "--count", "HEAD"]).unwrap();
         assert_eq!(before.trim(), after.trim(), "an idle round committed anyway");
     }

@@ -120,7 +120,7 @@ impl SyncRuntime {
         config: SyncConfig,
         device_name: String,
         db_path: std::path::PathBuf,
-        master_password: Option<String>,
+        master_password: Option<zeroize::Zeroizing<String>>,
     ) -> Result<(Self, mpsc::UnboundedReceiver<SyncEvent>), SyncError> {
         let guard = peer_guard(db_path.clone());
         // Dedicated handle on the same SQLite file as the app's vault.

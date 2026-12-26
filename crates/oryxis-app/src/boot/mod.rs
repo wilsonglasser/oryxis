@@ -34,7 +34,7 @@ impl Oryxis {
         // Inherited master password from the parent's stdin pipe, used
         // to silently unlock the vault below so the user doesn't have to
         // re-type for the spawned window.
-        let inherited_password = AUTO_PASSWORD.get().cloned();
+        let inherited_password = AUTO_PASSWORD.lock().ok().and_then(|mut pw| pw.take());
 
         // A vault that cannot be opened leaves `vault_state` at `Loading`,
         // which the root view draws as the error screen: the error goes
@@ -110,7 +110,7 @@ impl Oryxis {
 
         if let Some(v) = &mut vault {
             (vault_state, vault_has_user_password) =
-                crate::vault_slots::initial_lock_state(v, inherited_password.as_deref());
+                crate::vault_slots::initial_lock_state(v, inherited_password.as_ref().map(|pw| pw.as_str()));
             // Theme + language live in the plaintext `settings` table,
             // not behind the encryption key, so we can hydrate them
             // *before* the unlock so the lock screen / setup screen

@@ -45,6 +45,7 @@ impl Oryxis {
                 if let Some(vault) = &mut self.vaults.cur_mut().store {
                     match vault.remove_user_password() {
                         Ok(()) => {
+                            self.vaults.cur_mut().master_password = None;
                             self.vaults.cur_mut().vault_ui.has_user_password = false;
                             self.vaults.cur_mut().vault_ui.show_password_form = false;
                             self.vaults.cur_mut().vault_ui.confirm_remove_password = false;
@@ -173,7 +174,7 @@ impl Oryxis {
                 // confirmed, never the live buffers (they may have been
                 // edited or cleared during the calibration). A missing
                 // snapshot means the flow was cancelled: discard the result.
-                let Some(pw) = self.vaults.cur_mut().vault_ui.pending_kdf_pw.take() else {
+                let Some(pw) = self.vaults.cur_mut().vault_ui.pending_kdf_pw.take().map(zeroize::Zeroizing::new) else {
                     return Task::none();
                 };
                 let Some(vault) = &mut self.vaults.cur_mut().store else {

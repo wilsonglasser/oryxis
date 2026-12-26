@@ -62,7 +62,7 @@ impl Oryxis {
                     && let Some(pw) = self.vaults.cur().master_password.as_ref()
                 {
                     use std::io::Write as _;
-                    let _ = writeln!(stdin, "{}", pw);
+                    let _ = writeln!(stdin, "{}", pw.as_str());
                     drop(stdin);
                 }
                 // The point of no return, and the last place anything

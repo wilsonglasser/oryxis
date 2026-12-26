@@ -413,8 +413,10 @@ pub(crate) struct OpenVault {
     /// Master password retained in memory for the in-place relaunch
     /// (`relaunch_self`), which hands it to the replacement process.
     /// Populated after a successful unlock / setup, cleared if the user
-    /// explicitly re-locks.
-    pub(crate) master_password: Option<String>,
+    /// explicitly re-locks or removes the password. `Zeroizing` wipes the
+    /// buffer on clear / replace / drop; a sync task's clone is wiped when
+    /// the task drops it.
+    pub(crate) master_password: Option<zeroize::Zeroizing<String>>,
     /// See [`crate::state::ChatUi`].
     pub(crate) chat_ui: crate::state::ChatUi,
     // Per-list sort modes for the Hosts / Keychain / Snippets grids.

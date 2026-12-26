@@ -229,7 +229,7 @@ impl Oryxis {
                     // see it: same rule as the regenerate arm.
                     self.vaults.cur_mut().mcp.token_visible = false;
                     self.persist_setting("mcp_config_vault_pw", "true");
-                    self.vaults.cur_mut().master_password = Some(typed);
+                    self.vaults.cur_mut().master_password = Some(zeroize::Zeroizing::new(typed));
                     self.vaults.cur_mut().mcp.vault_pw_prompt = None;
                     self.vaults.cur_mut().mcp.vault_pw_error = false;
                     // The snippet content changed; stale Copy / Install
