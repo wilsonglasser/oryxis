@@ -568,8 +568,8 @@ impl Oryxis {
         // - Heartbeat (500 ms): the multi-window IPC housekeeping that
         //   genuinely needs a timer (rebuild the dynamic submenu when
         //   state changed, poll the primary's IPC commands from a child,
-        //   promotion when the primary dies). 500 ms is plenty for those
-        //   and cuts the idle re-render rate 5x.
+        //   promotion when the primary dies). `tray_beat` keeps the timer
+        //   to itself and only yields a beat that can find something.
         // - Clicks (event-driven): `tray_event_stream` polls the
         //   tray-icon crate's channels inside its own async task and only
         //   yields a Message when a real click arrives, so a menu / icon
@@ -577,10 +577,7 @@ impl Oryxis {
         //   re-renders anything.
         #[cfg(target_os = "windows")]
         {
-            subs.push(
-                iced::time::every(std::time::Duration::from_millis(500))
-                    .map(|_| Message::Tray(TrayMessage::Poll)),
-            );
+            subs.push(Subscription::run(crate::tray_beat::stream));
             subs.push(Subscription::run(tray_event_stream));
         }
 

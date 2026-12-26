@@ -37,6 +37,9 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - SFTP: a folder with thousands of files scrolls and follows the pointer without lag, and no longer takes hundreds of megabytes. Only the rows near the visible part of the list are built.
 - Host list and the new tab picker: scrolling and searching stay quick with thousands of hosts, in the grid, list and tree views.
 - Typing in a terminal no longer slows down with the number of saved hosts: the list of names Privacy Mode hides was built several times per key even with Privacy Mode off.
+- A background tab whose program keeps printing (a spinner, `top`, a build) no longer makes the whole window redraw at its pace: the output of tabs nobody is looking at is delivered four times a second, and at once when the tab is opened.
+- Windows: an idle Oryxis no longer rebuilds and redraws its window twice a second for the tray menu, which kept the GPU awake.
+- Linux: closing a tab gives the memory its session used back to the system.
 
 ## [0.24.1] - 2026-12-14
 

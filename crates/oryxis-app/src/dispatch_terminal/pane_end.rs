@@ -20,6 +20,7 @@
 //! marker, scoped to one pane instead of a one-pane tab.
 
 use iced::Task;
+use iced::futures::StreamExt;
 use uuid::Uuid;
 
 use crate::app::{Message, Oryxis, TerminalMessage};
@@ -60,13 +61,11 @@ impl Oryxis {
     ) -> Task<Message> {
         // Both streams are about `pane_id`: they run in the window that
         // shows the pane's tab when they arrive (`Message::ForPane`).
-        let output = Task::stream(tokio_stream::wrappers::ReceiverStream::new(rx))
-            .map(move |bytes| {
-                Message::ForPane(
-                    pane_id,
-                    Box::new(Message::Terminal(TerminalMessage::PtyOutput(pane_id, bytes))),
-                )
-            });
+        let output = self.pane_session_task(
+            pane_id,
+            tokio_stream::wrappers::ReceiverStream::new(rx)
+                .map(move |bytes| Message::Terminal(TerminalMessage::PtyOutput(pane_id, bytes))),
+        );
         let Some(exited) = exited else {
             tracing::debug!(
                 target: "oryxis::pane_end",

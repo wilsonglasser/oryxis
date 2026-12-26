@@ -736,6 +736,8 @@ pub struct Oryxis {
     pub(crate) vault_tab_bounds: crate::widgets::BoundsCell,
     pub(crate) vault_badge_bounds: crate::widgets::BoundsCell,
     pub(crate) tab_order: Vec<crate::state::TabRef>,
+    /// Which panes may wait for their output, being on no screen.
+    pub(crate) output_pace: crate::output_pace::OutputPace,
     /// The extra windows (terminal tabs only), by window id. See
     /// `window_ctx`.
     pub(crate) extra_windows:

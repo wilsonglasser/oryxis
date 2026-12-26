@@ -45,7 +45,7 @@ use serde::{Deserialize, Serialize};
 /// Versioned with `#[serde(default)]` on every field so older
 /// primaries reading newer payloads (or vice versa) don't crash on
 /// added keys.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstanceState {
     pub pid: u32,
     #[serde(default)]

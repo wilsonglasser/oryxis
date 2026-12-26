@@ -19,6 +19,7 @@ mod transports;
 use std::sync::Arc;
 
 use iced::Task;
+use iced::futures::StreamExt;
 use oryxis_cloud::CloudProviderRegistry;
 use oryxis_core::models::cloud_profile::CloudProfile;
 use uuid::Uuid;
@@ -306,12 +307,14 @@ impl Oryxis {
                     // When the plugin process exits the stream closes;
                     // chain the end-of-session notice so the pane never
                     // goes silently dead (issue #38 follow-up).
-                    Task::stream(stream)
-                        .map(move |bytes| Message::Terminal(TerminalMessage::PtyOutput(pane_id, bytes)))
-                        .chain(Task::done(Message::Cloud(CloudMessage::PluginSessionEnded(pane_id))))
-                        // About `pane_id`: runs in the window that shows the
-                        // pane's tab when it arrives (`Message::ForPane`).
-                        .map(move |m| Message::ForPane(pane_id, Box::new(m))),
+                    self.pane_session_task(
+                        pane_id,
+                        stream
+                            .map(move |bytes| Message::Terminal(TerminalMessage::PtyOutput(pane_id, bytes)))
+                            .chain(iced::futures::stream::iter([Message::Cloud(
+                                CloudMessage::PluginSessionEnded(pane_id),
+                            )])),
+                    ),
                 ])
             }
             Err(e) => {

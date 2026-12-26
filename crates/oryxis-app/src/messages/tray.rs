@@ -14,14 +14,10 @@ pub enum TrayMessage {
     /// event-driven delivery as [`TrayMenuEvent`].
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     IconDoubleClick,
-    /// 100 ms ticker emitted by the iced subscription. The handler
-    /// drains the tray-icon crate's crossbeam event channels and
-    /// re-emits real `TrayShow / TrayHide / TrayQuit` messages.
-    /// Polling here is acceptable noise (~10 ticks/sec, each a
-    /// non-blocking `try_recv`) and avoids wiring a custom
-    /// Subscription stream that bridges crossbeam into iced.
-    /// The ticker only mounts on Windows (the tray lives there),
-    /// hence the cfg'd allow.
+    /// The tray's housekeeping is due: the menu, the JumpList, the other
+    /// processes of the app. `tray_beat` decides when, since every message
+    /// redraws the whole app. Only mounted on Windows (the tray lives
+    /// there), hence the cfg'd allow.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     Poll,
     /// A `oryxis://` URL claimed from the cross-process deep-link

@@ -90,6 +90,7 @@ mod font_family;
 mod fonts;
 #[cfg(feature = "harness")]
 mod harness;
+mod heap;
 mod highlight_rules;
 mod i18n;
 mod inline_edit_focus;
@@ -113,6 +114,7 @@ mod mcp_install;
 mod messages;
 mod mime_types;
 mod os_icon;
+mod output_pace;
 // MSIX / Microsoft Store container probe. Gates the self-updater and
 // the explicit AppUserModelID, both of which are wrong inside a package.
 mod packaged;
@@ -177,6 +179,8 @@ mod theme_export;
 mod theme_import;
 mod tmux;
 mod tray;
+#[cfg(any(target_os = "windows", test))]
+mod tray_beat;
 mod tray_ipc;
 mod update;
 mod host_chords;

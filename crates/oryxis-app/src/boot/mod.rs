@@ -426,6 +426,7 @@ impl Oryxis {
                 vault_tab_bounds: crate::widgets::new_bounds_cell(),
                 vault_badge_bounds: crate::widgets::new_bounds_cell(),
                 tab_order: Vec::new(),
+                output_pace: crate::output_pace::OutputPace::default(),
                 extra_windows: std::collections::BTreeMap::new(),
                 window_ctx: None,
                 pending_focus: None,
