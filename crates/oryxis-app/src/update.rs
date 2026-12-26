@@ -510,8 +510,19 @@ pub(crate) fn appimage_path() -> Option<PathBuf> {
 /// mirror snapshot, which kept the `releases/nightly.json` path.
 async fn check_nightly() -> Result<Option<UpdateInfo>, UpdateError> {
     let json = fetch_release("releases/tags/nightly-latest").await?;
-    let remote_sha = nightly_commit(&json).ok_or(UpdateError::Parse)?;
-    let local_sha = env!("ORYXIS_GIT_SHA");
+    nightly_update(&json, env!("ORYXIS_GIT_SHA"), nightly_artifact())
+}
+
+/// What the published nightly offers a build of `local_sha`. A nightly
+/// whose macOS jobs got no runner ships without this Mac's bare binary
+/// (.github/scripts/nightly_macos.sh): the commit is newer, the build for
+/// this platform is not, so there is nothing to offer.
+fn nightly_update(
+    json: &serde_json::Value,
+    local_sha: &str,
+    artifact: UpdateArtifact,
+) -> Result<Option<UpdateInfo>, UpdateError> {
+    let remote_sha = nightly_commit(json).ok_or(UpdateError::Parse)?;
     // Dev build with no embedded SHA: can't compare, so never nag.
     if local_sha == "unknown" || commit_eq(&remote_sha, local_sha) {
         return Ok(None);
@@ -522,8 +533,10 @@ async fn check_nightly() -> Result<Option<UpdateInfo>, UpdateError> {
         .ok_or(UpdateError::Parse)?
         .to_string();
     let body = json.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let artifact = nightly_artifact();
-    let (installer_url, installer_name) = pick_asset(&json, artifact);
+    let (installer_url, installer_name) = pick_asset(json, artifact);
+    if artifact == UpdateArtifact::Binary && installer_url.is_none() {
+        return Ok(None);
+    }
     let short: String = remote_sha.chars().take(8).collect();
     Ok(Some(UpdateInfo {
         version: format!("nightly ({short})"),
@@ -1532,6 +1545,43 @@ mod tests {
             let (_, name) = pick_asset(&stable_assets(), UpdateArtifact::Installer);
             assert_eq!(name.as_deref(), Some("oryxis-macos-aarch64.tar.gz"));
         }
+    }
+
+    fn nightly_release(assets: &[&str]) -> serde_json::Value {
+        let assets: Vec<_> = assets
+            .iter()
+            .map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://x/{n}") }))
+            .collect();
+        serde_json::json!({
+            "target_commitish": "b".repeat(40),
+            "html_url": "https://x/nightly-latest",
+            "assets": assets,
+        })
+    }
+
+    #[test]
+    fn a_nightly_is_offered_only_with_a_build_for_this_platform() {
+        let old = "a".repeat(40);
+        let fragment = nightly_asset_fragment();
+        let (suffix, stem) = fragment.split_last().unwrap();
+        let stem = format!("oryxis-{}", stem.join("-"));
+        let binary = format!("{stem}{suffix}");
+        let packages = [format!("{stem}.dmg"), format!("{stem}.tar.gz")];
+
+        let full = nightly_release(&[&packages[0], &binary, &format!("{binary}.sig")]);
+        let offer = nightly_update(&full, &old, UpdateArtifact::Binary)
+            .unwrap()
+            .unwrap();
+        assert_eq!(offer.installer_name.as_deref(), Some(binary.as_str()));
+
+        // Only the previous nightly's packages: a newer commit, no newer build.
+        let kept = nightly_release(&[&packages[0], &packages[1]]);
+        let offer = nightly_update(&kept, &old, UpdateArtifact::Binary).unwrap();
+        assert!(offer.is_none());
+
+        // An apt install never downloads an asset, so it is still offered.
+        let apt = UpdateArtifact::Apt(AptMove::Upgrade);
+        assert!(nightly_update(&kept, &old, apt).unwrap().is_some());
     }
 
     #[test]
