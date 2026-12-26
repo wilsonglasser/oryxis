@@ -3743,7 +3743,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -3761,7 +3761,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
@@ -3780,7 +3780,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3811,7 +3811,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "futures",
  "iced_core",
@@ -3825,7 +3825,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3845,7 +3845,7 @@ dependencies = [
 [[package]]
 name = "iced_highlighter"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_core",
  "two-face",
@@ -3854,7 +3854,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3863,7 +3863,7 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_graphics",
  "iced_vello_cpu",
@@ -3875,7 +3875,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3886,7 +3886,7 @@ dependencies = [
 [[package]]
 name = "iced_selector"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_core",
 ]
@@ -3894,7 +3894,7 @@ dependencies = [
 [[package]]
 name = "iced_test"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_futures",
  "iced_program",
@@ -3910,7 +3910,7 @@ dependencies = [
 [[package]]
 name = "iced_tester"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_test",
  "iced_widget",
@@ -3921,7 +3921,7 @@ dependencies = [
 [[package]]
 name = "iced_vello_cpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "bytemuck",
  "iced_debug",
@@ -3936,7 +3936,7 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3956,7 +3956,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "iced_highlighter",
  "iced_renderer",
@@ -3972,7 +3972,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#c191c9a2852ab39119d142a92c0c9a14c4696820"
+source = "git+https://github.com/wilsonglasser/iced?branch=oryxis#19f5b52f69a9919c4d8784740e6be1fa550b645f"
 dependencies = [
  "arboard",
  "iced_debug",
