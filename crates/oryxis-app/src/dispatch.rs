@@ -52,10 +52,19 @@ impl Oryxis {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         #[cfg(target_os = "windows")]
         crate::tray_beat::note_message(&message);
-        let task = self.update_here(message);
+        let sessions = self.terminal_count();
+        let mut task = self.update_here(message);
+        if self.terminal_count() < sessions {
+            task = Task::batch([task, crate::heap::release_soon()]);
+        }
         self.settle_output_pace();
         let vault = self.vaults.current_id();
         task.map(move |m| m.on_vault(vault))
+    }
+
+    /// How many terminals are open, in every tab.
+    fn terminal_count(&self) -> usize {
+        self.tabs.iter().map(|t| t.terms().count()).sum()
     }
 
     fn update_here(&mut self, message: Message) -> Task<Message> {

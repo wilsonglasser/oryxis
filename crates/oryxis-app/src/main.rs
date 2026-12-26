@@ -90,6 +90,7 @@ mod font_family;
 mod fonts;
 #[cfg(feature = "harness")]
 mod harness;
+mod heap;
 mod highlight_rules;
 mod i18n;
 mod inline_edit_focus;
