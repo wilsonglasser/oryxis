@@ -14,7 +14,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-linux-aarch64",
           "sha256": "2e22f52ae74affeaaa8ae1ec8be602b265fa455aa067a0d427f9b82d3a0481b6",
           "signature": "YcKu0iRxSeXwV5fNEKgZ3EVMUe0JDVsuzqBMXspyhA/4PQCsVTe6cXAkfPB44keEgWvgGhlOcgOEBWn/PnikDw==",
-          "size": 11786520
+          "size": 11786520,
+          "release": "ZtnRSWzZIGJEeGVCAKdsAbiwimMHpzfE2acTUWbRWpyHvEyan15g+UU2dZnY3zV0nrJdme1jNEDfniCgSjzNAg=="
         },
         {
           "os": "linux",
@@ -22,7 +23,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-linux-x86_64",
           "sha256": "fbf73e6824f0d7684ebde6677410eed3b67fe2db01164fb3acc604f01627b343",
           "signature": "qpEvE6wi43a155XxlCt4+4KWtJAw1U4T0iQmtbwYZWbv+3muGO0+RN5seMI5X0lb7oxPasMoDXw3+0ZpBKXbBQ==",
-          "size": 13770096
+          "size": 13770096,
+          "release": "vCxmxAedieN4nV6rAG5Mxkw6HNxfTXaAxl7nLmgwozcnmHSufxYBQcjS+aXL5RveFCEvpYLY4tkzLcSo9SUMBQ=="
         },
         {
           "os": "macos",
@@ -30,7 +32,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-macos-aarch64",
           "sha256": "141b05a376cb9a6468a50918e6f1e209a045a89ab01a9a34c102cd5758eb5637",
           "signature": "qUPke0gXeSj0Z86l3OYbPquvvNORRXqFKE7C4nMkLRY1d8S52nVt2QO55VMDuxxtX5wQWMXCB9LXFzwmfgBCBg==",
-          "size": 11843288
+          "size": 11843288,
+          "release": "Hl8YMxqXa8bJxCrNqX8up49mg45HmylBdH9zZEdR/2YZwx+0W4Oy13ZCBUptOcmcWeBUS5pIVGPlJT5ww/7wBQ=="
         },
         {
           "os": "macos",
@@ -38,7 +41,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-macos-x86_64",
           "sha256": "adf4c1c0bd547517e159720ff849c683d8972bb68bd8347460b3057ae145258e",
           "signature": "hM5jOyewhBIwZGjzVqvyU3QNB9hWfCptYvi12gfOw2U38eaX5kpxareBQ8uFTdskGkmz3eQRwOMn4g3Whp23BA==",
-          "size": 13563112
+          "size": 13563112,
+          "release": "m4QaA4jlWM9kt0XYqK5FO+3AzCH6ngR1lIBzH7qX+ZQvFwAVAxVRE2FSbm4tZFhLcGth8/9nhZdXVgSZ884zBg=="
         },
         {
           "os": "windows",
@@ -46,7 +50,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-windows-aarch64.exe",
           "sha256": "4da969c6c43492735c5cef312db5655475884196d9e2409875ecdbb09b710934",
           "signature": "evEHRV8Bj51rLs396nFuOaiBJsaGvmqQKsSfMkYikO4eaC7h2ju2d7J2QFM9OejEKs/rCXdMQFe3g/sTSuKaDw==",
-          "size": 13044736
+          "size": 13044736,
+          "release": "9YWxJYdKZOKmclK2I9cI7F4qShtwt48rtqS1+cQ0UjmKBjKcZRBisSjipV2mMVgaKCOBPa6Q38V0mTst73dYBQ=="
         },
         {
           "os": "windows",
@@ -54,7 +59,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/mcp-v0.1.21/oryxis-mcp-windows-x86_64.exe",
           "sha256": "d43e1ff79441fc8f7ce46dfcbd83a9e2fe212560081a9a6b2d97f97a4ddf64f3",
           "signature": "758zT68YPbzPGdPajeROYO6Q/CR508eqzdRCXOSm9Pj1/BinKONDci24F/VGodFJd2v1sX2+jlhlRqc6FpZ9BA==",
-          "size": 14945792
+          "size": 14945792,
+          "release": "UVCB37+M5GAfZUyJl/DVhSkUK1II4W6e9U9qghOCiBBYlPyKc10zVuqvwXsyz2jAGf3MQQTPSHWXS9kEj9PVDQ=="
         }
       ]
     }

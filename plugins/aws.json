@@ -14,7 +14,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/aws-v0.1.0/oryxis-cloud-aws-plugin-linux-aarch64",
           "sha256": "1f94961ec273f647dddc8c0546598a7053e0ce3a1e3169cf19ceec887ce5d945",
           "signature": "fIM6LgVGP4VBxNtwkuLtyJpVWeKGBDz37tPbLCqwTT3iTWC5DTkkANyTDP2tF6YR7cMNqpS8CpP3te+biZa3Ag==",
-          "size": 14899440
+          "size": 14899440,
+          "release": "MSWDg6ZH3DjbTcgkUSD0/vt5Fg/n9pITRNVzyG0UcSKaEcfTfgnST60TaNv2VqY4+kBaslGsDxdKdEWtD5JvBA=="
         },
         {
           "os": "linux",
@@ -22,7 +23,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/aws-v0.1.0/oryxis-cloud-aws-plugin-linux-x86_64",
           "sha256": "25bec13fe59203ceb6031a87ba5e9f4762d582b9d1d2c2404a6f05994a3672f0",
           "signature": "UB5yBDOLHoKIjnc2IMODXnck81+BAlxN/7KemuxVzVYHfbF0txce7V2KmQUtplnVReCRnk1jugsy0R3VXA7IDw==",
-          "size": 16976760
+          "size": 16976760,
+          "release": "xtJNr+VY92JpUCClrA43yjPGLo4AyjTtiM91NmtPnln/JCtVDugCRLlPoPpi/xOP1tW+NeIt1S3otTWp0D+yBg=="
         },
         {
           "os": "macos",
@@ -30,7 +32,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/aws-v0.1.0/oryxis-cloud-aws-plugin-macos-aarch64",
           "sha256": "c7b8ce5eb36dee20a184d288be44eade61cb375f3054316bbb79253c345f88ba",
           "signature": "znFAGCZ38M9chqYfACBQ96zs84rf43K+2Ui2I1n3/DwCzDm7A/xztA0ZrkiRQ+khkSYKQpsRwWdCKM2Mt1GxDg==",
-          "size": 14558440
+          "size": 14558440,
+          "release": "LEAxvUNbSQFymChTDtQcls8pWES3HYe7YEHPRcd8RNj3WgfA4QCgSHG+FEVEn9ClW2YmcpGRYZphu0LDOq7sDQ=="
         },
         {
           "os": "windows",
@@ -38,7 +41,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/aws-v0.1.0/oryxis-cloud-aws-plugin-windows-aarch64.exe",
           "sha256": "997595397f92241ca1ec5f03e2aa36cd6b072995beb5599578f124d184757fcb",
           "signature": "V4Z1Bcz5QrXCzebgdxvBQvrwpo4wN6bsJmh2IxHlc8Gt4MMQJ7KsBfrBFVBJ5khpj7atR5Wer+HjbpXZhSyyCw==",
-          "size": 13742592
+          "size": 13742592,
+          "release": "qgpTyLPZhu2jzF87TyrnahKP+YslfTWxclHRoDLuHIGigHlQDgyxIjWlfdo2T0K5xbcZCdc9J0R3volmwheXAQ=="
         },
         {
           "os": "windows",
@@ -46,7 +50,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/aws-v0.1.0/oryxis-cloud-aws-plugin-windows-x86_64.exe",
           "sha256": "534e2e6c2b21054ea73ebfbdfb146dc07773806f986664283e7014b804e230c7",
           "signature": "xecN6NxdnFOJhjVMCz7htVX64C/fYGQZBPgubCbAyQKNoSJhvvM47kS4R+vRk1slv7j+h1SeaFHhLXAYEbgiBQ==",
-          "size": 15466496
+          "size": 15466496,
+          "release": "fyhPpPZ9Tn2hS4nFPXa8jVnCnv4ukcL66X+dOfOON1IlaX3ggx8l4XpZNvPa3nsYRjXj2QvybFaEFUmSngphCQ=="
         }
       ]
     }

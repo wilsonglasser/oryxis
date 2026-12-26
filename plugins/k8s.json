@@ -14,7 +14,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/k8s-v0.1.0/oryxis-cloud-k8s-plugin-linux-aarch64",
           "sha256": "ad298da6e503d8e423ec9179d3c011fa8a69c7351b5bf2822db66b22a19a70cb",
           "signature": "9FBC0NIHReO1ZWpBjADvNo3TJziN9cPc8046Nyfyt33Ru7nw2yjNHRr09tsNUs48ziCeZYCM8fJXm4Ph3KWUBw==",
-          "size": 1841472
+          "size": 1841472,
+          "release": "0jGK4P2TYzDUhmMVzBpw4sUw0hF6WRAnBVjIGpEL7LI4pEXf3iRI32Y1ZGHu+neF4o1UNUmNABb7s0re1ok8Ag=="
         },
         {
           "os": "linux",
@@ -22,7 +23,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/k8s-v0.1.0/oryxis-cloud-k8s-plugin-linux-x86_64",
           "sha256": "c4137352aef29270f5c301ce62c7baaf63e1676f6e3ce4c5e8152e2008662dc2",
           "signature": "8ujQlPZTLVUGI0eWmuedhEH34t/hcifGleusqJlh43ynA6pGXs1zAq0pgC1zhNJpt5AwKTQFDSIyIanCJEiNBw==",
-          "size": 1950664
+          "size": 1950664,
+          "release": "LIRUbaqSI5KzAdYBuSg+BIOrAfLehiJ1yVPonRxB6rX9lsoXpmcEQAVUbRCCtXUlPBhds007kpH46kpMDmCeCA=="
         },
         {
           "os": "macos",
@@ -30,7 +32,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/k8s-v0.1.0/oryxis-cloud-k8s-plugin-macos-aarch64",
           "sha256": "7ab451221cdc4e4e8d491646378b8eb2cd6158170eb74211b3babb7885517f6c",
           "signature": "MyIzyjdvsWckBlcKJdh5TLOuhNG7F3onytP4dImlvD32UWTLYx6ZswL1EqKGp6LBioaJqSxYxBFsshcE1UvTCw==",
-          "size": 1786376
+          "size": 1786376,
+          "release": "hmbcA5MLvVJQQfqAhxw5j/M0roI7u/tPELpVAhctCanBNQLN9b1yUqvNnLop+8AfethbBLjzmz6Eo6a1/d79AQ=="
         },
         {
           "os": "windows",
@@ -38,7 +41,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/k8s-v0.1.0/oryxis-cloud-k8s-plugin-windows-aarch64.exe",
           "sha256": "58592efe1d796b7d69ef800775f0e7ed6c9f287a3af227fc71f93763f059c291",
           "signature": "2Ju0d2vH3+Rf7TycovgknWU7u8yVwdNbJfqo9Cz3N/5esTyWq649NxqPBN5H/sdL+YjY+/wkUGjZbReTV/g1Cw==",
-          "size": 1799680
+          "size": 1799680,
+          "release": "EdRFkvWe8jNf32SQWkcRiN3phL1Z/VyYWl6nvzYlCc/vPY7FJkzkt28GkTJPUSCPuzO5OukjxEKPcOGsmprWAQ=="
         },
         {
           "os": "windows",
@@ -46,7 +50,8 @@
           "url": "https://github.com/wilsonglasser/oryxis/releases/download/k8s-v0.1.0/oryxis-cloud-k8s-plugin-windows-x86_64.exe",
           "sha256": "207ee5e42a139cb650e84ebcba58aa8a928974b01d2db46d214b3f9af1788b71",
           "signature": "wjUod43tNjFWlH5J8v/5usuSKQkfby0gUw1X2xl/hr+qwlTr2uoslrWPkkZa4P9gZ46kK0fsrwzlwH+7YX8PDg==",
-          "size": 2001920
+          "size": 2001920,
+          "release": "BjFzk4lSkVhGfdwgQ1k2atXB0ccLFpnQJ0YoeywFJsm+XadWsS/3VLsBDGATlnJ7j2NxqCKSVJsKiWIh6SUkAg=="
         }
       ]
     }
