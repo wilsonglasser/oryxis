@@ -683,6 +683,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Výkonnostní režim",
         "performance_mode_desc" => "Vymění vizuální detaily za rychlost při pomalém nebo softwarovém vykreslování. Vypne živé zvýrazňování klíčových slov / URL / IP v terminálu a přechod aktivní karty. Maskování režimu soukromí není ovlivněno.",
         "perf_mode_auto_toast" => "Výkonnostní režim byl pro tento grafický hardware zapnut automaticky. Vypnout jej můžete v Nastavení > Rozhraní.",
+        "renderer_fell_back" => "Grafické vykreslování selhalo, Oryxis proto teď používá bezpečnější a pomalejší režim. Změnit jej můžete v Nastavení > Rozhraní.",
         "elevated_drops_blocked" => "Při spuštění jako správce Windows blokuje přetahování souborů z Průzkumníka. Zkopírujte je v Průzkumníkovi a vložte sem.",
         "perf_overlay" => "Výkonový HUD terminálu",
         "perf_overlay_desc" => "Vykreslí v rohu každého terminálu malý přehled časování snímků a FPS pro diagnostiku pomalého vykreslování. Při hlášení problému s výkonem přiložte snímek obrazovky.",

@@ -804,6 +804,7 @@ impl Oryxis {
         // from the `VaultUnlock` handler instead.
         if open_now {
             app.say_explorer_drops_blocked();
+            app.say_renderer_fell_back();
         }
         vault_tasks.push(app.take_perf_mode_toast_task());
 
@@ -936,6 +937,19 @@ impl Oryxis {
             return;
         }
         self.set_toast_secs(crate::i18n::t("elevated_drops_blocked").to_string(), 10);
+    }
+
+    /// In the window a renderer crash relaunched, say that it draws on a
+    /// safer backend now and where to change that (see
+    /// [`crate::renderer_fallback`]). The first vault that opens says it.
+    pub(crate) fn say_renderer_fell_back(&mut self) {
+        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !crate::renderer_fallback::relaunched()
+            || SAID.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        self.set_toast_secs(crate::i18n::t("renderer_fell_back").to_string(), 12);
     }
 
     pub(crate) fn take_perf_mode_toast_task(&mut self) -> Task<Message> {

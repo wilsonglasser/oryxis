@@ -663,6 +663,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "Modalità prestazioni",
         "performance_mode_desc" => "Scambia dettagli visivi con velocità su rendering lento o software. Disattiva l'evidenziazione in tempo reale di parole / URL / IP nel terminale e il gradiente della scheda attiva. Il mascheramento della Modalità privacy non è influenzato.",
         "perf_mode_auto_toast" => "La modalità prestazioni è stata attivata automaticamente per questa scheda grafica. Puoi disattivarla in Impostazioni > Interfaccia.",
+        "renderer_fell_back" => "Il rendering grafico si è arrestato, quindi Oryxis ora usa una modalità più sicura e più lenta. Puoi cambiarla in Impostazioni > Interfaccia.",
         "elevated_drops_blocked" => "In esecuzione come amministratore, Windows blocca il trascinamento di file da Esplora file. Copiali in Esplora file e incollali qui.",
         "perf_overlay" => "HUD prestazioni del terminale",
         "perf_overlay_desc" => "Mostra un piccolo indicatore del tempo per fotogramma e degli FPS nell'angolo di ogni terminale, per diagnosticare la lentezza di rendering. Allega uno screenshot quando segnali un problema di prestazioni.",

@@ -663,6 +663,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "performance_mode" => "效能模式",
         "performance_mode_desc" => "在渲染緩慢或使用軟體渲染時，以視覺效果換取速度。會關閉終端機的即時關鍵字 / URL / IP 醒目提示和作用中分頁的漸層。隱私權模式的遮罩不受影響。",
         "perf_mode_auto_toast" => "已為此顯示卡自動啟用效能模式。你可以在設定 > 介面中關閉它。",
+        "renderer_fell_back" => "圖形渲染當機，Oryxis 現已改用更安全但較慢的模式。你可以在設定 > 介面中變更。",
         "elevated_drops_blocked" => "以系統管理員身分執行時，Windows 會封鎖從檔案總管拖入檔案。請在檔案總管中複製檔案，再貼到這裡。",
         "perf_overlay" => "終端機效能 HUD",
         "perf_overlay_desc" => "在每個終端機的角落顯示一個小型的影格時間與 FPS 覆蓋層，用於診斷渲染卡頓。回報效能問題時請附上螢幕截圖。",

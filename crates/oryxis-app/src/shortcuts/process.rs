@@ -43,6 +43,7 @@ impl Oryxis {
         };
         let mut cmd = std::process::Command::new(exe);
         cmd.arg("--relaunch");
+        crate::renderer_fallback::release_env(&mut cmd);
         // A diagnostic session started with --debug-log must not lose its
         // log across a renderer-change restart: that restart is exactly
         // the kind of event the log is being kept for.
