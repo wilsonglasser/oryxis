@@ -60,6 +60,7 @@ pub enum TabsMessage {
     ShowNewTabPicker,
     HideNewTabPicker,
     NewTabPickerSearchChanged(String),
+    NewTabPickerScrolled(f32),
     /// Enter pressed in the picker search: quick-connect when the input
     /// parses as `user@host[:port]`, otherwise a no-op.
     NewTabPickerSubmit,

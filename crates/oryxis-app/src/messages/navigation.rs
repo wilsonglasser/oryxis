@@ -16,6 +16,8 @@ pub enum NavigationMessage {
     QuickHostContinue,
     OpenGroup(Uuid),
     HostSearchChanged(String),
+    /// The dashboard's grid scrolled to this offset (px).
+    DashScrolled(f32),
     /// Continuation of a side-panel Tab press: `focused` is the widget
     /// iced actually has focused (resolved via `find_focused`), so the
     /// ring index can sync to a mouse-clicked field before walking to the

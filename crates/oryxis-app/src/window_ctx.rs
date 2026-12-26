@@ -142,6 +142,9 @@ pub(crate) struct WindowNav {
     /// not a modifier - toggled from the toolbar, left by Esc, and reset
     /// whenever the dashboard leaves the screen.
     pub(crate) dash_multi_select: bool,
+    /// Vertical offset (px) of the dashboard's grid, from its `on_scroll`:
+    /// only the cards near it are built.
+    pub(crate) dash_scroll_y: f32,
     /// Workspace-mode contextual search backing for Snippets view.
     /// Matches against snippet label + command.
     pub(crate) snippet_search: String,

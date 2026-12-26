@@ -163,9 +163,100 @@ pub fn distribute_card_grid<'a, M: 'a>(
     column(grid_rows).width(Length::Fill).boxed()
 }
 
+/// Rows per block of [`windowed_rows`]: the unit that is built or left as
+/// an empty space of the same height.
+const WINDOW_BLOCK: usize = 16;
+
+/// The blocks of a list of `total` rows, `pitch` px each (gap included),
+/// that a viewport `height` px tall can reach from `scroll`, half a
+/// viewport of margin on both sides. A scroll past the end reads as the
+/// end, which is what the scrollable shows when its content shrinks.
+fn window_blocks(total: usize, pitch: f32, scroll: f32, height: f32) -> std::ops::Range<usize> {
+    let scroll = scroll.min(total as f32 * pitch - height).max(0.0);
+    let block = WINDOW_BLOCK as f32 * pitch;
+    let first = ((scroll - height / 2.0).max(0.0) / block) as usize;
+    let last = ((scroll + height * 1.5) / block) as usize;
+    first..(last + 1).min(total.div_ceil(WINDOW_BLOCK))
+}
+
+/// Where a list stands inside its scrollable, for [`windowed_rows`].
+#[derive(Debug, Clone, Copy)]
+pub struct ListWindow {
+    /// The offset the scrollable last reported, less whatever stands above
+    /// the list in it.
+    pub scroll: f32,
+    /// Any upper bound of the viewport's height: the window's will do.
+    pub height: f32,
+}
+
+/// The rows of a long list inside a scrollable, only the ones near the
+/// viewport built: a view, a layout and a draw of every row of a 20,000
+/// file folder took 300 ms per mouse move. The rest are spaces of the same
+/// height, so the scrollbar and every offset stay as with all rows there.
+///
+/// The list is cut in blocks of [`WINDOW_BLOCK`] rows and yields one
+/// element per block whatever the scroll, so a row keeps its place in the
+/// widget tree, and with it its state, while its block is built. `keep` is
+/// a row that must stay built off screen too (one holding a text input).
+///
+/// Every row is `row_h` px tall with `gap` px between two of them; the
+/// blocks go in a column with that same `gap` as its spacing.
+pub fn windowed_rows<'a, M: 'a>(
+    total: usize,
+    row_h: f32,
+    gap: f32,
+    window: ListWindow,
+    keep: Option<usize>,
+    mut row: impl FnMut(usize) -> Element<'a, M>,
+) -> Vec<Element<'a, M>> {
+    let pitch = row_h + gap;
+    let built = window_blocks(total, pitch, window.scroll, window.height);
+    let keep = keep.map(|k| k / WINDOW_BLOCK);
+    (0..total.div_ceil(WINDOW_BLOCK))
+        .map(|block| {
+            let start = block * WINDOW_BLOCK;
+            let end = (start + WINDOW_BLOCK).min(total);
+            if built.contains(&block) || keep == Some(block) {
+                iced::widget::Column::with_children((start..end).map(&mut row).collect::<Vec<_>>())
+                    .spacing(gap)
+                    .boxed()
+            } else {
+                Space::new().height((end - start) as f32 * pitch - gap).boxed()
+            }
+        })
+        .collect()
+}
+
+/// [`distribute_card_grid`] for a long grid inside a scrollable: `card(i)`
+/// is asked only for the cards near the viewport ([`windowed_rows`]).
+/// Every card is `card_h` px tall.
+pub fn windowed_card_grid<'a, M: 'a>(
+    total: usize,
+    cols: usize,
+    card_h: f32,
+    gap: f32,
+    window: ListWindow,
+    mut card: impl FnMut(usize) -> Element<'a, M>,
+) -> Element<'a, M> {
+    let cols = cols.max(1);
+    let rows = windowed_rows(total.div_ceil(cols), card_h, gap, window, None, |row| {
+        let cells = (row * cols..(row + 1) * cols)
+            .map(|i| {
+                if i < total {
+                    card(i)
+                } else {
+                    Space::new().width(Length::Fill).boxed()
+                }
+            })
+            .collect();
+        dir_row(cells).spacing(gap).height(card_h).boxed()
+    });
+    iced::widget::Column::with_children(rows).spacing(gap).width(Length::Fill).boxed()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::track_portions;
+    use super::{track_portions, window_blocks, WINDOW_BLOCK};
     use iced::advanced::layout::Limits;
     use iced::{Length, Size};
 
@@ -223,5 +314,27 @@ mod tests {
         assert_eq!(track_portions(-1.0), (0, 1000));
         assert_eq!(track_portions(5.0), (1000, 0));
         assert_eq!(track_portions(f32::NAN), (0, 1000), "NaN must not fill the bar");
+    }
+
+    /// Every row the viewport shows sits in a built block, at any scroll
+    /// and list length, and a long list builds only a few of them.
+    #[test]
+    fn a_windowed_list_builds_what_the_viewport_shows() {
+        let (pitch, height) = (28.0, 900.0);
+        for total in [0_usize, 1, 15, 16, 17, 40, 1_000, 20_000] {
+            let end = (total as f32 * pitch - height).max(0.0);
+            for step in 0..=50 {
+                let scroll = end * step as f32 / 50.0;
+                let blocks = window_blocks(total, pitch, scroll, height);
+                let first = (scroll / pitch) as usize;
+                let last = (((scroll + height) / pitch).ceil() as usize).min(total);
+                for row in first..last {
+                    assert!(blocks.contains(&(row / WINDOW_BLOCK)), "{total} {scroll} {row}");
+                }
+                assert!(blocks.len() <= 6, "{total} {scroll}: {blocks:?}");
+            }
+        }
+        // The offset outlives a list that shrank under it.
+        assert!(window_blocks(100, pitch, 500_000.0, height).contains(&(99 / WINDOW_BLOCK)));
     }
 }
