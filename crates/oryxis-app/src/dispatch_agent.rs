@@ -220,7 +220,7 @@ impl Oryxis {
             ov.id,
             self.vault_name(ov.id),
             store.db_path(),
-            ov.master_password.as_deref(),
+            ov.master_password.as_ref().map(|pw| pw.as_str()),
         ) {
             tracing::warn!(target = "oryxis::agent", vault = %ov.id, "agent could not serve a vault: {e}");
         }

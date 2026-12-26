@@ -90,7 +90,7 @@ fn describe_round(provider: Provider, error: CloudError) -> CloudFailure {
 /// A vault handle of the task's own, unlocked on a worker (Argon2id is
 /// about a second): the round merges through it, and a renewed grant is
 /// saved through it.
-async fn own_vault(db_path: PathBuf, master_password: Option<String>) -> Result<Arc<Mutex<VaultStore>>, String> {
+async fn own_vault(db_path: PathBuf, master_password: Option<zeroize::Zeroizing<String>>) -> Result<Arc<Mutex<VaultStore>>, String> {
     tokio::task::spawn_blocking(move || {
         let mut vault = VaultStore::open(&db_path).map_err(|e| e.to_string())?;
         match master_password.as_deref() {

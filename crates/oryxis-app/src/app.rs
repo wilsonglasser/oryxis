@@ -2,7 +2,7 @@ use iced::keyboard;
 use iced::widget::svg;
 use iced::{Point, Theme};
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use uuid::Uuid;
 
 /// Cross-thread hand-off for `--connect <uuid>` CLI argument. Set by
@@ -14,8 +14,9 @@ pub static AUTO_CONNECT: OnceLock<Uuid> = OnceLock::new();
 /// Inherited vault master password, populated by `main.rs` when the
 /// parent process spawned us with `--inherit-vault` and piped the
 /// password through stdin. Used at boot to silently unlock the vault so
-/// the user doesn't have to re-type after an in-place relaunch.
-pub static AUTO_PASSWORD: OnceLock<String> = OnceLock::new();
+/// the user doesn't have to re-type after an in-place relaunch. Boot
+/// takes it out, so no copy stays here after the vault locks.
+pub static AUTO_PASSWORD: Mutex<Option<zeroize::Zeroizing<String>>> = Mutex::new(None);
 
 /// The settings every window is opened with, assembled in `main.rs`
 /// from the persisted geometry before iced boots. The app runs as an

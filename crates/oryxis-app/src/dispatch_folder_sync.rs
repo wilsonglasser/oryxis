@@ -150,7 +150,7 @@ impl Oryxis {
 fn folder_round(
     input: &str,
     db_path: &Path,
-    master_password: Option<String>,
+    master_password: Option<zeroize::Zeroizing<String>>,
     secret: &[u8; 32],
     device_tag: &str,
 ) -> Result<usize, String> {
@@ -273,7 +273,7 @@ mod tests {
         let pulled = folder_round(
             dir.path().to_str().unwrap(),
             &vault_file,
-            Some("pw".to_string()),
+            Some(zeroize::Zeroizing::new("pw".to_string())),
             &secret,
             "device-a",
         )
@@ -302,7 +302,7 @@ mod tests {
         let pulled = folder_round(
             dir.path().to_str().unwrap(),
             &other_vault,
-            Some("pw2".to_string()),
+            Some(zeroize::Zeroizing::new("pw2".to_string())),
             &secret,
             "device-b",
         )
@@ -332,7 +332,7 @@ mod tests {
         let err = folder_round(
             missing.to_str().unwrap(),
             &vault_file,
-            Some("pw".to_string()),
+            Some(zeroize::Zeroizing::new("pw".to_string())),
             &secret,
             "device-a",
         )

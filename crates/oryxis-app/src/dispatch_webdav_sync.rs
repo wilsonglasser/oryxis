@@ -278,7 +278,7 @@ async fn webdav_round(
     url: &str,
     auth: &Auth,
     db_path: &Path,
-    master_password: Option<String>,
+    master_password: Option<zeroize::Zeroizing<String>>,
     secret: &[u8; 32],
 ) -> Result<usize, String> {
     let target = snapshot_url(url);

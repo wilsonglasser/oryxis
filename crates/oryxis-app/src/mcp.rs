@@ -911,7 +911,7 @@ impl crate::app::Oryxis {
     /// a vault lock naturally revokes access to it.
     pub(crate) fn mcp_vault_pw(&self) -> Option<String> {
         (self.vaults.cur().mcp.include_vault_password && self.vaults.cur().vault_ui.has_user_password)
-            .then(|| self.vaults.cur().master_password.clone())
+            .then(|| self.vaults.cur().master_password.as_ref().map(|pw| pw.to_string()))
             .flatten()
     }
 

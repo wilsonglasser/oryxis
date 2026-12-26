@@ -655,11 +655,13 @@ fn main() -> iced::Result {
         // anything past that line is ignored.
         use std::io::BufRead as _;
         let stdin = std::io::stdin();
-        let mut line = String::new();
+        let mut line = zeroize::Zeroizing::new(String::new());
         if stdin.lock().read_line(&mut line).is_ok() {
-            let pw = line.trim_end_matches(['\n', '\r']).to_string();
-            if !pw.is_empty() {
-                let _ = app::AUTO_PASSWORD.set(pw);
+            let pw = line.trim_end_matches(['\n', '\r']);
+            if !pw.is_empty()
+                && let Ok(mut auto) = app::AUTO_PASSWORD.lock()
+            {
+                *auto = Some(zeroize::Zeroizing::new(pw.to_string()));
             }
         }
     }

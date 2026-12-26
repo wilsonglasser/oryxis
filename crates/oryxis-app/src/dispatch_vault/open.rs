@@ -119,7 +119,8 @@ impl Oryxis {
                             self.last_unlock = Some(std::time::Instant::now());
                             // Retain the password in memory so we can spawn
                             // child windows with it via stdin pipe.
-                            self.vaults.cur_mut().master_password = Some(self.vaults.cur_mut().vault_ui.password_input.clone());
+                            self.vaults.cur_mut().master_password =
+                                Some(zeroize::Zeroizing::new(self.vaults.cur().vault_ui.password_input.clone()));
                             // Keep the OS-keystore copy current so biometric
                             // unlock reflects the live password (self-heals
                             // after a rotation). No-op unless opted in;
