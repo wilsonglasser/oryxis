@@ -647,6 +647,8 @@ async fn the_sound_channel_is_offered_only_when_the_sound_plays_here() {
     let mut c = start_cuttable(&server, config("s3cret"));
     assert_eq!(next_news(&mut c.heard, 20).await, RdpEvent::Connected { width: 640, height: 480 });
     until(&c.surface, 10, "the sound channel's square", |s| s.pixel(130, 10) == TEAL).await;
+    // The next connection would get this one's graphics pipeline otherwise.
+    until_up(&c.surface).await;
     c.session.stop.stop();
     let _ = tokio::time::timeout(Duration::from_secs(10), c.session.finished).await.expect("ended in time");
 
