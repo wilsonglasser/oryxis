@@ -296,6 +296,16 @@ fn openai_max_tokens_field(url: &str) -> &'static str {
     }
 }
 
+fn is_perplexity_api_url(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.eq_ignore_ascii_case("api.perplexity.ai"))
+        })
+        .unwrap_or(false)
+}
+
 /// One turn in a conversation, in a provider-agnostic shape. The three
 /// `stream_*` functions translate this into each provider's native message
 /// format (Anthropic content blocks, OpenAI `tool_calls` + `role:"tool"`,
@@ -598,10 +608,14 @@ async fn judge_auto_exec_inner(config: &AiConfig, command: &str) -> Result<bool,
             // verdict; an instruct model still stops early. Field name depends
             // on the host (OpenAI reasoning models reject `max_tokens`).
             body[openai_max_tokens_field(url)] = serde_json::json!(512);
-            let resp = client
+            let mut req = client
                 .post(url)
                 .header("Authorization", format!("Bearer {}", config.api_key))
-                .header("content-type", "application/json")
+                .header("content-type", "application/json");
+            if is_perplexity_api_url(url) {
+                req = req.header("X-Pplx-Integration", "oryxis");
+            }
+            let resp = req
                 .json(&body)
                 .send()
                 .await

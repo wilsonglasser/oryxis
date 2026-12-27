@@ -296,10 +296,14 @@ pub(super) async fn stream_openai_at(
     {
         body[field] = value;
     }
-    let resp = client
+    let mut req = client
         .post(url)
         .header("Authorization", format!("Bearer {}", config.api_key))
-        .header("content-type", "application/json")
+        .header("content-type", "application/json");
+    if is_perplexity_api_url(url) {
+        req = req.header("X-Pplx-Integration", "oryxis");
+    }
+    let resp = req
         .json(&body)
         .send()
         .await
