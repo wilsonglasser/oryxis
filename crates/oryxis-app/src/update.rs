@@ -1148,11 +1148,15 @@ pub fn apply_mac_app_update(new: &std::path::Path) -> Result<(), String> {
         use crate::app_bundle::{ReplaceError, open, replace};
         let installed = mac_app().ok_or("not running from an app")?;
         replace(new, &installed).map_err(|e| {
-            tracing::warn!(target = "oryxis::update", app = %installed.display(), error = ?e, "replace app failed");
-            match e {
-                ReplaceError::Locked(_) => crate::i18n::t("update_app_folder_locked").to_string(),
-                ReplaceError::Failed(e) => format!("replace app: {e}"),
-            }
+            let (cause, shown) = match e {
+                ReplaceError::Locked(e) => (e, crate::i18n::t("update_app_folder_locked").to_string()),
+                ReplaceError::Failed(e) => {
+                    let shown = format!("replace app: {e}");
+                    (e, shown)
+                }
+            };
+            tracing::warn!(target = "oryxis::update", app = %installed.display(), error = %cause, "replace app failed");
+            shown
         })?;
         open(&installed).map_err(|e| format!("relaunch: {e}"))
     }
