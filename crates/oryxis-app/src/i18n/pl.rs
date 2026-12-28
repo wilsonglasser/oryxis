@@ -2488,6 +2488,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Wtyczki",
         "features_and_plugins" => "Funkcje i wtyczki",
         "update_replace_failed" => "Nie można automatycznie zastąpić uruchomionej aplikacji. Otwórz stronę wydania, aby zaktualizować ręcznie.",
+        "update_app_folder_locked" => "Oryxis nie może zastąpić się w folderze, z którego działa. Przenieś aplikację do folderu Aplikacje, otwórz ją stamtąd i zaktualizuj ponownie albo zainstaluj plik .dmg ze strony wydania.",
         "update_quit_other_instances" => "Inny proces Oryxis nadal uruchamia tę aplikację, być może ukryty w zasobniku systemowym (zamknięcie jego okna tylko go tam chowa). Zakończ go z ikony w zasobniku i spróbuj ponownie.",
         "features" => "Funkcje",
         "feature_ai_desc" => "Czat AI w terminalu, który może uruchamiać polecenia na połączonym serwerze.",

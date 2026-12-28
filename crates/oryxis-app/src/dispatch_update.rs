@@ -257,16 +257,20 @@ impl Oryxis {
                 // made of `pending_update` in the meantime.
                 let offer = info.clone();
                 let wanted = info.offered.clone();
+                let artifact = info.artifact;
                 let stream = iced::stream::channel::<Message>(
                     100,
                     move |mut sender: iced::futures::channel::mpsc::Sender<Message>| async move {
                         use iced::futures::SinkExt as _;
                         let (ptx, mut prx) = tokio::sync::mpsc::unbounded_channel::<f32>();
                         let mut dl = tokio::spawn(async move {
-                            crate::update::download_installer(&url, &name, &wanted, move |p| {
+                            let path = crate::update::download_installer(&url, &name, &wanted, move |p| {
                                 let _ = ptx.send(p);
                             })
-                            .await
+                            .await?;
+                            tokio::task::spawn_blocking(move || crate::update::unpack_update(path, artifact))
+                                .await
+                                .unwrap_or_else(|e| Err(e.to_string()))
                         });
                         loop {
                             tokio::select! {
@@ -380,8 +384,8 @@ impl Oryxis {
     ///
     /// Nightly ships a bare binary swapped in place; a portable stable
     /// extracts its exe from the zip and takes the same swap; an
-    /// AppImage replaces the image file; an installed stable hands the
-    /// downloaded installer to the OS.
+    /// AppImage replaces the image file; a macOS app is replaced whole;
+    /// an installed stable hands the downloaded installer to the OS.
     ///
     /// This is an exit door of its own, NOT the close path:
     /// `window::close` is the programmatic action, which removes the
@@ -398,8 +402,8 @@ impl Oryxis {
         use crate::update::UpdateArtifact;
         let apply = match artifact {
             UpdateArtifact::Binary => crate::update::apply_binary_update(&path),
-            UpdateArtifact::PortableArchive => crate::update::extract_portable_exe(&path)
-                .and_then(|exe| crate::update::apply_binary_update(&exe)),
+            UpdateArtifact::PortableArchive => crate::update::apply_portable_update(&path),
+            UpdateArtifact::MacApp => crate::update::apply_mac_app_update(&path),
             UpdateArtifact::AppImage => crate::update::apply_appimage_update(&path),
             UpdateArtifact::Installer => crate::update::launch_installer(&path),
             // Never downloaded (see `UpdateStartDownload`), so never applied.

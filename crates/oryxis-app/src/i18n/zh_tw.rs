@@ -2385,6 +2385,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "外掛程式",
         "features_and_plugins" => "功能與外掛程式",
         "update_replace_failed" => "無法自動取代執行中的應用程式。請開啟發佈頁面手動更新。",
+        "update_app_folder_locked" => "Oryxis 無法在目前執行的資料夾中取代自身。請將應用程式移到「應用程式」資料夾，從那裡開啟後再次更新，或從發佈頁面安裝 .dmg。",
         "update_quit_other_instances" => "另一個 Oryxis 程序仍在執行此應用程式，可能隱藏在系統匣中（關閉它的視窗只會把它藏到系統匣）。請從系統匣圖示結束它，然後再試一次。",
         "features" => "功能",
         "feature_ai_desc" => "終端機內的 AI 聊天，可在已連線的伺服器上執行指令。",

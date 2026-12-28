@@ -11,6 +11,9 @@ pub static AmdPowerXpressRequestHighPerformance: u32 = 0;
 
 mod ai;
 mod app;
+#[cfg(any(target_os = "macos", all(unix, test)))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod app_bundle;
 mod biometric;
 mod boot;
 mod bundle;

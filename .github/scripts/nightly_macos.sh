@@ -18,10 +18,11 @@
 #       line naming the commit each was built from. Run it before the
 #       published release is deleted.
 #
-# The bare `.bin` is left behind on purpose. It is what the in-app updater
-# installs, and next to a new commit it would be offered as that commit,
-# install the old build and be offered again. Without it the updater reads
-# "no new build for this Mac" (update.rs, `nightly_update`).
+# The bare `.bin` is left behind on purpose. The in-app updater takes it as
+# the sign that this commit was built for the Mac, whichever package it
+# installs: next to a new commit the old one would be offered as that
+# commit, install the old build and be offered again. Without it the
+# updater reads "no new build for this Mac" (update.rs, `nightly_update`).
 
 set -euo pipefail
 

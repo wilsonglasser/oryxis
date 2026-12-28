@@ -125,8 +125,10 @@ impl Oryxis {
             let label = match info.artifact {
                 crate::update::UpdateArtifact::Installer => t("downloading_installer"),
                 // Everything applied in place (nightly binary, portable
-                // zip, AppImage) downloads "the update", not an installer.
+                // zip, AppImage, macOS app) downloads "the update", not an
+                // installer.
                 crate::update::UpdateArtifact::Binary
+                | crate::update::UpdateArtifact::MacApp
                 | crate::update::UpdateArtifact::PortableArchive
                 | crate::update::UpdateArtifact::AppImage
                 | crate::update::UpdateArtifact::Apt(_) => t("downloading_update"),

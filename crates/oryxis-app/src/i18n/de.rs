@@ -2372,6 +2372,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Plugins",
         "features_and_plugins" => "Funktionen & Plugins",
         "update_replace_failed" => "Die laufende App konnte nicht automatisch ersetzt werden. Öffne die Release-Seite, um manuell zu aktualisieren.",
+        "update_app_folder_locked" => "Oryxis kann sich in dem Ordner, aus dem es läuft, nicht selbst ersetzen. Verschiebe die App nach Programme, öffne sie dort und aktualisiere erneut, oder installiere das .dmg von der Release-Seite.",
         "update_quit_other_instances" => "Ein anderer Oryxis-Prozess führt diese App noch aus, vielleicht versteckt im Infobereich (das Schließen seines Fensters versteckt ihn nur dort). Beende ihn über das Infobereich-Symbol und versuche es dann erneut.",
         "features" => "Funktionen",
         "feature_ai_desc" => "KI-Chat im Terminal, der Befehle auf dem verbundenen Server ausführen kann.",
