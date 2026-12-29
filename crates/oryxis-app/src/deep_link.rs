@@ -65,7 +65,75 @@ pub enum DeepLink {
     /// Carried as the canonical target string; the route PREFILLS the
     /// ad-hoc host editor rather than dialing, because a web page picks
     /// this payload (see the CLI positional for the path that connects).
-    SshTarget(String),
+    SshTarget(LaunchTarget),
+}
+
+/// Longest `--title` kept, in characters.
+const MAX_TITLE_CHARS: usize = 200;
+
+/// Where a launch goes and what it calls the tab (`--title`, issue #346).
+///
+/// The title only ever comes from the command line, never from inside a
+/// URL: a link is a web page's to write, and one that could name the tab
+/// could make a host pass for another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchTarget {
+    /// Canonical `[user@]host[:port]`.
+    pub target: String,
+    pub title: Option<String>,
+}
+
+impl From<&str> for LaunchTarget {
+    fn from(target: &str) -> Self {
+        Self { target: target.to_string(), title: None }
+    }
+}
+
+/// A `--title` value as a tab shows it: one line, no control characters
+/// (ESC among them) nor the invisible ones that reorder text, capped.
+/// `None` when nothing is left, which reads as no title at all.
+pub fn clean_title(raw: &str) -> Option<String> {
+    let kept: String = raw
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(
+                    c,
+                    '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let kept = kept.trim();
+    (!kept.is_empty()).then(|| kept.to_string())
+}
+
+/// What the launcher leaves in the cross-process inboxes: the target or
+/// URL, then the title on a line of its own. Neither half can hold a
+/// line break, and without a title this is the bare target, as before.
+pub fn inbox_payload(target: &str, title: Option<&str>) -> String {
+    match title {
+        Some(title) => format!("{target}\n{title}"),
+        None => target.to_string(),
+    }
+}
+
+/// The two halves of an [`inbox_payload`].
+pub fn split_inbox_payload(payload: &str) -> (&str, Option<String>) {
+    match payload.split_once('\n') {
+        Some((target, title)) => (target, clean_title(title)),
+        None => (payload, None),
+    }
+}
+
+/// [`parse`] for an [`inbox_payload`]. Only an `ssh://` link has a host
+/// to name; the other routes ignore the title.
+pub fn parse_payload(payload: &str) -> Option<DeepLink> {
+    let (url, title) = split_inbox_payload(payload);
+    Some(match parse(url)? {
+        DeepLink::SshTarget(launch) => DeepLink::SshTarget(LaunchTarget { title, ..launch }),
+        link => link,
+    })
 }
 
 /// Parse a raw `oryxis://` URL. `None` means "not ours / malformed":
@@ -81,7 +149,8 @@ pub fn parse(url: &str) -> Option<DeepLink> {
     // strip it before the strict parsers see the link.
     let url = url.trim().trim_end_matches('/');
     if let Some(authority) = url.strip_prefix("ssh://") {
-        return parse_ssh_authority(authority).map(DeepLink::SshTarget);
+        return parse_ssh_authority(authority)
+            .map(|target| DeepLink::SshTarget(LaunchTarget { target, title: None }));
     }
     let rest = url.strip_prefix("oryxis://")?;
     if rest.starts_with("pair/") {
@@ -177,7 +246,7 @@ impl crate::app::Oryxis {
                 };
                 Task::done(Message::Tabs(TabsMessage::OpenSettingsSection(section)))
             }
-            DeepLink::SshTarget(target) => {
+            DeepLink::SshTarget(LaunchTarget { target, title }) => {
                 // A web page chose this host, so the link lands on the
                 // ad-hoc host editor with the target prefilled and the
                 // Connect / Save footer, never on a dial. Registering
@@ -185,10 +254,15 @@ impl crate::app::Oryxis {
                 // needs; it is the same surface the quick-connect
                 // failure screen's "Edit Host" opens, so no new panel,
                 // i18n or keynav is involved.
-                let Some(conn) = self.quick_connect_target(&target) else {
+                let Some(mut conn) = self.quick_connect_target(&target) else {
                     tracing::warn!("deep link: ssh target no longer offerable");
                     return Task::none();
                 };
+                // Prefilled as the host's name, in the editor where it
+                // can be read and changed before anything connects.
+                if let Some(title) = title {
+                    conn.label = title;
+                }
                 let id = conn.id;
                 self.vaults.cur_mut().quick_connects
                     .insert(id, crate::state::QuickConnectEntry::bare(conn));
@@ -204,17 +278,20 @@ impl crate::app::Oryxis {
     /// the provenance here is the user's own shell, so this dials the
     /// way `ssh user@host` would; the two paths deliberately never
     /// share a transport (see `tray_ipc`'s separate inboxes).
-    pub(crate) fn handle_connect_target(&mut self, target: &str) -> Task<Message> {
+    pub(crate) fn handle_connect_target(&mut self, launch: LaunchTarget) -> Task<Message> {
         if self.vaults.cur().vault_ui.state != crate::state::VaultState::Unlocked {
-            self.pending_connect_target = Some(target.to_string());
+            self.pending_connect_target = Some(launch);
             return Task::none();
         }
-        let Some(conn) = self.quick_connect_target(target) else {
+        let Some(conn) = self.quick_connect_target(&launch.target) else {
             tracing::warn!("cli connect: target not offerable");
             return Task::none();
         };
         Task::done(Message::Ssh(crate::messages::SshMessage::QuickConnect(
-            Box::new(crate::state::QuickConnectEntry::bare(conn)),
+            Box::new(crate::state::QuickConnectEntry {
+                tab_name: launch.title,
+                ..crate::state::QuickConnectEntry::bare(conn)
+            }),
         )))
     }
 
@@ -223,7 +300,7 @@ impl crate::app::Oryxis {
     /// hidden to the tray, so surface it first; the link's own route
     /// then decides what to show.
     pub(crate) fn handle_deep_link_url(&mut self, url: &str) -> Task<Message> {
-        let Some(link) = parse(url) else {
+        let Some(link) = parse_payload(url) else {
             tracing::warn!("deep link: ignoring malformed forwarded URL");
             return Task::none();
         };
@@ -239,7 +316,10 @@ impl crate::app::Oryxis {
 
 #[cfg(test)]
 mod tests {
-    use super::{DeepLink, parse};
+    use super::{
+        DeepLink, LaunchTarget, clean_title, inbox_payload, parse, parse_payload,
+        split_inbox_payload,
+    };
 
     /// Encode a theme file the way the site's future Install button
     /// will: the inverse of the `theme/` arm of [`parse`].
@@ -315,6 +395,38 @@ mod tests {
             matches!(link, DeepLink::SshTarget(_)),
             "ssh:// must route to the confirm surface, not a dial"
         );
+    }
+
+    #[test]
+    fn a_title_is_one_plain_capped_line() {
+        assert_eq!(clean_title(" root@db "), Some("root@db".into()));
+        assert_eq!(clean_title("[li]:root@\u{7f13}"), Some("[li]:root@\u{7f13}".into()));
+        assert_eq!(clean_title("a\u{1b}]0;x\u{7}\nb\u{202e}c"), Some("a]0;xbc".into()));
+        assert_eq!(clean_title(" \r\n\t"), None);
+        assert_eq!(clean_title(&"\u{540d}".repeat(500)).map(|t| t.chars().count()), Some(200));
+    }
+
+    /// The title reaches a running window beside the target, and a
+    /// launch without one writes what it always did.
+    #[test]
+    fn the_inbox_carries_the_title() {
+        assert_eq!(inbox_payload("u@h:22", None), "u@h:22");
+        let payload = inbox_payload("u@h:22", Some("root@db"));
+        assert_eq!(split_inbox_payload(&payload), ("u@h:22", Some("root@db".into())));
+        assert_eq!(
+            parse_payload(&inbox_payload("ssh://u@h:22", Some("root@db"))),
+            Some(DeepLink::SshTarget(LaunchTarget {
+                target: "u@h:22".into(),
+                title: Some("root@db".into()),
+            }))
+        );
+    }
+
+    /// A link cannot name the tab: that is the command line's alone.
+    #[test]
+    fn a_link_never_carries_a_title() {
+        assert_eq!(parse("ssh://u@h:22?title=root%40db"), None);
+        assert_eq!(parse("ssh://u@h:22\nroot@db"), None);
     }
 
     #[test]

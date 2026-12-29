@@ -10,8 +10,15 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - A saved host has a note: a multi-line field in its own section of the host editor, for every kind of host. A new Note tab in the terminal sidebar shows it as Markdown beside the session, with an edit button, and the host search finds hosts by it. Notes written by the importers (PuTTY, ssh_config and others) show there too (#321, requested by @shahidi).
 - Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
 - A key file dragged in from the system (Finder, Explorer, a file manager) opens in the import form: drop it on the Keychain, on the open form, or on a host whose key you are choosing. Its `.pub` and its certificate come with it, found beside it or dropped along.
+- `oryxis --title "root@db" user@bastion` (or `-t`) names the tab it opens, so several assets behind one bastion can be told apart. The name lasts as long as the tab and is never saved on a host (#346, requested by @fatcat555).
+- `oryxis --render-mode software` (or `opengl`, `auto`) picks the graphics renderer for one run, over the setting and over `ICED_BACKEND` (#347, requested by @fatcat555).
+- `oryxis --offline` starts in Offline mode and `oryxis --performance-mode` in Performance mode, for one run, without changing the settings (#347, requested by @fatcat555).
+- `oryxis --help` lists the options, and [docs/CLI.md](docs/CLI.md) explains them, with the setup for a computer without a graphics card or without a network.
 
 ### Changed
+- Software renderer: a program that prints nonstop is drawn at most 30 times a second, instead of as fast as the processor can (#347).
+- `ICED_BACKEND` in the environment wins over Settings > Interface > Graphics renderer. It only counted while the setting was Automatic.
+- Command line: an option with a wrong or missing value is an error, instead of being ignored.
 - Host editor: "+ Key" opens the key form over the host instead of leaving for the Keychain. The changes on the host stay, and the saved key is selected in it.
 - Two keys with the same name show the start of their fingerprint in the host editor's list, where picking the second one used to give the host the first.
 - Sync protocol 15 (snapshot format 10) carries the custom host fields and closes two holes in pairing and in the relay (see Security): update every synced device, an older one is refused at the handshake. Devices already paired stay paired.
@@ -30,6 +37,8 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Lists of keys (host editor, identity, defaults for new hosts, cloud groups) are in alphabetical order: names in capitals came before all the others.
 - Password fields: after a double or triple click, typing replaces the password and Backspace clears it, instead of leaving the old one in place behind the mask (by @shideqin).
 - Software renderer: a terminal with Chinese, Japanese or Korean text on screen no longer keeps a core busy. The clip of the terminal was computed again for every character, and one changed cell repainted the whole terminal (#324, reported by @AuriSolCorues).
+- Software renderer: a frame repaints only what changed on screen. One changed character used to repaint every row below it, so a spinner alone kept most of a core busy (#347, reported by @fatcat555).
+- With a graphics card, a frame identical to the one on screen is no longer drawn. A hidden tab printing nonstop, or the debug log being on, had the card redraw the whole window a few times a second.
 - Windows: Chinese labels in SemiBold draw every character from one font, instead of mixing two that sit at different heights (diagnosed by @shideqin).
 - SSH: a server that presents a different host key while the connection is open is refused, instead of being accepted without a check.
 - Terminal: neighbouring cells with the same background are painted as one rectangle instead of one each, so a full-screen app (opencode, vim, htop) costs less to draw, above all on the software renderer (#324, reported by @AuriSolCorues).

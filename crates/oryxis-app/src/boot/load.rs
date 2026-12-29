@@ -785,6 +785,10 @@ impl Oryxis {
                     }
                 }
             }
+            // `--performance-mode`: on for this run, not written down.
+            if crate::cli::performance_mode() {
+                ov.prefs.performance_mode = true;
+            }
             if let Ok(Some(v)) = vault.get_setting("perf_overlay") {
                 self.device_prefs.perf_overlay = v == "true";
             }

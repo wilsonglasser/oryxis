@@ -261,7 +261,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # the file browsers judge a double click by (`double_click.rs`).
 # `Win32_System_ProcessStatus` is K32EnumProcesses, how the in-place
 # update finds another process running the exe it is about to replace.
-windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_Globalization", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_Storage_Packaging_Appx", "Win32_System_Registry", "Win32_NetworkManagement_IpHelper", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_ProcessStatus"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_Globalization", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_Storage_Packaging_Appx", "Win32_System_Registry", "Win32_NetworkManagement_IpHelper", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_ProcessStatus", "Win32_System_Console"] }
 # The #[implement] proc-macro's expansion references `::windows_core`
 # directly, so the COM objects in drag_out.rs need it as an explicit
 # dependency (same 0.62 line the `windows` crate itself resolves).

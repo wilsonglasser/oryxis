@@ -263,6 +263,7 @@ impl Oryxis {
                     password,
                     totp_secret,
                     proxy_password,
+                    tab_name: None,
                 };
                 self.vaults.cur_mut().panels.host_panel = false;
                 self.panel_nav_clear();

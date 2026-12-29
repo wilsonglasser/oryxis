@@ -258,7 +258,7 @@ impl Oryxis {
             // `oryxis user@host` launched into a locked
             // vault: dial now that credentials and
             // known_hosts are readable.
-            let route = self.handle_connect_target(&target);
+            let route = self.handle_connect_target(target);
             unlock_tasks.push(route);
         } else if let Some(landing) = landing.select {
             // Below every launch argument: an

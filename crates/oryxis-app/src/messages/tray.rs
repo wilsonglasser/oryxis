@@ -30,7 +30,7 @@ pub enum TrayMessage {
     /// `oryxis user@host` target forwarded by a CLI launcher process
     /// and claimed from the connect inbox. Separate from `DeepLink`
     /// because it dials instead of prefilling a confirm surface.
-    ConnectTarget(String),
+    ConnectTarget(crate::deep_link::LaunchTarget),
     /// User clicked "Show Oryxis" in the tray menu, or left-clicked
     /// the tray icon. Bring the main window back from hidden state
     /// and pull it to the foreground.

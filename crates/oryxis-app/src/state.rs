@@ -384,6 +384,9 @@ pub(crate) struct QuickConnectEntry {
     /// Password for an inline proxy typed in the editor flow (a saved
     /// proxy identity hydrates from the vault instead).
     pub proxy_password: Option<String>,
+    /// Name for the tab this entry opens (`--title`), in the same field
+    /// "Rename tab" writes: display only, never on the host.
+    pub tab_name: Option<String>,
 }
 
 impl QuickConnectEntry {
@@ -394,6 +397,7 @@ impl QuickConnectEntry {
             password: None,
             totp_secret: None,
             proxy_password: None,
+            tab_name: None,
         }
     }
 }
@@ -427,6 +431,7 @@ impl std::fmt::Debug for QuickConnectEntry {
             .field("password", &self.password.as_ref().map(|_| "***"))
             .field("totp_secret", &self.totp_secret.as_ref().map(|_| "***"))
             .field("proxy_password", &self.proxy_password.as_ref().map(|_| "***"))
+            .field("tab_name", &self.tab_name)
             .finish()
     }
 }

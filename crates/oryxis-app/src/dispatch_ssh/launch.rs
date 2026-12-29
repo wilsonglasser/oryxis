@@ -58,6 +58,7 @@ impl Oryxis {
                 // legacy-algorithm dialog must see its in-place mutations.
                 // First connects insert the incoming entry.
                 let id = entry.conn.id;
+                let tab_name = entry.tab_name.clone();
                 let conn = self
                     .vaults.cur_mut().quick_connects
                     .entry(id)
@@ -69,7 +70,17 @@ impl Oryxis {
                 {
                     return self.quick_connect_into_pane(id, tab_idx, target, axis);
                 }
-                return self.start_ssh_tab(conn, crate::state::ProgressOrigin::Quick(id));
+                // Every protocol pushes its tab in here, so the name goes on
+                // once, on whichever tab came up.
+                let before = self.tabs.len();
+                let task = self.start_ssh_tab(conn, crate::state::ProgressOrigin::Quick(id));
+                if tab_name.is_some()
+                    && self.tabs.len() > before
+                    && let Some(tab) = self.tabs.last_mut()
+                {
+                    tab.custom_name = tab_name;
+                }
+                return task;
             }
             // The router sends only this family here, so anything
             // else is a grouping mistake, not a runtime case.

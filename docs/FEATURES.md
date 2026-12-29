@@ -188,7 +188,10 @@ coming next, see the [Roadmap](../README.md#roadmap).
 - Quick connections behave like real tabs (splits, SFTP, port forwards);
   typed credentials are swept on vault lock.
 - **From your shell.** `oryxis user@host[:port]` connects, landing a tab
-  in the window you already have open when one is running.
+  in the window you already have open when one is running. `--title
+  "root@db"` (or `-t`) names that tab, for a bastion that opens Oryxis
+  and would otherwise leave every tab with its own address. The name
+  stays whatever title the shell sets, and is never saved on a host.
 - **From a link.** Oryxis registers as the `ssh://` handler, and a
   clicked link opens the ad-hoc host editor with the target filled in.
   It deliberately stops there rather than dialing: a web page chooses
@@ -956,6 +959,8 @@ Eight transports, one at a time, all carrying the same encrypted payload.
   masquerading as GPU backends (the WSL / llvmpipe class) and drops to the
   built-in software renderer, with honest backend labels and an in-app
   restart.
+- **Command line.** `oryxis --help` lists it; [CLI.md](CLI.md) explains it,
+  with the setup for a computer that has no graphics card or no network.
 
 ## UI / UX
 
