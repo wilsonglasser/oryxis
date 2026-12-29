@@ -108,6 +108,8 @@ pub enum SshMessage {
     SshEditFromProgress,
     SshRetry,
     /// A pane's SSH connect failed; surface the error inside the pane.
-    PaneConnectError(Uuid, String),
+    /// The flag is whether the dial never got an answer (the network, the
+    /// machine), as opposed to an answer that said no.
+    PaneConnectError(Uuid, String, bool),
     OsDetected(Uuid, Option<String>),
 }

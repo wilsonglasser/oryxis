@@ -129,7 +129,7 @@ impl Oryxis {
         let rd_gateway = super::certificate::remote_desktop_rd_gateway_key(&conn);
         if rd_gateway.is_some() && gateway.is_some() {
             if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
-                desktop.status = RemoteDesktopStatus::Ended(crate::i18n::t("remote_desktop_rd_gateway_and_ssh").to_string());
+                desktop.end(crate::i18n::t("remote_desktop_rd_gateway_and_ssh").to_string());
             }
             return Task::none();
         }

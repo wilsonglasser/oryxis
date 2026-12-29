@@ -1455,9 +1455,8 @@ impl Oryxis {
             Space::new().height(16),
             // What a pane does when its session ends (issue #208): a
             // split-pane question, so it sits with the split-pane knobs.
-            // A lone REMOTE pane is unaffected: it still relabels itself
-            // and rides the auto-reconnect sweep, neither of which a
-            // split tab can use without taking its live siblings down.
+            // A lone REMOTE pane is unaffected: it stays, under its bar,
+            // and is reconnected.
             self.nav_pick_row(
                 crate::i18n::t("pane_end_action"),
                 crate::util::PaneEndAction::ALL

@@ -295,6 +295,16 @@ impl Oryxis {
                 self.prune_transport_pool();
                 if let Some(tab_idx) = self.pane_tab_index(pane_id) {
                     let label = self.tabs[tab_idx].label.replace(" (disconnected)", "");
+                    // How it ended, asked before the handle is let go.
+                    let verdict = if self.tabs[tab_idx]
+                        .term_by_id(pane_id)
+                        .and_then(|p| p.session.as_ref())
+                        .is_some_and(crate::state::TerminalTransport::ended_cleanly)
+                    {
+                        crate::state::PaneEndVerdict::LoggedOut
+                    } else {
+                        crate::state::PaneEndVerdict::Disconnected
+                    };
                     // Monitor samples belong to the dead session: the
                     // counters the next rate would diff against are gone,
                     // so keeping them would make the first post-reconnect
@@ -435,23 +445,22 @@ impl Oryxis {
                             .list_session_logs_page(ov.session_logs_page * 50, 50)
                             .unwrap_or_default();
                     }
-                    // The tab-level "(disconnected)" relabel + idle toast +
-                    // auto-reconnect only make sense when the tab IS this one
-                    // session. A split tab has live sibling panes, relabeling
-                    // it would make `AutoReconnectTick` rebuild the whole tab
-                    // (`ReconnectTab` removes it), nuking the siblings. So the
-                    // verdict goes on the PANE instead, which is what gives it
-                    // a restart and a close of its own (issue #208).
+                    // The verdict goes on the PANE, which is what the bar
+                    // under it is drawn from (issue #208). A split has its
+                    // own ending (`pane_end_action` may close the pane);
+                    // the "(disconnected)" relabel only makes sense when
+                    // the tab IS this one session.
                     if self.tabs[tab_idx].pane_grid.panes.len() > 1 {
-                        return self.note_pane_ended(pane_id, crate::state::PaneEndVerdict::Disconnected);
+                        return self.note_pane_ended(pane_id, verdict);
                     }
+                    let dropped = verdict == crate::state::PaneEndVerdict::Disconnected;
+                    self.note_session_over(pane_id, verdict);
                     self.tabs[tab_idx].label = format!("{} (disconnected)", label);
-                    // Surface the disconnect to the user. Without this the
-                    // terminal just goes silent and the silent auto-reconnect
-                    // (up to 30s later) feels like the shell mysteriously
-                    // reset itself. A second toast fires from `ReconnectTab`
-                    // when the actual reconnect attempt starts, so the
-                    // wording here is intentionally past-tense only.
+                    // The bar says it on the tab in front; a drop behind it
+                    // is told by the toast.
+                    if !dropped || self.cur_active_tab() == Some(tab_idx) {
+                        return Task::none();
+                    }
                     self.set_toast(crate::i18n::t("disconnected_idle").to_string());
                     return Task::perform(
                         async {
@@ -496,8 +505,7 @@ impl Oryxis {
                     // so a pane holding an end-of-session verdict drops
                     // it here whichever path dialled the replacement,
                     // not just the restart button's (issue #208).
-                    pane.ended = false;
-                    pane.end_verdict = None;
+                    pane.attached(std::time::Instant::now());
                     if let Ok(mut state) = pane.terminal.lock() {
                         // Whatever armed the emulator's modes died with
                         // the previous session, and the fresh shell never
@@ -617,10 +625,9 @@ impl Oryxis {
                     );
                     let _ = vault.add_log(&entry);
                 }
-                // Reset the auto-reconnect counter for this connection.
                 // Quick-connect hosts resolve through the same label
-                // lookup (saved hosts win a collision), so their
-                // counters reset and OS detection covers them too.
+                // lookup (saved hosts win a collision), so OS detection
+                // covers them too.
                 let connected = self.any_connection_by_label(&label).map(|conn| {
                     (
                         conn.id,
@@ -629,7 +636,6 @@ impl Oryxis {
                     )
                 });
                 if let Some((conn_id, has_custom, os_unknown)) = connected {
-                    self.reconnect_counters.remove(&conn_id);
                     // Queue silent OS detection only if:
                     //   - the feature is enabled,
                     //   - we haven't detected this host before (runs once),

@@ -67,6 +67,7 @@ impl Oryxis {
                 if reconnectable {
                     tab.pending_reopen = spec;
                 }
+                self.note_session_over(pane_id, crate::state::PaneEndVerdict::Disconnected);
                 Ok(Task::none())
             }
             CloudMessage::EcsExecConnectFreshTask {

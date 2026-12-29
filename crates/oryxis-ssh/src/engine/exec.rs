@@ -314,6 +314,11 @@ impl SshEngine {
         // the app notices the stream ended. See `SshSession::is_alive`.
         let reader_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let reader_flag = std::sync::Arc::clone(&reader_done);
+        // Whether the shell ENDED (it sent its exit status) rather than
+        // the link going away under it. Published before `reader_done`,
+        // so whoever sees the session dead reads the settled answer.
+        let shell_exited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let exited_flag = std::sync::Arc::clone(&shell_exited);
 
         // Reader task, multiplexes incoming PTY data with outgoing
         // window-change requests so we only own `channel` in one place.
@@ -326,6 +331,9 @@ impl SshEngine {
             // the channel are folded into a single send so the UI runs one
             // update+view+draw cycle per batch instead of one per SSH packet.
             const COALESCE_MAX: usize = 64 * 1024;
+            // EOF came before any exit status: some servers send the
+            // status after it (RFC 4254 fixes no order between them).
+            let mut status_owed = false;
             loop {
                 tokio::select! {
                     msg = channel.wait() => {
@@ -339,9 +347,15 @@ impl SshEngine {
                             Some(ChannelMsg::ExtendedData { .. }) => continue,
                             Some(ChannelMsg::ExitStatus { exit_status }) => {
                                 tracing::info!("Remote exited with status {}", exit_status);
+                                exited_flag.store(true, std::sync::atomic::Ordering::SeqCst);
                                 break;
                             }
-                            Some(ChannelMsg::Eof) | None => {
+                            Some(ChannelMsg::Eof) => {
+                                tracing::info!("SSH channel closed");
+                                status_owed = true;
+                                break;
+                            }
+                            None => {
                                 tracing::info!("SSH channel closed");
                                 break;
                             }
@@ -368,10 +382,17 @@ impl SshEngine {
                                         tracing::info!(
                                             "Remote exited with status {}", exit_status,
                                         );
+                                        exited_flag.store(true, std::sync::atomic::Ordering::SeqCst);
                                         closed = true;
                                         break;
                                     }
-                                    Ok(Some(ChannelMsg::Eof)) | Ok(None) => {
+                                    Ok(Some(ChannelMsg::Eof)) => {
+                                        tracing::info!("SSH channel closed");
+                                        status_owed = true;
+                                        closed = true;
+                                        break;
+                                    }
+                                    Ok(None) => {
                                         tracing::info!("SSH channel closed");
                                         closed = true;
                                         break;
@@ -406,6 +427,9 @@ impl SshEngine {
                         }
                     }
                 }
+            }
+            if status_owed && exit_status_follows(&mut channel).await {
+                exited_flag.store(true, std::sync::atomic::Ordering::SeqCst);
             }
             // Dead BEFORE silent, and in that order on purpose: the app
             // takes the end of this stream as the disconnect notice and
@@ -457,6 +481,7 @@ impl SshEngine {
                 writer_task,
                 closed: std::sync::atomic::AtomicBool::new(false),
                 reader_done,
+                shell_exited,
                 // Siblings opened later (sidebar Files, the transfer
                 // pool) honour the same configured limit.
                 sftp_open_timeout: self.session_timeout,
@@ -465,6 +490,24 @@ impl SshEngine {
             output_rx,
         )
     }
+}
+
+/// Whether an exit status still arrives on a channel that already sent
+/// EOF. Bounded, because a server that closes without one would hold the
+/// pane's end back for nothing; an answer in flight takes one trip.
+async fn exit_status_follows(channel: &mut russh::Channel<client::Msg>) -> bool {
+    const LINGER: std::time::Duration = std::time::Duration::from_millis(500);
+    tokio::time::timeout(LINGER, async {
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::ExitStatus { .. }) => return true,
+                None => return false,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Why [`SshEngine::open_pty_session`] gave no session. The timeout is

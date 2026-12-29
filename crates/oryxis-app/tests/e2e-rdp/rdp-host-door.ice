@@ -6,7 +6,7 @@ mode: Zen
 # server (ORYXIS_RDP_TEST_SERVER) and saves a host pointing at it. Its
 # certificate is self-signed, so the first dial stops on the question:
 # Enter is REFUSE (a stray key never trusts a certificate), the pane says
-# so, Restart asks again, "Trust and connect" pins it and connects, and
+# so, Reconnect asks again, "Trust and connect" pins it and connects, and
 # the next open goes straight in. A host with no stored password asks for
 # one, and the typed password survives the certificate question.
 # Run by the `rdp` CI job, not the E2E shards: it needs the server built.
@@ -30,7 +30,7 @@ type enter
 wait "The server's certificate was refused"
 expect "Session ended"
 absent "Unknown remote desktop certificate"
-click "Restart"
+click "Reconnect"
 wait "Unknown remote desktop certificate"
 click "Trust and connect"
 wait "● Test desktop, connected"

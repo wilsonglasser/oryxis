@@ -38,6 +38,9 @@ pub(crate) enum PaneOrigin {
 pub(crate) enum PaneEndVerdict {
     /// The remote session dropped.
     Disconnected,
+    /// The remote session ENDED: its shell exited or its server closed
+    /// it. Never dialled again by itself.
+    LoggedOut,
     /// The local shell exited, with the status the OS reported when it
     /// reported one.
     Exited(Option<oryxis_terminal::ChildExit>),
@@ -51,7 +54,7 @@ impl PaneEndVerdict {
         use crate::i18n::t;
         match self {
             Self::Disconnected => t("status_bar_disconnected").to_string(),
-            Self::Exited(None) => t("pane_exited").to_string(),
+            Self::LoggedOut | Self::Exited(None) => t("pane_exited").to_string(),
             Self::Exited(Some(exit)) => match (&exit.signal, exit.code) {
                 (Some(signal), _) => t("pane_exited_signal").replacen("{signal}", signal, 1),
                 (None, 0) => t("pane_exited").to_string(),
@@ -280,6 +283,23 @@ impl TerminalTransport {
             TerminalTransport::Serial(s) => s.write_sender(),
             TerminalTransport::Mosh(s) => s.write_sender(),
             TerminalTransport::SftpShell(s) => s.write_sender(),
+        }
+    }
+
+    /// Whether the session is over because its far side ENDED it (the
+    /// shell exited, the server closed the connection), as opposed to
+    /// the link going away under it. What decides whether the pane is
+    /// dialled again by itself: nobody who logs out wants to be logged
+    /// back in. Settled by the time [`Self::is_alive`] answers `false`.
+    pub fn ended_cleanly(&self) -> bool {
+        match self {
+            TerminalTransport::Ssh(s) => s.shell_exited(),
+            TerminalTransport::Telnet(s) => s.closed_by_server(),
+            TerminalTransport::Mosh(s) => s.finished(),
+            TerminalTransport::SftpShell(s) => s.quit(),
+            // A serial line has no far side that says goodbye: it stops
+            // when the device goes away.
+            TerminalTransport::Serial(_) => false,
         }
     }
 
@@ -683,6 +703,9 @@ pub(crate) struct RemoteDesktopPane {
     /// reads the surface: one wake-up per frame, however many updates.
     pub wake: Arc<std::sync::atomic::AtomicBool>,
     pub status: RemoteDesktopStatus,
+    /// When it ended, for the keys that act on a dead pane
+    /// (`Oryxis::dead_pane_key`). Only read while `status` says `Ended`.
+    pub ended_at: Option<std::time::Instant>,
     /// Sends keys and the mouse to the session; a detached sender while
     /// the session is not up.
     pub input: oryxis_rdp::RdpInputSender,
@@ -867,6 +890,7 @@ impl RemoteDesktopPane {
             surface: Arc::new(Mutex::new(oryxis_rdp::RdpSurface::new(1, 1))),
             wake: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             status: RemoteDesktopStatus::Connecting,
+            ended_at: None,
             input: oryxis_rdp::RdpInputSender::detached(),
             seq: 0,
             dial_task: None,
@@ -887,6 +911,12 @@ impl RemoteDesktopPane {
             stop: Mutex::new(None),
             tiles: crate::widgets::TileCache::default(),
         }
+    }
+
+    /// The session is over, with what to say about it.
+    pub fn end(&mut self, said: String) {
+        self.status = RemoteDesktopStatus::Ended(said);
+        self.ended_at = Some(std::time::Instant::now());
     }
 
     /// The session started for this pane: its stop and its input.
@@ -1017,25 +1047,32 @@ pub(crate) struct TerminalPane {
     /// This pane's session ended and the pane is still here, waiting for
     /// the user to restart it or close it (issue #208).
     ///
-    /// Set on any pane of a SPLIT tab, and on a LOCAL shell that is a tab
-    /// on its own, whichever origin opened that shell (the picker, a
-    /// saved Local host, a quick-connect one). Not on a lone remote pane:
-    /// that tab is relabelled "(disconnected)" and the auto-reconnect
-    /// sweep picks it up, which is a better answer and only possible
-    /// because it has no siblings.
-    /// Neither of those can serve a split tab, since both are tab-wide
-    /// and `ReconnectTab` rebuilds the tab, taking the live siblings with
-    /// it. So the pane keeps the verdict instead, and the grid draws it.
+    /// Set on every pane, alone in its tab or in a split, local or
+    /// remote, through [`TerminalPane::end_with`]; the bar under the pane
+    /// is drawn from it. A lone remote pane's tab is ALSO relabelled
+    /// "(disconnected)", which is what the strip, the tab jump and the
+    /// host lookups read.
     ///
-    /// Cleared by the restart that replaces the session, so a pane that is
-    /// dialling again never shows the card it was raised from.
+    /// Cleared by the restart that replaces the session
+    /// ([`TerminalPane::clear_end`]).
     pub ended: bool,
+    /// When it ended: Enter and Ctrl+D act on a dead pane only after a
+    /// quiet moment (`Oryxis::dead_pane_key`).
+    pub ended_at: Option<std::time::Instant>,
     /// HOW the session ended, for the header suffix and the notice in
     /// the grid: `ended` says that it did, this says what happened. Set
     /// together with `ended` and cleared with it, so a restarted pane
     /// that later drops never shows the code of a shell two sessions
     /// ago.
     pub end_verdict: Option<PaneEndVerdict>,
+    /// What this pane is doing about the link it lost: the countdown, the
+    /// tries, why the last one failed. Outlives the dials in between and
+    /// goes when a session is attached again. `None` on a pane that never
+    /// lost one, and on one whose session was ended on purpose.
+    pub link_loss: Option<crate::reconnect::LinkLoss>,
+    /// How many tries the last outage took and when it was over, so one
+    /// that starts again right away goes on counting.
+    pub came_back: Option<(u32, std::time::Instant)>,
     /// True when the PTY runs a cloud plugin process (AWS
     /// `session-manager-plugin` for SSM / ECS Exec, `kubectl exec`): the
     /// pane carries no `session` handle because its transport IS that
@@ -1392,6 +1429,16 @@ impl Pane {
         }
     }
 
+    /// When this pane's session ended, if it did and nothing is dialling
+    /// a new one.
+    pub fn ended_at(&self) -> Option<std::time::Instant> {
+        match &self.content {
+            PaneContent::Terminal(t) => t.ended_at.filter(|_| t.ended && !t.connecting),
+            PaneContent::RemoteDesktop(d) => d.ended_at.filter(|_| matches!(d.status, RemoteDesktopStatus::Ended(_))),
+            PaneContent::Blank => None,
+        }
+    }
+
     /// Whether an in-place dial for this pane (a split, a reconnect, a
     /// restored tab) is in flight.
     pub fn is_dialing(&self) -> bool {
@@ -1426,6 +1473,27 @@ impl Pane {
 }
 
 impl TerminalPane {
+    /// The session is over, and the pane stays to say so.
+    pub fn end_with(&mut self, verdict: PaneEndVerdict, now: std::time::Instant) {
+        self.ended = true;
+        self.ended_at = Some(now);
+        self.end_verdict = Some(verdict);
+    }
+
+    /// A new session replaces the one this pane was reporting on, or is
+    /// being dialled to.
+    pub fn clear_end(&mut self) {
+        self.ended = false;
+        self.ended_at = None;
+        self.end_verdict = None;
+    }
+
+    /// A session is attached: the outage, if there was one, is over.
+    pub fn attached(&mut self, now: std::time::Instant) {
+        self.clear_end();
+        self.came_back = self.link_loss.take().map(|loss| (loss.tries, now));
+    }
+
     /// Stop this pane's dial if one is still in flight. A connected
     /// pane's task carries its live session, which is closed through the
     /// session instead, so this leaves it alone.
@@ -1453,7 +1521,10 @@ impl TerminalPane {
             session_log_file: None,
             session_log_file_stopped: false,
             ended: false,
+            ended_at: None,
             end_verdict: None,
+            link_loss: None,
+            came_back: None,
             plugin_backed: false,
             relaunch: None,
             local_generation: 0,

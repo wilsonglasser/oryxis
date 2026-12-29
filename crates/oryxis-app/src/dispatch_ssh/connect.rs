@@ -36,7 +36,8 @@ enum PaneConnMsg {
     Connected(Arc<SshSession>),
     Data(Vec<u8>),
     Disconnected,
-    Error(String),
+    /// Why, and whether it was the network (the far side never answered).
+    Error(String, bool),
 }
 
 /// Everything the SSH spawn tail of `start_ssh_tab` needs, resolved
@@ -1443,7 +1444,7 @@ impl Oryxis {
                 // the user's problem: `Error` here routes to the retry
                 // below, which dials for real.
                 Err(e) => {
-                    let _ = sender.send(PaneConnMsg::Error(e.to_string())).await;
+                    let _ = sender.send(PaneConnMsg::Error(e.to_string(), e.is_network())).await;
                 }
             }
         });
@@ -1459,7 +1460,7 @@ impl Oryxis {
             // key this reuse was minted with) and recomputes the tab
             // index, so the retry cannot pick the same dead connection
             // and loop, nor index a tab that moved.
-            PaneConnMsg::Error(reason) => {
+            PaneConnMsg::Error(reason, _) => {
                 tracing::info!(%reason, "connection reuse failed, dialling fresh");
                 Message::Ssh(SshMessage::ReuseFailedDialFresh(pane_id))
             }
@@ -1767,7 +1768,7 @@ impl Oryxis {
                     let _ = sender.send(PaneConnMsg::Disconnected).await;
                 }
                 Err(e) => {
-                    let _ = sender.send(PaneConnMsg::Error(e.to_string())).await;
+                    let _ = sender.send(PaneConnMsg::Error(e.to_string(), e.is_network())).await;
                 }
             }
         });
@@ -1793,7 +1794,7 @@ impl Oryxis {
             }
             PaneConnMsg::Data(d) => Message::Terminal(TerminalMessage::PtyOutput(pane_id, d)),
             PaneConnMsg::Disconnected => Message::Ssh(SshMessage::SshDisconnected(pane_id)),
-            PaneConnMsg::Error(e) => Message::Ssh(SshMessage::PaneConnectError(pane_id, e)),
+            PaneConnMsg::Error(e, network) => Message::Ssh(SshMessage::PaneConnectError(pane_id, e, network)),
         }))
         .abortable();
         // The pane owns the handle so closing it (or its tab, or the

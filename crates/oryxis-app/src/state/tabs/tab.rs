@@ -1019,6 +1019,17 @@ impl TerminalTab {
         }
     }
 
+    /// Whether what is typed also goes to another pane that is still
+    /// there to read it: a broadcast from a pane whose own session ended.
+    pub fn keys_reach_live_siblings(&self) -> bool {
+        let active = self.active().id;
+        self.broadcast
+            && self
+                .broadcast_target_ids()
+                .into_iter()
+                .any(|id| id != active && self.term_by_id(id).is_some_and(|t| !t.ended && !t.connecting))
+    }
+
     /// Label to show in the tab strip. A tab opened from (or saved as) a
     /// session group shows the group's name. Otherwise a split tab follows
     /// the *focused* pane (so a tab split across two hosts reads as whichever
@@ -1113,7 +1124,7 @@ impl TerminalTab {
         // dialling it back. The card stays: the two answers coexist.
         if survivor
             .term()
-            .is_some_and(|t| t.ended && matches!(t.end_verdict, Some(PaneEndVerdict::Disconnected)))
+            .is_some_and(|t| t.ended && matches!(t.end_verdict, Some(PaneEndVerdict::Disconnected | PaneEndVerdict::LoggedOut)))
             && !self.label.ends_with(" (disconnected)")
         {
             self.label.push_str(" (disconnected)");

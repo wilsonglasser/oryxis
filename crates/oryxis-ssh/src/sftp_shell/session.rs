@@ -41,6 +41,9 @@ pub struct SftpShellSession {
     /// Set by the REPL task on its way out, BEFORE it drops the output
     /// sender. See [`SftpShellSession::is_alive`].
     repl_done: Arc<AtomicBool>,
+    /// Set by the REPL when it ended because the user left the console.
+    /// See [`SftpShellSession::quit`].
+    quit: Arc<AtomicBool>,
     /// The SSH session whose CONNECTION the console's channel rides.
     ///
     /// Held to keep that connection alive, and for nothing else. The
@@ -72,6 +75,7 @@ impl SftpShellSession {
         let (resize_tx, resize_rx) = mpsc::unbounded_channel();
         let (output_tx, output_rx) = mpsc::unbounded_channel();
         let repl_done = Arc::new(AtomicBool::new(false));
+        let quit = Arc::new(AtomicBool::new(false));
 
         let task = tokio::spawn(
             Repl {
@@ -81,6 +85,7 @@ impl SftpShellSession {
                 resize_rx,
                 output_tx,
                 repl_done: Arc::clone(&repl_done),
+                quit: Arc::clone(&quit),
                 label,
             }
             .run(),
@@ -93,6 +98,7 @@ impl SftpShellSession {
                 task,
                 closed: AtomicBool::new(false),
                 repl_done,
+                quit,
                 _ssh: ssh,
             },
             output_rx,
@@ -149,6 +155,13 @@ impl SftpShellSession {
             && !self.input_tx.is_closed()
     }
 
+    /// Whether the console is over because the user left it (`exit`,
+    /// Ctrl+D), as opposed to its link going away. Settled by the time
+    /// [`Self::is_alive`] answers `false`.
+    pub fn quit(&self) -> bool {
+        self.quit.load(Ordering::SeqCst)
+    }
+
     /// Tear the console down. Idempotent.
     pub fn close(&self) {
         if self.closed.swap(true, Ordering::SeqCst) {
@@ -192,6 +205,7 @@ struct Repl {
     resize_rx: mpsc::UnboundedReceiver<(u16, u16)>,
     output_tx: mpsc::UnboundedSender<Vec<u8>>,
     repl_done: Arc<AtomicBool>,
+    quit: Arc<AtomicBool>,
     label: String,
 }
 
@@ -215,6 +229,7 @@ impl Repl {
             mut resize_rx,
             output_tx,
             repl_done,
+            quit,
             label,
         } = self;
         let mut editor = LineEditor::new(PROMPT, state.cols);
@@ -238,7 +253,10 @@ impl Repl {
             let line = loop {
                 match queue.pop_front() {
                     Some(Pending::Line(line)) => break line,
-                    Some(Pending::Eof) => break 'repl,
+                    Some(Pending::Eof) => {
+                        quit.store(true, Ordering::SeqCst);
+                        break 'repl;
+                    }
                     None => {}
                 }
                 let mut pending_completions: Vec<(String, usize)> = Vec::new();
@@ -350,7 +368,10 @@ impl Repl {
             }
 
             let failed = match outcome {
-                Some(Outcome::Quit) => break,
+                Some(Outcome::Quit) => {
+                    quit.store(true, Ordering::SeqCst);
+                    break;
+                }
                 // Cancelled, or the input channel closed mid-command.
                 // Worth a health check too: an interrupt and a link that
                 // died under the transfer look identical from here.

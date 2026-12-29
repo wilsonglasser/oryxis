@@ -9,7 +9,7 @@
 use iced::keyboard;
 use iced::Task;
 
-use crate::app::{TabsMessage, TerminalMessage, NavigationMessage, VaultMessage, Message, Oryxis};
+use crate::app::{TerminalMessage, NavigationMessage, VaultMessage, Message, Oryxis};
 
 impl Oryxis {
     /// Handle the `KeyboardEvent` chord resolver + PTY key routing.
@@ -446,6 +446,7 @@ impl Oryxis {
                         modifiers,
                         text: text_opt,
                         location,
+                        repeat,
                         ..
                     } = event
                     {
@@ -468,27 +469,12 @@ impl Oryxis {
                             .get(tab_idx)
                             .and_then(|t| t.active_term()).map(|p| p.quirks)
                             .unwrap_or(oryxis_core::models::terminal_quirks::DEFAULT_QUIRKS);
-                        // Ctrl+D on a logged-out session (SSH / exec tab
-                        // relabelled "(disconnected)") has no shell left to
-                        // receive EOF, so it would be swallowed. Treat it as
-                        // "close this dead tab" instead, matching the muscle
-                        // memory of dismissing an exited shell. Only
-                        // single-pane tabs carry the suffix, so siblings are
-                        // never nuked. Ctrl WITHOUT Alt only: Ctrl+Alt may be
-                        // AltGr composition (Windows), which is the encoder's
-                        // call, never a close.
-                        if modifiers.control()
-                            && !modifiers.alt()
-                            && !modifiers.shift()
-                            && let keyboard::Key::Character(c) =
-                                crate::hotkeys::chord_key(&key, &physical_key, &modifiers)
-                            && c.as_str().eq_ignore_ascii_case("d")
-                            && self
-                                .tabs
-                                .get(tab_idx)
-                                .is_some_and(|t| t.label.ends_with(" (disconnected)"))
-                        {
-                            return Ok(self.update(Message::Tabs(TabsMessage::CloseTab(tab_idx))));
+                        // A session that is over has no shell left to
+                        // read the keyboard: Enter brings it back and
+                        // Ctrl+D closes it, once the user is done typing
+                        // whatever the drop interrupted.
+                        if let Some(task) = self.dead_pane_key(&key, &physical_key, modifiers, repeat) {
+                            return Ok(task);
                         }
                         // Everything else is the pure encoder's decision
                         // table (`key_encode::pty_bytes`): the macOS Cmd and

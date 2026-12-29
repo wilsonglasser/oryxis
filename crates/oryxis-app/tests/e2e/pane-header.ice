@@ -48,11 +48,11 @@ click "Local Shell"
 settle 1200
 screenshot pane-header-split
 # The focused pane's shell exits. Its header says so IN WORDS, not just
-# by tinting a dot, and the card that answers for a headerless pane
-# stands down because the header already offers the same two actions.
+# by tinting a dot, and the bar under the pane says what can be done
+# about it, header or not.
 type "exit"
 type enter
 settle 1400
 expect "bash (default) (exited)"
-absent "Session ended"
+expect "Session ended"
 screenshot pane-header-ended

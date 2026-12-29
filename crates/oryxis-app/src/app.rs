@@ -1291,8 +1291,15 @@ pub struct Oryxis {
     /// settings. `None` hides the line; the enum picks i18n + color at
     /// render time (Checking / UpToDate / Failed(cause)).
     pub(crate) update_check_status: Option<crate::update::UpdateStatus>,
-    /// Attempt counters keyed by connection UUID, persists across tab recreations.
-    pub(crate) reconnect_counters: std::collections::HashMap<Uuid, u32>,
+    /// The wall clock at the last reconnect tick. A long gap before the
+    /// next one means the machine slept (`notice_wake`).
+    pub(crate) reconnect_clock: Option<std::time::SystemTime>,
+    /// When the machine was last noticed waking up.
+    pub(crate) woke_at: Option<std::time::Instant>,
+    /// The last key pressed on a pane whose session is over, and when.
+    /// Enter and Ctrl+D act on such a pane only after a quiet moment
+    /// (`dead_pane_key`).
+    pub(crate) dead_pane_typed: Option<(Uuid, std::time::Instant)>,
 
     /// Transient bottom-of-window status chip, e.g. the "Copied to
     /// clipboard" feedback after a Copy button click. `Some` → render

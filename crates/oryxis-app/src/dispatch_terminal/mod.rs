@@ -443,6 +443,16 @@ impl Oryxis {
             TerminalMessage::RestartPane(pane_id) => {
                 return self.restart_pane(pane_id);
             }
+            TerminalMessage::ReconnectPane(pane_id) => return self.reconnect_pane(pane_id),
+            TerminalMessage::StopReconnecting(pane_id) => return self.stop_reconnecting(pane_id),
+            TerminalMessage::StopReconnectingFocused => {
+                let focused = self.cur_active_tab().and_then(|i| self.tabs.get(i)).map(|t| t.active().id);
+                if let Some(pane_id) = focused {
+                    return self.stop_reconnecting(pane_id);
+                }
+            }
+            TerminalMessage::ReconnectAll => return self.reconnect_all(),
+            TerminalMessage::ReconnectTick => return self.reconnect_tick(),
             TerminalMessage::LocalPaneEnded(pane_id, generation, exit) => {
                 // A PTY this pane has already replaced: its EOF says
                 // nothing about the shell now running here.

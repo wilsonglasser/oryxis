@@ -133,11 +133,24 @@ pub enum TerminalMessage {
     /// Re-dial ONE pane in place, keeping its terminal and scrollback
     /// (issue #208). The pane-scoped counterpart of `ReconnectTab`,
     /// which is tab-wide and rebuilds a split tab's live siblings along
-    /// with the dead pane. Raised by the ended-pane card's Restart
-    /// button and by the pane header's; the Reconnect action on a split
+    /// with the dead pane. Raised by the ended pane's bar and by the
+    /// pane header's button; the Reconnect action on a split
     /// tab reaches the same code directly, for whichever pane holds the
     /// focus, ended or not.
     RestartPane(Uuid),
+    /// Bring one dead pane back, whatever it was: the bar's Reconnect
+    /// button and the countdown. A lone remote pane goes through its
+    /// tab's reconnect, anything else through [`Self::RestartPane`].
+    ReconnectPane(Uuid),
+    /// Stop trying to bring this pane back by itself, cancelling a dial
+    /// that is running for it.
+    StopReconnecting(Uuid),
+    /// The same for whichever pane holds the focus (the palette action).
+    StopReconnectingFocused,
+    /// Bring back every pane of the vault whose link dropped.
+    ReconnectAll,
+    /// Every second while a pane is counting down to its next try.
+    ReconnectTick,
     /// A local pane's shell exited, reported by the child-exit signal
     /// `PtyHandle` hands out. Deliberately not driven by the output
     /// stream ending: a pty's reader cannot see a child die (see

@@ -571,10 +571,6 @@ impl Oryxis {
         // in-place branch below already treats a live pane as a "restart
         // this host", so a split tab now answers the same way an unsplit
         // one always has, one pane at a time.
-        //
-        // `AutoReconnectTick` never reaches this: it skips split tabs
-        // explicitly, and a split tab is never relabeled "(disconnected)"
-        // for it to find in the first place.
         if let Some(tab) = self.tabs.get(idx)
             && tab.pane_count() > 1
         {
@@ -684,9 +680,9 @@ impl Oryxis {
                 // it again on success, but the Local arm never reaches
                 // that funnel, and a pane left `ended` under a live shell
                 // keeps its card and swallows the next real exit.
-                pane.ended = false;
-                pane.end_verdict = None;
-                if let Ok(mut state) = pane.terminal.lock() {
+                pane.clear_end();
+                let mark = pane.link_loss.as_mut().is_none_or(crate::reconnect::LinkLoss::dialing);
+                if mark && let Ok(mut state) = pane.terminal.lock() {
                     // Dim marker so the reconnect reads as a continuation
                     // of the same pane, not a wipe. The scrollback above
                     // it is left untouched.
@@ -711,12 +707,22 @@ impl Oryxis {
             // leaked in the map. Drop it like every other teardown
             // does; `SshConnected` re-lists a visible tab.
             self.tmux_reset_pane(&pane_id);
-            // Toast "Reconnecting..." so the user sees feedback the
-            // moment the attempt starts (a silent auto-reconnect can fire
-            // up to 30s after the disconnect was first detected). Focus is
-            // left alone: a manual reconnect is already on the active tab,
-            // and a background auto-reconnect shouldn't yank the user away.
-            self.set_toast(crate::i18n::t("disconnected_reconnecting").to_string());
+            // Focus is left alone: a manual reconnect is already on the
+            // active tab, and a background one shouldn't yank the user
+            // away. The bar says it is reconnecting; a live tab restarted
+            // from its menu has no bar, so that one is told by a toast.
+            let told = if self.tabs[idx].active_term().is_some_and(|t| t.link_loss.is_some()) {
+                Task::none()
+            } else {
+                self.set_toast(crate::i18n::t("disconnected_reconnecting").to_string());
+                Task::perform(
+                    async {
+                        tokio::time::sleep(std::time::Duration::from_millis(2500))
+                            .await;
+                    },
+                    |_| Message::ToastClear,
+                )
+            };
             let spawn = match target {
                 ReuseTarget::Saved(conn_idx) => {
                     self.spawn_ssh_for_pane(conn_idx, idx, new_pane_id)
@@ -725,16 +731,7 @@ impl Oryxis {
                     self.spawn_ssh_for_pane_quick(qid, idx, new_pane_id)
                 }
             };
-            return Task::batch(vec![
-                spawn,
-                Task::perform(
-                    async {
-                        tokio::time::sleep(std::time::Duration::from_millis(2500))
-                            .await;
-                    },
-                    |_| Message::ToastClear,
-                ),
-            ]);
+            return Task::batch(vec![spawn, told]);
         }
         // Legacy fallback (multi-pane, cloud transport, or a dead tab
         // with no live in-place path): remove the tab and rebuild via

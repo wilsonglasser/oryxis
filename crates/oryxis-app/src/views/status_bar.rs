@@ -61,7 +61,8 @@ impl Oryxis {
                 // silent link was connected. How long, and in which
                 // direction, is the detail the latency segment carries.
                 TabConnState::NoContact => with("status_bar_no_contact", c.warning),
-                TabConnState::Lost => with("status_bar_disconnected", c.error),
+                // The countdown is the bar's to tell; here it is down.
+                TabConnState::Lost | TabConnState::Retrying => with("status_bar_disconnected", c.error),
                 // A local shell has no connection to report, and a
                 // dormant pinned tab hasn't dialed yet: name the tab and
                 // claim nothing.

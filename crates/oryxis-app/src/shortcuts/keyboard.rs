@@ -847,6 +847,8 @@ impl Oryxis {
                 Some(idx) => Task::done(Message::Tabs(TabsMessage::DuplicateInNewWindow(idx))),
                 None => Task::none(),
             },
+            ReconnectAll => Task::done(Message::Terminal(TerminalMessage::ReconnectAll)),
+            StopReconnecting => Task::done(Message::Terminal(TerminalMessage::StopReconnectingFocused)),
             RenameTab => match self.focused_strip_tab() {
                 Some(FocusedTab::Terminal(idx)) => {
                     Task::done(Message::Tabs(TabsMessage::StartRenameTab(idx)))

@@ -597,9 +597,8 @@ impl HintMode {
 /// take the room back (on a lone pane, closing it closes its tab).
 ///
 /// Consulted for every pane of a split tab, and for a local shell in a
-/// tab of its own. NOT for a lone remote pane: that tab keeps its
-/// existing answer (relabel + auto-reconnect), which is tab-wide and
-/// works precisely because there are no siblings to take down with it.
+/// tab of its own. NOT for a lone remote pane: that tab stays, under its
+/// bar, and is reconnected (`crate::reconnect`).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(crate) enum PaneEndAction {
     /// Keep the pane and offer restart / close.

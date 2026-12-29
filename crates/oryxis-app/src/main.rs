@@ -128,6 +128,7 @@ mod pane_drop;
 // Answering the engine's command-proxy approval question on dials with
 // no user behind them.
 mod proxy_consent;
+mod reconnect;
 mod relay_deploy;
 // Per-cluster kubeconfig files for the managed clusters whose provider
 // returns the credential (ACK, TKE) instead of writing ~/.kube/config.
