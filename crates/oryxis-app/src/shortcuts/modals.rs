@@ -89,6 +89,7 @@ impl Oryxis {
             Modal::CustomFields => self.custom_fields_shown(),
             Modal::VaultDialog => self.vault_dialog.is_some(),
             Modal::HostTransfer => self.host_transfer.is_some(),
+            Modal::HostKeyForm => self.key_dialog_shown(),
         }
     }
 
@@ -286,6 +287,8 @@ impl Oryxis {
             // Mirrors CancelHostTransfer: a worker already writing still
             // finishes the move by its own result.
             Modal::HostTransfer => self.host_transfer = None,
+            // Mirrors HideKeyPanel.
+            Modal::HostKeyForm => self.close_key_form(),
         }
     }
 

@@ -6,6 +6,13 @@ use iced::widget::text_editor;
 pub enum KeysMessage {
     ShowKeyPanel,
     HideKeyPanel,
+    /// The host editor's "+ Key": the import form as a dialog over the
+    /// editor, which stays as it is; the saved key becomes the host's.
+    AddKeyForHost,
+    /// The burst of an OS drop is over: read the files.
+    KeyDropFlush,
+    /// The dropped files, read and told apart by content.
+    KeyDropRead(Vec<crate::key_file::Dropped>),
     /// Keychain > ADD > Generate key: open the generation panel.
     ShowKeyGeneratePanel,
     HideKeyGeneratePanel,

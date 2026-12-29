@@ -23,28 +23,36 @@ impl Oryxis {
         match message {
             // -- Keys --
             KeysMessage::ShowKeyPanel => {
-                // Also navigate to the Keys screen, the import panel is rendered
-                // inside view_keys(), so the user needs to be there to see it
-                // (e.g. when they click "+ Key" from the host editor).
+                // Also navigate to the Keys screen: the panel is drawn
+                // there, and the New Key shortcut works from anywhere.
                 self.active_view = View::Keys;
                 self.active_tab = None;
+                self.reset_key_form();
                 self.vaults.cur_mut().panels.key_panel = true;
-                self.vaults.cur_mut().keys_ui.import_form.label.clear();
-                self.vaults.cur_mut().keys_ui.import_content = text_editor::Content::new();
-                self.vaults.cur_mut().keys_ui.import_form.pem.clear();
-                self.vaults.cur_mut().keys_ui.import_form.passphrase.clear();
-                self.vaults.cur_mut().keys_ui.import_form.passphrase_required = false;
-                self.vaults.cur_mut().keys_ui.import_form.passphrase_visible = false;
-                self.vaults.cur_mut().keys_ui.import_form.public_key.clear();
-                self.vaults.cur_mut().keys_ui.import_form.certificate.clear();
-                self.vaults.cur_mut().keys_ui.import_public_content = text_editor::Content::new();
-                self.vaults.cur_mut().keys_ui.import_cert_content = text_editor::Content::new();
-                self.vaults.cur_mut().keys_ui.import_form.cert_detected = false;
-                self.vaults.cur_mut().keys_ui.error = None;
-                self.vaults.cur_mut().keys_ui.success = None;
-                self.vaults.cur_mut().keys_ui.import_form.editing_id = None;
                 self.vaults.cur_mut().keys_ui.context_menu = None;
                 self.overlay = None;
+            }
+            KeysMessage::AddKeyForHost => {
+                self.reset_key_form();
+                self.vaults.cur_mut().keys_ui.over_host = true;
+                self.overlay = None;
+                // Opened by a click on the panel under it, where a picked
+                // auth method redraws its own dropdown away before it can
+                // say it closed: Esc would answer that ghost, not the form.
+                self.keynav.pick_open = false;
+                // No ring left over from the last time it was open.
+                self.keynav.modal.selected = None;
+                self.keynav.modal.kbd.set(false);
+                // Under `Certificate` the certificate is the piece the
+                // user came for; otherwise the form starts at its top.
+                let field = if self.vaults.cur().editor_form.auth_method
+                    == oryxis_core::models::connection::AuthMethod::Certificate
+                {
+                    "panel-key-import-cert"
+                } else {
+                    "panel-key-import-name"
+                };
+                return Ok(crate::widgets::focus_input(iced::widget::Id::new(field)));
             }
             KeysMessage::ShowKeyPanelPublicFocus => {
                 // The ADD menu's "Import public key" entry (B3): the same
@@ -72,24 +80,12 @@ impl Oryxis {
                     )),
                 ]));
             }
-            KeysMessage::HideKeyPanel => {
-                self.vaults.cur_mut().panels.key_panel = false;
-                self.vaults.cur_mut().keys_ui.import_form.editing_id = None;
-                self.vaults.cur_mut().keys_ui.import_form.passphrase.clear();
-                self.vaults.cur_mut().keys_ui.import_form.passphrase_required = false;
-                self.vaults.cur_mut().keys_ui.import_form.passphrase_visible = false;
-                self.vaults.cur_mut().keys_ui.import_form.public_key.clear();
-                self.vaults.cur_mut().keys_ui.import_form.certificate.clear();
-                self.vaults.cur_mut().keys_ui.import_public_content = text_editor::Content::new();
-                self.vaults.cur_mut().keys_ui.import_cert_content = text_editor::Content::new();
-                self.vaults.cur_mut().keys_ui.import_form.cert_detected = false;
-                // Errors raised inside the sidebar are scoped to it.
-                // Closing the panel discards that context so the main
-                // keychain area doesn't inherit a stale message.
-                self.vaults.cur_mut().keys_ui.error = None;
-                self.vaults.cur_mut().keys_ui.success = None;
+            KeysMessage::HideKeyPanel => self.close_key_form(),
+            KeysMessage::KeyImportLabelChanged(v) => {
+                let form = &mut self.vaults.cur_mut().keys_ui.import_form;
+                form.label = v;
+                form.label_from_file = false;
             }
-            KeysMessage::KeyImportLabelChanged(v) => self.vaults.cur_mut().keys_ui.import_form.label = v,
             KeysMessage::KeyContentAction(action) => {
                 self.vaults.cur_mut().keys_ui.import_content.perform(action);
                 let new_text = self.vaults.cur().keys_ui.import_content.text();
@@ -129,29 +125,7 @@ impl Oryxis {
                                     .unwrap_or_else(|| "imported-key".into());
                                 let content = std::fs::read_to_string(&path)
                                     .map_err(|e| format!("Failed to read: {}", e))?;
-                                // OpenSSH's implicit lookup: the public
-                                // line sits next to the key as `<key>.pub`
-                                // and a signed user cert as
-                                // `<key>-cert.pub`. Auto-probe and prefill
-                                // both when present, and only when they
-                                // parse (a stray same-named file must not
-                                // poison the field). The public line keeps
-                                // the user's trailing comment, which
-                                // deriving from the private key would lose.
-                                let public = std::fs::read_to_string(
-                                    format!("{}.pub", path.display()),
-                                )
-                                .ok()
-                                .filter(|p| {
-                                    ssh_key::PublicKey::from_openssh(p.trim()).is_ok()
-                                });
-                                let cert = std::fs::read_to_string(
-                                    format!("{}-cert.pub", path.display()),
-                                )
-                                .ok()
-                                .filter(|c| {
-                                    ssh_key::Certificate::from_openssh(c.trim()).is_ok()
-                                });
+                                let (public, cert) = crate::key_file::beside(&path);
                                 Ok((filename, content, public, cert))
                             }
                             None => Err("cancelled".to_string()),
@@ -167,43 +141,18 @@ impl Oryxis {
                 ));
             }
             KeysMessage::KeyFileLoaded(filename, content, public, cert) => {
-                if self.vaults.cur().keys_ui.import_form.label.is_empty() {
-                    self.vaults.cur_mut().keys_ui.import_form.label = filename;
+                // The form was closed while the file dialog was up.
+                if !self.vaults.cur().panels.key_panel && !self.vaults.cur().keys_ui.over_host {
+                    return Ok(Task::none());
                 }
-                self.vaults.cur_mut().keys_ui.import_content = text_editor::Content::with_text(&content);
-                self.vaults.cur_mut().keys_ui.import_form.passphrase.clear();
-                // Detect encryption now so the passphrase row appears as soon
-                // as the file lands, not only after the user clicks Save.
-                self.vaults.cur_mut().keys_ui.import_form.passphrase_required =
-                    oryxis_vault::is_key_encrypted(&content);
-                self.vaults.cur_mut().keys_ui.import_form.pem = content;
-                // A sibling `<key>.pub` was found and parses: prefill the
-                // editable public line (it carries the user's comment,
-                // which deriving from the private key would lose).
-                if let Some(public) = public {
-                    self.vaults.cur_mut().keys_ui.import_form.public_key = public.trim().to_string();
-                    self.vaults.cur_mut().keys_ui.import_public_content =
-                        text_editor::Content::with_text(public.trim());
-                }
-                // A sibling `<key>-cert.pub` was found and parses: prefill
-                // and flag the "certificate detected" hint.
-                if let Some(cert) = cert {
-                    self.vaults.cur_mut().keys_ui.import_form.certificate = cert.trim().to_string();
-                    self.vaults.cur_mut().keys_ui.import_cert_content =
-                        text_editor::Content::with_text(cert.trim());
-                    self.vaults.cur_mut().keys_ui.import_form.cert_detected = true;
-                }
-                self.vaults.cur_mut().panels.key_panel = true;
-                self.vaults.cur_mut().keys_ui.error = None;
-                // The sidebar already shows "Loaded (X bytes)"; surfacing
-                // a second toast in the main keychain area is just noise.
-                self.vaults.cur_mut().keys_ui.success = None;
+                self.fill_key_form(filename, content, public, cert);
             }
             KeysMessage::KeyImportPublicAction(action) => {
                 let edited = action.is_edit();
                 self.vaults.cur_mut().keys_ui.import_public_content.perform(action);
                 if edited {
                     self.vaults.cur_mut().keys_ui.import_form.public_key = self.vaults.cur_mut().keys_ui.import_public_content.text();
+                    self.vaults.cur_mut().keys_ui.import_form.public_from_file = false;
                     self.vaults.cur_mut().keys_ui.error = None;
                 }
             }
@@ -254,8 +203,11 @@ impl Oryxis {
             KeysMessage::EditKey(idx) => {
                 let ov = self.vaults.cur_mut();
                 if let Some(key) = ov.keys.get(idx) {
+                    ov.keys_ui.over_host = false;
                     ov.keys_ui.import_form.editing_id = Some(key.id);
                     ov.keys_ui.import_form.label = key.label.clone();
+                    ov.keys_ui.import_form.label_from_file = false;
+                    ov.keys_ui.import_form.public_from_file = false;
                     // Load existing private key PEM from vault
                     let pem = ov.store.as_ref()
                         .and_then(|v| v.get_key_private(&key.id).ok().flatten())
@@ -300,6 +252,98 @@ impl Oryxis {
             m => return Err(m),
         }
         Ok(Task::none())
+    }
+
+    /// An empty import form, wherever it is about to be drawn.
+    pub(super) fn reset_key_form(&mut self) {
+        let ui = &mut self.vaults.cur_mut().keys_ui;
+        ui.import_form = crate::state::KeyImportForm::default();
+        ui.import_content = text_editor::Content::new();
+        ui.import_public_content = text_editor::Content::new();
+        ui.import_cert_content = text_editor::Content::new();
+        ui.pending_drops.clear();
+        ui.over_host = false;
+        // Messages raised in the form are the form's: the keychain
+        // behind it must not inherit a stale one.
+        ui.error = None;
+        ui.success = None;
+    }
+
+    /// Close the import form, side panel or dialog, dropping what is in it.
+    pub(crate) fn close_key_form(&mut self) {
+        self.vaults.cur_mut().panels.key_panel = false;
+        self.reset_key_form();
+    }
+
+    /// Whether the import form is on screen as the host editor's dialog.
+    pub(crate) fn key_dialog_shown(&self) -> bool {
+        self.vaults.cur().keys_ui.over_host && self.host_editor_visible()
+    }
+
+    /// Put a private key file in the open form, with the public line and
+    /// the certificate found beside it.
+    pub(super) fn fill_key_form(
+        &mut self,
+        filename: String,
+        content: String,
+        public: Option<String>,
+        cert: Option<String>,
+    ) {
+        let ui = &mut self.vaults.cur_mut().keys_ui;
+        let form = &mut ui.import_form;
+        if form.label.is_empty() || form.label_from_file {
+            form.label = filename;
+            form.label_from_file = true;
+        }
+        ui.import_content = text_editor::Content::with_text(&content);
+        form.passphrase.clear();
+        // Detect encryption now so the passphrase row appears as soon
+        // as the file lands, not only after the user clicks Save.
+        form.passphrase_required = oryxis_vault::is_key_encrypted(&content);
+        form.pem = content;
+        // A sibling `<key>.pub` was found and parses: prefill the
+        // editable public line (it carries the user's comment, which
+        // deriving from the private key would lose). Without one, the
+        // line a previous file brought goes: it is another key's.
+        if public.is_some() || form.public_from_file {
+            let line = public.as_deref().unwrap_or_default().trim();
+            form.public_key = line.to_string();
+            form.public_from_file = !line.is_empty();
+            ui.import_public_content = text_editor::Content::with_text(line);
+        }
+        // A sibling `<key>-cert.pub`: the same, plus the "certificate
+        // detected" hint.
+        if cert.is_some() || form.cert_detected {
+            let line = cert.as_deref().unwrap_or_default().trim();
+            form.certificate = line.to_string();
+            form.cert_detected = !line.is_empty();
+            ui.import_cert_content = text_editor::Content::with_text(line);
+        }
+        ui.error = None;
+        // The form already shows "Loaded (X bytes)"; surfacing a second
+        // message in the main keychain area is just noise.
+        ui.success = None;
+    }
+
+    /// The form's key reached the vault: close the form and, when it was
+    /// the host editor's dialog, give the key to the host.
+    fn key_form_saved(&mut self, id: uuid::Uuid, message: String) {
+        let over_host = self.vaults.cur().keys_ui.over_host;
+        self.close_key_form();
+        if !over_host {
+            self.vaults.cur_mut().keys_ui.success = Some(message);
+            self.load_data_from_vault();
+            return;
+        }
+        // Only the keys: a full reload has no business under an editor
+        // with unsaved changes.
+        let keys = self.vaults.cur().store.as_ref().and_then(|v| v.list_keys().ok());
+        if let Some(keys) = keys {
+            self.vaults.cur_mut().keys = keys;
+        }
+        if !self.editor_pick_saved_key(id) {
+            self.set_toast_secs(crate::i18n::t("key_saved_not_for_host").to_string(), 6);
+        }
     }
 
     /// The `ImportKey` save path: validate the form, import the key
@@ -415,17 +459,7 @@ impl Oryxis {
                 match vault.save_key(&key, private) {
                     Ok(()) => {
                         let verb = if editing { "updated" } else { "imported" };
-                        self.vaults.cur_mut().keys_ui.error = None;
-                        self.vaults.cur_mut().keys_ui.success =
-                            Some(format!("Key '{}' {}", label, verb));
-                        self.vaults.cur_mut().keys_ui.import_form = crate::state::KeyImportForm::default();
-                        self.vaults.cur_mut().keys_ui.import_content = text_editor::Content::new();
-                        self.vaults.cur_mut().keys_ui.import_public_content =
-                            text_editor::Content::new();
-                        self.vaults.cur_mut().keys_ui.import_cert_content =
-                            text_editor::Content::new();
-                        self.vaults.cur_mut().panels.key_panel = false;
-                        self.load_data_from_vault();
+                        self.key_form_saved(key.id, format!("Key '{}' {}", label, verb));
                     }
                     Err(e) => self.vaults.cur_mut().keys_ui.error = Some(e.to_string()),
                 }
@@ -507,24 +541,10 @@ impl Oryxis {
                     match vault.save_key(&generated.key, Some(&generated.private_pem)) {
                         Ok(()) => {
                             let verb = if self.vaults.cur().keys_ui.import_form.editing_id.is_some() { "updated" } else { "imported" };
-                            self.vaults.cur_mut().keys_ui.error = None;
-                            self.vaults.cur_mut().keys_ui.success = Some(format!("Key '{}' {}", label, verb));
-                            self.vaults.cur_mut().keys_ui.import_form.label.clear();
-                            self.vaults.cur_mut().keys_ui.import_content = text_editor::Content::new();
-                            self.vaults.cur_mut().keys_ui.import_form.pem.clear();
-                            self.vaults.cur_mut().keys_ui.import_form.passphrase.clear();
-                            self.vaults.cur_mut().keys_ui.import_form.passphrase_required = false;
-                            self.vaults.cur_mut().keys_ui.import_form.passphrase_visible = false;
-                            self.vaults.cur_mut().keys_ui.import_form.public_key.clear();
-                            self.vaults.cur_mut().keys_ui.import_form.certificate.clear();
-                            self.vaults.cur_mut().keys_ui.import_public_content =
-                                text_editor::Content::new();
-                            self.vaults.cur_mut().keys_ui.import_cert_content =
-                                text_editor::Content::new();
-                            self.vaults.cur_mut().keys_ui.import_form.cert_detected = false;
-                            self.vaults.cur_mut().panels.key_panel = false;
-                            self.vaults.cur_mut().keys_ui.import_form.editing_id = None;
-                            self.load_data_from_vault();
+                            self.key_form_saved(
+                                generated.key.id,
+                                format!("Key '{}' {}", label, verb),
+                            );
                         }
                         Err(e) => self.vaults.cur_mut().keys_ui.error = Some(e.to_string()),
                     }

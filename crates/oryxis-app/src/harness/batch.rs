@@ -344,6 +344,8 @@ where
             "window" => session.window_command(program, false, rest).err(),
             // A pane that is not a terminal (see `Session::pane_command`).
             "pane" => session.pane_command(program, rest).err(),
+            // An OS file drag (see `Session::os_drop`).
+            "drop" => session.os_drop(program, rest).err(),
             "screenshot" => match session.screenshot(program, rest) {
                 Ok((path, _png)) => {
                     println!("== shot {}", path.display());

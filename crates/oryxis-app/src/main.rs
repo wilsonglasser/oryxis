@@ -98,6 +98,8 @@ mod highlight_rules;
 mod i18n;
 mod inline_edit_focus;
 mod key_encode;
+mod key_file;
+mod key_pick;
 mod keynav;
 mod logging;
 mod stall_watchdog;

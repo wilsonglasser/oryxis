@@ -175,7 +175,29 @@ impl Oryxis {
         // duplicating the message in the main keychain area is just noise.
         let panel_open =
             self.vaults.cur().panels.key_panel || self.vaults.cur().panels.identity_panel || self.vaults.cur().panels.key_generate_panel;
-        let status: Element<'_, Message> = if panel_open {
+        let status: Element<'_, Message> = if self
+            .key_file_over(crate::dispatch_keys::KeyDropTarget::Keychain)
+        {
+            let accent = OryxisColors::t().accent;
+            let hint = container(
+                dir_row(vec![
+                    iced_fonts::lucide::key_round().size(14).color(accent).boxed(),
+                    Space::new().width(8).boxed(),
+                    text(t("key_drop_here")).size(13).color(accent).boxed(),
+                ])
+                .align_y(iced::Alignment::Center),
+            )
+            .padding(12)
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(Color { a: 0.08, ..accent })),
+                border: Border { radius: Radius::from(8.0), color: accent, width: 1.0 },
+                ..Default::default()
+            });
+            container(hint)
+                .padding(Padding { top: 0.0, right: 24.0, bottom: 8.0, left: 24.0 })
+                .boxed()
+        } else if panel_open {
             Space::new().boxed()
         } else if let Some(err) = &self.vaults.cur().keys_ui.error {
             container(text(err.clone()).size(12).color(OryxisColors::t().error).boxed())

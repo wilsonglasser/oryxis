@@ -439,6 +439,11 @@ impl crate::app::Oryxis {
         // while a pick_list menu was open, the widget never gets to
         // publish on_close, so drop the flag here too.
         self.keynav.pick_open = false;
+        // The "Add key" dialog belongs to the editor under it: another
+        // host's editor must not open with this one's form over it.
+        if self.vaults.cur().keys_ui.over_host {
+            self.close_key_form();
+        }
     }
 
     /// Record one side-panel row WITHOUT wrapping an element. For

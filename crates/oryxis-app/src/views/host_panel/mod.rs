@@ -57,7 +57,9 @@ impl Oryxis {
     /// a click activates the still-ringed row instead of saving; the
     /// next Tab re-syncs, and nothing is lost either way.
     pub(super) fn hp_submit(&self) -> Option<Message> {
-        (!self.panel_ring_on_noninput())
+        // Nor while the "Add key" dialog is up: an Enter in its fields
+        // is not this editor's.
+        (!self.panel_ring_on_noninput() && !self.key_dialog_shown())
             .then(|| Message::Editor(EditorMessage::EditorSave))
     }
 

@@ -704,6 +704,11 @@ If your vault has no password, omit the `env` field.
 - **Autocomplete.** Type a username to find and link matching identities.
 - **Keychain view.** Keys and Identities side by side with search and
   context menus.
+- **Add a key without leaving the host.** "+ Key" in the host editor opens
+  the import form over it, and the saved key becomes the host's.
+- **Drop a key file.** On the Keychain, on the import form or on a host
+  whose key is being chosen, with its `.pub` and certificate found beside
+  it or dropped along.
 - **Proxy Identities.** Same shape for proxy configs, password stored
   encrypted.
 - **Encrypted SSH key import.** Passphrase-protected keys are decrypted on

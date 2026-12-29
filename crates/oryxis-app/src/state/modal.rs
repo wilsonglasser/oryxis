@@ -202,6 +202,10 @@ pub(crate) enum Modal {
     /// vault and, when it is locked here, its password. Esc cancels
     /// (nothing has moved until the target holds the hosts).
     HostTransfer,
+    /// The host editor's "Add key" (`keys_ui.over_host`): the Keychain's
+    /// import form over the editor. A form with text fields, so it blocks
+    /// input; Esc closes it like Cancel, and the host stays as it was.
+    HostKeyForm,
 }
 
 impl Modal {
@@ -261,6 +265,7 @@ impl Modal {
         Modal::CustomFields,
         Modal::VaultDialog,
         Modal::HostTransfer,
+        Modal::HostKeyForm,
     ];
 
     /// Modals Esc dismisses, in topmost-first priority order (the order
@@ -356,6 +361,8 @@ impl Modal {
         // the theme editors because `layer_modals` renders it ahead of
         // them: Esc has to answer whatever is actually on screen.
         Modal::HighlightRuleEditor,
+        // Its neighbour in `layer_modals`, over the same editor.
+        Modal::HostKeyForm,
         Modal::ThemeEditor,
         Modal::UiThemeEditor,
         // Import sits ON TOP of the gallery it is opened from (`layer_modals`),
@@ -429,7 +436,8 @@ impl Modal {
             | Modal::AiProvider
             | Modal::CustomFields
             | Modal::VaultDialog
-            | Modal::HostTransfer => true,
+            | Modal::HostTransfer
+            | Modal::HostKeyForm => true,
         }
     }
 }
@@ -496,10 +504,11 @@ mod tests {
                 | Modal::AiProvider
                 | Modal::CustomFields
                 | Modal::VaultDialog
-                | Modal::HostTransfer => {}
+                | Modal::HostTransfer
+                | Modal::HostKeyForm => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 53, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 54, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));
