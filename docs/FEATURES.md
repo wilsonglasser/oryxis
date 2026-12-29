@@ -188,7 +188,10 @@ coming next, see the [Roadmap](../README.md#roadmap).
 - Quick connections behave like real tabs (splits, SFTP, port forwards);
   typed credentials are swept on vault lock.
 - **From your shell.** `oryxis user@host[:port]` connects, landing a tab
-  in the window you already have open when one is running.
+  in the window you already have open when one is running. `--title
+  "root@db"` (or `-t`) names that tab, for a bastion that opens Oryxis
+  and would otherwise leave every tab with its own address. The name
+  stays whatever title the shell sets, and is never saved on a host.
 - **From a link.** Oryxis registers as the `ssh://` handler, and a
   clicked link opens the ad-hoc host editor with the target filled in.
   It deliberately stops there rather than dialing: a web page chooses

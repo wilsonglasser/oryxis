@@ -26,7 +26,7 @@ impl Oryxis {
         // route it below once the vault state is known.
         let pending_deep_link = crate::app::PENDING_DEEP_LINK
             .get()
-            .and_then(|url| crate::deep_link::parse(url));
+            .and_then(|url| crate::deep_link::parse_payload(url));
         // `oryxis user@host` with no running instance to forward to.
         // Already shape-checked in main.rs; routed below once the vault
         // state is known, and re-stashed by its handler while locked.
@@ -732,7 +732,7 @@ impl Oryxis {
         // Same for a CLI target, which `handle_connect_target` likewise
         // re-stashes while the vault is locked.
         if let Some(target) = app.pending_connect_target.take() {
-            let route = app.handle_connect_target(&target);
+            let route = app.handle_connect_target(target);
             vault_tasks.push(route);
             landed = true;
         }

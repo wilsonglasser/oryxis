@@ -10,6 +10,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - A saved host has a note: a multi-line field in its own section of the host editor, for every kind of host. A new Note tab in the terminal sidebar shows it as Markdown beside the session, with an edit button, and the host search finds hosts by it. Notes written by the importers (PuTTY, ssh_config and others) show there too (#321, requested by @shahidi).
 - Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
 - A key file dragged in from the system (Finder, Explorer, a file manager) opens in the import form: drop it on the Keychain, on the open form, or on a host whose key you are choosing. Its `.pub` and its certificate come with it, found beside it or dropped along.
+- `oryxis --title "root@db" user@bastion` (or `-t`) names the tab it opens, so several assets behind one bastion can be told apart. The name lasts as long as the tab and is never saved on a host (#346, requested by @fatcat555).
 
 ### Changed
 - Host editor: "+ Key" opens the key form over the host instead of leaving for the Keychain. The changes on the host stay, and the saved key is selected in it.

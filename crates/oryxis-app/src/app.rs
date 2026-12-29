@@ -59,7 +59,7 @@ pub(crate) fn resident_window() -> iced::Task<Option<iced::window::Id>> {
 pub static PENDING_DEEP_LINK: OnceLock<String> = OnceLock::new();
 /// `oryxis user@host` target captured from argv at process start, when
 /// no running instance was there to forward it to.
-pub static PENDING_CONNECT_TARGET: OnceLock<String> = OnceLock::new();
+pub static PENDING_CONNECT_TARGET: OnceLock<crate::deep_link::LaunchTarget> = OnceLock::new();
 
 /// True when the process was started in one of the headless harness
 /// modes, read from argv in `main.rs` before iced boots. It is the
@@ -676,7 +676,7 @@ pub struct Oryxis {
     /// apart from `pending_deep_link` because the two route differently
     /// (this one dials, a `ssh://` link only prefills), and merging them
     /// would make provenance a guess at drain time.
-    pub(crate) pending_connect_target: Option<String>,
+    pub(crate) pending_connect_target: Option<crate::deep_link::LaunchTarget>,
     /// See [`crate::state::SftpChrome`].
     pub(crate) sftp_chrome: crate::state::SftpChrome,
     /// See [`crate::state::DevicePrefs`].

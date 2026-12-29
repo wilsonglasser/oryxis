@@ -28,7 +28,7 @@ impl Oryxis {
             // window used last, like a deep link.
             TrayMessage::ConnectTarget(target) => {
                 let route =
-                    self.run_in_window(self.input_window(), move |app| app.handle_connect_target(&target));
+                    self.run_in_window(self.input_window(), move |app| app.handle_connect_target(target));
                 #[cfg(target_os = "windows")]
                 {
                     return Task::batch([Task::done(Message::Tray(TrayMessage::Show)), route]);

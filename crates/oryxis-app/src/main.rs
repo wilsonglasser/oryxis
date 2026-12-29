@@ -538,6 +538,7 @@ fn main() -> iced::Result {
     //                          renderer-change restart); wait briefly for
     //                          the old single-instance mutex to release so
     //                          we boot as primary, not as a tray-less child
+    //   --title <name>, -t   : name for the tab `user@host` opens
     //   --debug-log          : force the debug log file on for this whole
     //                          run, overriding (and un-overridable by) the
     //                          Settings toggle. Read far above, before the
@@ -547,6 +548,7 @@ fn main() -> iced::Result {
     let mut relaunching = false;
     let mut deep_link_url: Option<String> = None;
     let mut connect_target: Option<String> = None;
+    let mut launch_title: Option<String> = None;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             // OS-registered `oryxis://` and `ssh://` scheme launches.
@@ -567,6 +569,15 @@ fn main() -> iced::Result {
             }
             "--relaunch" => {
                 relaunching = true;
+            }
+            // Name for the tab this launch opens (issue #346). Its value
+            // is consumed here, so a title that reads like `root@db` is
+            // never taken for the target below.
+            "--title" | "-t" => {
+                launch_title = args.next().and_then(|v| deep_link::clean_title(&v));
+            }
+            title if title.starts_with("--title=") => {
+                launch_title = deep_link::clean_title(&title["--title=".len()..]);
             }
             // `oryxis user@host[:port]`: the CLI quick-connect form.
             // The `@` is REQUIRED, which is both the documented shape
@@ -602,6 +613,7 @@ fn main() -> iced::Result {
             // plain double-click. Tracing isn't up yet.
             eprintln!("oryxis: ignoring malformed deep link");
         } else {
+            let url = deep_link::inbox_payload(&url, launch_title.as_deref());
             let mut forwarded = false;
             if !harness_active {
                 tray_ipc::init_runtime_dirs();
@@ -641,7 +653,7 @@ fn main() -> iced::Result {
         }
         if !harness_active
             && tray_ipc::any_live_instance()
-            && let Some(pending) = tray_ipc::write_connect(&target)
+            && let Some(pending) = tray_ipc::write_connect(&deep_link::inbox_payload(&target, launch_title.as_deref()))
         {
             let mut waited = 0;
             while pending.exists() && waited < 2000 {
@@ -657,7 +669,7 @@ fn main() -> iced::Result {
         if forwarded {
             return Ok(());
         }
-        let _ = app::PENDING_CONNECT_TARGET.set(target);
+        let _ = app::PENDING_CONNECT_TARGET.set(deep_link::LaunchTarget { target, title: launch_title });
     }
     if inherit_vault {
         // Parent writes a single line to our stdin and closes the pipe;

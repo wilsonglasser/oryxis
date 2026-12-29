@@ -788,8 +788,11 @@ fn deep_link_stream() -> impl iced::futures::Stream<Item = Message> {
                 .into_iter()
                 .map(|url| Message::Tray(crate::messages::TrayMessage::DeepLink(url)))
                 .chain(
-                    crate::tray_ipc::take_connects().into_iter().map(|target| {
-                        Message::Tray(crate::messages::TrayMessage::ConnectTarget(target))
+                    crate::tray_ipc::take_connects().into_iter().map(|payload| {
+                        let (target, title) = crate::deep_link::split_inbox_payload(&payload);
+                        Message::Tray(crate::messages::TrayMessage::ConnectTarget(
+                            crate::deep_link::LaunchTarget { target: target.to_string(), title },
+                        ))
                     }),
                 )
                 .chain(watch.poll().into_iter().map(|notice| {

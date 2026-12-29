@@ -266,6 +266,7 @@ mod tests {
             password: password.map(str::to_string),
             totp_secret: None,
             proxy_password: None,
+            tab_name: None,
         }
     }
 
