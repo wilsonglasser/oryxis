@@ -11,8 +11,14 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
 - A key file dragged in from the system (Finder, Explorer, a file manager) opens in the import form: drop it on the Keychain, on the open form, or on a host whose key you are choosing. Its `.pub` and its certificate come with it, found beside it or dropped along.
 - `oryxis --title "root@db" user@bastion` (or `-t`) names the tab it opens, so several assets behind one bastion can be told apart. The name lasts as long as the tab and is never saved on a host (#346, requested by @fatcat555).
+- `oryxis --render-mode software` (or `opengl`, `auto`) picks the graphics renderer for one run, over the setting and over `ICED_BACKEND` (#347, requested by @fatcat555).
+- `oryxis --offline` starts in Offline mode and `oryxis --performance-mode` in Performance mode, for one run, without changing the settings (#347, requested by @fatcat555).
+- `oryxis --help` lists the options, and [docs/CLI.md](docs/CLI.md) explains them, with the setup for a computer without a graphics card or without a network.
 
 ### Changed
+- Software renderer: a program that prints nonstop is drawn at most 30 times a second, instead of as fast as the processor can (#347).
+- `ICED_BACKEND` in the environment wins over Settings > Interface > Graphics renderer. It only counted while the setting was Automatic.
+- Command line: an option with a wrong or missing value is an error, instead of being ignored.
 - Host editor: "+ Key" opens the key form over the host instead of leaving for the Keychain. The changes on the host stay, and the saved key is selected in it.
 - Two keys with the same name show the start of their fingerprint in the host editor's list, where picking the second one used to give the host the first.
 - Sync protocol 15 (snapshot format 10) carries the custom host fields and closes two holes in pairing and in the relay (see Security): update every synced device, an older one is refused at the handshake. Devices already paired stay paired.

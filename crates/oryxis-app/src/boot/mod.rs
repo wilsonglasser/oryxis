@@ -98,7 +98,7 @@ impl Oryxis {
         // the same reason: the boot fetches below run while the vault
         // can still be locked, and a locked-vault boot used to dial
         // GitHub on the default mirror whatever the user had picked.
-        let mut offline_mode = false;
+        let mut offline_mode = crate::cli::offline();
         let mut download_mirror = crate::net_mirror::MirrorUi::default();
 
         // Language baseline before any vault read: follow the OS locale
@@ -162,7 +162,8 @@ impl Oryxis {
             // beside the executable (`bundle::MARKER`), and the answer
             // is written down so a marker removed later, or an ordinary
             // install put in its place, does not flip the switch back.
-            offline_mode = match v.get_setting(crate::offline::SETTING_KEY) {
+            // `--offline` turns it on for this run and writes nothing.
+            offline_mode |= match v.get_setting(crate::offline::SETTING_KEY) {
                 Ok(Some(flag)) => flag == "true",
                 _ => {
                     let seeded = crate::bundle::marker_present();

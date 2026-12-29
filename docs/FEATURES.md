@@ -959,6 +959,8 @@ Eight transports, one at a time, all carrying the same encrypted payload.
   masquerading as GPU backends (the WSL / llvmpipe class) and drops to the
   built-in software renderer, with honest backend labels and an in-app
   restart.
+- **Command line.** `oryxis --help` lists it; [CLI.md](CLI.md) explains it,
+  with the setup for a computer that has no graphics card or no network.
 
 ## UI / UX
 

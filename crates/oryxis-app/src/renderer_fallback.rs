@@ -137,6 +137,32 @@ pub unsafe fn force_env(key: &'static str, value: &str) {
     unsafe { std::env::set_var(key, value) };
 }
 
+/// Whether the environment picks the renderer, by the variable only iced
+/// programs read.
+pub fn picked_by_env() -> bool {
+    std::env::var_os("ICED_BACKEND").is_some()
+}
+
+/// Take back what the environment says about the renderer, for a pick that
+/// wins over it. Remembered for [`release_env`], like [`force_env`].
+///
+/// # Safety
+///
+/// Same as [`std::env::remove_var`]: before any other thread exists.
+pub unsafe fn clear_env() {
+    for key in BACKEND_ENVS {
+        let Some(value) = std::env::var_os(key) else {
+            continue;
+        };
+        if let Ok(mut forced) = FORCED.lock()
+            && forced.iter().all(|(k, _)| *k != key)
+        {
+            forced.push((key, Some(value)));
+        }
+        unsafe { std::env::remove_var(key) };
+    }
+}
+
 /// Hand a relaunch the environment without the renderer this process runs
 /// on. The child reads the setting by itself; inheriting our variable would
 /// win over it, and a switch from Software to Automatic would restart into

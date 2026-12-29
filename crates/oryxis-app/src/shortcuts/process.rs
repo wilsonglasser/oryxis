@@ -50,6 +50,7 @@ impl Oryxis {
         if crate::logging::is_forced() {
             cmd.arg("--debug-log");
         }
+        cmd.args(crate::cli::kept_on_restart());
         let inherit = self.vaults.cur().master_password.is_some();
         if inherit {
             cmd.arg("--inherit-vault");

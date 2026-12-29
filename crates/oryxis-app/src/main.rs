@@ -20,6 +20,7 @@ mod bundle;
 mod jumplist;
 mod color_picker;
 mod chat_persist;
+mod cli;
 mod command_capture;
 mod connect_methods;
 mod deep_link;
@@ -264,6 +265,14 @@ fn main() -> iced::Result {
         std::process::exit(2);
     }
 
+    // The command line, before anything touches the data tree: `--help`
+    // and a mistyped value are answers about it, not a run of the app.
+    let cli = cli::parse(std::env::args().skip(1)).unwrap_or_else(|e| cli::exit_with_error(&e));
+    if cli.help {
+        cli::exit_with_help();
+    }
+    cli::install(cli.clone());
+
     // Portable mode (issue #271) is settled before anything reads the data
     // tree: the `data` folder beside the program holds it when it is
     // there, and the Windows portable zip MAKES it on a computer whose
@@ -317,10 +326,7 @@ fn main() -> iced::Result {
     let mut window_position = window::Position::Default;
     let mut window_maximized = false;
     let mut window_fullscreen = false;
-    // Read straight off the argv here rather than in the flag loop far
-    // below: the debug sink has to be armed before the vault read, so
-    // the whole boot is captured.
-    let force_debug_log = std::env::args().skip(1).any(|a| a == "--debug-log");
+    let force_debug_log = cli.debug_log;
     // `--debug-log` is armed BEFORE the vault is touched: a vault that
     // cannot be opened is the boot that needs the log most, and the flag
     // used to be read inside the open's success branch, so that boot
@@ -448,6 +454,19 @@ fn main() -> iced::Result {
     if std::env::var("ICED_BACKEND").is_ok_and(|backend| backend == "tiny-skia") {
         unsafe { renderer_fallback::force_env("ICED_BACKEND", renderer_probe::SOFTWARE_BACKEND) };
     }
+    // `--render-mode` wins over the environment, and `ICED_BACKEND` over the
+    // setting (`WGPU_BACKEND` is read by every wgpu program, so it only
+    // decides when the setting is Automatic). Not in the relaunch after a
+    // renderer crash, which has the same arguments: there the environment
+    // is the way out of the crash.
+    if let Some(mode) = cli.render_mode
+        && !renderer_fallback::relaunched()
+    {
+        renderer_mode = Some(mode.setting().to_string());
+        unsafe { renderer_fallback::clear_env() };
+    } else if renderer_fallback::picked_by_env() {
+        renderer_mode = None;
+    }
     let mut renderer_probe_note: Option<String> = None;
     match renderer_mode.as_deref() {
         Some("opengl") => {
@@ -528,74 +547,13 @@ fn main() -> iced::Result {
     install_panic_log_hook();
     renderer_fallback::install_hook();
 
-    // CLI arg pickup, flags set when another Oryxis instance spawned
-    // us (the JumpList, an in-place relaunch). Unknown flags are silently
-    // ignored so future flags / OS double-click args don't crash boot.
-    //   --connect <uuid>     : auto-open this saved connection
-    //   --inherit-vault      : read the master password from stdin and
-    //                          use it to unlock the vault on boot
-    //   --relaunch           : this process replaces a prior one (e.g. a
-    //                          renderer-change restart); wait briefly for
-    //                          the old single-instance mutex to release so
-    //                          we boot as primary, not as a tray-less child
-    //   --title <name>, -t   : name for the tab `user@host` opens
-    //   --debug-log          : force the debug log file on for this whole
-    //                          run, overriding (and un-overridable by) the
-    //                          Settings toggle. Read far above, before the
-    //                          vault, so boot lines are captured too.
-    let mut args = std::env::args().skip(1);
-    let mut inherit_vault = false;
-    let mut relaunching = false;
-    let mut deep_link_url: Option<String> = None;
-    let mut connect_target: Option<String> = None;
-    let mut launch_title: Option<String> = None;
-    while let Some(flag) = args.next() {
-        match flag.as_str() {
-            // OS-registered `oryxis://` and `ssh://` scheme launches.
-            // Captured raw here; validated and possibly forwarded to a
-            // running instance below.
-            url if url.starts_with("oryxis://") || url.starts_with("ssh://") => {
-                deep_link_url = Some(flag);
-            }
-            "--connect" => {
-                if let Some(value) = args.next()
-                    && let Ok(uuid) = uuid::Uuid::parse_str(&value)
-                {
-                    let _ = app::AUTO_CONNECT.set(uuid);
-                }
-            }
-            "--inherit-vault" => {
-                inherit_vault = true;
-            }
-            "--relaunch" => {
-                relaunching = true;
-            }
-            // Name for the tab this launch opens (issue #346). Its value
-            // is consumed here, so a title that reads like `root@db` is
-            // never taken for the target below.
-            "--title" | "-t" => {
-                launch_title = args.next().and_then(|v| deep_link::clean_title(&v));
-            }
-            title if title.starts_with("--title=") => {
-                launch_title = deep_link::clean_title(&title["--title=".len()..]);
-            }
-            // `oryxis user@host[:port]`: the CLI quick-connect form.
-            // The `@` is REQUIRED, which is both the documented shape
-            // and what keeps a file manager's `%u` (the desktop entry
-            // passes one) from turning a double-clicked file name into
-            // a connect attempt. Anything starting with `-` is a flag
-            // (or a flag's value, already consumed by its own arm), and
-            // only the first positional counts.
-            positional
-                if connect_target.is_none()
-                    && !positional.starts_with('-')
-                    && positional.contains('@')
-                    && oryxis_core::ssh_target::SshTarget::parse(positional).is_some() =>
-            {
-                connect_target = Some(flag);
-            }
-            _ => {}
+    if !harness_active {
+        for option in &cli.unknown {
+            eprintln!("oryxis: ignoring the unknown option {option}");
         }
+    }
+    if let Some(uuid) = cli.connect {
+        let _ = app::AUTO_CONNECT.set(uuid);
     }
     // Deep-link launch. When another Oryxis is already running, this
     // process is only a courier: drop the URL in the cross-process
@@ -607,13 +565,13 @@ fn main() -> iced::Result {
     // its $HOME is sandboxed but the runtime dirs are not, so a test
     // must never hand its URL to the developer's real window, while
     // still exercising the cold-start route headlessly.
-    if let Some(url) = deep_link_url {
+    if let Some(url) = cli.link {
         if deep_link::parse(&url).is_none() {
             // Not ours / malformed: boot normally, exactly like a
             // plain double-click. Tracing isn't up yet.
             eprintln!("oryxis: ignoring malformed deep link");
         } else {
-            let url = deep_link::inbox_payload(&url, launch_title.as_deref());
+            let url = deep_link::inbox_payload(&url, cli.title.as_deref());
             let mut forwarded = false;
             if !harness_active {
                 tray_ipc::init_runtime_dirs();
@@ -642,7 +600,7 @@ fn main() -> iced::Result {
     // Same courier dance for a CLI target, on its own inbox so the
     // claiming window knows this one came from the user's shell (and
     // therefore dials) rather than from a clicked link.
-    if let Some(target) = connect_target {
+    if let Some(target) = cli.target {
         let mut forwarded = false;
         // The harness skips only the FORWARD, not the stash: its $HOME
         // is sandboxed but the runtime dirs are not, so a test must
@@ -653,7 +611,7 @@ fn main() -> iced::Result {
         }
         if !harness_active
             && tray_ipc::any_live_instance()
-            && let Some(pending) = tray_ipc::write_connect(&deep_link::inbox_payload(&target, launch_title.as_deref()))
+            && let Some(pending) = tray_ipc::write_connect(&deep_link::inbox_payload(&target, cli.title.as_deref()))
         {
             let mut waited = 0;
             while pending.exists() && waited < 2000 {
@@ -669,9 +627,9 @@ fn main() -> iced::Result {
         if forwarded {
             return Ok(());
         }
-        let _ = app::PENDING_CONNECT_TARGET.set(deep_link::LaunchTarget { target, title: launch_title });
+        let _ = app::PENDING_CONNECT_TARGET.set(deep_link::LaunchTarget { target, title: cli.title });
     }
-    if inherit_vault {
+    if cli.inherit_vault {
         // Parent writes a single line to our stdin and closes the pipe;
         // anything past that line is ignored.
         use std::io::BufRead as _;
@@ -790,7 +748,7 @@ fn main() -> iced::Result {
         // coordination. The emulator process is self-contained and must
         // never demote a real running Oryxis to a child (or vice versa).
         true
-    } else if relaunching {
+    } else if cli.relaunch {
         let mut primary = !tray::another_instance_running();
         let mut waited = 0;
         while !primary && waited < 2000 {
