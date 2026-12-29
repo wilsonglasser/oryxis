@@ -2,7 +2,8 @@
 //! newer version is available, downloads the platform artifact, and applies
 //! it so the app can relaunch on the new version. Installed copies hand off
 //! to the platform installer; copies nobody installed (the Windows portable
-//! zip, a Linux AppImage, the nightly bare binary) swap themselves in place.
+//! zip, a Linux AppImage, the nightly bare binary) swap themselves in place,
+//! and so does the macOS app, on both channels (`crate::app_bundle`).
 //!
 //! Flow:
 //!   1. `check_latest_release()`, async HTTP GET to GitHub releases/latest
@@ -87,9 +88,12 @@ pub(crate) fn build_label() -> String {
 /// How an update is applied once downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateArtifact {
-    /// A platform installer (NSIS / AppImage / tarball) handed off to the
-    /// OS. The stable channel's mechanism for installed copies.
+    /// A platform installer (NSIS / AppImage) handed off to the OS. The
+    /// stable channel's mechanism for installed copies.
     Installer,
+    /// The macOS `.dmg`, on either channel: the app in it replaces the
+    /// `.app` this process runs from.
+    MacApp,
     /// A bare executable that replaces the running binary in place. The
     /// nightly channel's mechanism, no installer is published for it.
     Binary,
@@ -98,6 +102,7 @@ pub enum UpdateArtifact {
     /// binary through the same helper the nightly channel uses: handing
     /// a portable user the NSIS installer would lay down a SECOND,
     /// installed copy instead of updating the one they run (issue #180).
+    /// On macOS, the tarball for a binary that runs outside an app.
     PortableArchive,
     /// A stable AppImage replacing the running image file in place. The
     /// swap target is `$APPIMAGE` (the image on disk), never
@@ -387,11 +392,14 @@ fn stable_is_wanted(tag: &str, current: &str, running_nightly: bool) -> bool {
 }
 
 /// How a stable update applies on this machine. Installer everywhere,
-/// with two in-place exceptions: a Windows portable copy (no NSIS
+/// with the in-place exceptions: a Windows portable copy (no NSIS
 /// uninstaller beside the exe) swaps its binary from the portable zip,
-/// and a Linux AppImage replaces the image file it was launched from.
+/// a Linux AppImage replaces the image file it was launched from, and
+/// macOS, which has no installer, replaces the app (or the bare binary).
 fn stable_artifact() -> UpdateArtifact {
-    if is_portable_install() {
+    if mac_app().is_some() {
+        UpdateArtifact::MacApp
+    } else if cfg!(target_os = "macos") || is_portable_install() {
         UpdateArtifact::PortableArchive
     } else if appimage_path().is_some() {
         UpdateArtifact::AppImage
@@ -404,13 +412,29 @@ fn stable_artifact() -> UpdateArtifact {
 
 /// How a nightly update applies: the bare binary swapped in place, except
 /// on a Debian package install, whose `/usr/bin/oryxis` is dpkg's (and
-/// root's: the swap could not even stage beside it). There apt installs
-/// the `nightly` suite's package.
+/// root's: the swap could not even stage beside it), where apt installs
+/// the `nightly` suite's package, and in a macOS app, which is replaced
+/// whole.
 fn nightly_artifact() -> UpdateArtifact {
+    if mac_app().is_some() {
+        return UpdateArtifact::MacApp;
+    }
     match apt_move(apt_install(), UpdateChannel::Nightly, build_channel()) {
         Some(step) => UpdateArtifact::Apt(step),
         None => UpdateArtifact::Binary,
     }
+}
+
+/// The `.app` this process runs from.
+#[cfg(target_os = "macos")]
+fn mac_app() -> Option<PathBuf> {
+    crate::app_bundle::enclosing_app(&std::env::current_exe().ok()?)
+}
+
+/// App bundles are a macOS concept.
+#[cfg(not(target_os = "macos"))]
+fn mac_app() -> Option<PathBuf> {
+    None
 }
 
 /// A Debian package install: which of the repository's two entries are
@@ -542,7 +566,8 @@ async fn check_nightly() -> Result<Option<UpdateInfo>, UpdateError> {
 /// What the published nightly offers a build of `local_sha`. A nightly
 /// whose macOS jobs got no runner ships without this Mac's bare binary
 /// (.github/scripts/nightly_macos.sh): the commit is newer, the build for
-/// this platform is not, so there is nothing to offer.
+/// this platform is not, so there is nothing to offer. The `.dmg` a Mac
+/// app installs does not tell: the previous nightly's stays published.
 fn nightly_update(
     json: &serde_json::Value,
     local_sha: &str,
@@ -560,7 +585,9 @@ fn nightly_update(
         .to_string();
     let body = json.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let (installer_url, installer_name) = pick_asset(json, artifact);
-    if artifact == UpdateArtifact::Binary && installer_url.is_none() {
+    let applies = matches!(artifact, UpdateArtifact::Binary | UpdateArtifact::MacApp);
+    let built = || pick_asset(json, UpdateArtifact::Binary).0.is_some();
+    if applies && (installer_url.is_none() || !built()) {
         return Ok(None);
     }
     let short: String = remote_sha.chars().take(8).collect();
@@ -652,7 +679,8 @@ fn pick_asset(
             exclude.extend(platform_asset_exclude());
             platform_asset_fragment()
         }
-        UpdateArtifact::PortableArchive => portable_zip_fragment(),
+        UpdateArtifact::MacApp => vec!["macos", std::env::consts::ARCH, ".dmg"],
+        UpdateArtifact::PortableArchive => portable_archive_fragment(),
         UpdateArtifact::Binary => nightly_asset_fragment(),
     };
     for a in assets {
@@ -692,15 +720,13 @@ pub(crate) fn is_per_user_install() -> bool {
 
 /// Substrings we expect inside the asset filename for the current
 /// platform's INSTALLED stable artifact (portable Windows copies match
-/// the zip via [`portable_zip_fragment`] instead). The release pipeline
-/// emits, per architecture:
+/// the zip via [`portable_archive_fragment`] instead, and macOS has no
+/// installer). The release pipeline emits, per architecture:
 ///   • Windows x64:    `oryxis-setup-x86_64.exe` (NSIS, system / UAC)
 ///                     `oryxis-user-setup-x86_64.exe` (NSIS, per-user)
 ///   • Windows arm64:  `oryxis-setup-aarch64.exe` (NSIS, system / UAC)
 ///                     `oryxis-user-setup-aarch64.exe` (NSIS, per-user)
 ///                     `oryxis-windows-aarch64.zip` (portable fallback)
-///   • macOS arm64:    `oryxis-macos-aarch64.tar.gz`
-///   • macOS x86_64:   `oryxis-macos-x86_64.tar.gz`
 ///   • Linux x64:      `oryxis-linux-x86_64.AppImage`
 ///   • Linux arm64:    `oryxis-linux-aarch64.AppImage`
 ///
@@ -727,15 +753,6 @@ fn platform_asset_fragment() -> Vec<&'static str> {
                 }
             }
             vec!["setup", "aarch64", ".exe"]
-        } else {
-            vec![]
-        }
-    } else if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "aarch64") {
-            vec!["macos", "aarch64", ".tar.gz"]
-        } else if cfg!(target_arch = "x86_64") {
-            // Cross-compiled on the Apple Silicon runner (issue #283).
-            vec!["macos", "x86_64", ".tar.gz"]
         } else {
             vec![]
         }
@@ -770,12 +787,14 @@ fn platform_asset_exclude() -> Vec<&'static str> {
     vec![]
 }
 
-/// Substrings identifying the Windows portable zip for this arch
-/// (`oryxis-windows-<arch>.zip`, the bare signed exe plus docs). Only
-/// reachable on Windows, where the portable-install probe selects the
-/// `PortableArchive` artifact.
-fn portable_zip_fragment() -> Vec<&'static str> {
-    if cfg!(target_arch = "x86_64") {
+/// Substrings identifying the archive with the bare binary for this arch:
+/// the Windows portable zip (`oryxis-windows-<arch>.zip`, the signed exe
+/// plus docs), or `oryxis-macos-<arch>.tar.gz` for a Mac that runs the
+/// binary outside an app.
+fn portable_archive_fragment() -> Vec<&'static str> {
+    if cfg!(target_os = "macos") {
+        vec!["macos", std::env::consts::ARCH, ".tar.gz"]
+    } else if cfg!(target_arch = "x86_64") {
         vec!["windows", "x86_64", ".zip"]
     } else if cfg!(target_arch = "aarch64") {
         vec!["windows", "aarch64", ".zip"]
@@ -984,8 +1003,8 @@ fn check_release(
 /// after we exit. On Windows we go through `ShellExecuteW` so the
 /// installer's manifest controls elevation: the system NSIS asks for
 /// UAC, the per-user one runs as the current user without a prompt.
-/// On macOS we open the mounted image; on Linux we open the file
-/// manager so the user can run it.
+/// On Linux we open the file manager so the user can run it. macOS has
+/// no installer to launch ([`UpdateArtifact::MacApp`]).
 pub fn launch_installer(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1013,14 +1032,7 @@ pub fn launch_installer(path: &std::path::Path) -> Result<(), String> {
             return Err(format!("Failed to launch installer (ShellExecute={})", hinst as isize));
         }
     }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("Failed to open installer: {e}"))?;
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(unix)]
     {
         // Linux, best-effort: xdg-open file manager. install.sh expects the
         // user to run it manually.
@@ -1115,13 +1127,73 @@ pub fn apply_appimage_update(downloaded: &std::path::Path) -> Result<(), String>
     }
 }
 
-/// Pull the bare `oryxis.exe` out of a verified portable zip into a
+/// Get a verified download ready to be applied, off the UI thread: the app
+/// is copied out of a macOS disk image here, so applying it is a rename.
+pub fn unpack_update(download: PathBuf, artifact: UpdateArtifact) -> Result<PathBuf, String> {
+    match artifact {
+        #[cfg(target_os = "macos")]
+        UpdateArtifact::MacApp => {
+            crate::app_bundle::unpack(&download).map_err(|e| format!("unpack update: {e}"))
+        }
+        _ => Ok(download),
+    }
+}
+
+/// Replace the app this process runs from with the one [`unpack_update`]
+/// copied out, and open it. Compiled everywhere for the same reason as
+/// [`apply_appimage_update`]; only macOS ever selects the artifact.
+pub fn apply_mac_app_update(new: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use crate::app_bundle::{ReplaceError, open, replace};
+        let installed = mac_app().ok_or("not running from an app")?;
+        replace(new, &installed).map_err(|e| {
+            let (cause, shown) = match e {
+                ReplaceError::Locked(e) => (e, crate::i18n::t("update_app_folder_locked").to_string()),
+                ReplaceError::Failed(e) => {
+                    let shown = format!("replace app: {e}");
+                    (e, shown)
+                }
+            };
+            tracing::warn!(target = "oryxis::update", app = %installed.display(), error = %cause, "replace app failed");
+            shown
+        })?;
+        open(&installed).map_err(|e| format!("relaunch: {e}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = new;
+        Err("app update outside macOS".to_string())
+    }
+}
+
+/// Apply a verified portable archive: its binary replaces the running one.
+pub fn apply_portable_update(archive: &std::path::Path) -> Result<(), String> {
+    let exe = extract_portable_exe(archive)?;
+    let applied = apply_binary_update(&exe);
+    // On Windows the helper still has to copy the exe out of the folder,
+    // and the next start sweeps it ([`sweep_stale_binary`]).
+    if cfg!(unix)
+        && let Some(dir) = exe.parent()
+    {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    applied
+}
+
+/// Pull the bare binary out of a verified portable archive into a
 /// fresh temp directory and hand back its path, ready for
-/// [`apply_binary_update`]. The zip's other contents (README, logo)
-/// are extracted alongside and swept with the directory. Compiled
+/// [`apply_binary_update`]. The archive's other contents (README, logo)
+/// are extracted alongside and go with the directory. Compiled
 /// everywhere for the same cfg-free-dispatch reason as
-/// [`apply_appimage_update`]; only Windows ever selects the artifact.
-pub fn extract_portable_exe(archive: &std::path::Path) -> Result<PathBuf, String> {
+/// [`apply_appimage_update`]; only Windows and macOS select the artifact.
+fn extract_portable_exe(archive: &std::path::Path) -> Result<PathBuf, String> {
+    use oryxis_archive::names::ArchiveKind;
+    let (kind, exe) = if cfg!(target_os = "macos") {
+        (ArchiveKind::TarGz, "oryxis")
+    } else {
+        (ArchiveKind::Zip, "oryxis.exe")
+    };
     let dest = std::env::temp_dir().join(format!(
         "oryxis-portable-update-{}",
         std::process::id()
@@ -1129,17 +1201,13 @@ pub fn extract_portable_exe(archive: &std::path::Path) -> Result<PathBuf, String
     // A leftover from a previous attempt in this same process must not
     // shadow the fresh copy with a stale exe.
     let _ = std::fs::remove_dir_all(&dest);
-    oryxis_archive::local::extract_archive(
-        oryxis_archive::names::ArchiveKind::Zip,
-        archive,
-        &dest,
-    )
-    .map_err(|e| format!("unpack update: {e}"))?;
-    let exe = dest.join("oryxis.exe");
-    if !exe.is_file() {
-        return Err("update archive does not contain oryxis.exe".to_string());
+    oryxis_archive::local::extract_archive(kind, archive, &dest)
+        .map_err(|e| format!("unpack update: {e}"))?;
+    let path = dest.join(exe);
+    if !path.is_file() {
+        return Err(format!("update archive does not contain {exe}"));
     }
-    Ok(exe)
+    Ok(path)
 }
 
 /// Windows in-place self-replace (nightly and portable-zip updates) via
@@ -1641,8 +1709,16 @@ mod tests {
                  "browser_download_url": "https://example.com/oryxis-offline-macos-aarch64.tar.gz"},
                 {"name": "oryxis-offline-linux-x86_64.tar.gz",
                  "browser_download_url": "https://example.com/oryxis-offline-linux-x86_64.tar.gz"},
+                {"name": "oryxis-macos-aarch64.dmg.release.sig",
+                 "browser_download_url": "https://example.com/oryxis-macos-aarch64.dmg.release.sig"},
+                {"name": "oryxis-macos-aarch64.dmg",
+                 "browser_download_url": "https://example.com/oryxis-macos-aarch64.dmg"},
                 {"name": "oryxis-macos-aarch64.tar.gz",
                  "browser_download_url": "https://example.com/oryxis-macos-aarch64.tar.gz"},
+                {"name": "oryxis-macos-x86_64.dmg",
+                 "browser_download_url": "https://example.com/oryxis-macos-x86_64.dmg"},
+                {"name": "oryxis-macos-x86_64.tar.gz",
+                 "browser_download_url": "https://example.com/oryxis-macos-x86_64.tar.gz"},
                 {"name": "oryxis-windows-x86_64.zip.sig",
                  "browser_download_url": "https://example.com/oryxis-windows-x86_64.zip.sig"},
                 {"name": "oryxis-windows-x86_64.zip",
@@ -1660,15 +1736,27 @@ mod tests {
     }
 
     #[test]
-    fn pick_asset_portable_archive_selects_arch_zip_never_a_sidecar() {
+    fn pick_asset_portable_archive_selects_this_arch_never_a_sidecar() {
         let (url, name) = pick_asset(&stable_assets(), UpdateArtifact::PortableArchive);
-        let expect = if cfg!(target_arch = "aarch64") {
-            "oryxis-windows-aarch64.zip"
+        let arch = std::env::consts::ARCH;
+        let expect = if cfg!(target_os = "macos") {
+            format!("oryxis-macos-{arch}.tar.gz")
         } else {
-            "oryxis-windows-x86_64.zip"
+            format!("oryxis-windows-{arch}.zip")
         };
-        assert_eq!(name.as_deref(), Some(expect));
+        assert_eq!(name.as_deref(), Some(expect.as_str()));
         assert_eq!(url.as_deref(), Some(format!("https://example.com/{expect}").as_str()));
+    }
+
+    #[test]
+    fn a_mac_app_updates_from_the_disk_image_on_both_channels() {
+        let arch = std::env::consts::ARCH;
+        let (_, name) = pick_asset(&stable_assets(), UpdateArtifact::MacApp);
+        assert_eq!(name, Some(format!("oryxis-macos-{arch}.dmg")));
+
+        let dmg = format!("oryxis-nightly-macos-{arch}.dmg");
+        let nightly = nightly_release(&[&format!("{dmg}.sig"), &dmg]);
+        assert_eq!(pick_asset(&nightly, UpdateArtifact::MacApp).1, Some(dmg));
     }
 
     #[test]
@@ -1688,6 +1776,7 @@ mod tests {
     fn pick_asset_never_selects_the_offline_bundle() {
         for artifact in [
             UpdateArtifact::Installer,
+            UpdateArtifact::MacApp,
             UpdateArtifact::AppImage,
             UpdateArtifact::PortableArchive,
         ] {
@@ -1695,10 +1784,6 @@ mod tests {
             if let Some(name) = name {
                 assert!(!name.contains("offline"), "{artifact:?} picked {name}");
             }
-        }
-        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            let (_, name) = pick_asset(&stable_assets(), UpdateArtifact::Installer);
-            assert_eq!(name.as_deref(), Some("oryxis-macos-aarch64.tar.gz"));
         }
     }
 
@@ -1733,6 +1818,9 @@ mod tests {
         let kept = nightly_release(&[&packages[0], &packages[1]]);
         let offer = nightly_update(&kept, &old, UpdateArtifact::Binary).unwrap();
         assert!(offer.is_none());
+        // A Mac app updates from the .dmg, and the one published is old.
+        let old_dmg = nightly_release(&[&format!("oryxis-nightly-macos-{}.dmg", std::env::consts::ARCH)]);
+        assert!(nightly_update(&old_dmg, &old, UpdateArtifact::MacApp).unwrap().is_none());
 
         // An apt install never downloads an asset, so it is still offered.
         let apt = UpdateArtifact::Apt(AptMove::Upgrade);

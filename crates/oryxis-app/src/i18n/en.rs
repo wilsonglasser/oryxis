@@ -2696,6 +2696,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "plugins" => "Plugins",
         "features_and_plugins" => "Features & Plugins",
         "update_replace_failed" => "Couldn't replace the running app automatically. Open the release page to update manually.",
+        "update_app_folder_locked" => "Oryxis can't replace itself in the folder it runs from. Move the app to Applications, open it from there and update again, or install the .dmg from the release page.",
         "update_quit_other_instances" => "Another Oryxis process is still running this app, maybe hidden in the system tray (closing its window only hides it there). Quit it from the tray icon, then try again.",
         "features" => "Features",
         "feature_ai_desc" => "In-terminal AI chat that can run commands on the connected server.",

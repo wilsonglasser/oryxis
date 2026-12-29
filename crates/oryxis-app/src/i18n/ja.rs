@@ -2387,6 +2387,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "プラグイン",
         "features_and_plugins" => "機能とプラグイン",
         "update_replace_failed" => "実行中のアプリを自動的に置き換えできませんでした。リリースページを開いて手動で更新してください。",
+        "update_app_folder_locked" => "Oryxis は実行中のフォルダーで自分自身を置き換えられません。アプリを「アプリケーション」に移動し、そこから開いてもう一度更新するか、リリースページの .dmg をインストールしてください。",
         "update_quit_other_instances" => "別の Oryxis プロセスがまだこのアプリを実行しています。システムトレイに隠れている可能性があります（ウィンドウを閉じてもトレイに隠れるだけです）。トレイアイコンから終了してから、もう一度お試しください。",
         "features" => "機能",
         "feature_ai_desc" => "接続中のサーバーでコマンドを実行できるターミナル内 AI チャット。",

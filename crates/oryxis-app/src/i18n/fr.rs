@@ -2427,6 +2427,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Plugins",
         "features_and_plugins" => "Fonctionnalités et plugins",
         "update_replace_failed" => "Impossible de remplacer automatiquement l'application en cours d'exécution. Ouvrez la page de version pour mettre à jour manuellement.",
+        "update_app_folder_locked" => "Oryxis ne peut pas se remplacer dans le dossier d'où il s'exécute. Déplacez l'app dans Applications, ouvrez-la de là et relancez la mise à jour, ou installez le .dmg de la page de version.",
         "update_quit_other_instances" => "Un autre processus Oryxis exécute encore cette application, peut-être caché dans la zone de notification (fermer sa fenêtre ne fait que l'y masquer). Quittez-le depuis l'icône de la zone de notification, puis réessayez.",
         "features" => "Fonctionnalités",
         "feature_ai_desc" => "Chat IA dans le terminal pouvant exécuter des commandes sur le serveur connecté.",

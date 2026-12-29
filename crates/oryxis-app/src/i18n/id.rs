@@ -2477,6 +2477,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Plugin",
         "features_and_plugins" => "Fitur & plugin",
         "update_replace_failed" => "Tidak dapat mengganti aplikasi yang sedang berjalan secara otomatis. Buka halaman rilis untuk memperbarui secara manual.",
+        "update_app_folder_locked" => "Oryxis tidak dapat mengganti dirinya di folder tempat ia berjalan. Pindahkan aplikasi ke Aplikasi, buka dari sana dan perbarui lagi, atau pasang .dmg dari halaman rilis.",
         "update_quit_other_instances" => "Proses Oryxis lain masih menjalankan aplikasi ini, mungkin tersembunyi di baki sistem (menutup jendelanya hanya menyembunyikannya di sana). Keluarkan dari ikon baki, lalu coba lagi.",
         "features" => "Fitur",
         "feature_ai_desc" => "Obrolan AI dalam terminal yang dapat menjalankan perintah di server yang terhubung.",

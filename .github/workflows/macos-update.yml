@@ -1,0 +1,29 @@
+name: macOS update
+
+# The in-app update of the macOS app against a real disk image, codesign
+# and LaunchServices. CI runs on Linux and cannot. The module needs only
+# `std`, so it compiles alone, in seconds, without building the app.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/oryxis-app/src/app_bundle.rs"
+      - ".github/workflows/macos-update.yml"
+  pull_request:
+    paths:
+      - "crates/oryxis-app/src/app_bundle.rs"
+      - ".github/workflows/macos-update.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Replace the app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: rustc --edition 2024 --test -D warnings -o "$RUNNER_TEMP/app_bundle" crates/oryxis-app/src/app_bundle.rs
+      - run: '"$RUNNER_TEMP/app_bundle" --nocapture'

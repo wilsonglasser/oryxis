@@ -2477,6 +2477,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Plugin",
         "features_and_plugins" => "Tính năng & plugin",
         "update_replace_failed" => "Không thể tự động thay thế ứng dụng đang chạy. Mở trang phát hành để cập nhật thủ công.",
+        "update_app_folder_locked" => "Oryxis không thể tự thay thế trong thư mục mà nó đang chạy. Chuyển ứng dụng vào thư mục Ứng dụng, mở từ đó và cập nhật lại, hoặc cài tệp .dmg từ trang phát hành.",
         "update_quit_other_instances" => "Một tiến trình Oryxis khác vẫn đang chạy ứng dụng này, có thể đang ẩn trong khay hệ thống (đóng cửa sổ chỉ ẩn nó vào đó). Hãy thoát nó từ biểu tượng khay rồi thử lại.",
         "features" => "Tính năng",
         "feature_ai_desc" => "Trò chuyện AI trong terminal có thể chạy lệnh trên máy chủ đã kết nối.",

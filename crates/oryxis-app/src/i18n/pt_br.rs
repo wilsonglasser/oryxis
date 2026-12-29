@@ -2481,6 +2481,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Plugins",
         "features_and_plugins" => "Recursos e plugins",
         "update_replace_failed" => "Não foi possível substituir o app em execução automaticamente. Abra a página de release para atualizar manualmente.",
+        "update_app_folder_locked" => "O Oryxis não consegue se substituir na pasta de onde está rodando. Mova o app para Aplicativos, abra-o de lá e atualize de novo, ou instale o .dmg da página de release.",
         "update_quit_other_instances" => "Outro processo do Oryxis ainda está rodando este app, talvez escondido na bandeja do sistema (fechar a janela só o esconde lá). Encerre-o pelo ícone da bandeja e tente de novo.",
         "features" => "Recursos",
         "feature_ai_desc" => "Chat de IA no terminal que pode rodar comandos no servidor conectado.",

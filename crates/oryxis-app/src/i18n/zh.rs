@@ -2385,6 +2385,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "插件",
         "features_and_plugins" => "功能与插件",
         "update_replace_failed" => "无法自动替换正在运行的应用。请打开发布页面手动更新。",
+        "update_app_folder_locked" => "Oryxis 无法在当前运行的文件夹中替换自身。请将应用移到“应用程序”文件夹，从那里打开后再次更新，或从发布页面安装 .dmg。",
         "update_quit_other_instances" => "另一个 Oryxis 进程仍在运行此应用，可能隐藏在系统托盘中（关闭其窗口只会将它隐藏到托盘）。请通过托盘图标退出它，然后重试。",
         "features" => "功能",
         "feature_ai_desc" => "终端内的 AI 聊天，可在已连接的服务器上运行命令。",

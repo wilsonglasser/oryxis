@@ -2477,6 +2477,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "plugins" => "Eklentiler",
         "features_and_plugins" => "Özellikler ve eklentiler",
         "update_replace_failed" => "Çalışan uygulama otomatik olarak değiştirilemedi. Elle güncellemek için sürüm sayfasını açın.",
+        "update_app_folder_locked" => "Oryxis, çalıştığı klasörde kendini değiştiremiyor. Uygulamayı Uygulamalar klasörüne taşıyın, oradan açıp yeniden güncelleyin ya da sürüm sayfasındaki .dmg dosyasını kurun.",
         "update_quit_other_instances" => "Başka bir Oryxis işlemi bu uygulamayı hâlâ çalıştırıyor, belki sistem tepsisinde gizli (penceresini kapatmak onu yalnızca oraya gizler). Tepsi simgesinden kapatın, ardından yeniden deneyin.",
         "features" => "Özellikler",
         "feature_ai_desc" => "Bağlı sunucuda komut çalıştırabilen terminal içi yapay zeka sohbeti.",

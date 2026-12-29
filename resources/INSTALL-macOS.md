@@ -1,6 +1,6 @@
 # Installing Oryxis on macOS
 
-Oryxis is signed, but not with an Apple Developer ID: that identity costs a yearly membership, and the app does not need one to run. macOS therefore treats it as coming from an unidentified developer and refuses the first launch. This file is how you get past that. You only do it once per install.
+Oryxis is signed, but not with an Apple Developer ID: that identity costs a yearly membership, and the app does not need one to run. macOS therefore treats it as coming from an unidentified developer and refuses the first launch. This file is how you get past that. You only do it once: the updates the app installs by itself are not blocked.
 
 ## From the .dmg
 
@@ -14,6 +14,12 @@ If you prefer the terminal, this does the same thing in one step and works on ev
 ```
 xattr -d com.apple.quarantine /Applications/Oryxis.app
 ```
+
+Updates need no download by hand. On **Update now**, Oryxis downloads the new `.dmg`, replaces the app where it is installed and opens the new version, on the stable and the nightly channel. The app has to be in a folder it can write to: run from the disk image or from Downloads, it asks to be moved to Applications first.
+
+If the version you have is 0.24.1 or older, install the next one from the `.dmg` as above. Those versions only unpacked the update into a temporary folder.
+
+After an update, unlocking with Touch ID asks for your login password once ("Always Allow" settles it), because an app without an Apple Developer ID gets a new code identity with every version.
 
 ## From the .tar.gz
 
@@ -32,7 +38,7 @@ Running it this way is not the same as running the bundle: without `Oryxis.app` 
 
 The nightly publishes a `.dmg` of its own, and that is the one to use: install it exactly like the stable `.dmg` above. It carries the same app bundle, so what you are testing behaves like the app people install, which a bare binary does not.
 
-`oryxis-nightly-macos-aarch64.bin` (`oryxis-nightly-macos-x86_64.bin` on an Intel Mac) is the bare executable instead. The nightly publishes it because the in-app updater replaces its own binary in place and needs the executable rather than an installer, so if you already run a nightly you do not have to download anything by hand.
+`oryxis-nightly-macos-aarch64.bin` (`oryxis-nightly-macos-x86_64.bin` on an Intel Mac) is the bare executable instead. The in-app updater of a bare binary replaces itself with it; an installed app updates from the `.dmg`.
 
 To run that one manually, treat it exactly like the tarball binary:
 
