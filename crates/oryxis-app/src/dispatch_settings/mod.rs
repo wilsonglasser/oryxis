@@ -34,6 +34,7 @@ pub(crate) fn resolve_scrollback_rows(rows: &str) -> usize {
 
 // Settings-dispatch sub-handlers, one file per arm family.
 mod advanced;
+pub(crate) use advanced::renderer_info;
 mod search;
 mod locale;
 mod hotkeys;

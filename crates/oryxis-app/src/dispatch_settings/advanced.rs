@@ -15,6 +15,13 @@ fn toast_clear_task() -> Task<Message> {
     )
 }
 
+/// Asks iced for the graphics backend the compositor actually selected. For
+/// when a window is open: before it there is no compositor to answer.
+pub(crate) fn renderer_info() -> Task<Message> {
+    iced::system::graphics_information()
+        .map(|info| Message::Settings(SettingsMessage::RendererInfoLoaded(info.backend, info.adapter)))
+}
+
 impl Oryxis {
     /// Task that asks iced for the graphics backend the compositor
     /// actually selected, but only when a settings section that displays
@@ -29,8 +36,7 @@ impl Oryxis {
             crate::state::SettingsSection::Interface | crate::state::SettingsSection::Advanced
         ) && self.renderer_active.is_none()
         {
-            iced::system::graphics_information()
-                .map(|info| Message::Settings(SettingsMessage::RendererInfoLoaded(info.backend, info.adapter)))
+            renderer_info()
         } else {
             Task::none()
         }
