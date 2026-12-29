@@ -1193,6 +1193,15 @@ where
         }
     }
 
+    /// A path named by a test: `~/` is the sandbox's home, so it names a
+    /// file inside it, never one of the machine running the harness.
+    fn sandbox_path(&self, path: String) -> PathBuf {
+        match path.strip_prefix("~/") {
+            Some(rest) => self.home.join(rest),
+            None => PathBuf::from(path),
+        }
+    }
+
     /// Draws one frame and discards it, which is what the windowed shell
     /// does after every update. See the pointer branch of [`run_line`].
     fn present_frame(&mut self, program: &P) {
@@ -1219,7 +1228,7 @@ where
                 let path = parse_quoted(raw).ok_or_else(|| {
                     "drop wants hover, leave or a quoted path: drop \"/tmp/x\"".to_string()
                 })?;
-                P::Message::file_dropped(PathBuf::from(path))
+                P::Message::file_dropped(self.sandbox_path(path))
             }
         };
         self.emulator.update(program, message);
@@ -1550,15 +1559,7 @@ where
             let paths = parse_quoted_list(arg).ok_or_else(|| {
                 format!("{label} files wants quoted paths: {label} files \"/a\" \"/b\"")
             })?;
-            // `~/` is the sandbox's home: a test names a file inside it,
-            // never one of the machine running the harness.
-            let paths = paths
-                .into_iter()
-                .map(|p| match p.strip_prefix("~/") {
-                    Some(rest) => self.home.join(rest),
-                    None => PathBuf::from(p),
-                })
-                .collect();
+            let paths = paths.into_iter().map(|p| self.sandbox_path(p)).collect();
             let content = Some(clipboard::Content::Files(paths));
             if primary {
                 self.emulator.set_clipboard_primary(content);

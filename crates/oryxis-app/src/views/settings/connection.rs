@@ -50,7 +50,7 @@ impl Oryxis {
             .unwrap_or_else(|| none_label.clone());
 
         let mut key_options = vec![none_label.clone()];
-        key_options.extend(self.vaults.cur().keys.iter().map(|k| k.label.clone()));
+        key_options.extend(crate::key_pick::by_name(self.vaults.cur().keys.iter()).into_iter().map(|k| k.label.clone()));
         let key_selected = self
             .vaults.cur().prefs.default_key_id
             .and_then(|id| self.vaults.cur().keys.iter().find(|k| k.id == id).map(|k| k.label.clone()))

@@ -90,22 +90,17 @@ impl Oryxis {
                 // than carried into a host that would then fail at connect
                 // time, and the combo is rebuilt either way, since the
                 // option list itself changed.
-                let still_offerable = match self.vaults.cur().editor_form.auth_method {
-                    AuthMethod::Certificate => {
-                        self.vaults.cur().editor_form.selected_key.as_deref().is_none_or(|sel| {
-                            self.vaults.cur().keys
-                                .iter()
-                                .any(|k| k.label == sel && k.certificate.is_some())
-                        })
+                let picked = self
+                    .vaults.cur().editor_form
+                    .selected_key
+                    .as_deref()
+                    .map(|sel| crate::key_pick::find(&self.vaults.cur().keys, sel));
+                let still_offerable = match (&self.vaults.cur().editor_form.auth_method, picked) {
+                    (AuthMethod::Certificate, Some(key)) => {
+                        key.is_some_and(|k| k.certificate.is_some())
                     }
-                    AuthMethod::SecurityKey => {
-                        self.vaults.cur().editor_form.selected_key.as_deref().is_none_or(|sel| {
-                            self.vaults.cur().keys.iter().any(|k| {
-                                k.label == sel
-                                    && k.algorithm.is_security_key()
-                                    && k.has_private
-                            })
-                        })
+                    (AuthMethod::SecurityKey, Some(key)) => {
+                        key.is_some_and(|k| k.algorithm.is_security_key() && k.has_private)
                     }
                     _ => true,
                 };

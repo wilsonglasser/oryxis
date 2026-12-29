@@ -7,13 +7,17 @@
 //! - `generate`  : the keygen panel flow (keychain > ADD > Generate).
 //! - `certs`     : certificate attach / validate / viewer.
 //! - `identities`: identity CRUD + the keychain ADD menu.
+//! - `drops`     : key files dropped from the OS.
 
 #![allow(clippy::result_large_err)]
 
 mod certs;
+mod drops;
 mod generate;
 mod identities;
 mod import;
+
+pub(crate) use drops::KeyDropTarget;
 
 use iced::Task;
 
@@ -28,6 +32,7 @@ impl Oryxis {
         match message {
             m @ (KeysMessage::ShowKeyPanel
             | KeysMessage::HideKeyPanel
+            | KeysMessage::AddKeyForHost
             | KeysMessage::KeyImportLabelChanged(..)
             | KeysMessage::KeyContentAction(..)
             | KeysMessage::BrowseKeyFile
@@ -48,6 +53,9 @@ impl Oryxis {
             | KeysMessage::SnippetSearchChanged(..)
             | KeysMessage::HistorySearchChanged(..)) => self
                 .handle_keys_import(m)
+                .unwrap_or_else(crate::dispatch::unrouted),
+            m @ (KeysMessage::KeyDropFlush | KeysMessage::KeyDropRead(..)) => self
+                .handle_keys_drops(m)
                 .unwrap_or_else(crate::dispatch::unrouted),
             m @ (KeysMessage::ShowKeyGeneratePanel
             | KeysMessage::HideKeyGeneratePanel

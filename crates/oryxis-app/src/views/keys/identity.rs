@@ -106,7 +106,7 @@ impl Oryxis {
         // open it, the widget owns arrows/Esc while focused.
         let key_options = {
             let mut opts = vec!["(none)".to_string()];
-            opts.extend(self.vaults.cur().keys.iter().map(|k| k.label.clone()));
+            opts.extend(crate::key_pick::by_name(self.vaults.cur().keys.iter()).into_iter().map(|k| k.label.clone()));
             opts
         };
         let key_selected = self.vaults.cur().identity_form.key.clone().unwrap_or_else(|| "(none)".into());

@@ -151,6 +151,15 @@ impl Oryxis {
     /// dropped. `route_sftp_async` re-dispatches through
     /// `dispatch_message`, which lands here.
     pub(crate) fn handle_sftp_domain(&mut self, message: SftpMessage) -> Task<Message> {
+        // An OS drop over the Keychain or a host's key row is a key file,
+        // whether an SFTP tab exists or not.
+        let message = match message {
+            SftpMessage::SftpFileDropped(path) => match self.key_drop_target() {
+                Some(target) => return self.drop_key_file(target, path),
+                None => SftpMessage::SftpFileDropped(path),
+            },
+            other => other,
+        };
         match message {
             // Transfers legitimately decline every message when no SFTP tab
             // owns the continuation (tab closed mid-transfer): quiet drop,

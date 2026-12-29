@@ -70,7 +70,7 @@ impl Oryxis {
         // Key picker, list available keys + a "(none)" sentinel.
         let key_options = {
             let mut opts = vec!["(none)".to_string()];
-            opts.extend(self.vaults.cur().keys.iter().map(|k| k.label.clone()));
+            opts.extend(crate::key_pick::by_name(self.vaults.cur().keys.iter()).into_iter().map(|k| k.label.clone()));
             opts
         };
         let key_pick = pick_list(

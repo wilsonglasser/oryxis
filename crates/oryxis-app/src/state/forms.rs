@@ -1100,6 +1100,11 @@ pub(crate) struct KeyImportForm {
     /// picked private key and prefilled `certificate`; drives the
     /// dismissible "certificate detected" hint. Cleared on manual edit.
     pub cert_detected: bool,
+    /// `label` came from a file's name and `public_key` from the `.pub`
+    /// beside it, untouched since: a second file picked or dropped
+    /// replaces them, where typed ones stay.
+    pub label_from_file: bool,
+    pub public_from_file: bool,
     /// `Some` when editing an existing key (update in place).
     pub editing_id: Option<Uuid>,
 }

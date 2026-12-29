@@ -202,7 +202,7 @@ impl Oryxis {
                     != oryxis_core::models::connection::AuthMethod::Certificate
                     || k.certificate.is_some()
             })
-            .map(|k| k.label.clone());
+            .map(|k| crate::key_pick::name(&self.vaults.cur().keys, k));
         let default_group = self
             .vaults.cur().prefs.default_group_id
             .filter(|id| self.vaults.cur().groups.iter().any(|g| g.id == *id))
@@ -301,14 +301,27 @@ impl Oryxis {
     /// identity) with security keys sorted first, they are the reason
     /// the pin exists.
     fn editor_key_options(&self) -> Vec<String> {
-        use oryxis_core::models::connection::AuthMethod;
-        let filter = match self.vaults.cur().editor_form.auth_method {
-            AuthMethod::Certificate => KeyComboFilter::CertificateOnly,
-            AuthMethod::SecurityKey => KeyComboFilter::SecurityKeyOnly,
-            AuthMethod::Agent => KeyComboFilter::SecurityKeysFirst,
-            _ => KeyComboFilter::All,
-        };
+        let filter = KeyComboFilter::for_method(&self.vaults.cur().editor_form.auth_method);
         key_combo_options(&self.vaults.cur().keys, filter)
+    }
+
+    /// Put a key just saved from the editor's own "Add key" dialog on
+    /// the host being edited. `false` when the host's auth method cannot
+    /// use that key, which then stays unpicked.
+    pub(crate) fn editor_pick_saved_key(&mut self, id: uuid::Uuid) -> bool {
+        let ov = self.vaults.cur_mut();
+        let filter = KeyComboFilter::for_method(&ov.editor_form.auth_method);
+        let picked = ov
+            .keys
+            .iter()
+            .find(|k| k.id == id && filter.offers(k))
+            .map(|k| crate::key_pick::name(&ov.keys, k));
+        let offered = picked.is_some();
+        if offered {
+            ov.editor_form.selected_key = picked;
+        }
+        self.reset_editor_key_combo();
+        offered
     }
 
     /// (Re)build the SSH Key combo with an empty typed value. Same
@@ -554,8 +567,8 @@ impl Oryxis {
         };
         conn.auth_method = self.vaults.cur().editor_form.auth_method.clone();
         conn.group_id = group_id;
-        conn.key_id = self.vaults.cur().editor_form.selected_key.as_ref().and_then(|label| {
-            self.vaults.cur().keys.iter().find(|k| k.label == *label).map(|k| k.id)
+        conn.key_id = self.vaults.cur().editor_form.selected_key.as_ref().and_then(|name| {
+            crate::key_pick::find(&self.vaults.cur().keys, name).map(|k| k.id)
         });
         conn.use_disk_key = self.vaults.cur().editor_form.use_disk_key;
         // Blank is "scan the default names", which is what the field's
@@ -914,7 +927,8 @@ impl Oryxis {
                 .map(|gid| oryxis_core::models::Group::path_of(&self.vaults.cur().groups, gid))
                 .unwrap_or_default(),
             selected_key: conn.key_id.and_then(|kid| {
-                self.vaults.cur().keys.iter().find(|k| k.id == kid).map(|k| k.label.clone())
+                let keys = &self.vaults.cur().keys;
+                keys.iter().find(|k| k.id == kid).map(|k| crate::key_pick::name(keys, k))
             }),
             jump_chain: conn.jump_chain.clone(),
             selected_identity: conn.identity_id.and_then(|iid| {
@@ -1260,7 +1274,7 @@ impl Oryxis {
 /// per auth method.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum KeyComboFilter {
-    /// Every key, vault order (the `Key` method).
+    /// Every key (the `Key` method).
     All,
     /// Only certificate-carrying keys (the `Certificate` method, B2.1).
     CertificateOnly,
@@ -1273,9 +1287,30 @@ enum KeyComboFilter {
     SecurityKeyOnly,
 }
 
+impl KeyComboFilter {
+    fn for_method(method: &oryxis_core::models::connection::AuthMethod) -> Self {
+        use oryxis_core::models::connection::AuthMethod;
+        match method {
+            AuthMethod::Certificate => Self::CertificateOnly,
+            AuthMethod::SecurityKey => Self::SecurityKeyOnly,
+            AuthMethod::Agent => Self::SecurityKeysFirst,
+            _ => Self::All,
+        }
+    }
+
+    fn offers(self, key: &oryxis_core::models::key::SshKey) -> bool {
+        match self {
+            Self::All => key.has_private,
+            Self::CertificateOnly => key.certificate.is_some() && key.has_private,
+            Self::SecurityKeyOnly => key.algorithm.is_security_key() && key.has_private,
+            Self::SecurityKeysFirst => true,
+        }
+    }
+}
+
 /// Option list for the host editor's SSH Key combo, pure so it
-/// unit-tests: the `(none)` sentinel first, then the key labels per
-/// the filter. `Key`, `Certificate` and `SecurityKey` all sign with the
+/// unit-tests: the `(none)` sentinel first, then the key names in
+/// alphabetical order per the filter. `Key`, `Certificate` and `SecurityKey` all sign with the
 /// selected key, so they only list rows that HOLD usable material
 /// (`has_private`), which for a security key means the row carries the
 /// FIDO2 credential handle, not just the public half. A public-only
@@ -1286,35 +1321,12 @@ fn key_combo_options(
     filter: KeyComboFilter,
 ) -> Vec<String> {
     let mut opts = vec!["(none)".to_string()];
-    match filter {
-        KeyComboFilter::All => opts.extend(
-            keys.iter()
-                .filter(|k| k.has_private)
-                .map(|k| k.label.clone()),
-        ),
-        KeyComboFilter::CertificateOnly => opts.extend(
-            keys.iter()
-                .filter(|k| k.certificate.is_some() && k.has_private)
-                .map(|k| k.label.clone()),
-        ),
-        KeyComboFilter::SecurityKeyOnly => opts.extend(
-            keys.iter()
-                .filter(|k| k.algorithm.is_security_key() && k.has_private)
-                .map(|k| k.label.clone()),
-        ),
-        KeyComboFilter::SecurityKeysFirst => {
-            opts.extend(
-                keys.iter()
-                    .filter(|k| k.algorithm.is_security_key())
-                    .map(|k| k.label.clone()),
-            );
-            opts.extend(
-                keys.iter()
-                    .filter(|k| !k.algorithm.is_security_key())
-                    .map(|k| k.label.clone()),
-            );
-        }
+    let mut offered = crate::key_pick::by_name(keys.iter().filter(|k| filter.offers(k)));
+    if filter == KeyComboFilter::SecurityKeysFirst {
+        // Stable, so each half stays in name order.
+        offered.sort_by_key(|k| !k.algorithm.is_security_key());
     }
+    opts.extend(offered.into_iter().map(|k| crate::key_pick::name(keys, k)));
     opts
 }
 
@@ -1436,6 +1448,15 @@ mod key_combo_tests {
     }
 
     #[test]
+    fn keys_list_in_name_order_whatever_the_case() {
+        let keys = ["SITE.pem", "cacau", "TBL.pem", "id_ed25519"].map(|l| key(l, false));
+        assert_eq!(
+            key_combo_options(&keys, KeyComboFilter::All),
+            vec!["(none)", "cacau", "id_ed25519", "SITE.pem", "TBL.pem"]
+        );
+    }
+
+    #[test]
     fn unfiltered_lists_every_key_after_the_sentinel() {
         let keys = vec![key("bare", false), key("certified", true)];
         assert_eq!(
@@ -1532,7 +1553,7 @@ mod key_combo_tests {
         let keys = vec![key("bare", false), sk("yubi"), key("other", true), sk("solo")];
         assert_eq!(
             key_combo_options(&keys, KeyComboFilter::SecurityKeysFirst),
-            vec!["(none)", "yubi", "solo", "bare", "other"]
+            vec!["(none)", "solo", "yubi", "bare", "other"]
         );
     }
 }

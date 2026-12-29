@@ -150,11 +150,7 @@ impl Oryxis {
                     // the cert viewer are vault-area surfaces; drop them.
                     // The live PEM editor buffer is private material, so it
                     // is reset too, matching the generate-panel sweep.
-                    self.vaults.cur_mut().panels.key_panel = false;
-                    self.vaults.cur_mut().keys_ui.import_form = crate::state::KeyImportForm::default();
-                    self.vaults.cur_mut().keys_ui.import_content = iced::widget::text_editor::Content::new();
-                    self.vaults.cur_mut().keys_ui.import_public_content = iced::widget::text_editor::Content::new();
-                    self.vaults.cur_mut().keys_ui.import_cert_content = iced::widget::text_editor::Content::new();
+                    self.close_key_form();
                     self.vaults.cur_mut().cert_viewer = None;
                     // The History content-search results hold decrypted
                     // command lines / output excerpts; same rule.
@@ -328,11 +324,7 @@ impl Oryxis {
                         self.sidebar_notes.clear();
                         self.vaults.cur_mut().panels.key_generate_panel = false;
                         self.vaults.cur_mut().keys_ui.generate_form = crate::state::KeyGenerateForm::default();
-                        self.vaults.cur_mut().panels.key_panel = false;
-                        self.vaults.cur_mut().keys_ui.import_form = crate::state::KeyImportForm::default();
-                        self.vaults.cur_mut().keys_ui.import_content = iced::widget::text_editor::Content::new();
-                        self.vaults.cur_mut().keys_ui.import_public_content = iced::widget::text_editor::Content::new();
-                        self.vaults.cur_mut().keys_ui.import_cert_content = iced::widget::text_editor::Content::new();
+                        self.close_key_form();
                         self.vaults.cur_mut().cert_viewer = None;
                         self.vaults.cur_mut().vault_ui.new_password.zeroize();
                         self.vaults.cur_mut().vault_ui.confirm_password.zeroize();

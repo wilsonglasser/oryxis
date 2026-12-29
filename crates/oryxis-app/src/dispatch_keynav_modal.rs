@@ -193,6 +193,10 @@ impl Oryxis {
                     // password field when asked, Move / Copy (the default
                     // row) and Cancel.
                     | Modal::HostTransfer
+                    // The host editor's "Add key": the import form's
+                    // fields and Browse buttons, Cancel, Save. No default
+                    // row: Enter in the pasted key is a line break.
+                    | Modal::HostKeyForm
                     // The host editor's terminal theme picker: its filter,
                     // tone chips, cards and Close are recorded in display
                     // order, Enter picks the ringed card, and the filter
@@ -269,6 +273,8 @@ impl Oryxis {
                     | Modal::VaultDialog
                     // The target's password field.
                     | Modal::HostTransfer
+                    // The name, the key, its public line, the certificate.
+                    | Modal::HostKeyForm
             )
         )
     }
@@ -350,12 +356,12 @@ impl Oryxis {
                 if surface == ModalSurface::Modal(Modal::NewTabPicker) {
                     return Some(Task::done(Message::Tabs(TabsMessage::NewTabPickerSubmit)));
                 }
-                // The Settings dialogs have no default row: Enter acts on
+                // The Settings dialogs and the key form have no default row: Enter acts on
                 // a row the keyboard ringed, and otherwise goes on to the
                 // focused field (the API key's Save, the vault password's
                 // confirm). Falling back to row 0 would switch the
                 // provider to the first one, or toggle the first client.
-                if matches!(surface, ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields)) && !ring_shown {
+                if matches!(surface, ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields | Modal::HostKeyForm)) && !ring_shown {
                     return None;
                 }
                 self.modal_nav_activate(surface)
@@ -464,9 +470,10 @@ impl Oryxis {
         match surface {
             ModalSurface::Modal(Modal::McpSudoConfirm) => self.mcp_sudo_scroll_card(true),
             // The Settings dialogs hold long lists (AI clients,
-            // providers) in their own scrollables: keep the ringed row
+            // providers), and the key form is taller than a small
+            // window, in their own scrollables: keep the ringed row
             // in view, scrolling only when it is not.
-            ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields) => self
+            ModalSurface::Modal(Modal::McpConnect | Modal::AiProvider | Modal::CustomFields | Modal::HostKeyForm) => self
                 .modal_nav_effective(surface)
                 .and_then(crate::keynav::slots::modal_nav_row_id)
                 .map_or_else(Task::none, |id| crate::widgets::keep_in_view_task(id, 8.0)),

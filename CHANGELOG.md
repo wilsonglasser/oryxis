@@ -9,8 +9,11 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 ### Added
 - A saved host has a note: a multi-line field in its own section of the host editor, for every kind of host. A new Note tab in the terminal sidebar shows it as Markdown beside the session, with an edit button, and the host search finds hosts by it. Notes written by the importers (PuTTY, ssh_config and others) show there too (#321, requested by @shahidi).
 - Custom fields for hosts: make a field once in Settings > Connection (text, long text, link, list, date or secret) and fill it in on each host, under its note. The Note tab shows them beside the session with copy, open and reveal, the host search finds hosts by their values, and they travel with sync and export. A secret is stored encrypted, and neither the search nor an MCP client sees its value (#321, requested by @shahidi).
+- A key file dragged in from the system (Finder, Explorer, a file manager) opens in the import form: drop it on the Keychain, on the open form, or on a host whose key you are choosing. Its `.pub` and its certificate come with it, found beside it or dropped along.
 
 ### Changed
+- Host editor: "+ Key" opens the key form over the host instead of leaving for the Keychain. The changes on the host stay, and the saved key is selected in it.
+- Two keys with the same name show the start of their fingerprint in the host editor's list, where picking the second one used to give the host the first.
 - Sync protocol 15 (snapshot format 10) carries the custom host fields and closes two holes in pairing and in the relay (see Security): update every synced device, an older one is refused at the handshake. Devices already paired stay paired.
 - AI chat: "Always" on a command covers that exact command, no longer every command that starts with the same word, and never one on the destructive list.
 - A new host starts out of the MCP server's reach; turn it on per host, or as the default for new ones in Settings > Connection, which imported hosts follow too. Hosts already saved keep what they have (by @salihgencer).
@@ -24,6 +27,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Both dialogs work from the keyboard: Tab walks the rows, the list scrolls to keep the ringed row in view, and Enter only acts on a row the keyboard ringed.
 
 ### Fixed
+- Lists of keys (host editor, identity, defaults for new hosts, cloud groups) are in alphabetical order: names in capitals came before all the others.
 - Password fields: after a double or triple click, typing replaces the password and Backspace clears it, instead of leaving the old one in place behind the mask (by @shideqin).
 - Software renderer: a terminal with Chinese, Japanese or Korean text on screen no longer keeps a core busy. The clip of the terminal was computed again for every character, and one changed cell repainted the whole terminal (#324, reported by @AuriSolCorues).
 - Windows: Chinese labels in SemiBold draw every character from one font, instead of mixing two that sit at different heights (diagnosed by @shideqin).

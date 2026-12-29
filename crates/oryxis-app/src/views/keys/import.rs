@@ -1,13 +1,73 @@
-//! Key import side panel (private/public/cert paste + browse). Split out of views/keys.rs.
+//! Key import form (private/public/cert paste, browse, drop): the
+//! Keychain's side panel and, over the host editor, its "Add key" dialog.
 
 use iced::Widget as _;
 use super::*;
 use iced::widget::column;
 
+/// The dialog's size: the panel's fields a little wider, and as tall as
+/// they are with an encrypted key's passphrase showing or not.
+const DIALOG_WIDTH: f32 = 560.0;
+const DIALOG_HEIGHT: f32 = 712.0;
+const PASSPHRASE_HEIGHT: f32 = 110.0;
+
+/// Which keyboard layer the form's rows belong to. The form is the same
+/// in both places, so nothing it offers can be missing from one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Panel,
+    Dialog,
+}
+
 impl Oryxis {
+    /// The form as the Keychain's side panel.
     pub(crate) fn view_key_import_panel(&self) -> Element<'_, Message> {
         // Keyboard rows are recorded in visual order (row mode: Up/Down from any input).
         self.panel_nav_reset();
+        crate::widgets::side_panel_frame(
+            self.key_import_form(Layer::Panel),
+            OryxisColors::t().bg_sidebar,
+            self.vaults.cur().panel_width,
+        )
+    }
+
+    /// The form as the host editor's dialog.
+    pub(crate) fn view_key_import_dialog(&self) -> Element<'_, Message> {
+        self.modal_nav_reset();
+        let tall = if self.vaults.cur().keys_ui.import_form.passphrase_required {
+            DIALOG_HEIGHT + PASSPHRASE_HEIGHT
+        } else {
+            DIALOG_HEIGHT
+        };
+        container(self.key_import_form(Layer::Dialog))
+            .width(Length::Fixed(DIALOG_WIDTH))
+            .height(Length::Fixed(tall.min(self.cur_window_size().height - 48.0)))
+            .style(|_| container::Style {
+                background: Some(Background::Color(OryxisColors::t().bg_surface)),
+                border: Border {
+                    radius: Radius::from(12.0),
+                    color: OryxisColors::t().border,
+                    width: 1.0,
+                },
+                ..Default::default()
+            })
+            .boxed()
+    }
+
+    fn key_form_slot<'a>(
+        &self,
+        layer: Layer,
+        action: crate::keynav::RowAction,
+        radius: f32,
+        el: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        match layer {
+            Layer::Panel => self.panel_nav_slot(action, radius, el),
+            Layer::Dialog => self.modal_nav_slot(action, radius, false, el),
+        }
+    }
+
+    fn key_import_form(&self, layer: Layer) -> Element<'_, Message> {
         let has_content = !self.vaults.cur().keys_ui.import_form.pem.is_empty();
         // Public-only rows (B3 security keys) save with no private
         // material at all, so a filled public line also arms Save.
@@ -30,7 +90,8 @@ impl Oryxis {
         let name_field = column![
             text(t("name")).size(12).color(OryxisColors::t().text_secondary),
             Space::new().height(6),
-            self.panel_nav_slot(
+            self.key_form_slot(
+                layer,
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-key-import-name")),
                 10.0,
                 text_input("my-server-key", &self.vaults.cur().keys_ui.import_form.label).size(crate::widgets::FIELD_TEXT_SIZE)
@@ -47,7 +108,8 @@ impl Oryxis {
         // File selector: the same small "Browse..." affordance the
         // Certificate section header uses, so all three sections share
         // one visual pattern (label leading, Browse trailing).
-        let browse_btn = self.panel_nav_slot(
+        let browse_btn = self.key_form_slot(
+            layer,
             crate::keynav::RowAction::activate(Message::Keys(KeysMessage::BrowseKeyFile)),
             6.0,
             button(text(t("cert_browse")).size(12).color(OryxisColors::t().accent))
@@ -67,6 +129,12 @@ impl Oryxis {
                 })
                 .boxed(),
         );
+
+        // A key file over the window lands in the key field, or in the
+        // field its content belongs to.
+        let drop_ring = self
+            .key_file_over(crate::dispatch_keys::KeyDropTarget::Form)
+            .then(|| OryxisColors::t().accent);
 
         // Status indicator
         let file_status: Element<'_, Message> = if has_content {
@@ -91,14 +159,19 @@ impl Oryxis {
         };
 
         // Editable key content (text_editor = multi-line)
-        let editor = self.panel_nav_slot(
+        let editor = self.key_form_slot(
+            layer,
             crate::keynav::RowAction::input(iced::widget::Id::new("panel-key-import-content")),
             10.0,
             text_editor(&self.vaults.cur().keys_ui.import_content)
                 .id(iced::widget::Id::new("panel-key-import-content"))
                 .on_action(|v| Message::Keys(KeysMessage::KeyContentAction(v)))
+                .placeholder(t("key_paste_or_drop"))
                 .padding(10)
-                .height(180)
+                .height(match layer {
+                    Layer::Panel => 180.0,
+                    Layer::Dialog => 140.0,
+                })
                 .font(iced::Font::MONOSPACE)
                 .size(11)
                 .style(crate::widgets::rounded_editor_style)
@@ -112,9 +185,15 @@ impl Oryxis {
         // place between the content editor and the Save button.
         let passphrase_section: Element<'_, Message> = if self.vaults.cur().keys_ui.import_form.passphrase_required {
             // Keyboard rows: the field, then its reveal eye.
-            self.panel_nav_record(crate::keynav::RowAction::input(
+            let field = crate::keynav::RowAction::input(
                 iced::widget::Id::new("panel-key-import-passphrase"),
-            ));
+            );
+            match layer {
+                Layer::Panel => self.panel_nav_record(field),
+                Layer::Dialog => {
+                    self.modal_nav_record(field);
+                }
+            }
             column![
                 Space::new().height(12),
                 text(t("key_passphrase_label")).size(12).color(OryxisColors::t().text_secondary),
@@ -131,7 +210,8 @@ impl Oryxis {
                         Message::Keys(KeysMessage::KeyImportPassphraseToggleVisibility),
                         10.0,
                         Some(iced::widget::Id::new("panel-key-import-passphrase")),
-                        |eye| self.panel_nav_slot(
+                        |eye| self.key_form_slot(
+                            layer,
                             crate::keynav::RowAction::activate(
                                 Message::Keys(KeysMessage::KeyImportPassphraseToggleVisibility),
                             ),
@@ -161,7 +241,8 @@ impl Oryxis {
             Space::new().height(16),
             text(t("public_key")).size(12).color(OryxisColors::t().text_secondary),
             Space::new().height(6),
-            self.panel_nav_slot(
+            self.key_form_slot(
+                layer,
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-key-import-public")),
                 10.0,
                 text_editor(&self.vaults.cur().keys_ui.import_public_content)
@@ -185,7 +266,8 @@ impl Oryxis {
         // button for a signed `-cert.pub` user certificate. Optional; the
         // auto-probe on file pick prefills it and raises the hint below.
         // Keyboard rows record in build order: Browse, then the field.
-        let cert_browse_btn = self.panel_nav_slot(
+        let cert_browse_btn = self.key_form_slot(
+            layer,
             crate::keynav::RowAction::activate(Message::Keys(KeysMessage::BrowseCertFile)),
             6.0,
             button(text(t("cert_browse")).size(12).color(OryxisColors::t().accent))
@@ -213,7 +295,8 @@ impl Oryxis {
                 cert_browse_btn,
             ]).align_y(iced::Alignment::Center),
             Space::new().height(6),
-            self.panel_nav_slot(
+            self.key_form_slot(
+                layer,
                 crate::keynav::RowAction::input(iced::widget::Id::new("panel-key-import-cert")),
                 10.0,
                 text_editor(&self.vaults.cur().keys_ui.import_cert_content)
@@ -253,12 +336,14 @@ impl Oryxis {
         let panel_error = crate::widgets::form_error(self.vaults.cur().keys_ui.error.as_deref());
         let save_label = if self.vaults.cur().keys_ui.import_form.editing_id.is_some() { t("update_key") } else { t("save_key") };
         let footer = crate::widgets::form_footer(
-            self.panel_nav_slot(
+            self.key_form_slot(
+                layer,
                 crate::keynav::RowAction::activate(Message::Keys(KeysMessage::HideKeyPanel)),
                 6.0,
                 crate::widgets::form_cancel_button(Message::Keys(KeysMessage::HideKeyPanel)),
             ),
-            self.panel_nav_slot(
+            self.key_form_slot(
+                layer,
                 crate::keynav::RowAction::activate(Message::Keys(KeysMessage::ImportKey)),
                 6.0,
                 crate::widgets::form_save_button(
@@ -268,41 +353,43 @@ impl Oryxis {
             ),
         );
 
-        let panel_content = column![
-            panel_header,
-            container(
-                column![
-                    name_field,
-                    Space::new().height(16),
-                    // Section header matches the Certificate one: label
-                    // leading, small Browse trailing.
-                    dir_row(vec![
-                        text(t("private_key"))
-                            .size(12)
-                            .color(OryxisColors::t().text_secondary)
-                            .boxed(),
-                        Space::new().width(Length::Fill).boxed(),
-                        browse_btn,
-                    ])
-                    .align_y(iced::Alignment::Center),
-                    Space::new().height(6),
-                    editor,
-                    Space::new().height(4),
-                    file_status,
-                    passphrase_section,
-                    public_section,
-                    cert_section,
-                ]
-                .width(Length::Fill)
-                .align_x(dir_align_x()),
-            )
-            .padding(Padding { top: 0.0, right: 20.0, bottom: 0.0, left: 20.0 })
-            .height(Length::Fill),
-            panel_error,
-            footer,
-        ]
-        .height(Length::Fill);
+        let fields = container(
+            column![
+                name_field,
+                Space::new().height(16),
+                // Section header matches the Certificate one: label
+                // leading, small Browse trailing.
+                dir_row(vec![
+                    text(t("private_key"))
+                        .size(12)
+                        .color(OryxisColors::t().text_secondary)
+                        .boxed(),
+                    Space::new().width(Length::Fill).boxed(),
+                    browse_btn,
+                ])
+                .align_y(iced::Alignment::Center),
+                Space::new().height(6),
+                crate::widgets::select_ring_opt(editor, 10.0, drop_ring),
+                Space::new().height(4),
+                file_status,
+                passphrase_section,
+                public_section,
+                cert_section,
+            ]
+            .width(Length::Fill)
+            .align_x(dir_align_x()),
+        )
+        .padding(Padding { top: 0.0, right: 20.0, bottom: 0.0, left: 20.0 });
+        // The panel is as tall as the window; the dialog may not be, and
+        // every field has to be reachable.
+        let fields: Element<'_, Message> = match layer {
+            Layer::Panel => fields.height(Length::Fill).boxed(),
+            Layer::Dialog => iced::widget::scrollable(fields)
+                .id(iced::widget::Id::new("key-dialog-scroll"))
+                .height(Length::Fill)
+                .boxed(),
+        };
 
-        crate::widgets::side_panel_frame(panel_content.boxed(), OryxisColors::t().bg_sidebar, self.vaults.cur().panel_width)
+        column![panel_header, fields, panel_error, footer].height(Length::Fill).boxed()
     }
 }

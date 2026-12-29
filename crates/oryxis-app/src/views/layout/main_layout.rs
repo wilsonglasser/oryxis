@@ -803,6 +803,16 @@ impl Oryxis {
             );
         }
 
+        // The host editor's "+ Key": the key import form over the editor.
+        // A click outside does nothing, unlike the pickers above: it
+        // would throw a pasted key away.
+        if self.key_dialog_shown() {
+            return wrap_with_resize(
+                crate::widgets::modal_overlay(base, self.view_key_import_dialog(), None, 0.0),
+                resize_overlay,
+            );
+        }
+
         // Custom terminal theme editor (from the "+" card / edit affordance
         // in Settings -> Terminal). Exempt from `modal_overlay` (nested color
         // popover in its own Stack); mouse-safe via `opaque`, keyboard-safe

@@ -18,6 +18,11 @@ pub(crate) struct KeysUi {
     pub(crate) import_public_content: iced::widget::text_editor::Content,
     pub(crate) import_cert_content: iced::widget::text_editor::Content,
     pub(crate) import_form: crate::state::KeyImportForm,
+    /// The import form is open as a dialog over the host editor (its
+    /// "+ Key"), not as the Keychain's side panel. Same form either way.
+    pub(crate) over_host: bool,
+    /// Key files of one OS drop, one event each, until the flush.
+    pub(crate) pending_drops: Vec<std::path::PathBuf>,
     /// Key-generation panel state (keychain > ADD > Generate key).
     pub(crate) generate_form: crate::state::KeyGenerateForm,
     pub(crate) error: Option<String>,
@@ -33,6 +38,8 @@ impl Default for KeysUi {
             import_public_content: iced::widget::text_editor::Content::new(),
             import_cert_content: iced::widget::text_editor::Content::new(),
             import_form: crate::state::KeyImportForm::default(),
+            over_host: false,
+            pending_drops: Vec::new(),
             generate_form: crate::state::KeyGenerateForm::default(),
             error: None,
             success: None,

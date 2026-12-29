@@ -49,6 +49,21 @@ impl Oryxis {
         row_auth_method
     }
 
+    /// Whether the host being edited has a key of its own to pick, which
+    /// is when the key row is part of the form.
+    pub(crate) fn host_takes_key(&self) -> bool {
+        let form = &self.vaults.cur().editor_form;
+        form.protocol == oryxis_core::models::connection::ConnectionProtocol::Ssh
+            && form.selected_identity.is_none()
+            && matches!(
+                form.auth_method,
+                AuthMethod::Key
+                    | AuthMethod::Certificate
+                    | AuthMethod::Agent
+                    | AuthMethod::SecurityKey
+            )
+    }
+
     pub(super) fn hp_ssh_key_row(&self, is_ssh: bool) -> Option<Element<'_, Message>> {
         // Key row (SSH > Authentication): only when Auth Method is `Key`,
         // `SecurityKey`, `Certificate` or `Agent` (the chosen-method's
@@ -66,22 +81,14 @@ impl Oryxis {
         let cert_mode = self.vaults.cur().editor_form.auth_method == AuthMethod::Certificate;
         let agent_mode = self.vaults.cur().editor_form.auth_method == AuthMethod::Agent;
         let hardware_mode = self.vaults.cur().editor_form.auth_method == AuthMethod::SecurityKey;
-        let ssh_key_row: Option<Element<'_, Message>> = if is_ssh
-            && self.vaults.cur().editor_form.selected_identity.is_none()
-            && (self.vaults.cur().editor_form.auth_method == AuthMethod::Key
-                || cert_mode
-                || agent_mode
-                || hardware_mode)
-        {
-            // "+ Key" is clickable, opens the existing key import panel;
-            // under `Certificate` it reads "+ Certificate" and lands with
-            // the cert field focused, since that is the missing piece the
-            // user came for.
-            let (add_key_msg, add_key_label) = if cert_mode {
-                (Message::Keys(KeysMessage::ShowKeyPanelCertFocus), t("add_certificate_btn"))
-            } else {
-                (Message::Keys(KeysMessage::ShowKeyPanel), t("add_key_btn"))
-            };
+        let ssh_key_row: Option<Element<'_, Message>> = if is_ssh && self.host_takes_key() {
+            // "+ Key" opens the key import form over this editor, which
+            // keeps its unsaved changes; under `Certificate` it reads
+            // "+ Certificate" and lands with the cert field focused, since
+            // that is the missing piece the user came for.
+            let add_key_msg = Message::Keys(KeysMessage::AddKeyForHost);
+            let add_key_label =
+                if cert_mode { t("add_certificate_btn") } else { t("add_key_btn") };
             let add_key_btn = self.panel_nav_slot(
                 crate::keynav::RowAction::activate(add_key_msg.clone()),
                 6.0,
@@ -161,6 +168,13 @@ impl Oryxis {
                 add_key_btn,
             ])
             .align_y(iced::Alignment::Center);
+            // A key file over the window: this is where it will land.
+            let key_row = crate::widgets::select_ring_opt(
+                key_row.boxed(),
+                crate::widgets::INPUT_RADIUS,
+                self.key_file_over(crate::dispatch_keys::KeyDropTarget::Host)
+                    .then(|| OryxisColors::t().accent),
+            );
 
             // Certificate hint (B2.1): only under the `Certificate`
             // method, where the cert is what actually authenticates.
@@ -279,7 +293,7 @@ impl Oryxis {
                     .boxed(),
                 )
             } else {
-                let selected = self.vaults.cur().keys.iter().find(|k| k.label == key_selected);
+                let selected = crate::key_pick::find(&self.vaults.cur().keys, &key_selected);
                 match selected.and_then(|k| k.certificate.as_deref()) {
                     Some(line) => ssh_key::Certificate::from_openssh(line.trim()).ok().map(
                         |cert| {
@@ -343,7 +357,7 @@ impl Oryxis {
             };
 
             let mut col = iced::widget::Column::<iced::Element<'_, _>>::new()
-                .push(key_row.boxed())
+                .push(key_row)
                 .width(Length::Fill)
                 .align_x(dir_align_x());
             if let Some(hint) = cert_hint {
