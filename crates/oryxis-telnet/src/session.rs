@@ -129,6 +129,9 @@ pub struct TelnetSession {
     /// sender. See [`TelnetSession::is_alive`] for why the order is the
     /// whole point.
     reader_done: Arc<AtomicBool>,
+    /// Set by the reader when the server closed the connection itself.
+    /// See [`TelnetSession::closed_by_server`].
+    closed_by_server: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for TelnetSession {
@@ -280,6 +283,8 @@ impl TelnetSession {
         // stream ended. See `is_alive`.
         let reader_done = Arc::new(AtomicBool::new(false));
         let reader_flag = Arc::clone(&reader_done);
+        let closed_by_server = Arc::new(AtomicBool::new(false));
+        let closed_flag = Arc::clone(&closed_by_server);
         let reader_task = tokio::spawn(async move {
             let mut buf = vec![0u8; 8192];
             // Stateful decoder so a multi-byte char split across two
@@ -290,6 +295,7 @@ impl TelnetSession {
                 let n = match read_half.read(&mut buf).await {
                     Ok(0) => {
                         tracing::info!("Telnet connection closed by server");
+                        closed_flag.store(true, Ordering::SeqCst);
                         break;
                     }
                     Ok(n) => n,
@@ -424,6 +430,7 @@ impl TelnetSession {
                 writer_task,
                 closed: AtomicBool::new(false),
                 reader_done,
+                closed_by_server,
             },
             output_rx,
         )
@@ -484,6 +491,13 @@ impl TelnetSession {
         // reader itself, before it drops the output sender, with no
         // await in between.
         !self.reader_done.load(Ordering::SeqCst) && !self.writer_tx.is_closed()
+    }
+
+    /// Whether the session is over because the server closed it (a
+    /// logout, its own idle timeout), as opposed to the link breaking.
+    /// Settled by the time [`Self::is_alive`] answers `false`.
+    pub fn closed_by_server(&self) -> bool {
+        self.closed_by_server.load(Ordering::SeqCst)
     }
 
     /// Tear the session down. Idempotent: only the first call acts.
@@ -661,6 +675,7 @@ mod tests {
             "the stream ended while the session still read as alive: \
              the app would discard this disconnect as stale",
         );
+        assert!(session.closed_by_server(), "a server hanging up reads as a lost link");
         server.await.unwrap();
     }
 

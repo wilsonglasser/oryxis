@@ -96,6 +96,7 @@ fn hotkey_category(action: HotkeyAction) -> PaletteCategory {
         ShowNewTabPicker | ShowTabJump | OpenLocalShell | NewWindow | CloseActiveTab
         | ReopenClosedTab | ReconnectTab | DuplicateTab | OpenSftp | OpenSftpConsole
         | DuplicateInNewWindow | MoveTabToNewWindow | RenameTab | ToggleTabPin
+        | ReconnectAll | StopReconnecting
         | CopyTabAddress | CloseOtherTabs | CloseAllTabs => PaletteCategory::Tabs,
         OpenPortForwards | FocusViewSearch | NewHost | ShowQuickConnect | NewKey | NewIdentity
         | VaultSectionPrev | VaultSectionNext | VaultSectionSlot | ConnectInNewWindow => {

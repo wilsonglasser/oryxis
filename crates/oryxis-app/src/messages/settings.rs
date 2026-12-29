@@ -525,6 +525,8 @@ pub enum SettingsMessage {
     /// Periodic idle check while the vault is unlocked and auto-lock is
     /// enabled; locks when the idle threshold is crossed.
     AutoLockTick,
+    /// Every 30 s: surface sessions that died without saying so, and
+    /// notice a machine that slept.
     AutoReconnectTick,
     ConnectAnimTick,
     LanguageChanged(String),

@@ -344,12 +344,19 @@ impl Oryxis {
             );
         }
 
-        // 30-second poll for silent auto-reconnect of disconnected SSH
-        // tabs. Unmounted while every vault is locked (soft auto-lock
-        // keeps sessions alive): a reconnect needs credentials from the
-        // sealed vault and would only burn retry attempts; the handler
+        // 30-second sweep for sessions that died without saying so and
+        // for a machine that slept, plus the 1-second countdown while a
+        // pane waits for its next reconnect. Both unmounted while every
+        // vault is locked (soft auto-lock keeps sessions alive): a
+        // reconnect needs credentials from the sealed vault; the handler
         // skips each locked vault on its own.
         if self.vaults.all().any(|v| v.vault_ui.state == crate::state::VaultState::Unlocked) {
+            if self.any_reconnect_pending() {
+                subs.push(
+                    iced::time::every(std::time::Duration::from_secs(1))
+                        .map(|_| Message::Terminal(TerminalMessage::ReconnectTick)),
+                );
+            }
             subs.push(
                 iced::time::every(std::time::Duration::from_secs(30))
                     .map(|_| Message::Settings(SettingsMessage::AutoReconnectTick)),

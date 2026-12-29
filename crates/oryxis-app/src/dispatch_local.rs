@@ -365,7 +365,7 @@ impl Oryxis {
                 return Task::batch([
                     shown,
                     Task::done(Message::Ssh(crate::app::SshMessage::PaneConnectError(
-                        pane_id, reason,
+                        pane_id, reason, false,
                     ))),
                 ]);
             }
@@ -404,6 +404,7 @@ impl Oryxis {
                 return Task::done(Message::Ssh(crate::app::SshMessage::PaneConnectError(
                     pane_id,
                     crate::i18n::t("terminal_state_unavailable").to_string(),
+                    false,
                 )));
             }
         };
@@ -414,6 +415,7 @@ impl Oryxis {
                 return Task::done(Message::Ssh(crate::app::SshMessage::PaneConnectError(
                     pane_id,
                     e.to_string(),
+                    false,
                 )));
             }
         };
@@ -446,8 +448,7 @@ impl Oryxis {
         // `SshConnected`. The verdict goes with the flag: this shell
         // replaces the one the pane was reporting on.
         pane.connecting = false;
-        pane.ended = false;
-        pane.end_verdict = None;
+        pane.attached(std::time::Instant::now());
         if let Some(log_id) = session_log_id {
             pane.start_session_log(log_id);
         }
@@ -505,6 +506,7 @@ impl Oryxis {
                 return Task::done(Message::Ssh(crate::app::SshMessage::PaneConnectError(
                     pane_id,
                     crate::i18n::t("terminal_state_unavailable").to_string(),
+                    false,
                 )));
             }
         };
@@ -515,6 +517,7 @@ impl Oryxis {
                 return Task::done(Message::Ssh(crate::app::SshMessage::PaneConnectError(
                     pane_id,
                     e.to_string(),
+                    false,
                 )));
             }
         };
@@ -526,8 +529,7 @@ impl Oryxis {
         // PTY exists, so the pane must not be left reading "Reconnecting";
         // and the verdict it held was about the shell this one replaces.
         pane.connecting = false;
-        pane.ended = false;
-        pane.end_verdict = None;
+        pane.attached(std::time::Instant::now());
         self.local_pane_stream(pane_id, exited, rx)
     }
 }

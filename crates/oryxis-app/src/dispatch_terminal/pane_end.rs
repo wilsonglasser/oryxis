@@ -1,19 +1,13 @@
 //! What a pane does when its session ends (issue #208).
 //!
-//! A lone REMOTE pane already has an answer: `dispatch_ssh::session`
-//! relabels its tab "(disconnected)" and the auto-reconnect sweep picks
-//! it up. That answer is tab-wide, and works precisely because such a
-//! tab has no siblings to endanger. It cannot serve a split tab, where
-//! `ReconnectTab` would rebuild the whole thing and take the dead pane's
-//! LIVE siblings with it, which is why the disconnect arm used to bail
-//! out early for a multi-pane tab, leaving `[disconnected]` in the grid
-//! and nothing else. And it never covered a local shell at all.
-//!
-//! So the verdict lives on the pane instead. The pane keeps whatever it
-//! was showing, records `ended`, and the grid draws a card offering the
-//! two answers a tab-wide reconnect cannot give it: restart THIS pane in
-//! place, or close THIS pane. Which of those happens automatically is
-//! the `pane_end_action` setting.
+//! The verdict lives on the pane. The pane keeps whatever it was
+//! showing, records `ended`, and wears a bar at its foot
+//! (`views::pane_end_bar`) saying what happened and offering to bring
+//! THIS pane back or close it. Whether a pane of a split (or a local
+//! shell) is closed instead is the `pane_end_action` setting; a lone
+//! remote pane is never closed by it, and its tab is also relabelled
+//! "(disconnected)" by `dispatch_ssh::session`. When a pane whose link
+//! dropped is dialled again by itself is `crate::reconnect`'s.
 //!
 //! The restart is the pane-scoped twin of the in-place reconnect in
 //! `dispatch_tabs::lifecycle`: same teardown, same re-key, same dim
@@ -95,11 +89,10 @@ impl Oryxis {
     /// A pane's session ended. Decide what happens to the pane itself.
     ///
     /// Answers every pane it is CALLED for, and the gating lives in the
-    /// callers rather than here. A lone remote pane keeps the existing
-    /// relabel-and-reconnect behaviour, which is the better answer and
-    /// is correct precisely because it has no siblings to endanger, so
-    /// the remote arm simply does not call for one. Every local shell
-    /// does, split or alone, whichever origin opened it.
+    /// callers rather than here: a lone remote pane is never closed by
+    /// `pane_end_action`, so the remote arm records its end without this.
+    /// Every local shell comes here, split or alone, whichever origin
+    /// opened it.
     ///
     /// Callers on the remote path have already done the session teardown
     /// by the time they reach here; the local path has its own, since a
@@ -118,7 +111,7 @@ impl Oryxis {
 
     /// [`Self::note_pane_ended`] without the line in the grid, for the
     /// sites that already said their piece there (a plugin session's
-    /// hint, a failed dial's error). The verdict, the card and
+    /// hint, a failed dial's error). The verdict, the bar and
     /// `pane_end_action` are the same either way; only the wording in
     /// the grid is the caller's.
     pub(crate) fn end_pane_quietly(
@@ -141,11 +134,7 @@ impl Oryxis {
         // No lone-pane guard here, and that is the point: the only
         // caller that can reach this with a single pane IS the local
         // one. The remote arm gates on `panes.len() > 1` before calling
-        // (`dispatch_ssh::session`), because a lone remote pane already
-        // has a better answer, the tab relabelling itself
-        // "(disconnected)" and the auto-reconnect sweep picking it up,
-        // and that answer is only safe because there are no siblings to
-        // endanger.
+        // (`dispatch_ssh::session`).
         //
         // A local shell has never had any answer, and which ORIGIN
         // opened it says nothing about that: the picker mints
@@ -169,14 +158,12 @@ impl Oryxis {
                 pane_id,
             ))));
         }
-        if let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id) {
-            pane.ended = true;
-            pane.end_verdict = Some(verdict);
-            if let Some(notice) = notice
-                && let Ok(mut state) = pane.terminal.lock()
-            {
-                state.process(notice.as_bytes());
-            }
+        self.note_session_over(pane_id, verdict);
+        if let Some(pane) = self.tabs[tab_idx].term_by_id_mut(pane_id)
+            && let Some(notice) = notice
+            && let Ok(mut state) = pane.terminal.lock()
+        {
+            state.process(notice.as_bytes());
         }
         Task::none()
     }
@@ -190,7 +177,7 @@ impl Oryxis {
     /// `Pane::id`, so a fresh id sends those to an id no pane holds
     /// instead of stacking a second session onto this terminal.
     pub(crate) fn restart_pane(&mut self, pane_id: Uuid) -> Task<Message> {
-        // Reached from the card, the header and the Reconnect chord; none
+        // Reached from the bar, the header and the Reconnect chord; none
         // of them opens a menu, so this is a no-op today and a guard for
         // the day one does.
         self.overlay = None;
@@ -238,10 +225,12 @@ impl Oryxis {
             if let Some(session) = pane.session.take() {
                 session.close();
             }
-            pane.ended = false;
-            pane.end_verdict = None;
+            pane.clear_end();
             pane.connecting = true;
-            if let Ok(mut state) = pane.terminal.lock() {
+            // One marker per outage: the tries after the first are the
+            // bar's to tell.
+            let mark = pane.link_loss.as_mut().is_none_or(crate::reconnect::LinkLoss::dialing);
+            if mark && let Ok(mut state) = pane.terminal.lock() {
                 // Dim marker, so the restart reads as a continuation of
                 // this pane rather than a wipe. The scrollback above it
                 // is left exactly as the user was reading it.

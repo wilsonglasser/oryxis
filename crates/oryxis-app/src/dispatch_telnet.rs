@@ -282,7 +282,7 @@ impl Oryxis {
                     }
                     Err(e) => {
                         let _ = sender
-                            .send(Message::Ssh(SshMessage::PaneConnectError(pane_id, e.to_string())))
+                            .send(Message::Ssh(SshMessage::PaneConnectError(pane_id, e.to_string(), true)))
                             .await;
                     }
                 }

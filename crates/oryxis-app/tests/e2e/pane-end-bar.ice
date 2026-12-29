@@ -6,7 +6,7 @@ mode: Zen
 # LOCAL shell because that is the half nothing used to notice at all:
 # a pty's read side cannot reach EOF while a writer is open, so the
 # exit is reported by the child-exit signal, not by the byte stream.
-# A lone tab on purpose: the card must not be gated on a split, and
+# A lone tab on purpose: the bar must not be gated on a split, and
 # the origin that opened the shell must not decide whether it appears.
 # `timeout 500` once the PTY is live, like terminal-search.ice: the
 # zen emulator never quiesces with a running shell.
@@ -29,9 +29,9 @@ type enter
 settle 800
 expect "Session ended"
 expect "Restart"
-expect "Close pane"
-screenshot pane-end-card
-# Restart re-spawns into the SAME pane, so the card goes and the shell
+expect "Close Tab"
+screenshot pane-end-bar
+# Restart re-spawns into the SAME pane, so the bar goes and the shell
 # is live again rather than the tab being rebuilt around it.
 click "Restart"
 settle 800
@@ -42,3 +42,26 @@ type "exit"
 type enter
 settle 800
 expect "Session ended"
+# Enter does what the button does, once the user has stopped typing.
+wait 1200
+type enter
+settle 800
+absent "Session ended"
+# A line still being typed when the shell goes is not an answer to the
+# bar: its Enter and a Ctrl+D right after it are dropped...
+type "exit"
+type enter
+settle 200
+expect "Session ended"
+type "ls"
+type enter
+type ctrl+d
+settle 300
+expect "Session ended"
+expect "bash (default)"
+# ...and the same Ctrl+D closes the tab after a quiet second.
+wait 1200
+type ctrl+d
+settle 400
+absent "Session ended"
+absent "bash (default)"

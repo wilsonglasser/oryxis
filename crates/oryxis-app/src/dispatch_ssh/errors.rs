@@ -9,7 +9,7 @@ use super::*;
 impl Oryxis {
     pub(super) fn handle_ssh_errors(&mut self, message: SshMessage) -> Task<Message> {
         match message {
-            SshMessage::PaneConnectError(pane_id, msg) => {
+            SshMessage::PaneConnectError(pane_id, msg, network) => {
                 // The dial for this pane is over; drop the in-flight
                 // marker so ReconnectTab works again (it is a no-op
                 // while a dial is pending).
@@ -44,38 +44,36 @@ impl Oryxis {
                     }
                     return self.spawn_ssh_for_pane_quick(qid, tab_idx, pane_id);
                 }
+                // The bar says it while there is another try to come; the
+                // grid gets it when that was the last word.
+                let more_to_come = self.note_redial_failed(pane_id, msg.clone(), network);
                 // Surface the failure inside the pane that was connecting.
-                if let Some(pane) = self
-                    .tabs
-                    .iter()
-                    .flat_map(|t| t.pane_grid.panes.values())
-                    .find(|p| p.id == pane_id)
-                    .and_then(|p| p.term())
+                if !more_to_come
+                    && let Some(pane) = self
+                        .tabs
+                        .iter()
+                        .flat_map(|t| t.pane_grid.panes.values())
+                        .find(|p| p.id == pane_id)
+                        .and_then(|p| p.term())
                     && let Ok(mut state) = pane.terminal.lock()
                 {
                     state.process(format!("\r\nConnection failed: {msg}\r\n").as_bytes());
                 }
-                // In a split, the pane carries its own verdict (issue
-                // #208): `restart_pane` cleared `ended` for the attempt,
-                // and without this the failure would read as "nothing to
-                // report", with no card, no dot and no way back but the
-                // chord. A lone pane is the tab's business, below.
+                // In a split, the verdict just recorded is the pane's
+                // (issue #208), and `pane_end_action` may close it once
+                // nothing more is coming.
                 if let Some(tab_idx) = self.pane_tab_index(pane_id)
                     && self.tabs[tab_idx].pane_grid.panes.len() > 1
                 {
                     tracing::error!("pane SSH connect failed: {msg}");
-                    // Through the one owner of a pane's end, so the
-                    // verdict is recorded and `pane_end_action` applies;
-                    // the failure itself was just printed above.
-                    return self.end_pane_quietly(
-                        pane_id,
-                        crate::state::PaneEndVerdict::Disconnected,
-                    );
+                    if more_to_come || self.vaults.cur().prefs.pane_end_action != crate::util::PaneEndAction::Close {
+                        return Task::none();
+                    }
+                    return Task::done(Message::Terminal(crate::app::TerminalMessage::ClosePane(Some(pane_id))));
                 }
                 // A failed *in-place reconnect* (single-pane tab whose label
-                // matches a saved host) must fall back to the "(disconnected)"
-                // state so `AutoReconnectTick` keeps retrying up to
-                // `max_reconnect_attempts`. Split tabs (>1 pane) share this
+                // matches a saved host) goes back to the "(disconnected)"
+                // label its dial took off. Split tabs (>1 pane) share this
                 // message but stay connected via their live sibling panes;
                 // session-group tabs carry the group name (no matching host),
                 // so neither gets relabeled.

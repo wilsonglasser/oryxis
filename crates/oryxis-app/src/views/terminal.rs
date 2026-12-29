@@ -110,7 +110,7 @@ impl Oryxis {
                 let broadcast = tab.broadcast;
                 // Headers are a SPLIT-tab affordance (issue #208): a lone
                 // pane has no sibling to tell itself apart from, and its
-                // end-of-session card is the answer it already has.
+                // end-of-session bar is the answer it already has.
                 let headers = multipane && self.vaults.cur().prefs.pane_headers;
                 // The body of a pane, shared by both grids below: the title
                 // bar is part of the content's TYPE, so a grid with headers
@@ -730,6 +730,7 @@ impl Oryxis {
         &self,
         pane: &'a crate::state::Pane,
         desktop: &'a crate::state::RemoteDesktopPane,
+        is_focused: bool,
     ) -> Element<'a, Message> {
         // The mouse goes straight from the widget to the session: nothing
         // of the app changes with it, so no message (a full update) per
@@ -786,14 +787,11 @@ impl Oryxis {
             }
             _ => Space::new().boxed(),
         };
-        // Over: the same card a terminal pane gets (Restart / Close),
-        // saying why.
-        let ended: Element<'a, Message> = match &desktop.status {
-            crate::state::RemoteDesktopStatus::Ended(reason) => container(self.pane_ended_card(pane, Some(reason.clone())))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .boxed(),
-            _ => Space::new().boxed(),
+        // Over: the bar a terminal pane gets, at the foot and OVER the
+        // picture (taking height from the pane would resize the desktop).
+        let ended: Element<'a, Message> = match self.pane_end_bar(pane, is_focused) {
+            Some(bar) => container(bar).width(Length::Fill).align_bottom(Length::Fill).boxed(),
+            None => Space::new().boxed(),
         };
         let note: Element<'a, Message> = match note {
             Some(note) => container(text(note).size(13).color(OryxisColors::t().text_muted))
@@ -886,7 +884,7 @@ impl Oryxis {
             crate::state::PaneContent::Terminal(t) => t,
             crate::state::PaneContent::Blank => return self.render_blank_pane(pane),
             crate::state::PaneContent::RemoteDesktop(desktop) => {
-                return self.render_remote_desktop_pane(pane, desktop);
+                return self.render_remote_desktop_pane(pane, desktop, is_focused);
             }
         };
         // Resolved once for this pane's tab: the picture (if any) and the
@@ -1089,31 +1087,20 @@ impl Oryxis {
                 })
                 .boxed()
         });
-        // The end-of-session card (issue #208). Not gated on `multipane`:
-        // a local shell in a tab of its own raises `ended` too, and it is
-        // the pane with the least other recourse, since no relabel or
-        // auto-reconnect covers a local tab. `note_pane_ended` is the one
-        // that decides which panes get here.
-        // The card stands down while this pane wears a header (issue
-        // #208): the header states the same verdict in the same strip
-        // and puts the same two actions one click away, so drawing a
-        // second, larger answer over the scrollback adds nothing and
-        // takes the scrollback. Headers are opt-in and split-only, so
-        // the card remains the default answer and the only one a lone
-        // pane ever gets.
-        let ended_card: Option<Element<'a, Message>> = (term.ended
-            && !(multipane && self.vaults.cur().prefs.pane_headers))
-            .then(|| self.pane_ended_card(pane, None));
-        if overlay.is_none() && link_chip.is_none() && ring.is_none() && ended_card.is_none() {
-            return host;
+        // The bar of a session that is over or coming back (issue #208),
+        // under the grid: the lines the user was reading stay readable
+        // and the grid keeps its selection and its scroll. Always a slot
+        // of the column, so the canvas above it keeps its state when the
+        // bar comes and goes. A pane wearing a header gets it too: the
+        // header has no room for the countdown and what it is about.
+        let bar = self.pane_end_bar(pane, is_focused).unwrap_or_else(|| Space::new().boxed());
+        let with_bar = |grid: Element<'a, Message>| -> Element<'a, Message> {
+            column![container(grid).width(Length::Fill).height(Length::Fill), bar].boxed()
+        };
+        if overlay.is_none() && link_chip.is_none() && ring.is_none() {
+            return with_bar(host);
         }
         let mut stack = iced::widget::Stack::<iced::Element<'_, _>>::new().push(host);
-        // Under the chips: a 2 px ring at the edges and a padded chip in
-        // the corner do not overlap, and keeping the chips last means a
-        // future wider ring can never cover the find bar.
-        if let Some(ring) = ring {
-            stack = stack.push(ring);
-        }
         if let Some(top) = overlay {
             stack = stack.push(
                 container(top)
@@ -1134,17 +1121,14 @@ impl Oryxis {
                     .padding(Padding::from([6.0, 10.0])).boxed(),
             );
         }
-        // Last, so nothing layers over the only controls a dead pane has.
-        if let Some(card) = ended_card {
-            stack = stack.push(
-                container(card)
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill).boxed(),
-            );
+        let body = with_bar(stack.boxed());
+        // Around the grid AND the bar: the outline says which pane this
+        // is, and the bar is part of it. A plain container over a Space
+        // takes no press, so the buttons under it still answer.
+        match ring {
+            Some(ring) => iced::widget::Stack::<iced::Element<'_, _>>::new().push(body).push(ring).boxed(),
+            None => body,
         }
-        stack.boxed()
     }
 
     /// Bottom-leading reveal chip (C3) for the OSC 8 hyperlink under the
@@ -1200,9 +1184,9 @@ impl Oryxis {
     /// shell, all of which its `PaneOrigin` names. A cloud pane
     /// (`Ephemeral`) has no in-place path at all.
     ///
-    /// One owner, because the ended card and the pane header both offer
+    /// One owner, because the bar and the pane header both offer
     /// the same Restart and must agree about when it is there to offer.
-    fn pane_restartable(&self, pane: &crate::state::Pane) -> bool {
+    pub(crate) fn pane_restartable(&self, pane: &crate::state::Pane) -> bool {
         match &pane.origin {
             crate::state::PaneOrigin::Host(id) => self.vaults.cur().connections.iter().any(|c| c.id == *id),
             crate::state::PaneOrigin::QuickHost(id) => self.vaults.cur().quick_connects.contains_key(id),
@@ -1248,7 +1232,10 @@ impl Oryxis {
         // dot is a hint and this is the pane's own account of itself,
         // and it is the wording the tab already uses when it is the one
         // that died.
-        if state == crate::tab_conn_state::TabConnState::Lost {
+        if matches!(
+            state,
+            crate::tab_conn_state::TabConnState::Lost | crate::tab_conn_state::TabConnState::Retrying
+        ) {
             // The pane's own verdict when it recorded one (a local shell
             // says how it exited); the tab's word otherwise.
             let words = pane
@@ -1352,74 +1339,6 @@ impl Oryxis {
             background: Some(Background::Color(bg)),
             ..Default::default()
         })
-    }
-
-    /// The card a pane wears once its session has ended (issue #208):
-    /// what happened, and the two answers a tab-wide reconnect cannot
-    /// give one pane. `note_pane_ended` decides which panes get here.
-    ///
-    /// Restart is offered only where there is something to restart: a
-    /// saved host, a quick-connect entry or a local shell, all of which
-    /// the pane's `PaneOrigin` names. A cloud pane (`Ephemeral`) gets
-    /// Close alone rather than a button that would toast an apology.
-    ///
-    /// It sits over the pane's own canvas, so the scrollback the user
-    /// disconnected on stays readable behind it, and it is deliberately
-    /// not full-bleed for the same reason.
-    /// `detail` says why, when the pane knows (a remote desktop's end).
-    fn pane_ended_card<'a>(&self, pane: &'a crate::state::Pane, detail: Option<String>) -> Element<'a, Message> {
-        let colors = OryxisColors::t();
-        let pane_id = pane.id;
-        let restartable = self.pane_restartable(pane);
-        // Same keyboard story as the header's controls: the chords cover
-        // both actions, so the card's buttons are not on a ring.
-        // Collected first and handed to `dir_row` in one call: it
-        // reverses its children AT CONSTRUCTION, so a row built empty
-        // and pushed into afterwards keeps physical order and never
-        // mirrors under RTL.
-        let mut actions: Vec<Element<'a, Message>> = Vec::with_capacity(2);
-        if restartable {
-            actions.push(crate::widgets::styled_button(
-                t("pane_ended_restart"),
-                Message::Terminal(TerminalMessage::RestartPane(pane_id)),
-                colors.accent,
-            ));
-        }
-        actions.push(crate::widgets::outlined_button_owned(t("pane_ended_close").to_string(), Some(Message::Terminal(TerminalMessage::ClosePane(Some(pane_id))))));
-        let buttons = crate::widgets::dir_row(actions).spacing(8);
-        let card = container(
-            iced::widget::column![
-                text(t("pane_ended")).size(13).color(colors.text_primary),
-                // Always a slot, so the column keeps its shape.
-                match detail {
-                    Some(detail) => iced::widget::column![
-                        Space::new().height(6),
-                        container(text(detail).size(12).color(colors.text_muted).align_x(iced::Alignment::Center))
-                            .width(Length::Fixed(440.0))
-                            .center_x(Length::Fixed(440.0)),
-                    ]
-                    .boxed(),
-                    None => Space::new().boxed(),
-                },
-                Space::new().height(10),
-                buttons,
-            ]
-            .align_x(iced::Alignment::Center)
-            .padding(Padding::from([14.0, 18.0])),
-        )
-        .style(move |_| container::Style {
-            background: Some(Background::Color(colors.bg_surface)),
-            border: Border {
-                radius: Radius::from(10.0),
-                width: 1.0,
-                color: colors.border,
-            },
-            ..Default::default()
-        });
-        // Swallow presses that miss the buttons, so a click aimed at the
-        // card never falls through to the canvas and starts a selection
-        // in the dead pane's scrollback.
-        MouseArea::new(card).on_press(Message::NoOp).boxed()
     }
 
     /// Broadcast opt-out chip (C2): a small button in the pane's top-right

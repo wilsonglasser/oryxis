@@ -6,7 +6,7 @@ mode: Zen
 # pane, and nothing meant for a terminal reaches it. `pane blank` makes
 # one that shows nothing and is connected to nothing, the only way to
 # have one before the first real kind exists.
-# `timeout 500` once the PTY is live, like pane-end-card.ice: the zen
+# `timeout 500` once the PTY is live, like pane-end-bar.ice: the zen
 # emulator never quiesces with a running shell.
 expect "Welcome to Oryxis"
 click "Skip"

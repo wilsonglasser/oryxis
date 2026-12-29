@@ -464,7 +464,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ssh_progress_translations_cover_every_locale_and_keep_their_placeholders() {
+    fn connection_translations_cover_every_locale_and_keep_their_placeholders() {
         type Lookup = fn(&str) -> Option<&'static str>;
         let locales: &[(&str, Lookup)] = &[
             ("en", |key| Some(en::lookup(key))),
@@ -517,6 +517,17 @@ mod tests {
             "ssh_progress_method_interactive",
             "ssh_progress_method_certificate",
             "ssh_progress_method_security_key",
+            "pane_lost",
+            "pane_lost_countdown",
+            "pane_lost_dialing",
+            "pane_lost_attempt",
+            "pane_lost_gave_up",
+            "pane_lost_after_sleep",
+            "pane_lost_stop",
+            "pane_lost_reconnect_all",
+            "pane_logged_out",
+            "hotkey_reconnect_all",
+            "hotkey_stop_reconnecting",
         ];
         fn placeholders(text: &str) -> std::collections::BTreeSet<&str> {
             text.split('{')

@@ -281,6 +281,13 @@ coming next, see the [Roadmap](../README.md#roadmap).
   reconnect), drag to reorder, rename, Ctrl+Tab switching by recent use or
   in the strip's order (Settings > Interface), and an optional bottom tab
   bar.
+- **A dropped session tells you, and comes back.** A bar under the
+  terminal says the connection was lost, counts down to the next try and
+  offers Reconnect (Enter), Stop trying or Close (Ctrl+D); what was on
+  screen stays above it. The first try comes after 5 seconds, the next
+  every 30, up to the limit in Settings > Connection, and they start over
+  when the computer wakes up. Logging out never reconnects by itself.
+  With several sessions down, one button brings them all back.
 - **Last session's tabs come back (opt-in).** Settings > Interface can
   bring every tab that was open back as a dormant chip at launch, the
   way a pin does; nothing dials until you select it.
@@ -1073,9 +1080,9 @@ JSON file.
 
 Some verbs ship with no chord at all and wait in Settings > Shortcuts
 for one: move the tab to a new window, duplicate it in a new window,
-rename or pin it, copy its host address, close the other tabs or all of
-them, save the pane's output, copy its screen or its last command with
-its output, clear its scrollback,
-and lock the vault. No terminal or browser agrees on a key for any of
+rename or pin it, copy its host address, reconnect all dropped sessions
+or stop reconnecting one, close the other tabs or all of them, save the
+pane's output, copy its screen or its last command with its output,
+clear its scrollback, and lock the vault. No terminal or browser agrees on a key for any of
 these, so the choice is yours; the command palette lists them either
 way.

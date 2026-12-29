@@ -42,6 +42,9 @@ pub(crate) enum TabConnState {
     /// as one answering instantly, so the one moment the protocol earns
     /// its keep was the one moment the interface said nothing.
     NoContact,
+    /// The transport is gone and another try is on its way by itself:
+    /// the bar under the pane is counting down to it.
+    Retrying,
     /// The transport is gone: a remote pane whose session died, or a
     /// plugin-backed cloud tab whose process exited.
     Lost,
@@ -64,6 +67,7 @@ impl TabConnState {
         match self {
             TabConnState::Connecting
             | TabConnState::Reconnecting
+            | TabConnState::Retrying
             | TabConnState::NoContact => Some(c.warning),
             TabConnState::Lost => Some(c.error),
             TabConnState::Connected => Some(c.success),
@@ -116,7 +120,7 @@ pub(crate) fn derive_conn_state(
     // SSH relabel (`dispatch_ssh::errors`) wins there too, whether or
     // not the dead handle is still attached.
     if tab.label.ends_with(" (disconnected)") {
-        return TabConnState::Lost;
+        return if retrying(pane) { TabConnState::Retrying } else { TabConnState::Lost };
     }
     derive_pane_conn_state(pane)
 }
@@ -149,6 +153,11 @@ pub(crate) fn derive_pane_conn_state(pane: &Pane) -> TabConnState {
     }
 }
 
+/// Whether the pane is counting down to a reconnect of its own.
+fn retrying(pane: &Pane) -> bool {
+    pane.term().and_then(|t| t.link_loss.as_ref()).is_some_and(|loss| loss.wait.is_some())
+}
+
 /// [`derive_pane_conn_state`] for a terminal pane.
 fn derive_terminal_conn_state(pane: &Pane, term: &crate::state::TerminalPane) -> TabConnState {
     // Reached directly by the header, and already spent when the tab
@@ -162,7 +171,7 @@ fn derive_terminal_conn_state(pane: &Pane, term: &crate::state::TerminalPane) ->
     // branch would answer "nothing to report" about a pane that is
     // showing the end of its own session.
     if term.ended {
-        return TabConnState::Lost;
+        return if retrying(pane) { TabConnState::Retrying } else { TabConnState::Lost };
     }
     if let Some(session) = term.session.as_ref() {
         // A split tab never gets the label suffix (the relabel only
@@ -306,6 +315,22 @@ mod tests {
         assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Lost);
     }
 
+    /// Counting down to a try of its own reads apart from a link that is
+    /// gone for good, in a lone tab and in a split alike.
+    #[test]
+    fn a_pane_counting_down_reads_as_retrying_until_it_stops() {
+        let now = std::time::Instant::now();
+        let mut t = tab("host (disconnected)");
+        let term = t.active_term_mut().unwrap();
+        term.link_loss = Some(crate::reconnect::LinkLoss::dropped(now, 5));
+        term.end_with(crate::state::PaneEndVerdict::Disconnected, now);
+        assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Retrying);
+        assert_eq!(derive_pane_conn_state(t.active()), TabConnState::Retrying);
+        t.active_term_mut().unwrap().link_loss.as_mut().unwrap().stop();
+        assert_eq!(derive_conn_state(&t, DialProgress::None), TabConnState::Lost);
+        assert_eq!(derive_pane_conn_state(t.active()), TabConnState::Lost);
+    }
+
     /// The dot is one owner for two surfaces, so the states that must
     /// show nothing and the states that must show something are pinned
     /// here rather than in either caller.
@@ -315,6 +340,7 @@ mod tests {
         for state in [
             TabConnState::Connecting,
             TabConnState::Reconnecting,
+            TabConnState::Retrying,
             TabConnState::NoContact,
             TabConnState::Connected,
             TabConnState::Lost,

@@ -25,6 +25,7 @@ pub(crate) mod command_palette;
 pub(crate) mod net_tools;
 pub(crate) mod new_tab_picker;
 pub(crate) mod onboarding;
+pub(crate) mod pane_end_bar;
 pub(crate) mod plugins_panel;
 pub(crate) mod port_forwards;
 pub(crate) mod proxy_command;

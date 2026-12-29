@@ -130,7 +130,7 @@ impl Oryxis {
             }
         };
         if let Some(desktop) = self.pane_by_id_mut(pane_id).and_then(|p| p.desktop_mut()) {
-            desktop.status = RemoteDesktopStatus::Ended(said);
+            desktop.end(said);
             desktop.dial_task = None;
             // Over: a password typed for it is not kept. A refused one
             // is never sent again by itself; only the user's Restart
@@ -172,7 +172,7 @@ impl Oryxis {
         }
         if !(once || trust) {
             if let Some(desktop) = self.pane_by_id_mut(question.pane_id).and_then(|p| p.desktop_mut()) {
-                desktop.status = RemoteDesktopStatus::Ended(t("remote_desktop_certificate_refused").to_string());
+                desktop.end(t("remote_desktop_certificate_refused").to_string());
                 desktop.forget_typed_passwords();
             }
             return Task::none();

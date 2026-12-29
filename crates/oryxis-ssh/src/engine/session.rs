@@ -221,6 +221,9 @@ pub struct SshSession {
     /// sender. See [`SshSession::is_alive`] for why the order is the
     /// whole point.
     pub(crate) reader_done: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the reader when the shell reported its exit status. See
+    /// [`SshSession::shell_exited`].
+    pub(crate) shell_exited: Arc<std::sync::atomic::AtomicBool>,
     /// Cap on how long `open_sftp` (and the per-sibling open in the
     /// transfer pool) wait before giving up. Set by `SshEngine`'s
     /// builder so the user can tune it from the SFTP settings panel.
@@ -423,6 +426,14 @@ impl SshSession {
             && !self.reader_done.load(std::sync::atomic::Ordering::SeqCst)
             && !self.reader_task.is_finished()
             && !self.writer_tx.is_closed()
+    }
+
+    /// Whether the session is over because the remote shell exited (a
+    /// logout, a shell's own idle timeout), as opposed to the link
+    /// dropping under it. Settled by the time [`Self::is_alive`] answers
+    /// `false`.
+    pub fn shell_exited(&self) -> bool {
+        self.shell_exited.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Point-in-time link-quality figures for this session's CONNECTION

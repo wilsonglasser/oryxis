@@ -45,15 +45,7 @@ impl Oryxis {
         if self.vaults.cur().vault_ui.state != crate::state::VaultState::Unlocked {
             return None;
         }
-        let in_flight = self.connecting.as_ref().is_some_and(|c| !c.failed)
-            || self
-                .tabs
-                .iter()
-                .flat_map(|t| t.pane_grid.panes.values())
-                // Any kind of pane: a remote desktop dialling holds the
-                // queue too (its prompts ride the same answer slots).
-                .any(|p| p.is_dialing());
-        if in_flight {
+        if self.dial_in_flight() {
             return None;
         }
         // A Local host naming a curated terminal resolves it from
@@ -165,8 +157,7 @@ impl Oryxis {
                 // describes terminal sessions).
                 let pane = whole.term_mut()?;
                 pane.connecting = true;
-                pane.ended = false;
-                pane.end_verdict = None;
+                pane.clear_end();
                 if let Ok(mut state) = pane.terminal.lock() {
                     state.set_palette(palette);
                     state.process(
@@ -194,8 +185,7 @@ impl Oryxis {
                 // describes terminal sessions).
                 let pane = whole.term_mut()?;
                 pane.connecting = true;
-                pane.ended = false;
-                pane.end_verdict = None;
+                pane.clear_end();
                 if let Ok(mut state) = pane.terminal.lock() {
                     state.process(
                         format!("\r\n\x1b[2m[connecting to {}...]\x1b[0m\r\n", spec.label)

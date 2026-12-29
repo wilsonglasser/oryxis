@@ -170,6 +170,10 @@ pub enum HotkeyAction {
     RenameTab,
     /// Pin / unpin the focused tab (terminal or SFTP).
     ToggleTabPin,
+    /// Bring back every session of the vault whose link dropped.
+    ReconnectAll,
+    /// Stop bringing the focused pane back by itself.
+    StopReconnecting,
     /// Copy the focused pane's host address to the clipboard.
     CopyTabAddress,
     /// Close every other tab of this window, through the same confirm
@@ -252,6 +256,8 @@ impl HotkeyAction {
             CloseActiveTab,
             CloseOtherTabs,
             CloseAllTabs,
+            ReconnectAll,
+            StopReconnecting,
             OpenPortForwards,
             OpenSettings,
             FocusViewSearch,
@@ -356,6 +362,8 @@ impl HotkeyAction {
             ReopenClosedTab => "reopen_closed_tab",
             MoveTabToNewWindow => "move_tab_to_new_window",
             DuplicateInNewWindow => "duplicate_in_new_window",
+            ReconnectAll => "reconnect_all",
+            StopReconnecting => "stop_reconnecting",
             RenameTab => "rename_tab",
             ToggleTabPin => "toggle_tab_pin",
             CopyTabAddress => "copy_tab_address",
@@ -447,6 +455,8 @@ impl HotkeyAction {
             // The rest reuse their menu row's label, same pattern as
             // `ReconnectTab`.
             DuplicateInNewWindow => "duplicate_new_window",
+            ReconnectAll => "hotkey_reconnect_all",
+            StopReconnecting => "hotkey_stop_reconnecting",
             RenameTab => "rename_tab",
             CopyTabAddress => "copy_host_address",
             CloseOtherTabs => "close_other_tabs",
@@ -481,6 +491,8 @@ impl HotkeyAction {
                 | DuplicateInNewWindow
                 | RenameTab
                 | ToggleTabPin
+                | ReconnectAll
+                | StopReconnecting
                 | CopyTabAddress
                 | CloseOtherTabs
                 | CloseAllTabs
@@ -518,6 +530,7 @@ impl HotkeyAction {
                 | ToggleTabFiles
                 | ToggleBroadcastInput
                 | ReconnectTab
+                | StopReconnecting
                 | DuplicateTab
                 | TerminalCopy
                 | TerminalPaste

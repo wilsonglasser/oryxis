@@ -114,6 +114,9 @@ pub struct MoshSession {
     writer_tx: mpsc::UnboundedSender<Vec<u8>>,
     resize_tx: mpsc::UnboundedSender<(u16, u16)>,
     alive: Arc<AtomicBool>,
+    /// Set when the far end finished the session itself. See
+    /// [`MoshSession::finished`].
+    finished: Arc<AtomicBool>,
     /// Set when the user or the app wants the session to end, so the
     /// driving task says goodbye to the server rather than vanishing
     /// and leaving it to time out with a shell still open.
@@ -172,6 +175,7 @@ impl MoshSession {
         let (writer_tx, writer_rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let (resize_tx, resize_rx) = mpsc::unbounded_channel::<(u16, u16)>();
         let alive = Arc::new(AtomicBool::new(true));
+        let finished = Arc::new(AtomicBool::new(false));
         let closing = Arc::new(AtomicBool::new(false));
         let since_heard_ms = Arc::new(AtomicU64::new(0));
         let since_ack_ms = Arc::new(AtomicU64::new(0));
@@ -181,8 +185,11 @@ impl MoshSession {
             output_tx,
             writer_rx,
             resize_rx,
-            Arc::clone(&alive),
-            Arc::clone(&closing),
+            Flags {
+                alive: Arc::clone(&alive),
+                finished: Arc::clone(&finished),
+                closing: Arc::clone(&closing),
+            },
             Health {
                 since_heard_ms: Arc::clone(&since_heard_ms),
                 since_ack_ms: Arc::clone(&since_ack_ms),
@@ -190,7 +197,7 @@ impl MoshSession {
         ));
 
         Ok((
-            Self { writer_tx, resize_tx, alive, closing, since_heard_ms, since_ack_ms },
+            Self { writer_tx, resize_tx, alive, finished, closing, since_heard_ms, since_ack_ms },
             output_rx,
         ))
     }
@@ -245,6 +252,13 @@ impl MoshSession {
         self.alive.load(Ordering::SeqCst)
     }
 
+    /// Whether the session is over because the far end finished it (its
+    /// shell exited), as opposed to this side failing. Settled by the
+    /// time [`Self::is_alive`] answers `false`.
+    pub fn finished(&self) -> bool {
+        self.finished.load(Ordering::SeqCst)
+    }
+
     /// End the session, letting the server hear about it.
     ///
     /// Asks rather than aborts: a mosh server whose client vanishes
@@ -253,6 +267,13 @@ impl MoshSession {
     pub fn close(&self) {
         self.closing.store(true, Ordering::SeqCst);
     }
+}
+
+/// The flags the driving task shares with the session's handle.
+struct Flags {
+    alive: Arc<AtomicBool>,
+    finished: Arc<AtomicBool>,
+    closing: Arc<AtomicBool>,
 }
 
 /// The two clocks the driving task republishes for readers outside it.
@@ -272,13 +293,12 @@ async fn drive(
     output_tx: mpsc::UnboundedSender<Vec<u8>>,
     mut writer_rx: mpsc::UnboundedReceiver<Vec<u8>>,
     mut resize_rx: mpsc::UnboundedReceiver<(u16, u16)>,
-    alive: Arc<AtomicBool>,
-    closing: Arc<AtomicBool>,
+    flags: Flags,
     health: Health,
 ) {
     let mut said_goodbye = false;
     loop {
-        if closing.load(Ordering::SeqCst) && !said_goodbye {
+        if flags.closing.load(Ordering::SeqCst) && !said_goodbye {
             protocol.shutdown();
             said_goodbye = true;
         }
@@ -324,6 +344,7 @@ async fn drive(
         }
 
         if protocol.finished() {
+            flags.finished.store(true, Ordering::SeqCst);
             break;
         }
     }
@@ -337,7 +358,7 @@ async fn drive(
     // uphold the same contract through their own `reader_done` flag.
     // The drop is explicit so the pair reads as one statement rather
     // than as a store followed by an accident of scope.
-    alive.store(false, Ordering::SeqCst);
+    flags.alive.store(false, Ordering::SeqCst);
     drop(output_tx);
 }
 

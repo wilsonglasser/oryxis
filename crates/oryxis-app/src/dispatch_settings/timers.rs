@@ -1,9 +1,9 @@
 //! The settings that own a clock: auto-reconnect, the vault's idle
 //! auto-lock, and the connect animation.
 //!
-//! Their ticks live with them. `AutoReconnectTick` is the largest thing
-//! here because a reconnect has to decide, per dormant tab, whether it
-//! is due, allowed and not already in flight.
+//! Their ticks live with them, bar one: what a pane that lost its link
+//! does about it is `crate::reconnect`'s, and only the slow sweep that
+//! finds such panes (`AutoReconnectTick`) is here.
 
 use super::*;
 
@@ -19,6 +19,9 @@ impl Oryxis {
                     "auto_reconnect",
                     if self.vaults.cur().prefs.auto_reconnect { "true" } else { "false" },
                 );
+                if !self.vaults.cur().prefs.auto_reconnect {
+                    self.drop_reconnect_countdowns();
+                }
             }
             SettingsMessage::SettingMaxReconnectChanged(val) => {
                 self.vaults.cur_mut().prefs.max_reconnect_attempts = sanitize_uint(&val, 100);
@@ -106,81 +109,10 @@ impl Oryxis {
                         ))
                     })));
                 }
-                // Each open vault by its own setting, over its own tabs
-                // and hosts: a tab of another vault does not resolve
-                // against this one's connections. ONE dial per tick for
-                // the whole app, never one per vault: the host-key / 2FA
-                // / command-proxy answers ride single staging slots, so
-                // the first vault with a candidate takes the tick and the
-                // next tick picks up the next.
-                let mut picked = false;
-                let reconnect = self.on_each_open_vault(|app| {
-                    if picked {
-                        return None;
-                    }
-                    let candidate = app.auto_reconnect_candidate();
-                    picked = candidate.is_some();
-                    candidate
-                });
-                return Ok(Task::batch(reconnect.into_iter().map(Task::done)));
+                self.notice_wake();
             }
             m => return Err(m),
         }
         Ok(Task::none())
-    }
-
-    /// The acting vault's next auto-reconnect, as the message to send:
-    /// the first of its disconnected SSH tabs whose host is under the
-    /// attempt limit, one per tick to avoid thrashing (the next tick
-    /// picks up the next candidate). `None` with the setting off or the
-    /// vault locked (a reconnect needs its credentials).
-    fn auto_reconnect_candidate(&mut self) -> Option<Message> {
-        let ov = self.vaults.cur();
-        if !ov.prefs.auto_reconnect || ov.vault_ui.state != crate::state::VaultState::Unlocked {
-            return None;
-        }
-        let max_attempts: u32 = ov.prefs.max_reconnect_attempts.parse().unwrap_or(5);
-        let (here, window) = (self.vaults.current_id(), self.vaults.window_id());
-        let tab_idx = (0..self.tabs.len()).find(|&i| {
-            let tab = &self.tabs[i];
-            if tab.vault_or(window) != here || !tab.label.ends_with(" (disconnected)") {
-                return false;
-            }
-            // Never auto-reconnect a split tab: `ReconnectTab` removes +
-            // rebuilds the whole tab, which would kill the live sibling
-            // panes. (Belt + suspenders: a multi-pane tab isn't relabeled
-            // "(disconnected)" in the first place, see `SshDisconnected`.)
-            if tab.pane_grid.panes.len() > 1 {
-                return false;
-            }
-            // Never a remote desktop: a login it sent is sent again only
-            // when the user asks (a refused one, repeated, locks a domain
-            // account).
-            if tab.active().desktop().is_some() {
-                return false;
-            }
-            let base = tab.label.trim_end_matches(" (disconnected)");
-            // Quick-connect hosts resolve via the same label lookup; their
-            // counters key on the ephemeral id, which is stable for the
-            // life of the entry.
-            let Some(conn) = self.any_connection_by_label(base) else {
-                return false;
-            };
-            // Nobody started this dial, so it may not ask for a touch: a
-            // security-key host waits for a click.
-            if self.host_signs_with_token(conn) {
-                return false;
-            }
-            let attempts = self.reconnect_counters.get(&conn.id).copied().unwrap_or(0);
-            attempts < max_attempts
-        })?;
-        let base = self.tabs[tab_idx].label.trim_end_matches(" (disconnected)").to_string();
-        if let Some(cid) = self.any_connection_by_label(&base).map(|c| c.id) {
-            *self.reconnect_counters.entry(cid).or_insert(0) += 1;
-        }
-        // On the tab's vault, in the window holding it, so a prompt the
-        // dial raises floats where the tab is.
-        let pane = self.tabs[tab_idx].active().id;
-        Some(Message::ForPane(pane, Box::new(Message::Tabs(TabsMessage::ReconnectTab(tab_idx)))))
     }
 }
