@@ -32,14 +32,29 @@ pub enum SnippetMessage {
     ToggleSnippetTagFilterTag(String),
     /// Vault Snippets: clear the tag filter.
     ClearSnippetTagFilter,
-    /// Vault Snippets: open a snippet group as a folder.
+    /// Vault Snippets: open a snippet group, by path, as a folder.
     OpenSnippetGroup(String),
     /// Vault Snippets: back to the root (group cards + ungrouped).
     CloseSnippetGroup,
-    /// Sidebar Snippets tab: open a group folder row.
-    OpenSidebarSnippetGroup(String),
-    /// Sidebar Snippets tab: back to the folder list.
-    CloseSidebarSnippetGroup,
+    /// Sidebar Snippets tab: fold or unfold a group of the tree.
+    ToggleSnippetGroup(String),
+    /// The pointer is on a group's row or card (its ⋮ shows), or left it.
+    SnippetGroupHovered(String),
+    SnippetGroupUnhovered(String),
+    /// A group's menu: right-click, its ⋮, or the Menu key.
+    ShowSnippetGroupMenu(String),
+    /// Group menu: the editor for a new snippet, filed in this group.
+    NewSnippetInGroup(String),
+    /// Group menu: rename it. The dialog edits the group's own name; the
+    /// levels above stay.
+    StartRenameSnippetGroup(String),
+    SnippetGroupRenameInput(String),
+    ConfirmRenameSnippetGroup,
+    CancelRenameSnippetGroup,
+    /// Open the group picker to move one snippet, or a group with all it
+    /// holds.
+    MoveSnippetPick(uuid::Uuid),
+    MoveSnippetGroupPick(String),
     /// Snippet-variables modal: edit the Nth placeholder's value.
     SnippetVarChanged(usize, String),
     /// Substitute the filled values and send the parked snippet.

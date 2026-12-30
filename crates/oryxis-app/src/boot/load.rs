@@ -440,6 +440,9 @@ impl Oryxis {
             if let Ok(Some(v)) = vault.get_setting("snippets_sort") {
                 ov.snippets_sort = crate::state::ListSort::from_storage_str(&v);
             }
+            if let Ok(Some(v)) = vault.get_setting("snippet_groups_open") {
+                ov.snippet_groups_open = serde_json::from_str(&v).unwrap_or_default();
+            }
             // Local terminals: curated, machine-local list persisted as JSON.
             // Presence of the key means the one-time scan already ran; a
             // corrupt / unparseable value falls back to a fresh scan (`None`).

@@ -1188,10 +1188,6 @@ pub struct Oryxis {
     /// adapter)`, e.g. `("Vulkan", "NVIDIA GeForce RTX 3080")`. Shows
     /// what "Automatic" resolved to so a backend fallback is diagnosable.
     pub(crate) renderer_active: Option<(String, String)>,
-    /// Terminal-sidebar Snippets tab: its own drill-in group (kept
-    /// separate from the vault view's so the two surfaces navigate
-    /// independently).
-    pub(crate) sidebar_snippet_group: Option<String>,
     /// Set once at boot when [`setting_performance_mode`] was auto-enabled
     /// by the render probe, so the unlock path can raise a one-time toast
     /// explaining why. Cleared when the toast is emitted.

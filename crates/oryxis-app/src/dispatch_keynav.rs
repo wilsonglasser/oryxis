@@ -705,7 +705,7 @@ impl Oryxis {
                 );
                 return Some(Task::none());
             }
-            // Nothing to delete: snippet folders are derived from tags,
+            // Nothing to delete: a snippet group is the snippets in it,
             // and the rest are navigation or generic action rows.
             NavItem::SnippetGroup(_)
             | NavItem::ContentAction(_)
@@ -757,6 +757,10 @@ impl Oryxis {
             NavItem::Key(i) => Message::Keys(KeysMessage::ShowKeyMenu(i)),
             NavItem::Identity(i) => Message::Keys(KeysMessage::ShowIdentityMenu(i)),
             NavItem::Snippet(i) => Message::Snippet(SnippetMessage::ShowSnippetMenu(i)),
+            NavItem::SnippetGroup(i) => {
+                let path = self.snippet_group_paths().get(i).cloned()?;
+                Message::Snippet(SnippetMessage::ShowSnippetGroupMenu(path))
+            }
             NavItem::CloudAccount(id) => Message::Cloud(CloudMessage::ShowCloudCardMenu(id)),
             // Session-log rows carry a kebab menu (Export .cast /
             // transcript / commands / Delete). The row is keyed by uuid;
@@ -875,7 +879,7 @@ impl Oryxis {
             NavItem::Identity(i) => Message::Keys(KeysMessage::EditIdentity(i)),
             NavItem::Snippet(i) => Message::Snippet(SnippetMessage::RunSnippet(i)),
             NavItem::SnippetGroup(i) => {
-                let Some(name) = self.snippet_group_names().get(i).cloned() else {
+                let Some(name) = self.snippet_group_paths().get(i).cloned() else {
                     return Task::none();
                 };
                 Message::Snippet(SnippetMessage::OpenSnippetGroup(name))

@@ -1409,7 +1409,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "내보내기 실패: {error}",
         "cmd_history_file" => "명령을 텍스트 파일에 기록",
         "group" => "그룹",
-        "group_optional_placeholder" => "devops (선택)",
+        "group_optional_placeholder" => "devops / mysql (선택)",
         "tags" => "태그",
         "tags_placeholder" => "prod, web, db (쉼표로 구분)",
         "ungrouped" => "그룹 없음",

@@ -1415,7 +1415,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Export selhal: {error}",
         "cmd_history_file" => "Připojovat příkazy do textového souboru",
         "group" => "Skupina",
-        "group_optional_placeholder" => "devops (volitelné)",
+        "group_optional_placeholder" => "devops / mysql (volitelné)",
         "tags" => "Štítky",
         "tags_placeholder" => "prod, web, db (oddělené čárkami)",
         "ungrouped" => "Bez skupiny",

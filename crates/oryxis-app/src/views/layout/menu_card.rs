@@ -430,7 +430,7 @@ impl Oryxis {
 
     pub(crate) fn build_menu_snippet_actions(&self, idx: usize) -> Element<'_, Message> {
         // The snippet bar row names the way it goes (issue #266). Counted
-        // in `overlay_menu_height` (three rows; a snippet gone under the
+        // in `overlay_menu_height` (four rows; a snippet gone under the
         // menu draws two, and the menu closes with the reload anyway).
         let bar_row = self.vaults.cur().snippets.get(idx).map(|snip| {
             let (key, icon) = if snip.show_in_bar {
@@ -451,9 +451,45 @@ impl Oryxis {
         if let Some(row) = bar_row {
             items = items.push(row);
         }
+        if let Some(snip) = self.vaults.cur().snippets.get(idx) {
+            items = items.push(self.menu_item(
+                iced_fonts::lucide::folder_input(),
+                crate::i18n::t("move_to_group"),
+                Message::Snippet(SnippetMessage::MoveSnippetPick(snip.id)),
+                OryxisColors::t().text_secondary,
+            ));
+        }
         items
             .push(self.menu_item(iced_fonts::lucide::trash(), crate::i18n::t("delete"), Message::Snippet(SnippetMessage::RequestDeleteSnippet(idx)), OryxisColors::t().error))
             .boxed()
+    }
+
+    /// Menu of a snippet group (the sidebar tree's row, the vault's
+    /// folder card). No Delete: a group is the snippets in it, so there is
+    /// nothing to delete but them.
+    pub(crate) fn build_menu_snippet_group_actions(&self, path: &str) -> Element<'_, Message> {
+        let color = OryxisColors::t().text_secondary;
+        column![
+            self.menu_item(
+                iced_fonts::lucide::plus(),
+                crate::i18n::t("new_snippet"),
+                Message::Snippet(SnippetMessage::NewSnippetInGroup(path.to_string())),
+                color,
+            ),
+            self.menu_item(
+                iced_fonts::lucide::text_cursor_input(),
+                crate::i18n::t("rename"),
+                Message::Snippet(SnippetMessage::StartRenameSnippetGroup(path.to_string())),
+                color,
+            ),
+            self.menu_item(
+                iced_fonts::lucide::folder_input(),
+                crate::i18n::t("move_to_group"),
+                Message::Snippet(SnippetMessage::MoveSnippetGroupPick(path.to_string())),
+                color,
+            ),
+        ]
+        .boxed()
     }
 
     /// Kebab menu on a port-forward rule card. Edit is here even though

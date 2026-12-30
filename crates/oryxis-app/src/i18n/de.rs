@@ -1097,7 +1097,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Export fehlgeschlagen: {error}",
         "cmd_history_file" => "Befehle in eine Textdatei schreiben",
         "group" => "Gruppe",
-        "group_optional_placeholder" => "devops (optional)",
+        "group_optional_placeholder" => "devops / mysql (optional)",
         "tags" => "Tags",
         "tags_placeholder" => "prod, web, db (kommagetrennt)",
         "ungrouped" => "Ohne Gruppe",

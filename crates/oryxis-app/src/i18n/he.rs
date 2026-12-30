@@ -1415,7 +1415,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "הייצוא נכשל: {error}",
         "cmd_history_file" => "הוספת פקודות לקובץ טקסט",
         "group" => "קבוצה",
-        "group_optional_placeholder" => "devops (אופציונלי)",
+        "group_optional_placeholder" => "devops / mysql (אופציונלי)",
         "tags" => "תגיות",
         "tags_placeholder" => "prod, web, db (מופרד בפסיקים)",
         "ungrouped" => "ללא קבוצה",

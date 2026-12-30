@@ -1110,7 +1110,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "書き出しに失敗しました: {error}",
         "cmd_history_file" => "コマンドをテキストファイルに追記",
         "group" => "グループ",
-        "group_optional_placeholder" => "devops（任意）",
+        "group_optional_placeholder" => "devops / mysql（任意）",
         "tags" => "タグ",
         "tags_placeholder" => "prod, web, db（カンマ区切り）",
         "ungrouped" => "未分類",

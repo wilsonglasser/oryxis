@@ -369,9 +369,11 @@ impl Oryxis {
                         GroupPickerTarget::HostEditorParent => {
                             self.host_editor_parent_combo_bounds.get()
                         }
-                        // Opened by `MoveHostsPick`, never toggled from
+                        // Opened by their own `Move*Pick`, never toggled from
                         // a combo; an empty rect falls back to the cursor.
-                        GroupPickerTarget::MoveHosts => iced::Rectangle::default(),
+                        GroupPickerTarget::MoveHosts | GroupPickerTarget::MoveSnippets => {
+                            iced::Rectangle::default()
+                        }
                     };
                     self.vaults.cur_mut().group_picker_search.clear();
                     // 6 px gap below the combo. Falls back to mouse
@@ -418,6 +420,11 @@ impl Oryxis {
                     // written here, the drawer's closing flush is.
                     GroupPickerTarget::HostEditorParent => {
                         self.vaults.cur_mut().editor_form.group_name = label;
+                    }
+                    GroupPickerTarget::MoveSnippets => {
+                        self.overlay = None;
+                        self.move_pending_snippets(&label);
+                        return Task::none();
                     }
                     GroupPickerTarget::MoveHosts => {
                         // The picker sends the breadcrumb path it showed,

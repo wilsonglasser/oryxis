@@ -15,6 +15,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - `oryxis --render-mode software` (or `opengl`, `auto`) picks the graphics renderer for one run, over the setting and over `ICED_BACKEND` (#347, requested by @fatcat555).
 - `oryxis --offline` starts in Offline mode and `oryxis --performance-mode` in Performance mode, for one run, without changing the settings (#347, requested by @fatcat555).
 - `oryxis --help` lists the options, and [docs/CLI.md](docs/CLI.md) explains them, with the setup for a computer without a graphics card or without a network.
+- Snippet groups can sit inside other groups, to any depth: write the group as a path, `MySQL / TiDB / Session`. The Snippets tab of the terminal sidebar shows them as a tree that folds in place (click, or Left and Right) and remembers what was open, and a search finds matches inside folded groups. Right-click a group to add a snippet in it, rename it or move it with everything it holds; a snippet moves the same way. The path travels in the group a snippet already had, so sync and export carry it as they are (#348, requested by @fatcat555).
 
 ### Changed
 - Software renderer: a program that prints nonstop is drawn at most 30 times a second, instead of as fast as the processor can (#347).

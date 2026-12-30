@@ -1409,7 +1409,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Gagal mengekspor: {error}",
         "cmd_history_file" => "Tambahkan perintah ke berkas teks",
         "group" => "Grup",
-        "group_optional_placeholder" => "devops (opsional)",
+        "group_optional_placeholder" => "devops / mysql (opsional)",
         "tags" => "Tag",
         "tags_placeholder" => "prod, web, db (dipisahkan koma)",
         "ungrouped" => "Tanpa grup",

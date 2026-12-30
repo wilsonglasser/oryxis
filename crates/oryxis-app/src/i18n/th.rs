@@ -1415,7 +1415,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "ส่งออกล้มเหลว: {error}",
         "cmd_history_file" => "ต่อท้ายคำสั่งลงไฟล์ข้อความ",
         "group" => "กลุ่ม",
-        "group_optional_placeholder" => "devops (ไม่บังคับ)",
+        "group_optional_placeholder" => "devops / mysql (ไม่บังคับ)",
         "tags" => "แท็ก",
         "tags_placeholder" => "prod, web, db (คั่นด้วยจุลภาค)",
         "ungrouped" => "ไม่มีกลุ่ม",

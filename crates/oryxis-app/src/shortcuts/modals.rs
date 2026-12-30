@@ -25,6 +25,7 @@ impl Oryxis {
             Modal::ChainEditor => self.vaults.cur().panels.chain_editor,
             Modal::SessionGroupPanel => self.vaults.cur().panels.session_group_panel,
             Modal::FolderRename => self.vaults.cur().folder_rename.is_some(),
+            Modal::SnippetGroupRename => self.vaults.cur().snippet_group_rename.is_some(),
             Modal::FolderDelete => self.vaults.cur().folder_delete.is_some(),
             Modal::TabRename => self.tab_rename.is_some(),
             Modal::CarefulPaste => self.pending_paste.is_some(),
@@ -125,6 +126,7 @@ impl Oryxis {
                 self.vaults.cur_mut().session_group_panel_error = None;
             }
             Modal::FolderRename => self.vaults.cur_mut().folder_rename = None,
+            Modal::SnippetGroupRename => self.vaults.cur_mut().snippet_group_rename = None,
             Modal::FolderDelete => self.vaults.cur_mut().folder_delete = None,
             Modal::TabRename => self.tab_rename = None,
             Modal::CarefulPaste => self.pending_paste = None,

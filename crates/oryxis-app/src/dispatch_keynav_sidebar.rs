@@ -202,21 +202,41 @@ impl Oryxis {
     }
 
     /// Keep the selected row visible; same best-effort relative snap
-    /// as the side-panel router (iced exposes no row bounds). The
+    /// as the side-panel router (iced exposes no row bounds). A list row
+    /// counts among the LIST rows only: the header above them does not
+    /// scroll, and counting it pushed the first rows out of view. The
     /// scrollable id is per TAB (`keynav::sidebar_scroll_id`), since
     /// both regions can mount a list at once; tabs without that
     /// scrollable no-op.
     fn sidebar_nav_scroll(&self, tab: TerminalSidebarTab, idx: usize) -> Task<Message> {
-        let len = self.sidebar_items_for(tab).borrow().len();
-        let denom = len.saturating_sub(1).max(1);
+        let fraction = {
+            let items = self.sidebar_items_for(tab).borrow();
+            let (pos, len) = if items.get(idx).is_some_and(|r| r.list) {
+                (
+                    items[..idx].iter().filter(|r| r.list).count(),
+                    items.iter().filter(|r| r.list).count(),
+                )
+            } else {
+                (idx, items.len())
+            };
+            pos as f32 / len.saturating_sub(1).max(1) as f32
+        };
         iced::widget::operation::scrollable::snap_to(
             crate::keynav::sidebar_scroll_id(tab),
             iced::widget::operation::scrollable::RelativeOffset {
                 x: None,
-                y: Some(idx as f32 / denom as f32),
+                y: Some(fraction),
             },
             iced::widget::operation::Animation::Instant,
         )
+        // Pin the fraction to pixels, as `panel_nav_scroll` does: a tree
+        // row folding or unfolding under the ring changes the content
+        // height, and the ringed row must stay where it is.
+        .chain(iced::widget::operation::scrollable::scroll_by(
+            crate::keynav::sidebar_scroll_id(tab),
+            iced::widget::operation::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
+            iced::widget::operation::Animation::Instant,
+        ))
     }
 
     /// Tab / Shift+Tab over the recorded sidebar rows (panel
@@ -531,9 +551,15 @@ impl Oryxis {
             }
             Named::ArrowLeft | Named::ArrowRight => {
                 let idx = ring?;
-                let action = self.sidebar_items_for(tab).borrow().get(idx)?.action.clone();
+                let row = self.sidebar_items_for(tab).borrow().get(idx).cloned()?;
+                let action = row.action;
                 let rtl = crate::i18n::is_rtl_layout();
                 let forward = matches!(named, Named::ArrowRight) != rtl;
+                if let Some((unfolded, toggle)) = row.fold
+                    && unfolded != forward
+                {
+                    return Some(self.update(toggle));
+                }
                 if action.prev.is_some() || action.next.is_some() {
                     // Picker row: cycle the value in place.
                     let msg = if forward { action.next } else { action.prev };

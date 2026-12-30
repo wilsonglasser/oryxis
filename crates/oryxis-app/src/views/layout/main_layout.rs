@@ -616,6 +616,19 @@ impl Oryxis {
             );
         }
 
+        // The snippet group's "Rename", from the sidebar tree or the vault.
+        if let Some((_, input)) = &self.vaults.cur().snippet_group_rename {
+            return wrap_with_resize(
+                crate::widgets::modal_overlay(
+                    base,
+                    self.build_snippet_group_rename_dialog(input),
+                    Some(Message::Snippet(SnippetMessage::CancelRenameSnippetGroup)),
+                    0.0,
+                ),
+                resize_overlay,
+            );
+        }
+
         // Folder delete confirmation, three-way choice instead of a yes/no
         // since destroying hosts vs only the folder are very different
         // intentions and deserve explicit affordances.

@@ -250,6 +250,11 @@ pub(crate) struct OpenVault {
     /// Folder rename inline editor, `Some((group_id, current_input))`
     /// while the modal is open.
     pub(crate) folder_rename: Option<(Uuid, String)>,
+    /// Snippet group rename, `Some((group path, name typed))` while the
+    /// modal is open.
+    pub(crate) snippet_group_rename: Option<(String, String)>,
+    /// What the open "Move to group" picker of the snippets will move.
+    pub(crate) move_snippets_pending: Option<crate::snippet_tree::SnippetMove>,
     /// Manual host-group editor side panel (label + icon + color). Open
     /// when `group_edit_visible`; `group_edit_id` is the group being
     /// edited. `group_edit_icon` / `group_edit_color` are empty strings
@@ -427,6 +432,9 @@ pub(crate) struct OpenVault {
     pub(crate) hosts_sort: crate::state::ListSort,
     pub(crate) keys_sort: crate::state::ListSort,
     pub(crate) snippets_sort: crate::state::ListSort,
+    /// Unfolded groups of the sidebar's snippet tree, by
+    /// `snippet_tree::group_key`. Persisted (`snippet_groups_open`).
+    pub(crate) snippet_groups_open: std::collections::HashSet<String>,
     /// Resolved + compiled highlight rules per host, keyed by connection
     /// id and validated by a signature of its inputs (see
     /// `highlight_rules_for`), so the entry can never go stale.
@@ -617,6 +625,8 @@ impl OpenVault {
             group_edit: crate::state::GroupEditForm::default(),
             folder_delete: None,
             folder_rename: None,
+            snippet_group_rename: None,
+            move_snippets_pending: None,
             identity_form: crate::state::IdentityForm::default(),
             identity_context_menu: None,
             proxy_identity_form: crate::state::ProxyIdentityForm::default(),
@@ -685,6 +695,7 @@ impl OpenVault {
             hosts_sort: crate::state::ListSort::default(),
             keys_sort: crate::state::ListSort::default(),
             snippets_sort: crate::state::ListSort::default(),
+            snippet_groups_open: Default::default(),
             flatten_hosts: true,
             shell_integration_nonce: String::new(),
             sftp_enabled: true,

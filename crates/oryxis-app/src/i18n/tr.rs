@@ -1409,7 +1409,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Dışa aktarma başarısız: {error}",
         "cmd_history_file" => "Komutları metin dosyasına ekle",
         "group" => "Grup",
-        "group_optional_placeholder" => "devops (isteğe bağlı)",
+        "group_optional_placeholder" => "devops / mysql (isteğe bağlı)",
         "tags" => "Etiketler",
         "tags_placeholder" => "prod, web, db (virgülle ayrılmış)",
         "ungrouped" => "Grupsuz",

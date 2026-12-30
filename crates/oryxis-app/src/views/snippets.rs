@@ -62,41 +62,49 @@ impl Oryxis {
         self.keynav_toolbar_reset();
         let mut row_items: Vec<Element<'_, Message>> = Vec::new();
         // Breadcrumb while inside a snippet group (dashboard-style):
-        // "Snippets" routes back to the root, then the open group.
+        // "Snippets" routes back to the root, each group above the open
+        // one to that group.
         if let Some(open_group) = &self.cur_nav().active_snippet_group {
-            row_items.push(
-                dir_row(vec![
-                    iced_fonts::lucide::folder()
-                        .size(16)
-                        .color(OryxisColors::t().accent)
-                        .boxed(),
-                    Space::new().width(6).boxed(),
-                    button(
-                        text(t("snippets"))
-                            .size(16)
-                            .wrapping(iced::widget::text::Wrapping::None)
-                            .color(OryxisColors::t().accent),
-                    )
-                    .on_press(Message::Snippet(SnippetMessage::CloseSnippetGroup))
+            let crumb = |label: String, to: Option<SnippetMessage>| -> Element<'_, Message> {
+                let link = to.is_some();
+                let label = text(label)
+                    .size(16)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .color(if link { OryxisColors::t().accent } else { OryxisColors::t().text_primary });
+                let Some(to) = to else {
+                    return label.boxed();
+                };
+                button(label)
+                    .on_press(Message::Snippet(to))
                     .padding(Padding::ZERO)
                     .style(|_, _| button::Style {
                         background: Some(Background::Color(Color::TRANSPARENT)),
                         border: Border::default(),
                         ..Default::default()
                     })
+                    .boxed()
+            };
+            let mut crumbs: Vec<Element<'_, Message>> = vec![
+                iced_fonts::lucide::folder()
+                    .size(16)
+                    .color(OryxisColors::t().accent)
                     .boxed(),
-                    Space::new().width(6).boxed(),
-                    text("/").size(16).color(OryxisColors::t().text_muted).boxed(),
-                    Space::new().width(6).boxed(),
-                    text(open_group.clone())
-                        .size(16)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                        .color(OryxisColors::t().text_primary)
-                        .boxed(),
-                ])
-                .align_y(iced::Alignment::Center)
-                .boxed(),
-            );
+                Space::new().width(6).boxed(),
+                crumb(t("snippets").to_string(), Some(SnippetMessage::CloseSnippetGroup)),
+            ];
+            let levels = oryxis_core::models::snippet_group_levels(open_group);
+            for (i, level) in levels.iter().enumerate() {
+                crumbs.push(Space::new().width(6).boxed());
+                crumbs.push(text("/").size(16).color(OryxisColors::t().text_muted).boxed());
+                crumbs.push(Space::new().width(6).boxed());
+                let above = (i + 1 < levels.len()).then(|| {
+                    SnippetMessage::OpenSnippetGroup(
+                        levels[..=i].join(oryxis_core::models::SNIPPET_GROUP_SEPARATOR),
+                    )
+                });
+                crumbs.push(crumb(level.to_string(), above));
+            }
+            row_items.push(dir_row(crumbs).align_y(iced::Alignment::Center).boxed());
             row_items.push(Space::new().width(12).boxed());
         }
         let search_slot = self.vault_search_slot(search_collapsed);
@@ -217,85 +225,56 @@ impl Oryxis {
             })
             .collect();
 
-        // Layout mirrors the Hosts dashboard: at root, group FOLDER
-        // CARDS (click to drill in) above the ungrouped snippets;
-        // inside a group, that group's snippets with a breadcrumb in
-        // the toolbar. An active search flattens everything (the
-        // matches are the answer, folders would hide them).
-        let group_names = self.snippet_group_names();
-        let searching = !snippet_needle.is_empty();
+        // Layout mirrors the Hosts dashboard: group FOLDER CARDS (click to
+        // drill in) above the snippets, both at the root and inside a
+        // group, whose path is the breadcrumb in the toolbar. An active
+        // search flattens everything (the matches are the answer, folders
+        // would hide them).
         let mut snippet_nav_sections: Vec<Vec<crate::keynav::NavItem>> = Vec::new();
         let mut section_blocks: Vec<(Option<&'static str>, Vec<Element<'_, Message>>)> =
             Vec::new();
 
-        if let Some(open_group) = self.cur_nav().active_snippet_group.as_ref().filter(|_| !searching) {
-            let items: Vec<usize> = visible
-                .iter()
-                .copied()
-                .filter(|&i| {
-                    self.vaults.cur().snippets[i]
-                        .group
-                        .as_ref()
-                        .is_some_and(|g| g.eq_ignore_ascii_case(open_group))
-                })
-                .collect();
-            snippet_nav_sections.push(
-                items.iter().map(|&i| crate::keynav::NavItem::Snippet(i)).collect(),
-            );
-            section_blocks.push((None, items.iter().map(|&i| self.snippet_card(i)).collect()));
-        } else if searching {
-            // Flat filtered list, grouping suspended.
+        if !snippet_needle.is_empty() {
             snippet_nav_sections.push(
                 visible.iter().map(|&i| crate::keynav::NavItem::Snippet(i)).collect(),
             );
             section_blocks
                 .push((None, visible.iter().map(|&i| self.snippet_card(i)).collect()));
         } else {
-            // Root: folder cards first (absolute indices into
-            // `group_names` so the keyboard id survives filtering),
-            // hidden while the tag filter leaves them empty.
-            let mut folder_nav: Vec<crate::keynav::NavItem> = Vec::new();
-            let mut folder_cards: Vec<Element<'_, Message>> = Vec::new();
-            for (gi, name) in group_names.iter().enumerate() {
-                let count = visible
-                    .iter()
-                    .filter(|&&i| {
-                        self.vaults.cur().snippets[i]
-                            .group
-                            .as_ref()
-                            .is_some_and(|g| g.eq_ignore_ascii_case(name))
-                    })
-                    .count();
-                if count == 0 {
-                    continue;
-                }
-                folder_nav.push(crate::keynav::NavItem::SnippetGroup(gi));
-                folder_cards.push(self.snippet_group_card(gi, name, count));
-            }
-            if !folder_cards.is_empty() {
-                snippet_nav_sections.push(folder_nav);
-                section_blocks.push((Some("groups"), folder_cards));
-            }
-            let ungrouped: Vec<usize> = visible
-                .iter()
-                .copied()
-                .filter(|&i| self.vaults.cur().snippets[i].group.is_none())
-                .collect();
-            if !ungrouped.is_empty() || section_blocks.is_empty() {
+            let tree =
+                crate::snippet_tree::SnippetGroupNode::build(&self.vaults.cur().snippets, &visible);
+            let here = match &self.cur_nav().active_snippet_group {
+                Some(open_group) => tree.find(open_group),
+                None => Some(&tree),
+            };
+            // Absolute indices into `snippet_group_paths()`, so the
+            // keyboard id survives filtering; a group the tag filter
+            // leaves empty is not in the tree.
+            let (groups, snippets) =
+                here.map_or((&[][..], &[][..]), |node| (&node.groups[..], &node.snippets[..]));
+            if !groups.is_empty() {
+                let paths = self.snippet_group_paths();
+                let index = |path: &str| paths.iter().position(|p| p == path).unwrap_or(usize::MAX);
                 snippet_nav_sections.push(
-                    ungrouped
+                    groups
                         .iter()
-                        .map(|&i| crate::keynav::NavItem::Snippet(i))
+                        .map(|g| crate::keynav::NavItem::SnippetGroup(index(&g.path)))
                         .collect(),
                 );
-                let header = section_blocks.is_empty().then_some(()).map_or(
-                    Some("snippets"),
-                    |_| None,
-                );
                 section_blocks.push((
-                    header,
-                    ungrouped.iter().map(|&i| self.snippet_card(i)).collect(),
+                    Some("groups"),
+                    groups.iter().map(|g| self.snippet_group_card(index(&g.path), g)).collect(),
                 ));
+            }
+            if !snippets.is_empty() || section_blocks.is_empty() {
+                snippet_nav_sections.push(
+                    snippets.iter().map(|&i| crate::keynav::NavItem::Snippet(i)).collect(),
+                );
+                let header = (section_blocks.is_empty()
+                    && self.cur_nav().active_snippet_group.is_none())
+                .then_some("snippets");
+                section_blocks
+                    .push((header, snippets.iter().map(|&i| self.snippet_card(i)).collect()));
             }
         }
 
@@ -608,9 +587,15 @@ self.keynav_ring_content(kb_selected, card_el)
     }
 
     /// Folder card for a snippet group, mirroring the dashboard's
-    /// manual-folder cards: badge + name + count + trailing chevron;
-    /// click (or Enter) drills into the group.
-    fn snippet_group_card(&self, gi: usize, name: &str, count: usize) -> Element<'_, Message> {
+    /// manual-folder cards: badge + name + count + trailing chevron, which
+    /// gives its place to the ⋮ under the pointer; click (or Enter) drills
+    /// into the group, right-click opens its menu.
+    fn snippet_group_card(
+        &self,
+        gi: usize,
+        group: &crate::snippet_tree::SnippetGroupNode,
+    ) -> Element<'_, Message> {
+        let msg = |m: fn(String) -> SnippetMessage| Message::Snippet(m(group.path.clone()));
         let kb_selected = self.kn().selected_in(crate::keynav::FocusZone::Content)
             == Some(crate::keynav::NavItem::SnippetGroup(gi));
         let style = crate::widgets::resolve_host_icon_style(
@@ -625,38 +610,55 @@ self.keynav_ring_content(kb_selected, card_el)
         let icon_box = crate::widgets::host_icon(
             style,
             OryxisColors::t().accent,
-            name,
+            &group.name,
             Some(glyph),
             32.0,
         );
+        let trailing: Element<'_, Message> =
+            if kb_selected || self.snippet_group_shows_menu(&group.path) {
+                crate::widgets::card_kebab_button(
+                    OryxisColors::t().text_muted,
+                    true,
+                    msg(SnippetMessage::ShowSnippetGroupMenu),
+                )
+                .boxed()
+            } else {
+                let chevron = if crate::i18n::is_rtl_layout() {
+                    iced_fonts::lucide::chevron_left()
+                } else {
+                    iced_fonts::lucide::chevron_right()
+                };
+                container(chevron.size(14).color(OryxisColors::t().text_muted))
+                    .center_x(Length::Fixed(22.0))
+                    .center_y(Length::Fixed(22.0))
+                    .boxed()
+            };
         let card_btn = button(
             container(
                 dir_row(vec![
                     icon_box,
                     Space::new().width(8).boxed(),
                     column![
-                        text(name.to_string())
+                        text(group.name.clone())
                             .size(13)
                             .color(OryxisColors::t().text_primary)
                             .wrapping(iced::widget::text::Wrapping::None),
                         Space::new().height(2),
-                        text(crate::i18n::snippet_count(count))
+                        text(crate::i18n::snippet_count(group.count))
                             .size(10)
                             .color(OryxisColors::t().text_muted)
                             .wrapping(iced::widget::text::Wrapping::None),
                     ]
                     .width(Length::Fill)
+                    .clip(true)
                     .boxed(),
-                    iced_fonts::lucide::chevron_right()
-                        .size(14)
-                        .color(OryxisColors::t().text_muted)
-                        .boxed(),
+                    trailing,
                 ])
                 .align_y(iced::Alignment::Center),
             )
-            .padding(Padding { top: 8.0, right: 8.0, bottom: 8.0, left: 2.0 }),
+            .padding(Padding { top: 8.0, right: 4.0, bottom: 8.0, left: 2.0 }),
         )
-        .on_press(Message::Snippet(SnippetMessage::OpenSnippetGroup(name.to_string())))
+        .on_press(msg(SnippetMessage::OpenSnippetGroup))
         .width(Length::Fill)
         .style(move |_, status| {
             let (bg, bc, bw) = match status {
@@ -670,8 +672,12 @@ self.keynav_ring_content(kb_selected, card_el)
                 ..Default::default()
             }
         });
+        let wrapped = MouseArea::new(card_btn)
+            .on_enter(msg(SnippetMessage::SnippetGroupHovered))
+            .on_exit(msg(SnippetMessage::SnippetGroupUnhovered))
+            .on_right_press(msg(SnippetMessage::ShowSnippetGroupMenu));
         let card_el: Element<'_, Message> =
-            container(card_btn).width(Length::Fill).clip(true).boxed();
+            container(wrapped).width(Length::Fill).clip(true).boxed();
         let card_el = self.card_wash(card_el, OryxisColors::t().accent);
         self.keynav_ring_content(kb_selected, card_el)
     }

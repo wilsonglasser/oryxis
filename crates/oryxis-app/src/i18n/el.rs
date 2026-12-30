@@ -1415,7 +1415,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Η εξαγωγή απέτυχε: {error}",
         "cmd_history_file" => "Προσάρτηση εντολών σε αρχείο κειμένου",
         "group" => "Ομάδα",
-        "group_optional_placeholder" => "devops (προαιρετικό)",
+        "group_optional_placeholder" => "devops / mysql (προαιρετικό)",
         "tags" => "Ετικέτες",
         "tags_placeholder" => "prod, web, db (χωρισμένες με κόμμα)",
         "ungrouped" => "Χωρίς ομάδα",
