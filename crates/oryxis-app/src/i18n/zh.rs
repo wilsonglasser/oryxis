@@ -1110,7 +1110,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "导出失败：{error}",
         "cmd_history_file" => "将命令追加到文本文件",
         "group" => "分组",
-        "group_optional_placeholder" => "devops（可选）",
+        "group_optional_placeholder" => "devops / mysql（可选）",
         "tags" => "标签",
         "tags_placeholder" => "prod, web, db（逗号分隔）",
         "ungrouped" => "未分组",

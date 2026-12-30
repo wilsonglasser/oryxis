@@ -125,7 +125,7 @@ pub(crate) enum NavItem {
     /// Snippet card (vault index).
     Snippet(usize),
     /// Snippet group folder card (index into
-    /// `Oryxis::snippet_group_names()`).
+    /// `Oryxis::snippet_group_paths()`).
     SnippetGroup(usize),
     /// Port-forward rule card (vault index).
     PortForward(usize),

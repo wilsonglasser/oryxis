@@ -1419,7 +1419,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Eksport nie powiódł się: {error}",
         "cmd_history_file" => "Dopisuj polecenia do pliku tekstowego",
         "group" => "Grupa",
-        "group_optional_placeholder" => "devops (opcjonalnie)",
+        "group_optional_placeholder" => "devops / mysql (opcjonalnie)",
         "tags" => "Tagi",
         "tags_placeholder" => "prod, web, db (rozdzielone przecinkami)",
         "ungrouped" => "Bez grupy",

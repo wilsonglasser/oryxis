@@ -33,6 +33,8 @@ pub(crate) enum Modal {
     ChainEditor,
     SessionGroupPanel,
     FolderRename,
+    /// Rename a snippet group (`snippet_group_rename`).
+    SnippetGroupRename,
     FolderDelete,
     /// Transient tab rename (terminal or SFTP tab, addressed by `TabRef`).
     TabRename,
@@ -220,6 +222,7 @@ impl Modal {
         Modal::ChainEditor,
         Modal::SessionGroupPanel,
         Modal::FolderRename,
+        Modal::SnippetGroupRename,
         Modal::FolderDelete,
         Modal::TabRename,
         Modal::CarefulPaste,
@@ -284,6 +287,7 @@ impl Modal {
         Modal::ThemePicker,
         Modal::ChainEditor,
         Modal::FolderRename,
+        Modal::SnippetGroupRename,
         Modal::FolderDelete,
         Modal::TabRename,
         Modal::CarefulPaste,
@@ -392,6 +396,7 @@ impl Modal {
             | Modal::ChainEditor
             | Modal::SessionGroupPanel
             | Modal::FolderRename
+            | Modal::SnippetGroupRename
             | Modal::FolderDelete
             | Modal::TabRename
             | Modal::CarefulPaste
@@ -460,6 +465,7 @@ mod tests {
                 | Modal::ChainEditor
                 | Modal::SessionGroupPanel
                 | Modal::FolderRename
+                | Modal::SnippetGroupRename
                 | Modal::FolderDelete
                 | Modal::TabRename
                 | Modal::CarefulPaste
@@ -508,7 +514,7 @@ mod tests {
                 | Modal::HostKeyForm => {}
             }
         }
-        assert_eq!(Modal::ALL.len(), 54, "add the new variant to Modal::ALL");
+        assert_eq!(Modal::ALL.len(), 55, "add the new variant to Modal::ALL");
         // Every Esc-closeable modal must also be a known modal.
         for m in Modal::ESC_ORDER {
             assert!(Modal::ALL.contains(m));

@@ -61,6 +61,8 @@ pub(crate) struct HoverState {
     pub(crate) key_card: Option<usize>,
     pub(crate) identity_card: Option<usize>,
     pub(crate) snippet_card: Option<usize>,
+    /// Snippet group row (sidebar tree) or folder card, by path.
+    pub(crate) snippet_group: Option<String>,
     pub(crate) port_forward_card: Option<usize>,
     /// Network tools result card (the hover-revealed copy action).
     pub(crate) net_tools_card: Option<usize>,
@@ -207,6 +209,10 @@ impl HoverState {
     /// Snippets, from both the full screen and the terminal sidebar.
     pub(crate) fn leave_snippet_card(&mut self, idx: usize) {
         Self::leave(&mut self.snippet_card, idx);
+    }
+
+    pub(crate) fn leave_snippet_group(&mut self, path: String) {
+        Self::leave(&mut self.snippet_group, path);
     }
 
     /// A panel chip lost the hover, named so a crossing between two of

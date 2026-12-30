@@ -379,38 +379,27 @@ impl Oryxis {
 
     /// Content for the folder-rename modal.
     pub(crate) fn build_folder_rename_dialog<'a>(&'a self, input: &'a str) -> Element<'a, Message> {
-        let dialog = container(
-            column![
-                text(crate::i18n::t("rename_folder"))
-                    .size(16)
-                    .color(OryxisColors::t().text_primary)
-                    .width(Length::Fill)
-                    .align_x(dir_align_x()),
-                Space::new().height(12),
-                text_input(crate::i18n::t("folder_name"), input).size(crate::widgets::FIELD_TEXT_SIZE)
-                    .on_input(|v| Message::Tabs(TabsMessage::FolderRenameInput(v)))
-                    .on_submit(Message::Tabs(TabsMessage::ConfirmRenameFolder))
-                    .padding(10)
-                    .width(Length::Fill)
-                    .style(crate::widgets::rounded_input_style).align_x(dir_align_x()),
-                Space::new().height(12),
-                dir_row(vec![
-                    styled_button(crate::i18n::t("save"), Message::Tabs(TabsMessage::ConfirmRenameFolder), OryxisColors::t().accent),
-                    Space::new().width(8).boxed(),
-                    crate::widgets::cancel_button(Message::Tabs(TabsMessage::CancelFolderModal)),
-                ]),
-            ]
-            .width(Length::Fill)
-            .align_x(dir_align_x())
-            .padding(24),
+        rename_dialog(
+            input,
+            "folder-rename",
+            |v| Message::Tabs(TabsMessage::FolderRenameInput(v)),
+            Message::Tabs(TabsMessage::ConfirmRenameFolder),
+            Message::Tabs(TabsMessage::CancelFolderModal),
         )
-        .width(Length::Fixed(360.0))
-        .style(|_| container::Style {
-            background: Some(Background::Color(OryxisColors::t().bg_surface)),
-            border: Border { radius: Radius::from(12.0), color: OryxisColors::t().border, width: 1.0 },
-            ..Default::default()
-        });
-        dialog.boxed()
+    }
+
+    /// Content for the snippet-group rename modal.
+    pub(crate) fn build_snippet_group_rename_dialog<'a>(
+        &'a self,
+        input: &'a str,
+    ) -> Element<'a, Message> {
+        rename_dialog(
+            input,
+            crate::dispatch_snippet_groups::RENAME_INPUT_ID,
+            |v| Message::Snippet(SnippetMessage::SnippetGroupRenameInput(v)),
+            Message::Snippet(SnippetMessage::ConfirmRenameSnippetGroup),
+            Message::Snippet(SnippetMessage::CancelRenameSnippetGroup),
+        )
     }
 
     /// Content for the three-way folder-delete confirmation (keep hosts /
@@ -566,4 +555,47 @@ impl Oryxis {
         });
         dialog.boxed()
     }
+}
+
+/// "Rename folder": one name field, Save and Cancel.
+fn rename_dialog<'a>(
+    input: &'a str,
+    input_id: &'static str,
+    on_input: fn(String) -> Message,
+    save: Message,
+    cancel: Message,
+) -> Element<'a, Message> {
+    container(
+        column![
+            text(crate::i18n::t("rename_folder"))
+                .size(16)
+                .color(OryxisColors::t().text_primary)
+                .width(Length::Fill)
+                .align_x(dir_align_x()),
+            Space::new().height(12),
+            text_input(crate::i18n::t("folder_name"), input).size(crate::widgets::FIELD_TEXT_SIZE)
+                .id(iced::widget::Id::new(input_id))
+                .on_input(on_input)
+                .on_submit(save.clone())
+                .padding(10)
+                .width(Length::Fill)
+                .style(crate::widgets::rounded_input_style).align_x(dir_align_x()),
+            Space::new().height(12),
+            dir_row(vec![
+                styled_button(crate::i18n::t("save"), save, OryxisColors::t().accent),
+                Space::new().width(8).boxed(),
+                crate::widgets::cancel_button(cancel),
+            ]),
+        ]
+        .width(Length::Fill)
+        .align_x(dir_align_x())
+        .padding(24),
+    )
+    .width(Length::Fixed(360.0))
+    .style(|_| container::Style {
+        background: Some(Background::Color(OryxisColors::t().bg_surface)),
+        border: Border { radius: Radius::from(12.0), color: OryxisColors::t().border, width: 1.0 },
+        ..Default::default()
+    })
+    .boxed()
 }

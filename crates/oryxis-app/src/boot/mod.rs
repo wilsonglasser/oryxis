@@ -545,11 +545,6 @@ impl Oryxis {
                 settings_search: String::new(),
                 settings_active_match: 0,
                 renderer_active: None,
-                // Replaced by the vault's own key during
-                // `load_data_from_vault`; empty until then, which is also
-                // what a locked vault shows, and an empty key is never
-                // installed, so nothing is captured before it is known.
-                sidebar_snippet_group: None,
                 pending_perf_mode_toast: false,
                 download_mirror,
                 agent: crate::state::AgentState::default(),

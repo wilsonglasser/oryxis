@@ -76,6 +76,8 @@ impl Oryxis {
             OverlayContent::PluginActions(_) => 230.0,
             // "Remove from snippet bar" + translations on one line.
             OverlayContent::SnippetActions(_) => 260.0,
+            // "Move to group…" + translations on one line.
+            OverlayContent::SnippetGroupActions(_) => 220.0,
             OverlayContent::CloudDiscoverGroupPicker => {
                 let b = self.vaults.cur().cloud_discover.default_group_combo_bounds.get();
                 if b.width > 0.0 { b.width } else { 308.0 }
@@ -96,7 +98,8 @@ impl Oryxis {
                     }
                     // No combo to track: anchored at a kebab or the
                     // cursor, wide enough for a nested path on one line.
-                    crate::state::GroupPickerTarget::MoveHosts => iced::Rectangle::default(),
+                    crate::state::GroupPickerTarget::MoveHosts
+                    | crate::state::GroupPickerTarget::MoveSnippets => iced::Rectangle::default(),
                 };
                 if b.width > 0.0 { b.width } else { 308.0 }
             }
@@ -212,8 +215,10 @@ impl Oryxis {
             OverlayContent::PluginActions(_) => 3.0,
             OverlayContent::SessionGroupActions(_) => 4.0,
             OverlayContent::FolderActions(_) => 4.0 + self.host_transfer_menu_rows(),
-            // Edit, the snippet bar row, Delete.
-            OverlayContent::SnippetActions(_) => 3.0,
+            // Edit, the snippet bar row, Move, Delete.
+            OverlayContent::SnippetActions(_) => 4.0,
+            // New snippet, Rename, Move.
+            OverlayContent::SnippetGroupActions(_) => 3.0,
             // Both counted next to their builders, whose rows are
             // conditional (`split_menu_rows` / `tab_bar_menu_rows`).
             OverlayContent::SplitMenu => self.split_menu_rows(),
@@ -402,6 +407,7 @@ impl Oryxis {
             OverlayContent::PluginActions(id) => self.build_menu_plugin_actions(id),
             OverlayContent::IdentityActions(idx) => self.build_menu_identity_actions(*idx),
             OverlayContent::SnippetActions(idx) => self.build_menu_snippet_actions(*idx),
+            OverlayContent::SnippetGroupActions(path) => self.build_menu_snippet_group_actions(path),
             OverlayContent::PortForwardActions(idx) => self.build_menu_port_forward_actions(*idx),
             OverlayContent::KeychainAdd => self.build_menu_keychain_add(),
             OverlayContent::FolderActions(gid) => self.build_menu_folder_actions(*gid),

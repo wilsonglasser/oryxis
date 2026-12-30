@@ -1409,7 +1409,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Помилка експорту: {error}",
         "cmd_history_file" => "Дописувати команди в текстовий файл",
         "group" => "Група",
-        "group_optional_placeholder" => "devops (необов\u{2019}язково)",
+        "group_optional_placeholder" => "devops / mysql (необов\u{2019}язково)",
         "tags" => "Теги",
         "tags_placeholder" => "prod, web, db (через кому)",
         "ungrouped" => "Без групи",

@@ -21,8 +21,12 @@ pub(crate) enum OverlayContent {
     SessionGroupActions(usize),
     KeyActions(usize),
     IdentityActions(usize),
-    /// Kebab menu on a snippet card. Items: Edit and Delete.
+    /// Kebab menu on a snippet card. Items: Edit, the snippet bar, Move
+    /// to group and Delete.
     SnippetActions(usize),
+    /// Menu of a snippet group, by path: New snippet, Rename, Move to
+    /// group.
+    SnippetGroupActions(String),
     /// Kebab menu on a port-forward rule card. Items: Edit and Delete.
     PortForwardActions(usize),
     KeychainAdd,
@@ -254,6 +258,10 @@ pub(crate) enum GroupPickerTarget {
     /// carries a "Top level" row, and the pick MOVES
     /// `Oryxis::move_hosts_pending` instead of filling a form field.
     MoveHosts,
+    /// "Move to group" from a snippet's or a snippet group's menu: the
+    /// SNIPPET groups, minus the one being moved and what is in it. The
+    /// pick moves `move_snippets_pending`.
+    MoveSnippets,
 }
 
 /// Host editor's startup-command source. `None` runs nothing; `Snippet`

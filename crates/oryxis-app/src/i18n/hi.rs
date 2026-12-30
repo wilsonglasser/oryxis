@@ -1415,7 +1415,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "एक्सपोर्ट विफल: {error}",
         "cmd_history_file" => "कमांड एक टेक्स्ट फ़ाइल में जोड़ते रहें",
         "group" => "ग्रुप",
-        "group_optional_placeholder" => "devops (वैकल्पिक)",
+        "group_optional_placeholder" => "devops / mysql (वैकल्पिक)",
         "tags" => "टैग",
         "tags_placeholder" => "prod, web, db (कॉमा से अलग)",
         "ungrouped" => "बिना ग्रुप",

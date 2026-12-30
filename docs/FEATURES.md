@@ -798,8 +798,13 @@ vulnerability disclosure policy.
 - **Snippets with variables.** `{name}` and `{name:default}` placeholders
   prompt in a small dialog before the send; shell text like `${VAR}` and
   `{print $1}` is deliberately left alone.
-- **Groups, tags and shortcuts.** Grouped folder cards in the vault
-  (nestable to any depth, see below), a tag filter on hosts and snippets,
+- **Groups inside groups.** A snippet's group is a path, written like
+  the host folders (`MySQL / TiDB / Session`), to any depth. The terminal
+  sidebar shows the groups as a tree that folds in place and remembers
+  what was open; the vault shows them as folder cards with the path above.
+  A group's menu adds a snippet in it, renames it or moves it with all it
+  holds. A slash without spaces stays part of the name (`TCP/IP`).
+- **Tags and shortcuts.** A tag filter on hosts and snippets,
   a sidebar toggle that surfaces only snippets tagged like the focused
   host, and a recordable key combo that runs a snippet straight into the
   focused terminal.

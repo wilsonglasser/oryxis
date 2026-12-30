@@ -1411,7 +1411,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "خطا در خروجی گرفتن: {error}",
         "cmd_history_file" => "افزودن فرمان‌ها به فایل متنی",
         "group" => "گروه",
-        "group_optional_placeholder" => "devops (اختیاری)",
+        "group_optional_placeholder" => "devops / mysql (اختیاری)",
         "tags" => "برچسب‌ها",
         "tags_placeholder" => "prod, web, db (با ویرگول جدا کنید)",
         "ungrouped" => "بدون گروه",

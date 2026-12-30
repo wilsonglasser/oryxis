@@ -1409,7 +1409,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "history_export_failed" => "Xuất thất bại: {error}",
         "cmd_history_file" => "Ghi lệnh vào tệp văn bản",
         "group" => "Nhóm",
-        "group_optional_placeholder" => "devops (tùy chọn)",
+        "group_optional_placeholder" => "devops / mysql (tùy chọn)",
         "tags" => "Thẻ",
         "tags_placeholder" => "prod, web, db (phân cách bằng dấu phẩy)",
         "ungrouped" => "Chưa phân nhóm",

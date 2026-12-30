@@ -925,11 +925,17 @@ impl Oryxis {
         // folders are distinguishable; the search matches anywhere in
         // the path, and picking fills the path into the combo (the
         // save side resolves paths first).
-        let mut all_groups: Vec<String> = self
-            .vaults.cur().groups
-            .iter()
-            .filter(|g| g.cloud_query.is_none() && !excluded.contains(&g.id))
-            .map(|g| oryxis_core::models::Group::path_of(&self.vaults.cur().groups, g.id))
+        let paths: Vec<String> = if target == crate::state::GroupPickerTarget::MoveSnippets {
+            self.snippet_move_targets()
+        } else {
+            self.vaults.cur().groups
+                .iter()
+                .filter(|g| g.cloud_query.is_none() && !excluded.contains(&g.id))
+                .map(|g| oryxis_core::models::Group::path_of(&self.vaults.cur().groups, g.id))
+                .collect()
+        };
+        let mut all_groups: Vec<String> = paths
+            .into_iter()
             .filter(|path| {
                 needle.is_empty() || path.to_lowercase().contains(&needle)
             })
@@ -946,6 +952,7 @@ impl Oryxis {
             target,
             crate::state::GroupPickerTarget::MoveHosts
                 | crate::state::GroupPickerTarget::HostEditorParent
+                | crate::state::GroupPickerTarget::MoveSnippets
         );
         if offers_root {
             let root = crate::i18n::t("group_picker_root");

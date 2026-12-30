@@ -440,6 +440,8 @@ pub(crate) fn is_portable_setting(key: &str) -> bool {
         // state, like the pins (they reference its sessions).
         "open_tabs",
         "open_tabs_active",
+        // Which snippet groups are unfolded here.
+        "snippet_groups_open",
         // Files-sidebar folder history: per-host browsing trail, and
         // encrypted under THIS vault's master key, so the verbatim value
         // `list_settings` hands out would arrive in the target vault as

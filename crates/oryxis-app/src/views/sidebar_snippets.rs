@@ -9,6 +9,7 @@ use iced::widget::button::Status as BtnStatus;
 use iced::widget::{button, column, container, scrollable, text, MouseArea, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
+use super::sidebar_hosts_tree::{tree_row_button, INDENT};
 use super::terminal::chat_header_btn;
 use crate::app::{TabsMessage, SnippetMessage, AiMessage, Message, Oryxis};
 use crate::i18n::t;
@@ -266,132 +267,11 @@ impl Oryxis {
         // afterwards), Shift+Enter pastes without the newline.
         // Floating actions stay hover-only (owner call); the ring
         // border alone marks the keyboard selection.
-        // Mirror the vault view's drill-in: at root, group FOLDER ROWS
-        // (click / Enter to open) above the ungrouped snippets; inside
-        // a group, a back row plus that group's snippets. An active
-        // search flattens everything.
-        let searching = !needle.is_empty();
-        let snippet_rows: Vec<usize>;
-        let mut folder_rows: Vec<(String, usize)> = Vec::new();
-        if let Some(open) = self.sidebar_snippet_group.clone().filter(|_| !searching) {
-            // Back row first (recorded, so Enter on it goes up).
-            let back = button(
-                container(
-                    dir_row(vec![
-                        iced_fonts::lucide::arrow_left()
-                            .size(13)
-                            .color(c.accent)
-                            .boxed(),
-                        Space::new().width(8).boxed(),
-                        iced_fonts::lucide::folder().size(13).color(c.accent).boxed(),
-                        Space::new().width(6).boxed(),
-                        text(open.clone()).size(12).color(c.text_primary).boxed(),
-                    ])
-                    .align_y(iced::Alignment::Center),
-                )
-                .padding(Padding { top: 6.0, right: 10.0, bottom: 6.0, left: 10.0 })
-                .width(Length::Fill),
-            )
-            .on_press(Message::Snippet(SnippetMessage::CloseSidebarSnippetGroup))
-            .width(Length::Fill)
-            .style(|_, status| {
-                let bg = match status {
-                    BtnStatus::Hovered | BtnStatus::Pressed => OryxisColors::t().bg_hover,
-                    _ => Color::TRANSPARENT,
-                };
-                button::Style {
-                    background: Some(Background::Color(bg)),
-                    border: Border { radius: Radius::from(8.0), ..Default::default() },
-                    ..Default::default()
-                }
-            });
-            list = list.push(self.sidebar_nav_slot(
-                crate::keynav::SidebarRow::button(Message::Snippet(SnippetMessage::CloseSidebarSnippetGroup)),
-                stab,
-                8.0,
-                back.boxed(),
-            ));
-            snippet_rows = visible
-                .iter()
-                .copied()
-                .filter(|&i| {
-                    self.vaults.cur().snippets[i]
-                        .group
-                        .as_ref()
-                        .is_some_and(|g| g.eq_ignore_ascii_case(&open))
-                })
-                .collect();
-        } else if searching {
-            snippet_rows = visible.clone();
-        } else {
-            for name in self.snippet_group_names() {
-                let count = visible
-                    .iter()
-                    .filter(|&&i| {
-                        self.vaults.cur().snippets[i]
-                            .group
-                            .as_ref()
-                            .is_some_and(|g| g.eq_ignore_ascii_case(&name))
-                    })
-                    .count();
-                if count > 0 {
-                    folder_rows.push((name, count));
-                }
-            }
-            snippet_rows = visible
-                .iter()
-                .copied()
-                .filter(|&i| self.vaults.cur().snippets[i].group.is_none())
-                .collect();
-        }
-        for (name, count) in folder_rows {
-            let folder = button(
-                container(
-                    dir_row(vec![
-                        iced_fonts::lucide::folder().size(14).color(c.accent).boxed(),
-                        Space::new().width(8).boxed(),
-                        column![
-                            text(name.clone()).size(13).color(c.text_primary),
-                            text(crate::i18n::snippet_count(count))
-                                .size(10)
-                                .color(c.text_muted),
-                        ]
-                        .spacing(2)
-                        .width(Length::Fill)
-                        .boxed(),
-                        iced_fonts::lucide::chevron_right()
-                            .size(13)
-                            .color(c.text_muted)
-                            .boxed(),
-                    ])
-                    .align_y(iced::Alignment::Center),
-                )
-                .padding(Padding { top: 8.0, right: 10.0, bottom: 8.0, left: 10.0 })
-                .width(Length::Fill),
-            )
-            .on_press(Message::Snippet(SnippetMessage::OpenSidebarSnippetGroup(name.clone())))
-            .width(Length::Fill)
-            .style(|_, status| {
-                let bg = match status {
-                    BtnStatus::Hovered | BtnStatus::Pressed => OryxisColors::t().bg_hover,
-                    _ => OryxisColors::t().bg_surface,
-                };
-                button::Style {
-                    background: Some(Background::Color(bg)),
-                    border: Border { radius: Radius::from(8.0), ..Default::default() },
-                    ..Default::default()
-                }
-            });
-            list = list.push(self.sidebar_nav_slot(
-                // A group card is list body: the arrow hover-entry may
-                // land here (folders-only frames have no snippet rows).
-                crate::keynav::SidebarRow::list_button(Message::Snippet(SnippetMessage::OpenSidebarSnippetGroup(name))),
-                stab,
-                8.0,
-                folder.boxed(),
-            ));
-        }
-        let any_rows = !snippet_rows.is_empty();
+        // The groups fold in place (issue #348), like the Hosts tree:
+        // inside each, the groups first, then its snippets; the ungrouped
+        // snippets close the list. A search or the tag filter leaves out
+        // the groups with no match, and a search shows the rest unfolded.
+        let tree = crate::snippet_tree::SnippetGroupNode::build(&self.vaults.cur().snippets, &visible);
         // The focused pane's saved host, for the install-script hint
         // (issue #147): quick-connect and local panes have no install
         // memory, so their rows show the plain category marker.
@@ -402,31 +282,12 @@ impl Oryxis {
                 crate::state::PaneOrigin::Host(id) => Some(id),
                 _ => None,
             });
-        for idx in snippet_rows {
-            let snip = &self.vaults.cur().snippets[idx];
-            let row = snippet_row(
-                idx,
-                &snip.label,
-                self.snippet_card_preview(snip),
-                crate::views::snippet_steps::actions_badge(snip),
-                self.cur_nav().hover.snippet_card == Some(idx),
-                snip.install.then(|| {
-                    install_host
-                        .and_then(|h| self.vaults.cur().install_runs.get(&(h, snip.id)).copied())
-                }),
-            );
-            list = list.push(self.sidebar_nav_slot(
-                crate::keynav::SidebarRow::item(
-                    Message::Snippet(SnippetMessage::RunSnippet(idx)),
-                    Message::Snippet(SnippetMessage::PasteSnippet(idx)),
-                    Message::Snippet(SnippetMessage::RequestDeleteSnippet(idx)),
-                ),
-                stab,
-                8.0,
-                row,
-            ));
+        let mut rows: Vec<Element<'_, Message>> = Vec::new();
+        self.snippet_tree_rows(&mut rows, &tree, 0, !needle.is_empty(), install_host);
+        for row in rows {
+            list = list.push(row);
         }
-        if visible.is_empty() || (searching && !any_rows) {
+        if visible.is_empty() {
             list = list.push(sidebar_placeholder(t("no_matches")));
         }
 
@@ -508,6 +369,137 @@ impl Oryxis {
             stack = stack.push(backdrop).push(positioned.boxed());
         }
         stack.boxed()
+    }
+
+    /// The rows of `node`'s groups, each followed by what it holds while
+    /// unfolded, then `node`'s own snippets. Strictly in display order:
+    /// the keynav layer records a row the moment it is built.
+    fn snippet_tree_rows<'a>(
+        &'a self,
+        rows: &mut Vec<Element<'a, Message>>,
+        node: &crate::snippet_tree::SnippetGroupNode,
+        depth: usize,
+        searching: bool,
+        install_host: Option<uuid::Uuid>,
+    ) {
+        for group in &node.groups {
+            let unfolded = searching
+                || self
+                    .vaults.cur().snippet_groups_open
+                    .contains(&crate::snippet_tree::group_key(&group.path));
+            rows.push(self.snippet_group_row(group, depth, unfolded, searching));
+            if unfolded {
+                self.snippet_tree_rows(rows, group, depth + 1, searching, install_host);
+            }
+        }
+        for &idx in &node.snippets {
+            let snip = &self.vaults.cur().snippets[idx];
+            let menu = Message::Snippet(SnippetMessage::ShowSnippetMenu(idx));
+            let row = snippet_row(
+                idx,
+                &snip.label,
+                self.snippet_card_preview(snip),
+                crate::views::snippet_steps::actions_badge(snip),
+                self.cur_nav().hover.snippet_card == Some(idx),
+                snip.install.then(|| {
+                    install_host
+                        .and_then(|h| self.vaults.cur().install_runs.get(&(h, snip.id)).copied())
+                }),
+            );
+            // The ring hugs the card, so the indent stays outside it.
+            let row = self.sidebar_nav_slot(
+                crate::keynav::SidebarRow::item(
+                    Message::Snippet(SnippetMessage::RunSnippet(idx)),
+                    Message::Snippet(SnippetMessage::PasteSnippet(idx)),
+                    Message::Snippet(SnippetMessage::RequestDeleteSnippet(idx)),
+                )
+                .with_menu(menu),
+                crate::state::TerminalSidebarTab::Snippets,
+                8.0,
+                row,
+            );
+            rows.push(
+                dir_row(vec![
+                    Space::new().width(depth as f32 * INDENT).boxed(),
+                    container(row).width(Length::Fill).boxed(),
+                ])
+                .boxed(),
+            );
+        }
+    }
+
+    /// One group of the tree: chevron, folder, name and how many snippets
+    /// it holds. A click (or Enter, or Left / Right) folds it; right-click,
+    /// the Menu key or the ⋮ that takes the count's place under the
+    /// pointer opens its menu.
+    fn snippet_group_row<'a>(
+        &'a self,
+        group: &crate::snippet_tree::SnippetGroupNode,
+        depth: usize,
+        unfolded: bool,
+        searching: bool,
+    ) -> Element<'a, Message> {
+        let c = OryxisColors::t();
+        let msg = |m: fn(String) -> SnippetMessage| Message::Snippet(m(group.path.clone()));
+        let toggle = msg(SnippetMessage::ToggleSnippetGroup);
+        let menu = msg(SnippetMessage::ShowSnippetGroupMenu);
+        let chevron = if unfolded {
+            iced_fonts::lucide::chevron_down()
+        } else if crate::i18n::is_rtl_layout() {
+            iced_fonts::lucide::chevron_left()
+        } else {
+            iced_fonts::lucide::chevron_right()
+        };
+        let folder =
+            if unfolded { iced_fonts::lucide::folder_open() } else { iced_fonts::lucide::folder() };
+        let trailing: Element<'a, Message> = if self.snippet_group_shows_menu(&group.path) {
+            crate::widgets::card_kebab_button(c.text_muted, true, menu.clone()).boxed()
+        } else {
+            text(group.count.to_string()).size(11).color(c.text_muted).boxed()
+        };
+        let items: Vec<Element<'a, Message>> = vec![
+            Space::new().width(depth as f32 * INDENT).boxed(),
+            chevron.size(12).color(c.text_muted).boxed(),
+            Space::new().width(4).boxed(),
+            folder.size(14).color(c.accent).boxed(),
+            Space::new().width(6).boxed(),
+            container(
+                text(group.name.clone())
+                    .size(13)
+                    .color(c.text_primary)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .width(Length::Fill)
+            .clip(true)
+            .boxed(),
+            // One size for both, so the row does not move under the pointer.
+            container(trailing)
+                .center_x(Length::Fixed(28.0))
+                .center_y(Length::Fixed(22.0))
+                .boxed(),
+        ];
+        let row = MouseArea::new(tree_row_button(items, toggle.clone()))
+            .on_enter(msg(SnippetMessage::SnippetGroupHovered))
+            .on_exit(msg(SnippetMessage::SnippetGroupUnhovered))
+            .on_right_press(menu.clone())
+            .boxed();
+        // Group rows are list body: the arrow hover-entry may land here
+        // (folders-only frames have no snippet rows).
+        let mut nav = crate::keynav::SidebarRow::list_button(toggle.clone()).with_menu(menu);
+        if !searching {
+            nav = nav.with_fold(unfolded, toggle);
+        }
+        self.sidebar_nav_slot(nav, crate::state::TerminalSidebarTab::Snippets, 6.0, row)
+    }
+
+    /// Whether a group shows its ⋮: under the pointer, or while its
+    /// menu is open. Shared with the vault's folder card.
+    pub(crate) fn snippet_group_shows_menu(&self, path: &str) -> bool {
+        self.cur_nav().hover.snippet_group.as_deref() == Some(path)
+            || matches!(
+                self.cur_overlay().map(|o| &o.content),
+                Some(crate::state::OverlayContent::SnippetGroupActions(p)) if p == path
+            )
     }
 
     /// Compact New / Edit snippet form rendered inline in the Snippets
@@ -793,5 +785,6 @@ fn snippet_row<'a>(
     MouseArea::new(row_el)
         .on_enter(Message::Tabs(TabsMessage::SnippetCardHovered(idx)))
         .on_exit(Message::Tabs(TabsMessage::SnippetCardUnhovered(idx)))
+        .on_right_press(Message::Snippet(SnippetMessage::ShowSnippetMenu(idx)))
         .boxed()
 }

@@ -49,21 +49,15 @@ impl Oryxis {
         Some(tags.iter().map(|t| t.to_lowercase()).collect())
     }
 
-    /// Distinct snippet group names in display order (first spelling
-    /// wins, sorted case-insensitively). Shared by the vault view's
-    /// folder cards and the keyboard router so `NavItem::SnippetGroup`
-    /// indices resolve to the same group either way.
-    pub(crate) fn snippet_group_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for snip in &self.vaults.cur().snippets {
-            if let Some(g) = &snip.group
-                && !names.iter().any(|x| x.eq_ignore_ascii_case(g))
-            {
-                names.push(g.clone());
-            }
-        }
-        names.sort_by_key(|s| s.to_lowercase());
-        names
+    /// Every snippet group's path in display order, a group before the
+    /// ones inside it (first spelling wins, names sorted
+    /// case-insensitively). Shared by the vault view's folder cards and
+    /// the keyboard router so `NavItem::SnippetGroup` indices resolve to
+    /// the same group either way.
+    pub(crate) fn snippet_group_paths(&self) -> Vec<String> {
+        let snippets = &self.vaults.cur().snippets;
+        let all: Vec<usize> = (0..snippets.len()).collect();
+        crate::snippet_tree::SnippetGroupNode::build(snippets, &all).paths()
     }
 
     /// Distinct snippet tags, for the vault tag-filter dropdown.
@@ -276,20 +270,11 @@ impl Oryxis {
             .insert((host_id, snippet_id), chrono::Utc::now());
     }
 
-    /// Rebuild the Group combo options from the distinct snippet
-    /// groups (first spelling wins, sorted), mirroring the host
-    /// editor's `editor_parent_combo` reset. Called when either
-    /// snippet editor opens.
+    /// Rebuild the Group combo options from the snippet groups' paths,
+    /// mirroring the host editor's `editor_parent_combo` reset. Called
+    /// when either snippet editor opens.
     fn reset_snippet_group_combo(&mut self) {
-        let mut labels: Vec<String> = Vec::new();
-        for snip in &self.vaults.cur().snippets {
-            if let Some(g) = &snip.group
-                && !labels.iter().any(|x| x.eq_ignore_ascii_case(g))
-            {
-                labels.push(g.clone());
-            }
-        }
-        labels.sort_by_key(|s| s.to_lowercase());
+        let labels = self.snippet_group_paths();
         // The live selection travels through the widget's `selection`
         // argument at view time (sidebar_snippets.rs / snippets.rs);
         // post-refactor the State only carries the options.
@@ -427,6 +412,8 @@ impl Oryxis {
             }
             SnippetMessage::OpenSnippetGroup(name) => {
                 self.nav.active_snippet_group = Some(name);
+                // The clicked card goes away without a leave event.
+                self.nav.hover.snippet_group = None;
                 self.nav.snippet_search.clear();
                 self.keynav.focus = None;
             }
@@ -434,15 +421,22 @@ impl Oryxis {
                 self.nav.active_snippet_group = None;
                 self.keynav.focus = None;
             }
-            SnippetMessage::OpenSidebarSnippetGroup(name) => {
-                self.sidebar_snippet_group = Some(name);
-                // The row list is about to change shape; land the ring
-                // back at the top on the next engage.
-                self.keynav.sidebar_selected = None;
+            SnippetMessage::NewSnippetInGroup(path) => {
+                let task = self.handle_snippets(SnippetMessage::ShowSnippetPanel);
+                self.vaults.cur_mut().snippet_form.group = path;
+                return task;
             }
-            SnippetMessage::CloseSidebarSnippetGroup => {
-                self.sidebar_snippet_group = None;
-                self.keynav.sidebar_selected = None;
+            m @ (SnippetMessage::ToggleSnippetGroup(_)
+            | SnippetMessage::SnippetGroupHovered(_)
+            | SnippetMessage::SnippetGroupUnhovered(_)
+            | SnippetMessage::ShowSnippetGroupMenu(_)
+            | SnippetMessage::StartRenameSnippetGroup(_)
+            | SnippetMessage::SnippetGroupRenameInput(_)
+            | SnippetMessage::ConfirmRenameSnippetGroup
+            | SnippetMessage::CancelRenameSnippetGroup
+            | SnippetMessage::MoveSnippetPick(_)
+            | SnippetMessage::MoveSnippetGroupPick(_)) => {
+                return self.handle_snippet_groups(m);
             }
             SnippetMessage::ShowSnippetMenu(idx) => {
                 use crate::state::{OverlayContent, OverlayState};
@@ -504,10 +498,9 @@ impl Oryxis {
                 };
                 snip.label = self.vaults.cur().snippet_form.label.clone();
                 snip.set_actions(steps);
-                snip.group = {
-                    let g = self.vaults.cur().snippet_form.group.trim();
-                    (!g.is_empty()).then(|| g.to_string())
-                };
+                let old_group = snip.group.take();
+                snip.group =
+                    oryxis_core::models::normalize_snippet_group(&self.vaults.cur().snippet_form.group);
                 snip.tags = crate::util::parse_tags(&self.vaults.cur().snippet_form.tags_input);
                 snip.hotkey = self.vaults.cur().snippet_form.hotkey.map(|b| b.serialize());
                 snip.install = self.vaults.cur().snippet_form.install;
@@ -522,6 +515,9 @@ impl Oryxis {
                             self.vaults.cur_mut().panels.snippet_panel = false;
                             self.vaults.cur_mut().snippet_form.error = None;
                             self.load_data_from_vault();
+                            if snip.group != old_group {
+                                self.snippet_groups_changed(snip.group.as_deref());
+                            }
                         }
                         Err(e) => self.vaults.cur_mut().snippet_form.error = Some(e.to_string()),
                     }
@@ -544,6 +540,7 @@ impl Oryxis {
                         let _ = vault.delete_snippet(&id);
                         self.vaults.cur_mut().panels.snippet_panel = false;
                         self.load_data_from_vault();
+                        self.snippet_groups_changed(None);
                     }
                 }
             }

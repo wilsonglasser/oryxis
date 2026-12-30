@@ -33,7 +33,7 @@ struct TreeSubtreeCounts {
 
 /// Indent per tree level, applied on the leading edge (via `dir_row`,
 /// so it mirrors under RTL).
-const INDENT: f32 = 14.0;
+pub(crate) const INDENT: f32 = 14.0;
 
 impl Oryxis {
     pub(crate) fn hosts_tree_tab_content(&self) -> Element<'_, Message> {
@@ -874,7 +874,7 @@ impl Oryxis {
 
 /// Shared row chrome: full-width flat button with hover / press
 /// feedback (the button-feedback convention; no flat rows).
-fn tree_row_button<'a>(
+pub(crate) fn tree_row_button<'a>(
     items: Vec<Element<'a, Message>>,
     msg: Message,
 ) -> Element<'a, Message> {

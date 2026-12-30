@@ -13,7 +13,8 @@ pub struct Snippet {
     /// Optional free-form group name (snippet "folder"). Name-based on
     /// purpose: it rides sync and portable export as plain data with
     /// no new entity type, and the UIs derive the section list from
-    /// the snippets themselves.
+    /// the snippets themselves. A group inside another is its path,
+    /// `MySQL / TiDB` (see [`super::snippet_group`]).
     #[serde(default)]
     pub group: Option<String>,
     /// Optional custom hotkey that runs this snippet in a focused

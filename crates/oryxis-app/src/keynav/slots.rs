@@ -86,6 +86,10 @@ pub(crate) struct SidebarRow {
     /// header's row count varies per tab (Chat records Reset before
     /// Close), so an index guess lands wrong; walking onto it is fine.
     pub(crate) chrome: bool,
+    /// A tree row that folds: whether it is unfolded, and the message
+    /// that flips it. Right unfolds and Left folds (mirrored under RTL);
+    /// the key that has nothing to flip moves the ring as on any row.
+    pub(crate) fold: Option<(bool, Message)>,
 }
 
 impl SidebarRow {
@@ -100,6 +104,7 @@ impl SidebarRow {
             list: true,
             anchor: false,
             chrome: false,
+            fold: None,
         }
     }
 
@@ -113,6 +118,7 @@ impl SidebarRow {
             list: false,
             anchor: false,
             chrome: false,
+            fold: None,
         }
     }
 
@@ -128,6 +134,7 @@ impl SidebarRow {
             list: true,
             anchor: false,
             chrome: false,
+            fold: None,
         }
     }
 
@@ -141,6 +148,7 @@ impl SidebarRow {
             list: false,
             anchor: false,
             chrome: false,
+            fold: None,
         }
     }
 
@@ -154,6 +162,7 @@ impl SidebarRow {
             list: false,
             anchor: false,
             chrome: false,
+            fold: None,
         }
     }
 
@@ -177,6 +186,12 @@ impl SidebarRow {
     /// arrow hover-entry's preferred landing spot.
     pub(crate) fn with_anchor(mut self, anchor: bool) -> Self {
         self.anchor = anchor;
+        self
+    }
+
+    /// Mark this row as a tree node Left / Right fold and unfold.
+    pub(crate) fn with_fold(mut self, unfolded: bool, toggle: Message) -> Self {
+        self.fold = Some((unfolded, toggle));
         self
     }
 
