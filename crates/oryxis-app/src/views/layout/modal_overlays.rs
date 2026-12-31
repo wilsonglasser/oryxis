@@ -92,11 +92,28 @@ impl Oryxis {
         // beneath it and avoids the modal looking sparse when
         // the user happens to pick zero EC2 hosts.
         let transport_section: Element<'_, Message> = {
-            let transport_options = vec![
-                TransportKind::Ssh,
-                TransportKind::InstanceConnect,
-                TransportKind::Ssm,
-            ];
+            let is_aws = self
+                .vaults
+                .cur()
+                .cloud_discover
+                .profile_id
+                .and_then(|pid| {
+                    self.vaults
+                        .cur()
+                        .cloud_profiles
+                        .iter()
+                        .find(|p| p.id == pid)
+                })
+                .is_none_or(|p| p.provider.eq_ignore_ascii_case("aws"));
+            let transport_options = if is_aws {
+                vec![
+                    TransportKind::Ssh,
+                    TransportKind::InstanceConnect,
+                    TransportKind::Ssm,
+                ]
+            } else {
+                vec![TransportKind::Ssh]
+            };
             let transport_pick = iced::widget::pick_list(
                 Some(self.vaults.cur().cloud_discover.default_transport),
                 transport_options.clone(),
