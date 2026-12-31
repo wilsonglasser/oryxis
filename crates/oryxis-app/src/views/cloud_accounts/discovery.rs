@@ -188,9 +188,7 @@ impl Oryxis {
         // Footer: action buttons. Disabled / enabled depending on what
         // the current state allows. We re-render every frame so the
         // selection counter stays live.
-        let import_count = self.vaults.cur().cloud_discover.selected_ec2.len()
-            + self.vaults.cur().cloud_discover.selected_ecs.len()
-            + self.vaults.cur().cloud_discover.selected_k8s.len();
+        let import_count = self.vaults.cur().cloud_discover.selected_count();
         let can_import = matches!(
             self.vaults.cur().cloud_discover.state,
             CloudDiscoverState::Loaded(_)

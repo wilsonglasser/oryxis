@@ -17,9 +17,7 @@ impl Oryxis {
                 // user gets a chance to set the target group (and the
                 // transport, when EC2 hosts are part of the batch).
                 // Empty selection short-circuits.
-                if self.vaults.cur().cloud_discover.selected_ec2.is_empty()
-                    && self.vaults.cur().cloud_discover.selected_ecs.is_empty()
-                {
+                if self.vaults.cur().cloud_discover.selected_count() == 0 {
                     return Ok(Task::none());
                 }
                 self.vaults.cur_mut().cloud_import_confirm_visible = true;
