@@ -73,6 +73,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Sync over the relay: a pairing code typed wrong can be typed again right away.
 - Cloud accounts other than AWS (Azure, Google Cloud, Alibaba Cloud, Tencent Cloud): the import and the host editor offer SSH only, and a host without a known login name no longer gets `ec2-user`. Refreshing the account clears an `ec2-user` it had filled in (#352, by @zepinos).
 - A transport picked for an AWS import (SSM, Instance Connect) no longer carries over to the next account when that one cannot use it.
+- Cloud import: with only Kubernetes workloads ticked, Import does its job instead of nothing.
 
 ### Security
 Found and reported by @salihgencer, who also wrote most of the fixes (GHSA-m987-5gpp-5jhv).

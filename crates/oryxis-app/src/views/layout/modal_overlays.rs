@@ -17,19 +17,11 @@ impl Oryxis {
         resize_overlay: Option<Element<'a, Message>>,
     ) -> Element<'a, Message> {
         use oryxis_core::models::cloud::TransportKind;
-        let n_ec2 = self.vaults.cur().cloud_discover.selected_ec2.len();
-        let n_ecs = self.vaults.cur().cloud_discover.selected_ecs.len();
         let provider = self.vaults.cur().cloud_discover.profile_id.and_then(|id| {
             crate::cloud_vm::provider_of(&self.vaults.cur().cloud_profiles, id)
         });
         let vm_label = crate::cloud_vm::family_label(provider);
-        let summary = if n_ec2 > 0 && n_ecs > 0 {
-            format!("{} {} + {} ECS", n_ec2, vm_label, n_ecs)
-        } else if n_ec2 > 0 {
-            format!("{} {}", n_ec2, vm_label)
-        } else {
-            format!("{} ECS", n_ecs)
-        };
+        let summary = self.vaults.cur().cloud_discover.selection_summary(vm_label);
 
         // Keyboard rows in visual order: the group input (Enter
         // focuses it), the transport picker (Left/Right cycle),
@@ -89,13 +81,16 @@ impl Oryxis {
             }
         });
 
-        // Transport picker is always rendered. For ECS-only
+        // Transport picker, left out when only Kubernetes workloads
+        // are picked: they have no host to reach. For ECS-only
         // imports the value is ignored on save (dynamic groups
         // always run ECS Exec), but keeping the row in place
         // preserves the row geometry + the explanatory hint
         // beneath it and avoids the modal looking sparse when
         // the user happens to pick zero EC2 hosts.
-        let transport_section: Element<'_, Message> = {
+        let transport_section: Element<'_, Message> = if self.vaults.cur().cloud_discover.only_k8s() {
+            Space::new().boxed()
+        } else {
             let transport_options = crate::cloud_vm::transports(provider);
             let transport_pick = iced::widget::pick_list(
                 Some(self.vaults.cur().cloud_discover.default_transport),
@@ -139,10 +134,6 @@ impl Oryxis {
                 Space::new().height(16),
             ].boxed()
         };
-        // Silence the now-unused n_ec2 binding; kept by name so
-        // the summary text above can read it without re-querying.
-        let _ = n_ec2;
-
         let dialog_content = container(
             column![
                 text(crate::i18n::t("cloud_import_confirm_title"))

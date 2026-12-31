@@ -89,3 +89,73 @@ impl Default for CloudDiscoverUi {
         }
     }
 }
+
+impl CloudDiscoverUi {
+    /// How many resources are ticked, of every kind. The Import button
+    /// and the import itself read this one, so a kind the button counts
+    /// is a kind the import takes.
+    pub(crate) fn selected_count(&self) -> usize {
+        self.selected_ec2.len() + self.selected_ecs.len() + self.selected_k8s.len()
+    }
+
+    /// Whether the ticked resources are all Kubernetes workloads.
+    pub(crate) fn only_k8s(&self) -> bool {
+        !self.selected_k8s.is_empty() && self.selected_count() == self.selected_k8s.len()
+    }
+
+    /// What the confirmation says is about to be imported ("2 EC2 + 1
+    /// ECS"), each kind that has something ticked. `vm_label` is the
+    /// provider's name for its VMs.
+    pub(crate) fn selection_summary(&self, vm_label: &str) -> String {
+        [
+            (self.selected_ec2.len(), vm_label),
+            (self.selected_ecs.len(), "ECS"),
+            (self.selected_k8s.len(), "Kubernetes"),
+        ]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, label)| format!("{n} {label}"))
+        .collect::<Vec<_>>()
+        .join(" + ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picked(ec2: &[&str], ecs: &[&str], k8s: &[&str]) -> CloudDiscoverUi {
+        let set = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect();
+        CloudDiscoverUi {
+            selected_ec2: set(ec2),
+            selected_ecs: set(ecs),
+            selected_k8s: set(k8s),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn kubernetes_workloads_alone_are_a_selection() {
+        let ui = picked(&[], &[], &["default/Deployment/web"]);
+        assert_eq!(ui.selected_count(), 1);
+        assert!(ui.only_k8s());
+        assert_eq!(ui.selection_summary("Instances"), "1 Kubernetes");
+    }
+
+    #[test]
+    fn the_summary_names_every_kind_that_was_picked() {
+        let ui = picked(&["i-1", "i-2"], &["c/s/web"], &["default/Deployment/web"]);
+        assert_eq!(ui.selected_count(), 4);
+        assert!(!ui.only_k8s());
+        assert_eq!(ui.selection_summary("EC2"), "2 EC2 + 1 ECS + 1 Kubernetes");
+        assert_eq!(picked(&["i-1"], &[], &[]).selection_summary("EC2"), "1 EC2");
+        assert_eq!(picked(&[], &["c/s/web"], &[]).selection_summary("EC2"), "1 ECS");
+    }
+
+    #[test]
+    fn nothing_picked_imports_nothing() {
+        let ui = picked(&[], &[], &[]);
+        assert_eq!(ui.selected_count(), 0);
+        assert!(!ui.only_k8s());
+    }
+}
