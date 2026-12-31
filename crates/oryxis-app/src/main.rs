@@ -21,6 +21,7 @@ mod jumplist;
 mod color_picker;
 mod chat_persist;
 mod cli;
+mod cloud_vm;
 mod command_capture;
 mod connect_methods;
 mod deep_link;

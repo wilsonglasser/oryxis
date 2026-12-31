@@ -19,10 +19,14 @@ impl Oryxis {
         use oryxis_core::models::cloud::TransportKind;
         let n_ec2 = self.vaults.cur().cloud_discover.selected_ec2.len();
         let n_ecs = self.vaults.cur().cloud_discover.selected_ecs.len();
+        let provider = self.vaults.cur().cloud_discover.profile_id.and_then(|id| {
+            crate::cloud_vm::provider_of(&self.vaults.cur().cloud_profiles, id)
+        });
+        let vm_label = crate::cloud_vm::family_label(provider);
         let summary = if n_ec2 > 0 && n_ecs > 0 {
-            format!("{} EC2 + {} ECS", n_ec2, n_ecs)
+            format!("{} {} + {} ECS", n_ec2, vm_label, n_ecs)
         } else if n_ec2 > 0 {
-            format!("{} EC2", n_ec2)
+            format!("{} {}", n_ec2, vm_label)
         } else {
             format!("{} ECS", n_ecs)
         };
@@ -92,28 +96,7 @@ impl Oryxis {
         // beneath it and avoids the modal looking sparse when
         // the user happens to pick zero EC2 hosts.
         let transport_section: Element<'_, Message> = {
-            let is_aws = self
-                .vaults
-                .cur()
-                .cloud_discover
-                .profile_id
-                .and_then(|pid| {
-                    self.vaults
-                        .cur()
-                        .cloud_profiles
-                        .iter()
-                        .find(|p| p.id == pid)
-                })
-                .is_none_or(|p| p.provider.eq_ignore_ascii_case("aws"));
-            let transport_options = if is_aws {
-                vec![
-                    TransportKind::Ssh,
-                    TransportKind::InstanceConnect,
-                    TransportKind::Ssm,
-                ]
-            } else {
-                vec![TransportKind::Ssh]
-            };
+            let transport_options = crate::cloud_vm::transports(provider);
             let transport_pick = iced::widget::pick_list(
                 Some(self.vaults.cur().cloud_discover.default_transport),
                 transport_options.clone(),

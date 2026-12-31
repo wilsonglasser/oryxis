@@ -32,6 +32,15 @@ impl Oryxis {
                 self.vaults.cur_mut().cloud_discover.selected_k8s.clear();
                 self.vaults.cur_mut().cloud_discover.filter.clear();
                 self.vaults.cur_mut().cloud_discover.state = CloudDiscoverState::Idle;
+                let picked = self.vaults.cur().cloud_discover.default_transport;
+                self.vaults.cur_mut().cloud_discover.default_transport =
+                    crate::cloud_vm::transport_or_ssh(
+                        crate::cloud_vm::provider_of(
+                            &self.vaults.cur().cloud_profiles,
+                            profile_id,
+                        ),
+                        picked,
+                    );
                 // Default the input to the profile's own label so the
                 // most common case (one folder per profile) requires
                 // zero typing. The user can clear or change before

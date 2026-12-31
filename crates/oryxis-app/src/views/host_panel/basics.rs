@@ -328,36 +328,16 @@ impl Oryxis {
         let cloud_transport_row: Option<Element<'_, Message>> =
             self.vaults.cur().editor_form.cloud_transport.map(|current| {
                 use oryxis_core::models::cloud::TransportKind;
-                let is_aws = self
-                    .vaults
-                    .cur()
+                let vault = self.vaults.cur();
+                let provider = vault
                     .editor_form
                     .editing_id
-                    .and_then(|id| {
-                        self.vaults
-                            .cur()
-                            .connections
-                            .iter()
-                            .find(|c| c.id == id)
-                            .and_then(|c| c.cloud_ref.as_ref())
-                    })
+                    .and_then(|id| vault.connections.iter().find(|c| c.id == id))
+                    .and_then(|c| c.cloud_ref.as_ref())
                     .and_then(|cr| {
-                        self.vaults
-                            .cur()
-                            .cloud_profiles
-                            .iter()
-                            .find(|p| p.id == cr.profile_id)
-                    })
-                    .is_none_or(|p| p.provider.eq_ignore_ascii_case("aws"));
-                let options = if is_aws {
-                    vec![
-                        TransportKind::Ssh,
-                        TransportKind::InstanceConnect,
-                        TransportKind::Ssm,
-                    ]
-                } else {
-                    vec![TransportKind::Ssh]
-                };
+                        crate::cloud_vm::provider_of(&vault.cloud_profiles, cr.profile_id)
+                    });
+                let options = crate::cloud_vm::transports(provider);
                 // Focusable select: Tab reaches it, Enter/Space open it,
                 // the widget owns arrows/Esc while focused (fork support).
                 let picker = self.panel_nav_slot(
