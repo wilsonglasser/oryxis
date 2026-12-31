@@ -132,17 +132,19 @@ impl Oryxis {
                             .unwrap_or_default();
 
                         let mut conn = Connection::new(label, hostname);
-                        // Fall back to `ec2-user` when the discovery
-                        // result didn't infer a username, it's the
-                        // default on Amazon Linux 2 / 2023 (the most
-                        // common AMI family) and Instance Connect
-                        // assumes it. Bitnami / Ubuntu users will
-                        // need to edit, but that's a smaller hassle
-                        // than landing with an empty field.
-                        conn.username = e
-                            .default_username
-                            .clone()
-                            .or_else(|| Some("ec2-user".to_string()));
+                        // Fall back to `ec2-user` only for AWS EC2 when the
+                        // discovery result didn't infer a username (Amazon
+                        // Linux 2 / 2023 default, assumed by Instance
+                        // Connect). Non-AWS providers (Azure, GCP, etc.)
+                        // should stay blank rather than misleadingly
+                        // inheriting an AWS username.
+                        conn.username = e.default_username.clone().or_else(|| {
+                            if provider_id_str == "aws" {
+                                Some("ec2-user".to_string())
+                            } else {
+                                None
+                            }
+                        });
                         conn.mcp_enabled = ov.prefs.new_host_in_mcp(conn.protocol);
                         conn.group_id = provider_group_id;
                         conn.cloud_ref = Some(CloudRef {
