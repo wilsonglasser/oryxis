@@ -41,6 +41,7 @@ project uses [SemVer](https://semver.org/spec/v2.0.0.html).
 - Password fields: after a double or triple click, typing replaces the password and Backspace clears it, instead of leaving the old one in place behind the mask (by @shideqin).
 - Software renderer: a terminal with Chinese, Japanese or Korean text on screen no longer keeps a core busy. The clip of the terminal was computed again for every character, and one changed cell repainted the whole terminal (#324, reported by @AuriSolCorues).
 - Software renderer: a frame repaints only what changed on screen. One changed character used to repaint every row below it, so a spinner alone kept most of a core busy (#347, reported by @fatcat555).
+- Software renderer: text that scrolls takes about half the processor it did, and the lines that already left the screen no longer pile up in memory (#347, reported by @fatcat555).
 - With a graphics card, a frame identical to the one on screen is no longer drawn. A hidden tab printing nonstop, or the debug log being on, had the card redraw the whole window a few times a second.
 - Windows: Chinese labels in SemiBold draw every character from one font, instead of mixing two that sit at different heights (diagnosed by @shideqin).
 - SSH: a server that presents a different host key while the connection is open is refused, instead of being accepted without a check.
