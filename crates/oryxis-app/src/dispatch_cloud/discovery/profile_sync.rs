@@ -163,6 +163,10 @@ impl Oryxis {
                 // doesn't have to fight a mutable borrow of
                 // `self.vaults.cur().connections` during the diff.
                 let mut updated: Vec<Connection> = Vec::new();
+                let provider = crate::cloud_vm::provider_of(
+                    &self.vaults.cur().cloud_profiles,
+                    profile_id,
+                );
                 for conn in &self.vaults.cur().connections {
                     let Some(cref) = conn.cloud_ref.as_ref() else {
                         continue;
@@ -223,10 +227,11 @@ impl Oryxis {
                             .iter()
                             .any(|s| s == "username")
                         {
-                            let new_username = found
-                                .default_username
-                                .clone()
-                                .or_else(|| Some("ec2-user".to_string()));
+                            let new_username = crate::cloud_vm::username(
+                                provider,
+                                found.default_username.as_deref(),
+                                next.username.as_deref(),
+                            );
                             if next.username != new_username {
                                 next.username = new_username;
                                 changed = true;
