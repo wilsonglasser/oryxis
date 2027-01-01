@@ -64,23 +64,44 @@ impl Oryxis {
         &self,
         conn: &mut oryxis_core::models::Connection,
     ) -> Option<(String, String, String)> {
-        let cref = conn.cloud_ref.as_ref()?;
-        let profile = self
-            .vaults
-            .cur()
-            .cloud_profiles
-            .iter()
-            .find(|p| p.id == cref.profile_id)?;
-        if !profile.provider.eq_ignore_ascii_case("azure")
-            || !profile.auth_kind.eq_ignore_ascii_case("entra")
-        {
+        let is_azure_entra_profile = conn
+            .cloud_ref
+            .as_ref()
+            .and_then(|cref| {
+                self.vaults
+                    .cur()
+                    .cloud_profiles
+                    .iter()
+                    .find(|p| p.id == cref.profile_id)
+            })
+            .is_some_and(|p| {
+                p.provider.eq_ignore_ascii_case("azure") && p.auth_kind.eq_ignore_ascii_case("entra")
+            });
+
+        let transport_pref = conn.cloud_ref.as_ref().map(|c| c.transport_pref);
+        let wants_entra_cert = conn.auth_method
+            == oryxis_core::models::connection::AuthMethod::EntraId
+            || (is_azure_entra_profile
+                && matches!(
+                    conn.auth_method,
+                    oryxis_core::models::connection::AuthMethod::Auto
+                        | oryxis_core::models::connection::AuthMethod::Certificate
+                ));
+        let wants_bastion = transport_pref == Some(TransportKind::AzureBastion)
+            || (is_azure_entra_profile
+                && transport_pref == Some(TransportKind::Ssh)
+                && conn.auth_method == oryxis_core::models::connection::AuthMethod::Auto);
+
+        if !wants_entra_cert && !wants_bastion {
             return None;
         }
 
         tracing::info!(
             target: "oryxis::dispatch_ssh",
             host = %conn.hostname,
-            "Azure Entra ID native pre-step active"
+            wants_entra_cert,
+            wants_bastion,
+            "Azure Entra ID / Bastion pre-step active"
         );
 
         oryxis_cloud_azure::auth::set_oauth_page_messages(
@@ -89,24 +110,26 @@ impl Oryxis {
         );
 
         let mut azure_entra_creds = None;
-        match oryxis_cloud_azure::cert::ensure_shared_ssh_cert(false) {
-            Ok((pem, cert_text, principal)) => {
-                if conn.username.as_deref().unwrap_or("").trim().is_empty() {
-                    conn.username = Some(principal.clone());
+        if wants_entra_cert {
+            match oryxis_cloud_azure::cert::ensure_shared_ssh_cert(false) {
+                Ok((pem, cert_text, principal)) => {
+                    if conn.username.as_deref().unwrap_or("").trim().is_empty() {
+                        conn.username = Some(principal.clone());
+                    }
+                    conn.auth_method = oryxis_core::models::connection::AuthMethod::EntraId;
+                    azure_entra_creds = Some((pem, cert_text, principal));
                 }
-                conn.auth_method = oryxis_core::models::connection::AuthMethod::Certificate;
-                azure_entra_creds = Some((pem, cert_text, principal));
-            }
-            Err(e) => {
-                tracing::warn!(
-                    target: "oryxis::dispatch_ssh",
-                    error = %e,
-                    "Azure AAD SSH certificate preparation failed"
-                );
+                Err(e) => {
+                    tracing::warn!(
+                        target: "oryxis::dispatch_ssh",
+                        error = %e,
+                        "Azure AAD SSH certificate preparation failed"
+                    );
+                }
             }
         }
 
-        if !conn.hostname.trim().is_empty() && conn.hostname != "127.0.0.1" {
+        if wants_bastion && !conn.hostname.trim().is_empty() && conn.hostname != "127.0.0.1" {
             match oryxis_cloud_azure::bastion::resolve_and_spawn_bastion_tunnel(
                 &conn.hostname,
                 conn.port,
@@ -582,6 +605,7 @@ impl Oryxis {
                     AuthMethod::Interactive => "ssh_progress_method_interactive",
                     AuthMethod::Certificate => "ssh_progress_method_certificate",
                     AuthMethod::SecurityKey => "ssh_progress_method_security_key",
+                    AuthMethod::EntraId => "auth_method_entra_id",
                 })
                 .to_string();
                 let keepalive = self.effective_keepalive(&conn);

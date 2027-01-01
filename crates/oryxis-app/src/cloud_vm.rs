@@ -24,6 +24,7 @@ pub(crate) fn transports(provider: Option<&str>) -> Vec<TransportKind> {
             TransportKind::InstanceConnect,
             TransportKind::Ssm,
         ],
+        Some("azure") => vec![TransportKind::Ssh, TransportKind::AzureBastion],
         Some(_) => vec![TransportKind::Ssh],
     }
 }
@@ -70,12 +71,16 @@ pub(crate) fn family_label(provider: Option<&str>) -> &'static str {
 mod tests {
     use super::*;
 
-    const OTHERS: [&str; 4] = ["azure", "gcp", "aliyun", "tencent"];
+    const OTHERS: [&str; 3] = ["gcp", "aliyun", "tencent"];
 
     #[test]
     fn only_aws_offers_its_own_transports() {
         assert_eq!(transports(Some("aws")).len(), 3);
         assert_eq!(transports(None).len(), 3, "an account that is gone hides nothing");
+        assert_eq!(
+            transports(Some("azure")),
+            vec![TransportKind::Ssh, TransportKind::AzureBastion]
+        );
         for provider in OTHERS {
             assert_eq!(transports(Some(provider)), vec![TransportKind::Ssh], "{provider}");
         }

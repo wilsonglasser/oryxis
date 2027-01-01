@@ -26,13 +26,16 @@ pub enum TransportKind {
     /// Kubernetes pod exec via the kube-apiserver. In-process via the
     /// `kube` crate, no subprocess.
     KubectlExec,
+    /// Azure Bastion native WebSocket TCP tunnel (`wss://.../webtunnelv2/...`),
+    /// then plain SSH (with Entra ID certificate or standard credentials).
+    AzureBastion,
 }
 
 impl TransportKind {
     /// Whether SFTP / file transfer is meaningful on this transport.
     /// SSM / ECS / kubectl exec deliver a raw PTY only, no SFTP layer.
     pub fn supports_sftp(self) -> bool {
-        matches!(self, Self::Ssh | Self::InstanceConnect)
+        matches!(self, Self::Ssh | Self::InstanceConnect | Self::AzureBastion)
     }
 }
 

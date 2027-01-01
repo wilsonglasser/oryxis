@@ -1403,6 +1403,7 @@ pub(crate) fn auth_method_label(m: &oryxis_core::models::connection::AuthMethod)
         AuthMethod::PasswordPrompt => t("auth_password_prompt"),
         AuthMethod::Certificate => t("auth_certificate"),
         AuthMethod::SecurityKey => t("auth_security_key"),
+        AuthMethod::EntraId => t("auth_method_entra_id"),
     }
     .to_string()
 }
@@ -1560,6 +1561,8 @@ pub(crate) fn auth_method_from_label(v: &str) -> oryxis_core::models::connection
         AuthMethod::Certificate
     } else if v == t("auth_security_key") || v == "SecurityKey" {
         AuthMethod::SecurityKey
+    } else if v == t("auth_method_entra_id") || v == "EntraId" || v == "Entra ID" {
+        AuthMethod::EntraId
     } else {
         AuthMethod::Auto
     }
@@ -1578,6 +1581,7 @@ pub(crate) fn auth_method_to_setting(m: &oryxis_core::models::connection::AuthMe
         AuthMethod::PasswordPrompt => "PasswordPrompt",
         AuthMethod::Certificate => "Certificate",
         AuthMethod::SecurityKey => "SecurityKey",
+        AuthMethod::EntraId => "EntraId",
     }
     .to_string()
 }
@@ -1594,6 +1598,7 @@ pub(crate) fn auth_method_from_setting(v: &str) -> oryxis_core::models::connecti
         "PasswordPrompt" => AuthMethod::PasswordPrompt,
         "Certificate" => AuthMethod::Certificate,
         "SecurityKey" => AuthMethod::SecurityKey,
+        "EntraId" => AuthMethod::EntraId,
         _ => AuthMethod::Auto,
     }
 }

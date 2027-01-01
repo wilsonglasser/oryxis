@@ -42,6 +42,7 @@ impl VaultStore {
             // An unknown value read back falls back to `Auto`, so this
             // string is additive: older builds degrade rather than break.
             AuthMethod::SecurityKey => "security_key",
+            AuthMethod::EntraId => "entra_id",
         };
 
         let protocol_str = match conn.protocol {
@@ -281,6 +282,7 @@ impl VaultStore {
                     "password_prompt" => AuthMethod::PasswordPrompt,
                     "certificate" => AuthMethod::Certificate,
                     "security_key" => AuthMethod::SecurityKey,
+                    "entra_id" => AuthMethod::EntraId,
                     _ => AuthMethod::Auto,
                 };
 
