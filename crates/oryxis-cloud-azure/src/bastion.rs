@@ -315,12 +315,95 @@ pub fn spawn_bastion_tunnel_background(
     Ok(local_port)
 }
 
+static BASTION_NAMES_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Vec<String>>>> =
+    std::sync::OnceLock::new();
+
+/// List available Azure Bastion host names across enabled subscriptions
+/// (cached in memory for instant dropdown rendering in the host editor).
+pub fn list_bastion_hosts() -> Vec<String> {
+    let lock = BASTION_NAMES_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(guard) = lock.lock()
+        && let Some(cached) = guard.as_ref()
+    {
+        return cached.clone();
+    }
+
+    #[derive(Deserialize)]
+    struct RestSubItem {
+        #[serde(rename = "subscriptionId")]
+        subscription_id: String,
+        #[serde(default)]
+        state: String,
+    }
+    #[derive(Deserialize)]
+    struct RestSubResp {
+        #[serde(default)]
+        value: Vec<RestSubItem>,
+    }
+    #[derive(Deserialize)]
+    struct GraphResp<T> {
+        #[serde(default)]
+        data: Vec<T>,
+    }
+    #[derive(Deserialize, Default)]
+    struct GraphBastionName {
+        name: String,
+    }
+
+    let Ok(token) = get_arm_token(false, false) else {
+        return Vec::new();
+    };
+    let client = http_client(10);
+    let Ok(sub_resp) = client
+        .get("https://management.azure.com/subscriptions?api-version=2020-01-01")
+        .bearer_auth(&token)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.json::<RestSubResp>())
+    else {
+        return Vec::new();
+    };
+    let subs: Vec<String> = sub_resp
+        .value
+        .into_iter()
+        .filter(|s| s.state.eq_ignore_ascii_case("Enabled"))
+        .map(|s| s.subscription_id)
+        .collect();
+    if subs.is_empty() {
+        return Vec::new();
+    }
+    let body = serde_json::json!({
+        "subscriptions": subs,
+        "query": "Resources | where type =~ 'microsoft.network/bastionhosts' | project name",
+    });
+    let mut names: Vec<String> = client
+        .post("https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01")
+        .bearer_auth(&token)
+        .json(&body)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.json::<GraphResp<GraphBastionName>>())
+        .map(|g| g.data.into_iter().map(|b| b.name).collect())
+        .unwrap_or_default();
+    names.sort();
+    names.dedup();
+    if !names.is_empty()
+        && let Ok(mut guard) = lock.lock()
+    {
+        *guard = Some(names.clone());
+    }
+    names
+}
+
 /// Resolve an available Azure Bastion host via ARM REST + Resource Graph,
 /// spawn a local WebSocket tunnel for `target_ip_or_host:remote_port`, and
 /// return the bound `127.0.0.1:<local_port>`.
+///
+/// When `preferred_bastion` is `Some(name)`, that Bastion host is selected first.
 pub fn resolve_and_spawn_bastion_tunnel(
     target_ip_or_host: &str,
     remote_port: u16,
+    preferred_bastion: Option<&str>,
 ) -> Result<u16, CloudError> {
     #[derive(Deserialize)]
     struct RestSubItem {
@@ -522,15 +605,24 @@ pub fn resolve_and_spawn_bastion_tunnel(
         .unwrap_or("")
         .to_string();
 
-    let chosen = graph
-        .data
-        .iter()
-        .find(|b| {
-            !target_sub.is_empty()
-                && b.subscription_id.eq_ignore_ascii_case(&target_sub)
-                && !target_prefix.is_empty()
-                && (b.name.to_lowercase().contains(&target_prefix)
-                    || b.resource_group.to_lowercase().contains(&target_prefix))
+    let preferred = preferred_bastion
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let chosen = preferred
+        .and_then(|want| {
+            graph
+                .data
+                .iter()
+                .find(|b| b.name.eq_ignore_ascii_case(want))
+        })
+        .or_else(|| {
+            graph.data.iter().find(|b| {
+                !target_sub.is_empty()
+                    && b.subscription_id.eq_ignore_ascii_case(&target_sub)
+                    && !target_prefix.is_empty()
+                    && (b.name.to_lowercase().contains(&target_prefix)
+                        || b.resource_group.to_lowercase().contains(&target_prefix))
+            })
         })
         .or_else(|| {
             graph

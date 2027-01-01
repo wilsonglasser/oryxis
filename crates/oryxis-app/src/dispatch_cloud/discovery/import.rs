@@ -152,6 +152,7 @@ impl Oryxis {
                             // default for imported EC2.
                             auto_refresh_hostname: true,
                             orphaned_at: None,
+                            bastion_host: None,
                         });
                         let _ = vault.save_connection(&conn, None);
                     }

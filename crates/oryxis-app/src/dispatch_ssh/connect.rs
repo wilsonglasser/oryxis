@@ -129,10 +129,15 @@ impl Oryxis {
             }
         }
 
+        let preferred_bastion = conn
+            .cloud_ref
+            .as_ref()
+            .and_then(|c| c.bastion_host.clone());
         if wants_bastion && !conn.hostname.trim().is_empty() && conn.hostname != "127.0.0.1" {
             match oryxis_cloud_azure::bastion::resolve_and_spawn_bastion_tunnel(
                 &conn.hostname,
                 conn.port,
+                preferred_bastion.as_deref(),
             ) {
                 Ok(local_port) => {
                     tracing::info!(

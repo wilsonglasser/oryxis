@@ -71,6 +71,21 @@ impl Oryxis {
             }
             EditorMessage::EditorCloudTransportChanged(t) => {
                 self.vaults.cur_mut().editor_form.cloud_transport = Some(t);
+                if t == oryxis_core::models::cloud::TransportKind::AzureBastion
+                    && self.vaults.cur().editor_form.azure_bastion_options.is_empty()
+                {
+                    let list = oryxis_cloud_azure::bastion::list_bastion_hosts();
+                    self.vaults.cur_mut().editor_form.azure_bastion_options = list;
+                }
+            }
+            EditorMessage::EditorCloudBastionHostChanged(choice) => {
+                let auto_label = crate::i18n::t("auth_auto");
+                self.vaults.cur_mut().editor_form.cloud_bastion_host =
+                    if choice.is_empty() || choice == auto_label || choice == "Auto" {
+                        None
+                    } else {
+                        Some(choice)
+                    };
             }
             // Routed here by the parent; anything else is a
             // grouping mistake, not a runtime case.

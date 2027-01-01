@@ -6306,6 +6306,7 @@ dependencies = [
  "serde_json",
  "ssh-key",
  "tokio",
+ "tracing",
  "tungstenite 0.24.0",
  "webpki-roots",
 ]

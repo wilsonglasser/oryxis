@@ -70,6 +70,10 @@ pub struct CloudRef {
     /// resource is current (or has never been refreshed yet).
     #[serde(default)]
     pub orphaned_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Optional Azure Bastion host name (e.g. `bas-plexus-hub-eus-001`) when
+    /// `transport_pref == TransportKind::AzureBastion`. `None` means auto-select.
+    #[serde(default)]
+    pub bastion_host: Option<String>,
 }
 
 /// Backing query of a dynamic `Group`. Children are re-resolved on each

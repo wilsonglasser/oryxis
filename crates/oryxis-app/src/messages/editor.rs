@@ -30,6 +30,7 @@ pub enum EditorMessage {
     EditorTerminalThemeChanged(String),
     /// Cloud transport pick (only meaningful when editing a cloud-imported host).
     EditorCloudTransportChanged(oryxis_core::models::cloud::TransportKind),
+    EditorCloudBastionHostChanged(String),
     /// Per-host initial command, sent as keystrokes after the shell
     /// opens. Empty = none. Useful for hosts that drop into `/bin/sh`
     /// when you really want `bash`.

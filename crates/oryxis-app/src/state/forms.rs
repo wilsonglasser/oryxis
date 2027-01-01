@@ -452,6 +452,10 @@ pub(crate) struct ConnectionForm {
     /// preserved when the user doesn't touch this picker.
     pub cloud_transport:
         Option<oryxis_core::models::cloud::TransportKind>,
+    /// Selected Azure Bastion host name (`None` = auto-detect).
+    pub cloud_bastion_host: Option<String>,
+    /// Available Azure Bastion host names for the picker dropdown.
+    pub azure_bastion_options: Vec<String>,
     /// Per-host icon shape override. `None` falls back to the global
     /// `default_host_icon` setting. Mirrors `Connection.icon_style`.
     pub icon_style: Option<String>,
@@ -1481,6 +1485,8 @@ impl Default for ConnectionForm {
             custom_fields: Vec::new(),
             auto_title: None,
             cloud_transport: None,
+            cloud_bastion_host: None,
+            azure_bastion_options: Vec::new(),
             icon_style: None,
             encoding: None,
             ambiguous_width: Default::default(),
