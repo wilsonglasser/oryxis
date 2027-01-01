@@ -174,9 +174,23 @@ pub fn run_native_bastion_tunnel_on_listener(
                 .and_then(|r| r.error_for_status())
             {
                 Ok(r) => r,
-                Err(_) => return,
+                Err(e) => {
+                    tracing::warn!(
+                        target: "oryxis::azure_bastion",
+                        bastion = %ep,
+                        resource_id = %res_id,
+                        error = %e,
+                        "Azure Bastion /api/tokens request failed"
+                    );
+                    return;
+                }
             };
             let Ok(tok) = resp.json::<BastionTokenResp>() else {
+                tracing::warn!(
+                    target: "oryxis::azure_bastion",
+                    bastion = %ep,
+                    "Azure Bastion /api/tokens JSON parse failed"
+                );
                 return;
             };
 
@@ -192,6 +206,11 @@ pub fn run_native_bastion_tunnel_on_listener(
             };
 
             let Some(mut ws) = connect_wss_rustls(&ep, &ws_url) else {
+                tracing::warn!(
+                    target: "oryxis::azure_bastion",
+                    bastion = %ep,
+                    "Azure Bastion WebSocket TLS handshake failed"
+                );
                 return;
             };
 
@@ -545,6 +564,16 @@ pub fn resolve_and_spawn_bastion_tunnel(
     };
 
     let bastion = fetch_bastion_info(&chosen.subscription_id, &chosen.resource_group, &chosen.name)?;
+    tracing::info!(
+        target: "oryxis::azure_bastion",
+        target = %target_ip_or_host,
+        bastion_name = %chosen.name,
+        bastion_rg = %chosen.resource_group,
+        bastion_sub = %chosen.subscription_id,
+        bastion_dns = %bastion.dns_name,
+        resource_id = %effective_resource_id,
+        "Resolved Azure Bastion host for tunnel"
+    );
     let hostname_opt = if resource_id.is_empty() {
         Some(target_ip_or_host.to_string())
     } else {
