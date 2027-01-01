@@ -87,10 +87,7 @@ impl Oryxis {
                     oryxis_core::models::connection::AuthMethod::Auto
                         | oryxis_core::models::connection::AuthMethod::Certificate
                 ));
-        let wants_bastion = transport_pref == Some(TransportKind::AzureBastion)
-            || (is_azure_entra_profile
-                && transport_pref == Some(TransportKind::Ssh)
-                && conn.auth_method == oryxis_core::models::connection::AuthMethod::Auto);
+        let wants_bastion = transport_pref == Some(TransportKind::AzureBastion);
 
         if !wants_entra_cert && !wants_bastion {
             return None;
