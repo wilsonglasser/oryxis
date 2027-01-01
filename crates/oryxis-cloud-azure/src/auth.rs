@@ -1,10 +1,11 @@
-//! Pure-Rust Entra ID (Azure AD) OAuth2 authentication and OS keychain cache.
+//! Pure-Rust Entra ID (Azure AD) OAuth2 authentication and in-memory token cache.
 //!
 //! Eliminates external `az` CLI calls for token acquisition and refresh:
 //! - Reuses cached ARM / SSH access tokens (with a 5-minute safety margin)
 //! - Refreshes tokens directly against Microsoft's OAuth2 v2.0 endpoint
 //! - Delegates interactive browser PKCE login to `oryxis-oauth`
-//! - Persists OAuth2 tokens in the OS keychain (`keyring`) instead of plaintext files
+//! - Never writes plaintext files or prompts the OS keychain; callers
+//!   persist the serialized cache inside Oryxis's encrypted vault.
 
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
@@ -22,9 +23,6 @@ pub const SSH_SCOPE: &str =
 const AUTHORIZE_ENDPOINT: &str =
     "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize";
 const TOKEN_ENDPOINT: &str = "https://login.microsoftonline.com/organizations/oauth2/v2.0/token";
-
-const KEYRING_SERVICE: &str = "oryxis-cloud-azure";
-const KEYRING_ACCOUNT: &str = "entra-token-cache";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CachedToken {
@@ -92,49 +90,52 @@ pub fn now_epoch_secs() -> u64 {
         .as_secs()
 }
 
-/// Load the Entra ID token cache from memory or the OS keychain.
-pub fn load_token_cache() -> TokenCache {
-    let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
-    if let Ok(guard) = lock.lock()
-        && let Some(cached) = guard.as_ref()
-    {
-        return cached.clone();
+/// Seed the in-memory Entra ID token cache from a JSON string decrypted from
+/// Oryxis's encrypted vault.
+pub fn seed_token_cache_json(json: &str) {
+    if let Ok(parsed) = serde_json::from_str::<TokenCache>(json) {
+        let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(mut guard) = lock.lock() {
+            *guard = Some(parsed);
+        }
     }
-
-    let from_keyring = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
-        .ok()
-        .and_then(|entry| entry.get_password().ok())
-        .and_then(|json| serde_json::from_str::<TokenCache>(&json).ok())
-        .unwrap_or_default();
-
-    if let Ok(mut guard) = lock.lock() {
-        *guard = Some(from_keyring.clone());
-    }
-    from_keyring
 }
 
-/// Persist the Entra ID token cache in memory and in the OS keychain (never plaintext disk).
+/// Export the current in-memory Entra ID token cache as JSON for encrypted
+/// persistence in Oryxis's vault.
+pub fn export_token_cache_json() -> Option<String> {
+    let lock = IN_MEMORY_TOKEN_CACHE.get()?;
+    let guard = lock.lock().ok()?;
+    let cache = guard.as_ref()?;
+    if cache.arm.is_none() && cache.ssh.is_none() && cache.refresh_token.is_none() {
+        return None;
+    }
+    serde_json::to_string(cache).ok()
+}
+
+/// Load the Entra ID token cache from process memory.
+pub fn load_token_cache() -> TokenCache {
+    let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+    lock.lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .unwrap_or_default()
+}
+
+/// Update the in-memory Entra ID token cache (persisted by the host app in
+/// Oryxis's encrypted vault; never writes plaintext files or OS keychain).
 pub fn save_token_cache(cache: &TokenCache) {
     let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut guard) = lock.lock() {
         *guard = Some(cache.clone());
     }
-
-    if let Ok(json) = serde_json::to_string(cache)
-        && let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
-    {
-        let _ = entry.set_password(&json);
-    }
 }
 
-/// Clear the Entra ID token cache from memory and from the OS keychain.
+/// Clear the in-memory Entra ID token cache.
 pub fn clear_token_cache() {
     let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut guard) = lock.lock() {
         *guard = None;
-    }
-    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT) {
-        let _ = entry.delete_credential();
     }
 }
 

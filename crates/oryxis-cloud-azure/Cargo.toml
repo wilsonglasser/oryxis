@@ -16,7 +16,6 @@ tokio = { workspace = true }
 async-trait = "0.1"
 chrono = { workspace = true }
 base64 = { workspace = true }
-keyring = { version = "4", default-features = false, features = ["v1"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "form", "json", "rustls"] }
 rustls = { workspace = true }
 webpki-roots = { workspace = true }

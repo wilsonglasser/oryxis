@@ -74,6 +74,11 @@ impl Oryxis {
                 if t == oryxis_core::models::cloud::TransportKind::AzureBastion
                     && self.vaults.cur().editor_form.azure_bastion_options.is_empty()
                 {
+                    if let Some(vault) = &self.vaults.cur().store
+                        && let Ok(Some(tokens_json)) = vault.get_azure_entra_tokens()
+                    {
+                        oryxis_cloud_azure::auth::seed_token_cache_json(&tokens_json);
+                    }
                     let list = oryxis_cloud_azure::bastion::list_bastion_hosts();
                     self.vaults.cur_mut().editor_form.azure_bastion_options = list;
                 }

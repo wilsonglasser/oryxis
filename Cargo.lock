@@ -6296,7 +6296,6 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "chrono",
- "keyring",
  "oryxis-cloud",
  "oryxis-oauth",
  "rand 0.10.3",

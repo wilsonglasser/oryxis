@@ -181,6 +181,9 @@ impl CloudProvider for AzureProvider {
 
     async fn test_credentials(&self, profile: &CloudProfile) -> Result<(), CloudError> {
         if profile.auth_kind.eq_ignore_ascii_case("entra") {
+            if let Some(secret) = profile.secret.as_deref() {
+                auth::seed_token_cache_json(secret);
+            }
             // Pure-Rust Entra ID path: triggers browser popup login if no
             // valid/refreshable token is cached. Never invokes `az` CLI.
             // Run on a blocking thread so `reqwest::blocking::Client` never
@@ -196,6 +199,11 @@ impl CloudProvider for AzureProvider {
     }
 
     async fn discover(&self, profile: &CloudProfile) -> Result<DiscoveryResult, CloudError> {
+        if profile.auth_kind.eq_ignore_ascii_case("entra")
+            && let Some(secret) = profile.secret.as_deref()
+        {
+            auth::seed_token_cache_json(secret);
+        }
         let cfg = AzureConfig::from_profile(profile);
         // VMs and AKS are independent resource providers on a
         // subscription: one can be permitted without the other. Probe

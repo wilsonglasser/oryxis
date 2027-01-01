@@ -249,6 +249,32 @@ impl VaultStore {
         }
     }
 
+    /// Persist the Azure Entra ID OAuth2 token cache JSON encrypted at rest
+    /// inside the vault's `settings` table (no OS keychain prompts and no
+    /// plaintext files). Empty clears it.
+    pub fn set_azure_entra_tokens(&self, json: &str) -> Result<(), VaultError> {
+        const KEY: &str = "azure_entra_tokens";
+        if json.is_empty() {
+            self.db.execute("DELETE FROM settings WHERE key = ?1", params![KEY])?;
+            return Ok(());
+        }
+        let encrypted = self.encrypt_field(json)?;
+        self.set_setting(KEY, &BASE64.encode(&encrypted))
+    }
+
+    /// Retrieve and decrypt the Azure Entra ID OAuth2 token cache JSON.
+    pub fn get_azure_entra_tokens(&self) -> Result<Option<String>, VaultError> {
+        match self.get_setting("azure_entra_tokens")? {
+            Some(encoded) if !encoded.is_empty() => {
+                let encrypted = BASE64
+                    .decode(encoded.as_bytes())
+                    .map_err(|e| VaultError::Crypto(format!("Base64 decode: {}", e)))?;
+                Ok(Some(self.decrypt_field(&encrypted)?))
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Persist the sync `DeviceIdentity` blob encrypted at rest. The
     /// caller (oryxis-sync) is responsible for the byte layout (see
     /// `crypto::DeviceIdentity::to_bytes`). We treat the bytes as

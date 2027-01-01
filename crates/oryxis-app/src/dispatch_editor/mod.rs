@@ -1047,6 +1047,11 @@ impl Oryxis {
                 })
                 == Some("azure")
             {
+                if let Some(vault) = &self.vaults.cur().store
+                    && let Ok(Some(tokens_json)) = vault.get_azure_entra_tokens()
+                {
+                    oryxis_cloud_azure::auth::seed_token_cache_json(&tokens_json);
+                }
                 oryxis_cloud_azure::bastion::list_bastion_hosts()
             } else {
                 Vec::new()

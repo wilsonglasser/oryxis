@@ -108,6 +108,11 @@ impl Oryxis {
             crate::i18n::t("azure_oauth_page_done").to_string(),
             crate::i18n::t("azure_oauth_page_failed").to_string(),
         );
+        if let Some(vault) = &self.vaults.cur().store
+            && let Ok(Some(tokens_json)) = vault.get_azure_entra_tokens()
+        {
+            oryxis_cloud_azure::auth::seed_token_cache_json(&tokens_json);
+        }
 
         let mut azure_entra_creds = None;
         if wants_entra_cert {
@@ -158,6 +163,12 @@ impl Oryxis {
                     );
                 }
             }
+        }
+
+        if let Some(vault) = &self.vaults.cur().store
+            && let Some(updated_json) = oryxis_cloud_azure::auth::export_token_cache_json()
+        {
+            let _ = vault.set_azure_entra_tokens(&updated_json);
         }
 
         azure_entra_creds
