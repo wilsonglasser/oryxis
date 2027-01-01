@@ -587,8 +587,9 @@ pub fn resolve_and_spawn_bastion_tunnel(
         }
     }
 
-    // Prefer a Bastion host in the same subscription and region/resource-group
-    // family as the target VM/VMSS resourceId.
+    // Prefer a Bastion host matching the explicit selection first, otherwise
+    // score candidates in the same subscription by shared resource-group tokens
+    // (project prefix, env like `prd`/`stg`, and region code like `eus`/`krc`/`weu`).
     let target_sub = resource_id
         .split('/')
         .nth(2)
@@ -599,11 +600,10 @@ pub fn resolve_and_spawn_bastion_tunnel(
         .nth(4)
         .unwrap_or("")
         .to_lowercase();
-    let target_prefix = target_rg
-        .strip_prefix("rg-")
-        .and_then(|s| s.split('-').next())
-        .unwrap_or("")
-        .to_string();
+    let rg_tokens: Vec<&str> = target_rg
+        .split('-')
+        .filter(|tok| !tok.is_empty() && *tok != "rg" && !tok.chars().all(|c| c.is_ascii_digit()))
+        .collect();
 
     let preferred = preferred_bastion
         .map(str::trim)
@@ -616,29 +616,24 @@ pub fn resolve_and_spawn_bastion_tunnel(
                 .find(|b| b.name.eq_ignore_ascii_case(want))
         })
         .or_else(|| {
-            graph.data.iter().find(|b| {
-                !target_sub.is_empty()
-                    && b.subscription_id.eq_ignore_ascii_case(&target_sub)
-                    && !target_prefix.is_empty()
-                    && (b.name.to_lowercase().contains(&target_prefix)
-                        || b.resource_group.to_lowercase().contains(&target_prefix))
+            graph.data.iter().max_by_key(|b| {
+                let mut score: i32 = 0;
+                if !target_sub.is_empty() && b.subscription_id.eq_ignore_ascii_case(&target_sub) {
+                    score += 100;
+                }
+                let b_name = b.name.to_lowercase();
+                let b_rg = b.resource_group.to_lowercase();
+                for tok in &rg_tokens {
+                    if b_name.contains(tok) || b_rg.contains(tok) {
+                        score += 10;
+                    }
+                }
+                if b_name.contains("hub") {
+                    score += 1;
+                }
+                score
             })
         })
-        .or_else(|| {
-            graph
-                .data
-                .iter()
-                .find(|b| !target_sub.is_empty() && b.subscription_id.eq_ignore_ascii_case(&target_sub))
-        })
-        .or_else(|| {
-            graph.data.iter().find(|b| {
-                !target_prefix.is_empty()
-                    && (b.name.to_lowercase().contains(&target_prefix)
-                        || b.resource_group.to_lowercase().contains(&target_prefix))
-            })
-        })
-        .or_else(|| graph.data.iter().find(|b| b.name.to_lowercase().contains("hub")))
-        .or_else(|| graph.data.first())
         .ok_or_else(|| {
             CloudError::InvalidConfig("No Azure Bastion host found in enabled subscriptions".into())
         })?;
