@@ -331,7 +331,7 @@ pub fn resolve_and_spawn_bastion_tunnel(
         private_ip: String,
     }
 
-    let token = get_arm_token(false, false)?;
+    let token = get_arm_token(false, true)?;
     let client = http_client(15);
 
     let sub_resp: RestSubResp = client

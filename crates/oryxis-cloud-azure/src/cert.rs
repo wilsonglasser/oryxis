@@ -88,20 +88,36 @@ pub fn mint_aad_ssh_cert(pub_key_path: &str, cert_path: &str) -> Result<(), Clou
     }
 
     let client = http_client(15);
-    let resp = client
-        .post(TOKEN_ENDPOINT)
-        .form(&[
-            ("client_id", AZURE_PUBLIC_CLIENT_ID),
-            ("grant_type", "refresh_token"),
-            ("refresh_token", &refresh_token),
-            ("scope", SSH_SCOPE),
-            ("token_type", "ssh-cert"),
-            ("req_cnf", &req_cnf),
-            ("key_id", &key_id),
-        ])
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| CloudError::Auth(format!("AAD SSH cert request failed: {e}")))?;
+    let send_cert_req = |rt: &str| {
+        client
+            .post(TOKEN_ENDPOINT)
+            .form(&[
+                ("client_id", AZURE_PUBLIC_CLIENT_ID),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", rt),
+                ("scope", SSH_SCOPE),
+                ("token_type", "ssh-cert"),
+                ("req_cnf", &req_cnf),
+                ("key_id", &key_id),
+            ])
+            .send()
+            .and_then(|r| r.error_for_status())
+    };
+
+    let resp = match send_cert_req(&refresh_token) {
+        Ok(r) => r,
+        Err(_) => {
+            // Refresh token expired or revoked: re-authenticate interactively
+            // via browser login and retry minting once.
+            cache = perform_browser_login()?;
+            let fresh_rt = cache
+                .refresh_token
+                .clone()
+                .ok_or_else(|| CloudError::Auth("No OAuth2 refresh_token available".into()))?;
+            send_cert_req(&fresh_rt)
+                .map_err(|e| CloudError::Auth(format!("AAD SSH cert request failed: {e}")))?
+        }
+    };
 
     let cert_resp: SshCertResp = resp
         .json()
