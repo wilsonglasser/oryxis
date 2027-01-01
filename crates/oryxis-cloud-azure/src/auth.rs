@@ -217,7 +217,7 @@ pub fn perform_browser_login() -> Result<TokenCache, CloudError> {
         "<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>Oryxis Azure Login Failed</h2><p>Please check the error in Oryxis.</p></body></html>"
     };
     let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
         html.len(),
         html
     );

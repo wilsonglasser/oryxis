@@ -64,12 +64,12 @@ pub fn build_rsa_jwk_req_cnf(pub_text: &str, key_id: &str) -> Result<String, Clo
     .to_string())
 }
 
-/// Mint a 1-hour Entra ID OpenSSH certificate directly via OAuth2 REST API.
-pub fn mint_aad_ssh_cert(pub_key_path: &str, cert_path: &str) -> Result<(), CloudError> {
-    let pub_text = fs::read_to_string(pub_key_path)
-        .map_err(|e| CloudError::Other(format!("failed to read public key: {e}")))?;
+/// Mint a 1-hour Entra ID OpenSSH certificate directly via OAuth2 REST API
+/// from an in-memory OpenSSH `ssh-rsa` public key string, returning the full
+/// `ssh-rsa-cert-v01@openssh.com <cert>` line without writing to disk.
+pub fn mint_aad_ssh_cert_from_pub(pub_text: &str) -> Result<String, CloudError> {
     let key_id = format!("oryxis-az-{}", now_epoch_secs());
-    let req_cnf = build_rsa_jwk_req_cnf(&pub_text, &key_id)?;
+    let req_cnf = build_rsa_jwk_req_cnf(pub_text, &key_id)?;
 
     let mut cache = load_token_cache();
     if cache.refresh_token.is_none() {
@@ -128,11 +128,17 @@ pub fn mint_aad_ssh_cert(pub_key_path: &str, cert_path: &str) -> Result<(), Clou
         save_token_cache(&cache);
     }
 
-    fs::write(
-        cert_path,
-        format!("ssh-rsa-cert-v01@openssh.com {}", cert_resp.access_token),
-    )
-    .map_err(|e| CloudError::Other(format!("failed to write SSH cert: {e}")))?;
+    Ok(format!("ssh-rsa-cert-v01@openssh.com {}", cert_resp.access_token))
+}
+
+/// Mint a 1-hour Entra ID OpenSSH certificate directly via OAuth2 REST API
+/// and write it to `cert_path`.
+pub fn mint_aad_ssh_cert(pub_key_path: &str, cert_path: &str) -> Result<(), CloudError> {
+    let pub_text = fs::read_to_string(pub_key_path)
+        .map_err(|e| CloudError::Other(format!("failed to read public key: {e}")))?;
+    let cert_line = mint_aad_ssh_cert_from_pub(&pub_text)?;
+    fs::write(cert_path, cert_line)
+        .map_err(|e| CloudError::Other(format!("failed to write SSH cert: {e}")))?;
     Ok(())
 }
 
@@ -156,95 +162,84 @@ pub(crate) fn extract_principal_from_cert_str(cert_text: &str) -> Result<String,
         })
 }
 
-/// Generate an OpenSSH RSA keypair in pure Rust (no external `ssh-keygen`).
-fn generate_rsa_keypair_files(
-    priv_key_path: &std::path::Path,
-    pub_key_path: &std::path::Path,
-) -> Result<(), CloudError> {
+/// Generate an ephemeral OpenSSH RSA keypair in memory (pure Rust, no disk
+/// writes and no external `ssh-keygen`).
+fn generate_rsa_keypair_in_memory() -> Result<(String, String), CloudError> {
     let mut rng = rand::rng();
     let priv_key = ssh_key::PrivateKey::random(&mut rng, ssh_key::Algorithm::Rsa { hash: None })
         .map_err(|e| CloudError::Other(format!("failed to generate RSA keypair: {e}")))?;
 
     let priv_openssh = priv_key
         .to_openssh(ssh_key::LineEnding::LF)
-        .map_err(|e| CloudError::Other(format!("failed to encode OpenSSH private key: {e}")))?;
+        .map_err(|e| CloudError::Other(format!("failed to encode OpenSSH private key: {e}")))?
+        .to_string();
     let pub_openssh = priv_key
         .public_key()
         .to_openssh()
         .map_err(|e| CloudError::Other(format!("failed to encode OpenSSH public key: {e}")))?;
 
-    fs::write(priv_key_path, priv_openssh.as_bytes())
-        .map_err(|e| CloudError::Other(format!("failed to write private key: {e}")))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(priv_key_path, fs::Permissions::from_mode(0o600));
-    }
-    fs::write(pub_key_path, format!("{pub_openssh}\n"))
-        .map_err(|e| CloudError::Other(format!("failed to write public key: {e}")))?;
-    Ok(())
+    Ok((priv_openssh, pub_openssh))
 }
 
-/// Reuse a shared ephemeral RSA keypair and 1-hour AAD SSH certificate
-/// under `~/.az-ssh-sessions/_shared/` across all connections (matching
-/// `az-ssh`'s 50-minute reuse window).
+#[derive(Clone)]
+struct InMemorySharedCert {
+    private_key_pem: String,
+    cert_text: String,
+    username: String,
+    created_at_epoch: u64,
+}
+
+static SHARED_CERT_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<InMemorySharedCert>>> =
+    std::sync::OnceLock::new();
+
+/// Reuse an in-memory ephemeral RSA keypair and 1-hour AAD SSH certificate
+/// across connections (50-minute reuse window). Never writes private keys or
+/// certificates to disk in plaintext.
 ///
-/// Returns `(private_key_path, cert_path, principal_username)`.
+/// Returns `(private_key_pem, cert_openssh_text, principal_username)`.
 pub fn ensure_shared_ssh_cert(force_refresh: bool) -> Result<(String, String, String), CloudError> {
-    #[derive(serde::Serialize, serde::Deserialize)]
-    struct SharedCertMeta {
-        username: String,
-        created_at_epoch: u64,
-    }
-
-    let shared_dir = dirs::home_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join(".az-ssh-sessions")
-        .join("_shared");
-    fs::create_dir_all(&shared_dir)
-        .map_err(|e| CloudError::Other(format!("failed to create shared cert dir: {e}")))?;
-
-    let priv_key = shared_dir.join("id_rsa");
-    let pub_key = shared_dir.join("id_rsa.pub");
-    let cert_file = shared_dir.join("id_rsa.pub-aadcert.pub");
-    let meta_file = shared_dir.join("cert_meta.json");
-
-    let priv_str = priv_key.to_string_lossy().to_string();
-    let pub_str = pub_key.to_string_lossy().to_string();
-    let cert_str = cert_file.to_string_lossy().to_string();
-
+    let lock = SHARED_CERT_CACHE.get_or_init(|| std::sync::Mutex::new(None));
     if !force_refresh
-        && priv_key.exists()
-        && cert_file.exists()
-        && meta_file.exists()
-        && let Ok(content) = fs::read_to_string(&meta_file)
-        && let Ok(meta) = serde_json::from_str::<SharedCertMeta>(&content)
-        && now_epoch_secs().saturating_sub(meta.created_at_epoch) <= 3000
+        && let Ok(guard) = lock.lock()
+        && let Some(cached) = guard.as_ref()
+        && now_epoch_secs().saturating_sub(cached.created_at_epoch) <= 3000
     {
-        return Ok((priv_str, cert_str, meta.username));
+        return Ok((
+            cached.private_key_pem.clone(),
+            cached.cert_text.clone(),
+            cached.username.clone(),
+        ));
     }
 
-    if !priv_key.exists() || !pub_key.exists() {
-        generate_rsa_keypair_files(&priv_key, &pub_key)?;
+    let (private_key_pem, pub_openssh) = generate_rsa_keypair_in_memory()?;
+    let cert_text = mint_aad_ssh_cert_from_pub(&pub_openssh)?;
+    let username = extract_principal_from_cert_str(&cert_text)?;
+
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some(InMemorySharedCert {
+            private_key_pem: private_key_pem.clone(),
+            cert_text: cert_text.clone(),
+            username: username.clone(),
+            created_at_epoch: now_epoch_secs(),
+        });
     }
 
-    mint_aad_ssh_cert(&pub_str, &cert_str)?;
-    let username = extract_principal_from_cert(&cert_str)?;
-
-    let meta = SharedCertMeta {
-        username: username.clone(),
-        created_at_epoch: now_epoch_secs(),
-    };
-    if let Ok(json) = serde_json::to_string_pretty(&meta) {
-        let _ = fs::write(&meta_file, json);
-    }
-
-    Ok((priv_str, cert_str, username))
+    Ok((private_key_pem, cert_text, username))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generates_in_memory_rsa_keypair_and_builds_jwk() {
+        let (priv_pem, pub_openssh) = generate_rsa_keypair_in_memory().unwrap();
+        assert!(priv_pem.contains("BEGIN OPENSSH PRIVATE KEY"));
+        assert!(pub_openssh.starts_with("ssh-rsa "));
+        let jwk = build_rsa_jwk_req_cnf(&pub_openssh, "test-kid").unwrap();
+        assert!(jwk.contains("\"kty\":\"RSA\""));
+        assert!(jwk.contains("\"kid\":\"test-kid\""));
+    }
 
     #[test]
     fn rejects_non_rsa_public_key() {

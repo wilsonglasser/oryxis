@@ -85,17 +85,12 @@ impl Oryxis {
 
         let mut azure_entra_creds = None;
         match oryxis_cloud_azure::cert::ensure_shared_ssh_cert(false) {
-            Ok((priv_path, cert_path, principal)) => {
-                if let (Ok(pem), Ok(cert_text)) = (
-                    std::fs::read_to_string(&priv_path),
-                    std::fs::read_to_string(&cert_path),
-                ) {
-                    if conn.username.as_deref().unwrap_or("").trim().is_empty() {
-                        conn.username = Some(principal.clone());
-                    }
-                    conn.auth_method = oryxis_core::models::connection::AuthMethod::Certificate;
-                    azure_entra_creds = Some((pem, cert_text, principal));
+            Ok((pem, cert_text, principal)) => {
+                if conn.username.as_deref().unwrap_or("").trim().is_empty() {
+                    conn.username = Some(principal.clone());
                 }
+                conn.auth_method = oryxis_core::models::connection::AuthMethod::Certificate;
+                azure_entra_creds = Some((pem, cert_text, principal));
             }
             Err(e) => {
                 tracing::warn!(
