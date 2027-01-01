@@ -508,6 +508,7 @@ impl Oryxis {
                     CloudAuthChoice::Kubeconfig
                     | CloudAuthChoice::GcloudCli
                     | CloudAuthChoice::AzCli
+                    | CloudAuthChoice::EntraId
                     | CloudAuthChoice::AliyunCli
                     | CloudAuthChoice::TccliCli => {
                         // Kubeconfig / gcloud / az / aliyun / tccli auth

@@ -109,6 +109,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "GKE 集群已添加为 Kubernetes 账户",
         "cloud_gke_add_failed" => "添加 GKE 集群失败",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "打开浏览器使用 Microsoft Entra ID 登录（无需 az CLI）。",
         "cloud_azure_login_hint" => "使用你的 az 登录。请先运行 `az login`。",
         "cloud_azure_subscription" => "订阅",
         "cloud_azure_subscription_ph" => "订阅 ID 或名称（可选）",

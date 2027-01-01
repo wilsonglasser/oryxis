@@ -110,6 +110,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "Klaster GKE ditambahkan sebagai akun Kubernetes",
         "cloud_gke_add_failed" => "Gagal menambahkan klaster GKE",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Membuka browser untuk masuk dengan Microsoft Entra ID (tidak memerlukan az CLI).",
         "cloud_azure_login_hint" => "Memakai login az Anda. Jalankan `az login` dulu.",
         "cloud_azure_subscription" => "Langganan",
         "cloud_azure_subscription_ph" => "id atau nama langganan (opsional)",

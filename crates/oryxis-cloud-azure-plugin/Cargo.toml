@@ -17,6 +17,7 @@ path = "src/main.rs"
 oryxis-cloud-azure = { workspace = true }
 oryxis-cloud = { workspace = true }
 oryxis-plugin-protocol = { workspace = true }
+rustls = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "Το cluster GKE προστέθηκε ως λογαριασμός Kubernetes",
         "cloud_gke_add_failed" => "Αποτυχία προσθήκης του cluster GKE",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Ανοίγει το πρόγραμμα περιήγησης για σύνδεση με Microsoft Entra ID (δεν απαιτείται az CLI).",
         "cloud_azure_login_hint" => "Χρησιμοποιεί τη σύνδεσή σας στο az. Εκτελέστε πρώτα `az login`.",
         "cloud_azure_subscription" => "Συνδρομή",
         "cloud_azure_subscription_ph" => "subscription-id ή όνομα (προαιρετικό)",

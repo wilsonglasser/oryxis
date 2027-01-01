@@ -109,6 +109,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "GKE クラスタを Kubernetes アカウントとして追加しました",
         "cloud_gke_add_failed" => "GKE クラスタの追加に失敗しました",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "ブラウザを開いて Microsoft Entra ID でサインインします（az CLI 不要）。",
         "cloud_azure_login_hint" => "az のログインを使用します。先に `az login` を実行してください。",
         "cloud_azure_subscription" => "サブスクリプション",
         "cloud_azure_subscription_ph" => "サブスクリプション ID または名前（任意）",

@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "เพิ่มคลัสเตอร์ GKE เป็นบัญชี Kubernetes แล้ว",
         "cloud_gke_add_failed" => "เพิ่มคลัสเตอร์ GKE ไม่สำเร็จ",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "เปิดเบราว์เซอร์เพื่อลงชื่อเข้าใช้ด้วย Microsoft Entra ID (ไม่ต้องใช้ az CLI)",
         "cloud_azure_login_hint" => "ใช้การล็อกอิน az ของคุณ รัน `az login` ก่อน",
         "cloud_azure_subscription" => "Subscription",
         "cloud_azure_subscription_ph" => "subscription-id หรือชื่อ (ไม่บังคับ)",

@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "cloud_gke_added" => "GKE cluster added as a Kubernetes account",
         "cloud_gke_add_failed" => "Failed to add GKE cluster",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Opens your browser to sign in with Microsoft Entra ID (no az CLI required).",
         "cloud_azure_login_hint" => "Uses your az login. Run `az login` first.",
         "cloud_azure_subscription" => "Subscription",
         "cloud_azure_subscription_ph" => "subscription-id or name (optional)",

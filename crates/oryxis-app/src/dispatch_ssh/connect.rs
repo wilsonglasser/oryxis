@@ -53,6 +53,88 @@ struct ConnectPlan {
 }
 
 impl Oryxis {
+    /// Prepare native Azure Entra ID SSH certificate and Bastion WebSocket
+    /// tunnel for hosts imported from an Azure Entra ID cloud profile.
+    ///
+    /// Shared across both full-tab connects (`start_ssh_tab`) and
+    /// split-pane / in-place reconnects (`spawn_ssh_for_pane_conn`) so
+    /// reconnecting a closed pane re-establishes the Bastion tunnel instead
+    /// of dialling the private IP directly.
+    fn prepare_azure_entra_connection(
+        &self,
+        conn: &mut oryxis_core::models::Connection,
+    ) -> Option<(String, String, String)> {
+        let cref = conn.cloud_ref.as_ref()?;
+        let profile = self
+            .vaults
+            .cur()
+            .cloud_profiles
+            .iter()
+            .find(|p| p.id == cref.profile_id)?;
+        if !profile.provider.eq_ignore_ascii_case("azure")
+            || !profile.auth_kind.eq_ignore_ascii_case("entra")
+        {
+            return None;
+        }
+
+        tracing::info!(
+            target: "oryxis::dispatch_ssh",
+            host = %conn.hostname,
+            "Azure Entra ID native pre-step active"
+        );
+
+        let mut azure_entra_creds = None;
+        match oryxis_cloud_azure::cert::ensure_shared_ssh_cert(false) {
+            Ok((priv_path, cert_path, principal)) => {
+                if let (Ok(pem), Ok(cert_text)) = (
+                    std::fs::read_to_string(&priv_path),
+                    std::fs::read_to_string(&cert_path),
+                ) {
+                    if conn.username.as_deref().unwrap_or("").trim().is_empty() {
+                        conn.username = Some(principal.clone());
+                    }
+                    conn.auth_method = oryxis_core::models::connection::AuthMethod::Certificate;
+                    azure_entra_creds = Some((pem, cert_text, principal));
+                }
+            }
+            Err(e) => {
+                tracing::warn!(
+                    target: "oryxis::dispatch_ssh",
+                    error = %e,
+                    "Azure AAD SSH certificate preparation failed"
+                );
+            }
+        }
+
+        if !conn.hostname.trim().is_empty() && conn.hostname != "127.0.0.1" {
+            match oryxis_cloud_azure::bastion::resolve_and_spawn_bastion_tunnel(
+                &conn.hostname,
+                conn.port,
+            ) {
+                Ok(local_port) => {
+                    tracing::info!(
+                        target: "oryxis::dispatch_ssh",
+                        original_host = %conn.hostname,
+                        original_port = conn.port,
+                        local_port,
+                        "Azure Bastion WebSocket tunnel started"
+                    );
+                    conn.hostname = "127.0.0.1".to_string();
+                    conn.port = local_port;
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        target: "oryxis::dispatch_ssh",
+                        error = %e,
+                        "Azure Bastion tunnel startup failed; falling back to direct connect"
+                    );
+                }
+            }
+        }
+
+        azure_entra_creds
+    }
+
     /// Resolve everything the SSH spawn needs for `conn` up front:
     /// the effective proxy (collapsed onto `conn.proxy`), credentials
     /// (password / key / certificate), the pinned agent key, the TOTP
@@ -173,6 +255,9 @@ impl Oryxis {
         {
             return self.start_ssm_session_for_connection(&conn);
         }
+        // Prepare native Azure Entra ID SSH certificate and Bastion WebSocket
+        // tunnel when the host belongs to an Azure Entra ID cloud profile.
+        let azure_entra_creds = self.prepare_azure_entra_connection(&mut conn);
         // Every non-SSH protocol branches to its own (much thinner)
         // connect path: no SSH engine, no host keys, no jump chains.
         match conn.protocol {
@@ -203,7 +288,11 @@ impl Oryxis {
         }
         // Resolve the connect plan: proxy, credentials, agent pin,
         // TOTP, quick-connect overlays, jump resolver.
-        let plan = self.resolve_connect_plan(&mut conn, origin);
+        let mut plan = self.resolve_connect_plan(&mut conn, origin);
+        if let Some((pem, cert_text, _principal)) = azure_entra_creds {
+            plan.private_key = Some(pem);
+            plan.certificate = Some(cert_text);
+        }
 
         // Advisory expired-certificate toast (B2). The engine still offers
         // the cert (the server clock is authoritative), but flag it here at
@@ -1558,7 +1647,12 @@ impl Oryxis {
             }
         }
 
-        let (mut password, private_key, certificate) = self.resolve_credentials(&conn);
+        let azure_entra_creds = self.prepare_azure_entra_connection(&mut conn);
+        let (mut password, mut private_key, mut certificate) = self.resolve_credentials(&conn);
+        if let Some((pem, cert_text, _principal)) = azure_entra_creds {
+            private_key = Some(pem);
+            certificate = Some(cert_text);
+        }
         // Agent-auth pin (B3), same rule as the tab connect.
         let pinned_agent = self.pinned_agent_public(&conn);
         let mut totp_secret = self

@@ -110,6 +110,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "GKE kümesi Kubernetes hesabı olarak eklendi",
         "cloud_gke_add_failed" => "GKE kümesi eklenemedi",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Microsoft Entra ID ile oturum açmak için tarayıcıyı açar (az CLI gerekmez).",
         "cloud_azure_login_hint" => "az oturumunuzu kullanır. Önce `az login` çalıştırın.",
         "cloud_azure_subscription" => "Abonelik",
         "cloud_azure_subscription_ph" => "abonelik kimliği veya adı (isteğe bağlı)",

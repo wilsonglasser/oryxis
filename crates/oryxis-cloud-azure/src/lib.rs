@@ -15,8 +15,11 @@
 //! delegating to the Kubernetes provider, so it is not a distinct
 //! transport in this crate.
 
-mod discover;
 pub mod aks;
+pub mod auth;
+pub mod bastion;
+pub mod cert;
+mod discover;
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -177,16 +180,17 @@ impl CloudProvider for AzureProvider {
     }
 
     async fn test_credentials(&self, profile: &CloudProfile) -> Result<(), CloudError> {
+        if profile.auth_kind.eq_ignore_ascii_case("entra") {
+            // Pure-Rust Entra ID path: triggers browser popup login if no
+            // valid/refreshable token is cached. Never invokes `az` CLI.
+            // Run on a blocking thread so `reqwest::blocking::Client` never
+            // drops its internal Tokio runtime inside an async worker.
+            tokio::task::spawn_blocking(|| auth::get_arm_token(false, true))
+                .await
+                .map_err(|e| CloudError::Other(format!("Entra ID auth task failed: {e}")))??;
+            return Ok(());
+        }
         let cfg = AzureConfig::from_profile(profile);
-        // Validate the identity / subscription, not any one resource API.
-        // This provider serves both VMs and AKS, so a VM-specific probe
-        // (`vm list`) would wrongly fail a caller who has AKS access but
-        // lacks VM read on the subscription. `az account show` exercises
-        // the exact login `az` uses for discovery and fails cleanly
-        // (classified `Auth`) when the user is not logged in / needs
-        // reauth, or (classified `InvalidConfig`) when the configured
-        // subscription is not accessible. Per-API validity surfaces later,
-        // at discovery.
         run_az(&cfg, &["account", "show", "--output", "json"]).await?;
         Ok(())
     }
@@ -199,8 +203,14 @@ impl CloudProvider for AzureProvider {
         // is already best-effort (empty on any listing failure); mirror
         // that for VMs so a VM-only failure (no permission) does not hide
         // the AKS clusters the user CAN see.
-        let vm_result = discover::discover_vms(&cfg).await;
-        let aks_clusters = aks::discover_clusters(&cfg).await.unwrap_or_default();
+        let vm_result = discover::discover_vms(&cfg, &profile.auth_kind).await;
+        // Skip `az aks list` CLI on the native Entra ID path so discovery
+        // completes in sub-second time with zero external CLI calls.
+        let aks_clusters = if profile.auth_kind.eq_ignore_ascii_case("entra") {
+            Vec::new()
+        } else {
+            aks::discover_clusters(&cfg).await.unwrap_or_default()
+        };
         let ec2 = match vm_result {
             Ok(v) => v,
             // VM listing failed. If AKS also produced nothing, the failure

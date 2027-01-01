@@ -214,7 +214,7 @@ impl Oryxis {
             ],
             CloudProviderChoice::K8s => vec![CloudAuthChoice::Kubeconfig],
             CloudProviderChoice::Gcp => vec![CloudAuthChoice::GcloudCli],
-            CloudProviderChoice::Azure => vec![CloudAuthChoice::AzCli],
+            CloudProviderChoice::Azure => vec![CloudAuthChoice::EntraId, CloudAuthChoice::AzCli],
             CloudProviderChoice::Aliyun => vec![CloudAuthChoice::AliyunCli],
             CloudProviderChoice::Tencent => vec![CloudAuthChoice::TccliCli],
         };
@@ -231,6 +231,7 @@ impl Oryxis {
                     CloudAuthChoice::Kubeconfig => t("cloud_auth_kubeconfig").to_string(),
                     CloudAuthChoice::GcloudCli => t("cloud_auth_gcloud").to_string(),
                     CloudAuthChoice::AzCli => t("cloud_auth_az").to_string(),
+                    CloudAuthChoice::EntraId => t("cloud_auth_entra").to_string(),
                     CloudAuthChoice::AliyunCli => t("cloud_auth_aliyun_cli").to_string(),
                     CloudAuthChoice::TccliCli => t("cloud_auth_tccli").to_string(),
                 },
@@ -555,10 +556,14 @@ impl Oryxis {
                     .size(10)
                     .color(OryxisColors::t().text_muted),
             ].boxed(),
-            CloudAuthChoice::AzCli => column![
-                // Azure uses the ambient az login; no secret here, just an
-                // optional subscription scope.
-                text(t("cloud_azure_login_hint"))
+            CloudAuthChoice::AzCli | CloudAuthChoice::EntraId => column![
+                // Azure supports either pure-Rust Entra ID browser login or the
+                // ambient `az login` session; optional subscription scope below.
+                text(if self.vaults.cur().cloud_form.auth_kind == CloudAuthChoice::EntraId {
+                    t("cloud_azure_entra_hint")
+                } else {
+                    t("cloud_azure_login_hint")
+                })
                     .size(11)
                     .color(OryxisColors::t().text_muted),
                 Space::new().height(14),

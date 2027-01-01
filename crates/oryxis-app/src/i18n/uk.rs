@@ -110,6 +110,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "Кластер GKE додано як обліковий запис Kubernetes",
         "cloud_gke_add_failed" => "Не вдалося додати кластер GKE",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Відкриває браузер для входу через Microsoft Entra ID (az CLI не потрібен).",
         "cloud_azure_login_hint" => "Використовує ваш вхід az. Спершу виконайте `az login`.",
         "cloud_azure_subscription" => "Підписка",
         "cloud_azure_subscription_ph" => "id або назва підписки (необов'язково)",

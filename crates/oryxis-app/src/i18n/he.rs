@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "קלאסטר GKE נוסף כחשבון Kubernetes",
         "cloud_gke_add_failed" => "הוספת קלאסטר GKE נכשלה",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "פותח את הדפדפן להתחברות עם Microsoft Entra ID (ללא צורך ב-az CLI).",
         "cloud_azure_login_hint" => "משתמש בהתחברות az שלכם. הריצו קודם `az login`.",
         "cloud_azure_subscription" => "מינוי (Subscription)",
         "cloud_azure_subscription_ph" => "subscription-id או שם (אופציונלי)",

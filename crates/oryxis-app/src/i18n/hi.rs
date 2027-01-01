@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "GKE क्लस्टर Kubernetes खाते के रूप में जोड़ा गया",
         "cloud_gke_add_failed" => "GKE क्लस्टर जोड़ने में विफल",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Microsoft Entra ID से साइन इन करने के लिए ब्राउज़र खोलता है (az CLI की आवश्यकता नहीं)।",
         "cloud_azure_login_hint" => "आपके az लॉगिन का उपयोग करता है। पहले `az login` चलाएं।",
         "cloud_azure_subscription" => "सब्सक्रिप्शन",
         "cloud_azure_subscription_ph" => "subscription-id या नाम (वैकल्पिक)",

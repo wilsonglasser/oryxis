@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_gke_added" => "Cluster GKE přidán jako účet Kubernetes",
         "cloud_gke_add_failed" => "Přidání clusteru GKE selhalo",
         "cloud_auth_az" => "az CLI",
+        "cloud_auth_entra" => "Entra ID",
+        "cloud_azure_entra_hint" => "Otevře prohlížeč pro přihlášení přes Microsoft Entra ID (není potřeba az CLI).",
         "cloud_azure_login_hint" => "Používá vaše přihlášení az. Nejprve spusťte `az login`.",
         "cloud_azure_subscription" => "Předplatné",
         "cloud_azure_subscription_ph" => "id nebo název předplatného (volitelné)",
