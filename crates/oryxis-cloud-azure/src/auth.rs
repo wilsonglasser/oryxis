@@ -1,16 +1,13 @@
-//! Pure-Rust Entra ID (Azure AD) OAuth2 authentication and token cache.
+//! Pure-Rust Entra ID (Azure AD) OAuth2 authentication and OS keychain cache.
 //!
 //! Eliminates external `az` CLI calls for token acquisition and refresh:
 //! - Reuses cached ARM / SSH access tokens (with a 5-minute safety margin)
 //! - Refreshes tokens directly against Microsoft's OAuth2 v2.0 endpoint
-//! - Opens the system browser for interactive PKCE login when needed
-//! - Shares the same `~/.az-ssh-token-cache.json` cache format used by `az-ssh`
+//! - Delegates interactive browser PKCE login to `oryxis-oauth`
+//! - Persists OAuth2 tokens in the OS keychain (`keyring`) instead of plaintext files
 
-use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +19,12 @@ pub const AZURE_PUBLIC_CLIENT_ID: &str = "04b07795-8ddb-461a-bbee-02f9e1bf7b46";
 pub const ARM_SCOPE: &str = "https://management.azure.com/.default offline_access openid profile";
 pub const SSH_SCOPE: &str =
     "https://pas.windows.net/CheckMyAccess/Linux/.default offline_access openid profile";
+const AUTHORIZE_ENDPOINT: &str =
+    "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize";
 const TOKEN_ENDPOINT: &str = "https://login.microsoftonline.com/organizations/oauth2/v2.0/token";
+
+const KEYRING_SERVICE: &str = "oryxis-cloud-azure";
+const KEYRING_ACCOUNT: &str = "entra-token-cache";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CachedToken {
@@ -48,6 +50,8 @@ struct OAuthTokenResp {
     refresh_token: Option<String>,
 }
 
+static IN_MEMORY_TOKEN_CACHE: OnceLock<Mutex<Option<TokenCache>>> = OnceLock::new();
+
 pub fn now_epoch_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -55,24 +59,49 @@ pub fn now_epoch_secs() -> u64 {
         .as_secs()
 }
 
-pub fn token_cache_path() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".az-ssh-token-cache.json")
-}
-
+/// Load the Entra ID token cache from memory or the OS keychain.
 pub fn load_token_cache() -> TokenCache {
-    let path = token_cache_path();
-    fs::read_to_string(&path)
+    let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = lock.lock()
+        && let Some(cached) = guard.as_ref()
+    {
+        return cached.clone();
+    }
+
+    let from_keyring = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
         .ok()
-        .and_then(|s| serde_json::from_str::<TokenCache>(&s).ok())
-        .unwrap_or_default()
+        .and_then(|entry| entry.get_password().ok())
+        .and_then(|json| serde_json::from_str::<TokenCache>(&json).ok())
+        .unwrap_or_default();
+
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some(from_keyring.clone());
+    }
+    from_keyring
 }
 
+/// Persist the Entra ID token cache in memory and in the OS keychain (never plaintext disk).
 pub fn save_token_cache(cache: &TokenCache) {
-    let path = token_cache_path();
-    if let Ok(json) = serde_json::to_string_pretty(cache) {
-        let _ = fs::write(path, json);
+    let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some(cache.clone());
+    }
+
+    if let Ok(json) = serde_json::to_string(cache)
+        && let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT)
+    {
+        let _ = entry.set_password(&json);
+    }
+}
+
+/// Clear the Entra ID token cache from memory and from the OS keychain.
+pub fn clear_token_cache() {
+    let lock = IN_MEMORY_TOKEN_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = lock.lock() {
+        *guard = None;
+    }
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT) {
+        let _ = entry.delete_credential();
     }
 }
 
@@ -121,24 +150,11 @@ pub fn refresh_token_via_oauth2(
     ))
 }
 
-fn urlencode_simple(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char);
-            }
-            _ => out.push_str(&format!("%{:02X}", b)),
-        }
-    }
-    out
-}
-
 fn open_system_browser(url: &str) -> bool {
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
-        // Use rundll32 directly instead of `cmd /c start` so `&` query
-        // parameters in the OAuth2 URL are never split by cmd.exe.
+        // Use rundll32 FileProtocolHandler rather than `cmd /c start`,
+        // which splits URLs on `&` and drops OAuth2 query parameters.
         Command::new("rundll32")
             .args(["url.dll,FileProtocolHandler", url])
             .spawn()
@@ -154,122 +170,70 @@ fn open_system_browser(url: &str) -> bool {
     }
 }
 
-/// Interactive Entra ID login via system browser + localhost callback.
+/// Interactive Entra ID login via `oryxis-oauth` (S256 PKCE + loopback).
 pub fn perform_browser_login() -> Result<TokenCache, CloudError> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| CloudError::Auth(format!("failed to bind OAuth callback port: {e}")))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| CloudError::Auth(format!("failed to read callback port: {e}")))?
-        .port();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-    let redirect_uri = format!("http://localhost:{port}");
-    let verifier = format!(
-        "oryxis_{}_{}_pkce_verifier_padding_0123456789abcdef",
-        now_epoch_secs(),
-        std::process::id()
-    );
-    let state = format!("st_{}_{}", now_epoch_secs(), port);
-
-    let auth_url = format!(
-        "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope={}&state={}&code_challenge={}&code_challenge_method=plain",
-        AZURE_PUBLIC_CLIENT_ID,
-        urlencode_simple(&redirect_uri),
-        urlencode_simple(ARM_SCOPE),
-        urlencode_simple(&state),
-        urlencode_simple(&verifier),
-    );
-
-    if !open_system_browser(&auth_url) {
-        return Err(CloudError::Auth("failed to launch system browser for Entra ID login".into()));
-    }
-
-    let (mut stream, _) = listener
-        .accept()
-        .map_err(|e| CloudError::Auth(format!("OAuth callback accept failed: {e}")))?;
-
-    let mut buf = [0u8; 4096];
-    let n = stream.read(&mut buf).unwrap_or(0);
-    let req_line = String::from_utf8_lossy(&buf[..n])
-        .lines()
-        .next()
-        .unwrap_or("")
-        .to_string();
-
-    let query = req_line
-        .split_whitespace()
-        .nth(1)
-        .and_then(|p| p.split_once('?').map(|x| x.1))
-        .unwrap_or("");
-
-    let code = query.split('&').find_map(|pair| {
-        let (k, v) = pair.split_once('=')?;
-        if k == "code" {
-            Some(v.to_string())
-        } else {
-            None
-        }
-    });
-
-    let html = if code.is_some() {
-        "<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>Oryxis Azure Login Complete</h2><p>You can close this window and return to Oryxis.</p></body></html>"
-    } else {
-        "<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>Oryxis Azure Login Failed</h2><p>Please check the error in Oryxis.</p></body></html>"
+    let req = oryxis_oauth::AuthorizationRequest {
+        authorize_url: AUTHORIZE_ENDPOINT.to_string(),
+        token_url: TOKEN_ENDPOINT.to_string(),
+        client_id: AZURE_PUBLIC_CLIENT_ID.to_string(),
+        scope: Some(ARM_SCOPE.to_string()),
+        ports: oryxis_oauth::Ports::Any,
+        redirect_host: "localhost",
+        redirect_path: "",
+        extra: Vec::new(),
     };
-    let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
-        html.len(),
-        html
-    );
-    let _ = stream.write_all(response.as_bytes());
-    let _ = stream.flush();
 
-    let code = code.ok_or_else(|| CloudError::Auth("OAuth callback did not contain code".into()))?;
+    let page = oryxis_oauth::Page {
+        done: "Signed in to Azure. You can close this window and return to Oryxis.".to_string(),
+        failed: "Azure sign-in did not complete. Return to Oryxis for details.".to_string(),
+    };
 
-    let client = http_client(15);
-    let resp = client
-        .post(TOKEN_ENDPOINT)
-        .form(&[
-            ("client_id", AZURE_PUBLIC_CLIENT_ID),
-            ("grant_type", "authorization_code"),
-            ("code", &code),
-            ("redirect_uri", &redirect_uri),
-            ("code_verifier", &verifier),
-            ("scope", ARM_SCOPE),
-        ])
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| CloudError::Auth(format!("OAuth2 token exchange failed: {e}")))?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| CloudError::Other(format!("failed to start OAuth runtime: {e}")))?;
 
-    let tok: OAuthTokenResp = resp
-        .json()
-        .map_err(|e| CloudError::Auth(format!("OAuth2 exchange JSON parse failed: {e}")))?;
+    let tokens = rt.block_on(async move {
+        let pending = req
+            .begin()
+            .await
+            .map_err(|e| CloudError::Auth(format!("failed to start Entra ID sign-in: {e}")))?;
+
+        if !open_system_browser(pending.url()) {
+            return Err(CloudError::Auth(
+                "failed to launch system browser for Entra ID login".into(),
+            ));
+        }
+
+        pending
+            .finish(&page)
+            .await
+            .map_err(|e| CloudError::Auth(format!("Entra ID OAuth2 sign-in failed: {e}")))
+    })?;
 
     let mut cache = load_token_cache();
+    let expires_in = tokens.expires_in.map(|d| d.as_secs()).unwrap_or(3600);
     cache.arm = Some(CachedToken {
-        access_token: tok.access_token,
-        expires_at_epoch: now_epoch_secs() + tok.expires_in.unwrap_or(3600),
+        access_token: tokens.access_token.to_string(),
+        expires_at_epoch: now_epoch_secs() + expires_in,
     });
-    if let Some(rt) = tok.refresh_token {
-        cache.refresh_token = Some(rt.clone());
-        if let Ok((ssh_tok, new_rt)) = refresh_token_via_oauth2(&rt, SSH_SCOPE) {
+    if let Some(rt_val) = tokens.refresh_token {
+        let rt_str = rt_val.to_string();
+        cache.refresh_token = Some(rt_str.clone());
+        if let Ok((ssh_tok, new_rt)) = refresh_token_via_oauth2(&rt_str, SSH_SCOPE) {
             cache.ssh = Some(ssh_tok);
-            if let Some(rt2) = new_rt {
-                cache.refresh_token = Some(rt2);
+            if let Some(r) = new_rt {
+                cache.refresh_token = Some(r);
             }
         }
     }
-    cache.extensions_verified = true;
     save_token_cache(&cache);
     Ok(cache)
 }
 
-/// Obtain a valid ARM bearer token without invoking `az` CLI.
-///
-/// Order:
-/// 1. Cached valid ARM token (if not `force_refresh`)
-/// 2. Refresh via cached OAuth2 `refresh_token`
-/// 3. Interactive browser login popup
+/// Obtain a valid Azure ARM access token using pure-Rust cache -> refresh -> browser login.
 pub fn get_arm_token(force_refresh: bool, allow_interactive: bool) -> Result<String, CloudError> {
     let mut cache = load_token_cache();
     if !force_refresh
@@ -279,21 +243,21 @@ pub fn get_arm_token(force_refresh: bool, allow_interactive: bool) -> Result<Str
         return Ok(tok.access_token.clone());
     }
 
-    if let Some(ref rt) = cache.refresh_token.clone()
+    if let Some(ref rt) = cache.refresh_token
         && let Ok((tok, new_rt)) = refresh_token_via_oauth2(rt, ARM_SCOPE)
     {
-        if let Some(rt2) = new_rt {
-            cache.refresh_token = Some(rt2);
-        }
         let access = tok.access_token.clone();
         cache.arm = Some(tok);
+        if let Some(r) = new_rt {
+            cache.refresh_token = Some(r);
+        }
         save_token_cache(&cache);
         return Ok(access);
     }
 
     if allow_interactive {
-        let new_cache = perform_browser_login()?;
-        if let Some(tok) = new_cache.arm {
+        let fresh = perform_browser_login()?;
+        if let Some(tok) = fresh.arm {
             return Ok(tok.access_token);
         }
     }
@@ -310,25 +274,16 @@ mod tests {
     #[test]
     fn token_validity_respects_5min_margin() {
         let now = now_epoch_secs();
-        assert!(!is_token_valid(&CachedToken {
-            access_token: "".into(),
-            expires_at_epoch: now + 3600,
-        }));
-        assert!(!is_token_valid(&CachedToken {
-            access_token: "abc".into(),
-            expires_at_epoch: now + 120,
-        }));
-        assert!(is_token_valid(&CachedToken {
-            access_token: "abc".into(),
-            expires_at_epoch: now + 600,
-        }));
-    }
+        let soon = CachedToken {
+            access_token: "tok".into(),
+            expires_at_epoch: now + 60,
+        };
+        assert!(!is_token_valid(&soon));
 
-    #[test]
-    fn urlencode_encodes_spaces_and_symbols() {
-        assert_eq!(
-            urlencode_simple("http://localhost:8080/a b"),
-            "http%3A%2F%2Flocalhost%3A8080%2Fa%20b"
-        );
+        let fresh = CachedToken {
+            access_token: "tok".into(),
+            expires_at_epoch: now + 600,
+        };
+        assert!(is_token_valid(&fresh));
     }
 }

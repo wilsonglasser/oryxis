@@ -112,6 +112,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "مرورگر را برای ورود با Microsoft Entra ID باز می‌کند (نیازی به az CLI نیست).",
+        "ssh_progress_azure_bastion" => "در حال اتصال به \"{host}\" از طریق تونل Azure Bastion...",
         "cloud_azure_login_hint" => "از ورود az شما استفاده می‌کند. ابتدا `az login` را اجرا کنید.",
         "cloud_azure_subscription" => "اشتراک",
         "cloud_azure_subscription_ph" => "شناسه یا نام اشتراک (اختیاری)",

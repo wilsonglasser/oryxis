@@ -252,7 +252,9 @@ impl Oryxis {
         }
         // Prepare native Azure Entra ID SSH certificate and Bastion WebSocket
         // tunnel when the host belongs to an Azure Entra ID cloud profile.
+        let azure_original_host = conn.hostname.clone();
         let azure_entra_creds = self.prepare_azure_entra_connection(&mut conn);
+        let is_azure_bastion = azure_entra_creds.is_some();
         // Every non-SSH protocol branches to its own (much thinner)
         // connect path: no SSH engine, no host keys, no jump chains.
         match conn.protocol {
@@ -427,18 +429,24 @@ impl Oryxis {
                 let pane_id = new_tab.active().id;
                 self.tabs.push(new_tab);
 
+                let start_log = if is_azure_bastion {
+                    crate::i18n::t_fill(
+                        "ssh_progress_azure_bastion",
+                        &[("host", &azure_original_host)],
+                    )
+                } else {
+                    crate::i18n::t_fill(
+                        "ssh_progress_start",
+                        &[("host", &conn.hostname), ("port", &conn.port.to_string())],
+                    )
+                };
+
                 // Show progress view instead of terminal
                 self.connecting = Some(ConnectionProgress {
                     label: label.clone(),
                     hostname: hostname.clone(),
                     step: ConnectionStep::Starting,
-                    logs: vec![(
-                        ConnectionStep::Starting,
-                        crate::i18n::t_fill(
-                            "ssh_progress_start",
-                            &[("host", &conn.hostname), ("port", &conn.port.to_string())],
-                        ),
-                    )],
+                    logs: vec![(ConnectionStep::Starting, start_log)],
                     failed: false,
                     origin,
                     tab_idx,

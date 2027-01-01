@@ -111,6 +111,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "開啟瀏覽器使用 Microsoft Entra ID 登入（無需 az CLI）。",
+        "ssh_progress_azure_bastion" => "正在透過 Azure Bastion 通道連線至 \"{host}\"...",
         "cloud_azure_login_hint" => "使用你的 az 登入。請先執行 `az login`。",
         "cloud_azure_subscription" => "訂用帳戶",
         "cloud_azure_subscription_ph" => "訂用帳戶 ID 或名稱（選填）",

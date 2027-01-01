@@ -115,6 +115,7 @@ pub(super) fn lookup(key: &str) -> &'static str {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "Opens your browser to sign in with Microsoft Entra ID (no az CLI required).",
+        "ssh_progress_azure_bastion" => "Connecting to \"{host}\" via Azure Bastion tunnel...",
         "cloud_azure_login_hint" => "Uses your az login. Run `az login` first.",
         "cloud_azure_subscription" => "Subscription",
         "cloud_azure_subscription_ph" => "subscription-id or name (optional)",

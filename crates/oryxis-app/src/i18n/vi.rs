@@ -112,6 +112,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "Mở trình duyệt để đăng nhập bằng Microsoft Entra ID (không cần az CLI).",
+        "ssh_progress_azure_bastion" => "Đang kết nối tới \"{host}\" qua đường hầm Azure Bastion...",
         "cloud_azure_login_hint" => "Dùng đăng nhập az của bạn. Chạy `az login` trước.",
         "cloud_azure_subscription" => "Gói đăng ký",
         "cloud_azure_subscription_ph" => "id hoặc tên gói đăng ký (tùy chọn)",

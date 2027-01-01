@@ -115,6 +115,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "เปิดเบราว์เซอร์เพื่อลงชื่อเข้าใช้ด้วย Microsoft Entra ID (ไม่ต้องใช้ az CLI)",
+        "ssh_progress_azure_bastion" => "กำลังเชื่อมต่อกับ \"{host}\" ผ่านอุโมงค์ Azure Bastion...",
         "cloud_azure_login_hint" => "ใช้การล็อกอิน az ของคุณ รัน `az login` ก่อน",
         "cloud_azure_subscription" => "Subscription",
         "cloud_azure_subscription_ph" => "subscription-id หรือชื่อ (ไม่บังคับ)",

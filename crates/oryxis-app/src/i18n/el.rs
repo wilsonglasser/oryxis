@@ -115,6 +115,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "Ανοίγει το πρόγραμμα περιήγησης για σύνδεση με Microsoft Entra ID (δεν απαιτείται az CLI).",
+        "ssh_progress_azure_bastion" => "Σύνδεση στο \"{host}\" μέσω σήραγγας Azure Bastion...",
         "cloud_azure_login_hint" => "Χρησιμοποιεί τη σύνδεσή σας στο az. Εκτελέστε πρώτα `az login`.",
         "cloud_azure_subscription" => "Συνδρομή",
         "cloud_azure_subscription_ph" => "subscription-id ή όνομα (προαιρετικό)",

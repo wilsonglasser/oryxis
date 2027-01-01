@@ -112,6 +112,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_az" => "az CLI",
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "브라우저에서 Microsoft Entra ID로 로그인합니다. (`az` CLI 불필요)",
+        "ssh_progress_azure_bastion" => "Azure Bastion 터널을 통해 \"{host}\"에 연결 중...",
         "cloud_azure_login_hint" => "az 로그인을 사용합니다. 먼저 `az login`을 실행하세요.",
         "cloud_azure_subscription" => "구독",
         "cloud_azure_subscription_ph" => "구독 ID 또는 이름 (선택)",
