@@ -116,6 +116,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "Otevře prohlížeč pro přihlášení přes Microsoft Entra ID (není potřeba az CLI).",
         "ssh_progress_azure_bastion" => "Připojování k \"{host}\" přes tunel Azure Bastion...",
+        "azure_oauth_page_done" => "Přihlášení k Azure proběhlo. Toto okno můžete zavřít a vrátit se do Oryxis.",
+        "azure_oauth_page_failed" => "Přihlášení k Azure se nedokončilo. Podrobnosti najdete v Oryxis.",
         "cloud_azure_login_hint" => "Používá vaše přihlášení az. Nejprve spusťte `az login`.",
         "cloud_azure_subscription" => "Předplatné",
         "cloud_azure_subscription_ph" => "id nebo název předplatného (volitelné)",

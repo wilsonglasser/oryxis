@@ -83,6 +83,11 @@ impl Oryxis {
             "Azure Entra ID native pre-step active"
         );
 
+        oryxis_cloud_azure::auth::set_oauth_page_messages(
+            crate::i18n::t("azure_oauth_page_done").to_string(),
+            crate::i18n::t("azure_oauth_page_failed").to_string(),
+        );
+
         let mut azure_entra_creds = None;
         match oryxis_cloud_azure::cert::ensure_shared_ssh_cert(false) {
             Ok((pem, cert_text, principal)) => {

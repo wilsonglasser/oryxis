@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "Microsoft Entra ID ile oturum açmak için tarayıcıyı açar (az CLI gerekmez).",
         "ssh_progress_azure_bastion" => "Azure Bastion tüneli üzerinden \"{host}\" hedefine bağlanılıyor...",
+        "azure_oauth_page_done" => "Azure oturumu açıldı. Bu pencereyi kapatıp Oryxis'e dönebilirsiniz.",
+        "azure_oauth_page_failed" => "Azure oturum açma tamamlanamadı. Ayrıntılar için Oryxis'e dönün.",
         "cloud_azure_login_hint" => "az oturumunuzu kullanır. Önce `az login` çalıştırın.",
         "cloud_azure_subscription" => "Abonelik",
         "cloud_azure_subscription_ph" => "abonelik kimliği veya adı (isteğe bağlı)",

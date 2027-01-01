@@ -113,6 +113,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "مرورگر را برای ورود با Microsoft Entra ID باز می‌کند (نیازی به az CLI نیست).",
         "ssh_progress_azure_bastion" => "در حال اتصال به \"{host}\" از طریق تونل Azure Bastion...",
+        "azure_oauth_page_done" => "ورود به Azure انجام شد. می‌توانید این پنجره را ببندید و به Oryxis برگردید.",
+        "azure_oauth_page_failed" => "ورود به Azure کامل نشد. برای جزئیات به Oryxis برگردید.",
         "cloud_azure_login_hint" => "از ورود az شما استفاده می‌کند. ابتدا `az login` را اجرا کنید.",
         "cloud_azure_subscription" => "اشتراک",
         "cloud_azure_subscription_ph" => "شناسه یا نام اشتراک (اختیاری)",

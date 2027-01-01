@@ -51,6 +51,39 @@ struct OAuthTokenResp {
 }
 
 static IN_MEMORY_TOKEN_CACHE: OnceLock<Mutex<Option<TokenCache>>> = OnceLock::new();
+static OAUTH_PAGE_MESSAGES: OnceLock<Mutex<(String, String)>> = OnceLock::new();
+
+/// Override the localized browser callback page messages used by `oryxis-oauth`.
+pub fn set_oauth_page_messages(done: String, failed: String) {
+    let lock = OAUTH_PAGE_MESSAGES.get_or_init(|| {
+        Mutex::new((
+            "Signed in to Azure. You can close this window and return to Oryxis.".to_string(),
+            "Azure sign-in did not complete. Return to Oryxis for details.".to_string(),
+        ))
+    });
+    if let Ok(mut guard) = lock.lock() {
+        *guard = (done, failed);
+    }
+}
+
+fn current_oauth_page() -> oryxis_oauth::Page {
+    if let Some(lock) = OAUTH_PAGE_MESSAGES.get()
+        && let Ok(guard) = lock.lock()
+    {
+        return oryxis_oauth::Page {
+            done: guard.0.clone(),
+            failed: guard.1.clone(),
+        };
+    }
+    oryxis_oauth::Page {
+        done: std::env::var("ORYXIS_OAUTH_PAGE_DONE").unwrap_or_else(|_| {
+            "Signed in to Azure. You can close this window and return to Oryxis.".to_string()
+        }),
+        failed: std::env::var("ORYXIS_OAUTH_PAGE_FAILED").unwrap_or_else(|_| {
+            "Azure sign-in did not complete. Return to Oryxis for details.".to_string()
+        }),
+    }
+}
 
 pub fn now_epoch_secs() -> u64 {
     SystemTime::now()
@@ -185,10 +218,7 @@ pub fn perform_browser_login() -> Result<TokenCache, CloudError> {
         extra: Vec::new(),
     };
 
-    let page = oryxis_oauth::Page {
-        done: "Signed in to Azure. You can close this window and return to Oryxis.".to_string(),
-        failed: "Azure sign-in did not complete. Return to Oryxis for details.".to_string(),
-    };
+    let page = current_oauth_page();
 
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

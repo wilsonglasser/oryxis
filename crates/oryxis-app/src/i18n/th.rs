@@ -116,6 +116,8 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "cloud_auth_entra" => "Entra ID",
         "cloud_azure_entra_hint" => "เปิดเบราว์เซอร์เพื่อลงชื่อเข้าใช้ด้วย Microsoft Entra ID (ไม่ต้องใช้ az CLI)",
         "ssh_progress_azure_bastion" => "กำลังเชื่อมต่อกับ \"{host}\" ผ่านอุโมงค์ Azure Bastion...",
+        "azure_oauth_page_done" => "ลงชื่อเข้าใช้ Azure แล้ว คุณสามารถปิดหน้าต่างนี้และกลับไปที่ Oryxis ได้",
+        "azure_oauth_page_failed" => "การลงชื่อเข้าใช้ Azure ไม่เสร็จสมบูรณ์ กลับไปที่ Oryxis เพื่อดูรายละเอียด",
         "cloud_azure_login_hint" => "ใช้การล็อกอิน az ของคุณ รัน `az login` ก่อน",
         "cloud_azure_subscription" => "Subscription",
         "cloud_azure_subscription_ph" => "subscription-id หรือชื่อ (ไม่บังคับ)",

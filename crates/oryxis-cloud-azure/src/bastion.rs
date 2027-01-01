@@ -110,17 +110,15 @@ pub fn fetch_bastion_info(
     Ok(BastionInfo { dns_name, sku })
 }
 
-/// Bind `127.0.0.1:<local_port>` and relay TCP traffic over Azure Bastion WebSocket.
-pub fn run_native_bastion_tunnel(
+/// Bind `127.0.0.1:<local_port>` on an already-bound listener and relay TCP
+/// traffic over Azure Bastion WebSocket.
+pub fn run_native_bastion_tunnel_on_listener(
+    listener: TcpListener,
     bastion: &BastionInfo,
     resource_id: &str,
     hostname: Option<&str>,
-    local_port: u16,
     remote_port: u16,
 ) -> Result<(), CloudError> {
-    let listener = TcpListener::bind(("127.0.0.1", local_port))
-        .map_err(|e| CloudError::Network(format!("failed to bind local tunnel port: {e}")))?;
-
     let ep = bastion.dns_name.clone();
     let sku = bastion.sku.clone();
     let res_id = resource_id.to_string();
@@ -271,21 +269,27 @@ pub fn find_free_port() -> Result<u16, CloudError> {
     Ok(port)
 }
 
-/// Spawn `run_native_bastion_tunnel` on a detached background thread and
-/// return the allocated `127.0.0.1:<port>` for SSH clients to connect to.
+/// Spawn the Bastion WebSocket tunnel on a detached background thread using a
+/// pre-bound ephemeral localhost listener (eliminating bind race conditions)
+/// and return the allocated `127.0.0.1:<port>` for SSH clients to connect to.
 pub fn spawn_bastion_tunnel_background(
     bastion: BastionInfo,
     resource_id: String,
     hostname: Option<String>,
     remote_port: u16,
 ) -> Result<u16, CloudError> {
-    let local_port = find_free_port()?;
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| CloudError::Network(format!("failed to allocate local port: {e}")))?;
+    let local_port = listener
+        .local_addr()
+        .map_err(|e| CloudError::Network(format!("failed to read local port: {e}")))?
+        .port();
     std::thread::spawn(move || {
-        let _ = run_native_bastion_tunnel(
+        let _ = run_native_bastion_tunnel_on_listener(
+            listener,
             &bastion,
             &resource_id,
             hostname.as_deref(),
-            local_port,
             remote_port,
         );
     });
@@ -318,6 +322,8 @@ pub fn resolve_and_spawn_bastion_tunnel(
         resource_group: String,
         #[serde(rename = "subscriptionId", default)]
         subscription_id: String,
+        #[serde(default)]
+        location: String,
     }
     #[derive(Deserialize)]
     struct GraphResp<T> {
@@ -357,7 +363,7 @@ pub fn resolve_and_spawn_bastion_tunnel(
 
     let body = serde_json::json!({
         "subscriptions": subs,
-        "query": "Resources | where type =~ 'microsoft.network/bastionhosts' | project name, resourceGroup, subscriptionId",
+        "query": "Resources | where type =~ 'microsoft.network/bastionhosts' | project name, resourceGroup, subscriptionId, location",
     });
     let graph: GraphResp<GraphBastionRow> = client
         .post("https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01")
@@ -479,21 +485,53 @@ pub fn resolve_and_spawn_bastion_tunnel(
         }
     }
 
-    // Prefer a Bastion host in the same subscription as the target VM's resourceId.
+    // Prefer a Bastion host in the same subscription and region/resource-group
+    // family as the target VM/VMSS resourceId.
     let target_sub = resource_id
         .split('/')
         .nth(2)
         .unwrap_or("")
         .to_lowercase();
+    let target_rg = resource_id
+        .split('/')
+        .nth(4)
+        .unwrap_or("")
+        .to_lowercase();
+    let target_prefix = target_rg
+        .strip_prefix("rg-")
+        .and_then(|s| s.split('-').next())
+        .unwrap_or("")
+        .to_string();
+
     let chosen = graph
         .data
         .iter()
-        .find(|b| !target_sub.is_empty() && b.subscription_id.eq_ignore_ascii_case(&target_sub))
+        .find(|b| {
+            !target_sub.is_empty()
+                && b.subscription_id.eq_ignore_ascii_case(&target_sub)
+                && !target_prefix.is_empty()
+                && (b.name.to_lowercase().contains(&target_prefix)
+                    || b.resource_group.to_lowercase().contains(&target_prefix))
+        })
+        .or_else(|| {
+            graph
+                .data
+                .iter()
+                .find(|b| !target_sub.is_empty() && b.subscription_id.eq_ignore_ascii_case(&target_sub))
+        })
+        .or_else(|| {
+            graph.data.iter().find(|b| {
+                !target_prefix.is_empty()
+                    && (b.name.to_lowercase().contains(&target_prefix)
+                        || b.resource_group.to_lowercase().contains(&target_prefix))
+            })
+        })
         .or_else(|| graph.data.iter().find(|b| b.name.to_lowercase().contains("hub")))
         .or_else(|| graph.data.first())
         .ok_or_else(|| {
             CloudError::InvalidConfig("No Azure Bastion host found in enabled subscriptions".into())
         })?;
+    let _ = &chosen.location;
 
     // For VMSS instances (whose NICs don't appear in `properties.virtualMachine.id`),
     // Azure Bastion IP-based tcptunnel accepts the Bastion host's own ARM resourceId.
