@@ -431,6 +431,7 @@ fn a_cloud_host_remembers_what_the_import_changed() {
         transport_pref: TransportKind::EcsExec,
         auto_refresh_hostname: false,
         orphaned_at: None,
+        bastion_host: None,
     });
     v.connections.push(known.clone());
     let import = v.import(&format!("id,label\n{},web\n", known.id));

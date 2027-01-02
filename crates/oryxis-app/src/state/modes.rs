@@ -650,6 +650,9 @@ pub enum CloudAuthChoice {
     /// Azure: the ambient `az` login (`az login`); no secret stored, just
     /// an optional subscription scope.
     AzCli,
+    /// Azure: pure-Rust Entra ID (OAuth2 browser popup) login without
+    /// requiring the `az` CLI binary.
+    EntraId,
     /// Alibaba Cloud: the `aliyun` CLI's own configuration (`aliyun
     /// configure`); no secret stored, just an optional profile + region.
     AliyunCli,
@@ -667,6 +670,7 @@ impl CloudAuthChoice {
             Self::Kubeconfig => "kubeconfig",
             Self::GcloudCli => "gcloud",
             Self::AzCli => "az",
+            Self::EntraId => "entra",
             Self::AliyunCli => "aliyun_cli",
             Self::TccliCli => "tccli",
         }
@@ -679,6 +683,7 @@ impl CloudAuthChoice {
             "kubeconfig" => Self::Kubeconfig,
             "gcloud" => Self::GcloudCli,
             "az" => Self::AzCli,
+            "entra" => Self::EntraId,
             "aliyun_cli" => Self::AliyunCli,
             "tccli" => Self::TccliCli,
             _ => Self::Profile,

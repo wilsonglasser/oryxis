@@ -694,6 +694,7 @@ impl Oryxis {
             && let Some(cref) = conn.cloud_ref.as_mut()
         {
             cref.transport_pref = picked;
+            cref.bastion_host = self.vaults.cur().editor_form.cloud_bastion_host.clone();
         }
         // Empty string == inherit global; "0" == explicitly disabled
         // on this host; positive integer == per-host override.
@@ -1034,6 +1035,27 @@ impl Oryxis {
                 .cloud_ref
                 .as_ref()
                 .map(|r| r.transport_pref),
+            cloud_bastion_host: conn
+                .cloud_ref
+                .as_ref()
+                .and_then(|r| r.bastion_host.clone()),
+            azure_bastion_options: if conn
+                .cloud_ref
+                .as_ref()
+                .and_then(|r| {
+                    crate::cloud_vm::provider_of(&self.vaults.cur().cloud_profiles, r.profile_id)
+                })
+                == Some("azure")
+            {
+                if let Some(vault) = &self.vaults.cur().store
+                    && let Ok(Some(tokens_json)) = vault.get_azure_entra_tokens()
+                {
+                    oryxis_cloud_azure::auth::seed_token_cache_json(&tokens_json);
+                }
+                oryxis_cloud_azure::bastion::list_bastion_hosts()
+            } else {
+                Vec::new()
+            },
             icon_style: conn.icon_style.clone(),
             encoding: conn.encoding.clone(),
             ambiguous_width: conn.ambiguous_width,
@@ -1187,6 +1209,7 @@ impl Oryxis {
                 | EditorMessage::EditorEnvVarKeyChanged(..)
                 | EditorMessage::EditorEnvVarValueChanged(..)
                 | EditorMessage::EditorCloudTransportChanged(..)
+                | EditorMessage::EditorCloudBastionHostChanged(..)
             ) => self.handle_editor_integration(m),
             m @ (
                 EditorMessage::EditorSerialBaudChanged(..)

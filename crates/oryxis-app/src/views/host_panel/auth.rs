@@ -14,6 +14,7 @@ impl Oryxis {
         if crate::util::security_key_method_offered(&self.vaults.cur().editor_form.auth_method) {
             auth_options.push(t("auth_security_key").to_string());
         }
+        auth_options.push(t("auth_method_entra_id").to_string());
         auth_options.extend([
             t("auth_certificate").to_string(),
             t("auth_agent").to_string(),

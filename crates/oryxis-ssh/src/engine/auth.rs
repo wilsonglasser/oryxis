@@ -354,7 +354,7 @@ impl SshEngine {
 
                 Err(SshError::Key("Public key rejected by server".into()))
             }
-            AuthMethod::Certificate => {
+            AuthMethod::Certificate | AuthMethod::EntraId => {
                 // Certificate-only (B2.1): offer the attached OpenSSH user
                 // certificate and nothing else. Unlike the degrade-friendly
                 // `try_publickey_auth`, everything here is a hard error: the

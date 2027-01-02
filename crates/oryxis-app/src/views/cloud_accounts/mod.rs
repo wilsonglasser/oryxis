@@ -93,6 +93,7 @@ impl std::fmt::Display for CloudAuthChoice {
             Self::Kubeconfig => write!(f, "Kubeconfig"),
             Self::GcloudCli => write!(f, "gcloud CLI"),
             Self::AzCli => write!(f, "az CLI"),
+            Self::EntraId => write!(f, "Entra ID"),
             Self::AliyunCli => write!(f, "aliyun CLI"),
             Self::TccliCli => write!(f, "tccli"),
         }

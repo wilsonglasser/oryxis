@@ -86,6 +86,7 @@ oryxis-sync = { workspace = true }
 # The cloud sync transports' sign-in (browser and device code).
 oryxis-oauth = { workspace = true }
 oryxis-cloud = { workspace = true }
+oryxis-cloud-azure = { path = "../oryxis-cloud-azure" }
 oryxis-plugin-protocol = { workspace = true }
 # `oryxis-cloud-aws` is intentionally NOT a dependency, the AWS
 # provider (and its ~1.2 GB of aws-sdk codegen) now lives in the

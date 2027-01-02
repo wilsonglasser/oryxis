@@ -351,6 +351,7 @@ impl Oryxis {
                         TransportKind::Ssm => "SSM Session".to_string(),
                         TransportKind::EcsExec => "ECS Exec".to_string(),
                         TransportKind::KubectlExec => "kubectl exec".to_string(),
+                        TransportKind::AzureBastion => crate::i18n::t("cloud_transport_azure_bastion").to_string(),
                     }).text_size(crate::widgets::FIELD_TEXT_SIZE)
                     .on_select(|v| Message::Editor(EditorMessage::EditorCloudTransportChanged(v)))
                     .id(iced::widget::Id::new("editor-pick-cloud-transport"))
@@ -360,11 +361,49 @@ impl Oryxis {
                     .style(crate::widgets::rounded_pick_list_style)
                     .boxed(),
                 );
-                column![
+                let mut col = column![
                     text(t("cloud_dynamic_form_transport")).size(12).color(OryxisColors::t().text_muted),
                     Space::new().height(8),
                     picker,
-                ].boxed()
+                ];
+                if current == TransportKind::AzureBastion {
+                    let auto_label = t("auth_auto").to_string();
+                    let mut bastion_options = vec![auto_label.clone()];
+                    bastion_options.extend(vault.editor_form.azure_bastion_options.iter().cloned());
+                    let selected_bastion = vault
+                        .editor_form
+                        .cloud_bastion_host
+                        .clone()
+                        .unwrap_or(auto_label);
+                    let bastion_picker = self.panel_nav_slot(
+                        crate::keynav::RowAction::input(iced::widget::Id::new(
+                            "editor-pick-azure-bastion",
+                        )),
+                        crate::widgets::INPUT_RADIUS,
+                        pick_list(Some(selected_bastion), bastion_options, |s: &String| s.clone())
+                            .text_size(crate::widgets::FIELD_TEXT_SIZE)
+                            .on_select(|v| {
+                                Message::Editor(EditorMessage::EditorCloudBastionHostChanged(v))
+                            })
+                            .id(iced::widget::Id::new("editor-pick-azure-bastion"))
+                            .on_open(Message::Navigation(NavigationMessage::PickOpenChanged(true)))
+                            .on_close(Message::Navigation(NavigationMessage::PickOpenChanged(false)))
+                            .padding(10)
+                            .style(crate::widgets::rounded_pick_list_style)
+                            .boxed(),
+                    );
+                    col = col
+                        .push(Space::new().height(10).boxed())
+                        .push(
+                            text(t("cloud_transport_azure_bastion"))
+                                .size(12)
+                                .color(OryxisColors::t().text_muted)
+                                .boxed(),
+                        )
+                        .push(Space::new().height(6).boxed())
+                        .push(bastion_picker);
+                }
+                col.boxed()
             });
         cloud_transport_row
     }

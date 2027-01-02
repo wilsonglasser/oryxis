@@ -457,6 +457,12 @@ impl Oryxis {
             .cloned()?;
         if let Some(vault) = &self.vaults.cur().store {
             profile.secret = vault.get_cloud_profile_secret(&profile_id).ok().flatten();
+            if profile.provider.eq_ignore_ascii_case("azure")
+                && profile.auth_kind.eq_ignore_ascii_case("entra")
+                && profile.secret.is_none()
+            {
+                profile.secret = vault.get_azure_entra_tokens().ok().flatten();
+            }
         }
         Some(profile)
     }
@@ -508,6 +514,7 @@ impl Oryxis {
                     CloudAuthChoice::Kubeconfig
                     | CloudAuthChoice::GcloudCli
                     | CloudAuthChoice::AzCli
+                    | CloudAuthChoice::EntraId
                     | CloudAuthChoice::AliyunCli
                     | CloudAuthChoice::TccliCli => {
                         // Kubeconfig / gcloud / az / aliyun / tccli auth

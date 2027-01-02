@@ -22,6 +22,8 @@ use oryxis_plugin_protocol::{error_codes, method, JsonRpcRequest, JsonRpcRespons
 
 #[tokio::main]
 async fn main() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
     tracing_subscriber::fmt()
         .with_writer(io::stderr)
         .with_env_filter(

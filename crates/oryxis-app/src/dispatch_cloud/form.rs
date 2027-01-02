@@ -186,7 +186,7 @@ impl Oryxis {
                     CloudProviderChoice::Aws => CloudAuthChoice::Profile,
                     CloudProviderChoice::K8s => CloudAuthChoice::Kubeconfig,
                     CloudProviderChoice::Gcp => CloudAuthChoice::GcloudCli,
-                    CloudProviderChoice::Azure => CloudAuthChoice::AzCli,
+                    CloudProviderChoice::Azure => CloudAuthChoice::EntraId,
                     CloudProviderChoice::Aliyun => CloudAuthChoice::AliyunCli,
                     CloudProviderChoice::Tencent => CloudAuthChoice::TccliCli,
                 };

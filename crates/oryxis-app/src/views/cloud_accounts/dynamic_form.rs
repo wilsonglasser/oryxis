@@ -59,6 +59,7 @@ impl Oryxis {
                 TransportKind::Ssm => "SSM Session".to_string(),
                 TransportKind::EcsExec => "ECS Exec".to_string(),
                 TransportKind::KubectlExec => "kubectl exec".to_string(),
+                TransportKind::AzureBastion => crate::i18n::t("cloud_transport_azure_bastion").to_string(),
             },
         ).text_size(crate::widgets::FIELD_TEXT_SIZE)
         .on_select(|v| Message::Cloud(CloudMessage::DynamicGroupFormTransportChanged(v)))

@@ -26,13 +26,16 @@ pub enum TransportKind {
     /// Kubernetes pod exec via the kube-apiserver. In-process via the
     /// `kube` crate, no subprocess.
     KubectlExec,
+    /// Azure Bastion native WebSocket TCP tunnel (`wss://.../webtunnelv2/...`),
+    /// then plain SSH (with Entra ID certificate or standard credentials).
+    AzureBastion,
 }
 
 impl TransportKind {
     /// Whether SFTP / file transfer is meaningful on this transport.
     /// SSM / ECS / kubectl exec deliver a raw PTY only, no SFTP layer.
     pub fn supports_sftp(self) -> bool {
-        matches!(self, Self::Ssh | Self::InstanceConnect)
+        matches!(self, Self::Ssh | Self::InstanceConnect | Self::AzureBastion)
     }
 }
 
@@ -67,6 +70,10 @@ pub struct CloudRef {
     /// resource is current (or has never been refreshed yet).
     #[serde(default)]
     pub orphaned_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Optional Azure Bastion host name (e.g. `bas-plexus-hub-eus-001`) when
+    /// `transport_pref == TransportKind::AzureBastion`. `None` means auto-select.
+    #[serde(default)]
+    pub bastion_host: Option<String>,
 }
 
 /// Backing query of a dynamic `Group`. Children are re-resolved on each
@@ -173,6 +180,7 @@ mod tests {
             transport_pref: TransportKind::InstanceConnect,
             auto_refresh_hostname: true,
             orphaned_at: None,
+            bastion_host: None,
         };
         let j = serde_json::to_string(&r).unwrap();
         let back: CloudRef = serde_json::from_str(&j).unwrap();
