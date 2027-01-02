@@ -824,6 +824,7 @@ fn connection_cloud_ref_and_initial_command_round_trip() {
         transport_pref: TransportKind::InstanceConnect,
         auto_refresh_hostname: true,
         orphaned_at: None,
+        bastion_host: None,
     });
     conn.initial_command = Some("exec bash".into());
     vault.save_connection(&conn, None).unwrap();

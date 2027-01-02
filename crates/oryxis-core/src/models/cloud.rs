@@ -180,6 +180,7 @@ mod tests {
             transport_pref: TransportKind::InstanceConnect,
             auto_refresh_hostname: true,
             orphaned_at: None,
+            bastion_host: None,
         };
         let j = serde_json::to_string(&r).unwrap();
         let back: CloudRef = serde_json::from_str(&j).unwrap();
